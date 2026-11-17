@@ -123,8 +123,8 @@ You only need this to change the app. The build scripts are written for Windows.
 
 - Python 3 with `numpy` and `Pillow`.
 - The [OpenOrbis PS4 Toolchain](https://github.com/OpenOrbis/OpenOrbis-PS4-Toolchain) in `toolchain/OpenOrbis/PS4Toolchain/`.
-- [Zig](https://ziglang.org) in `toolchain/zig/`. Its bundled clang compiles both the C code and the GCN kernels.
-- The .NET runtime in `toolchain/dotnet/`, for OpenOrbis' package tool.
+- [Zig](https://ziglang.org) 0.13.x in `toolchain/zig/`. Its bundled clang compiles both the C code and the GCN kernels. (Newer versions, 0.15 and up, inject their own FreeBSD libc headers, which clash with the build's `-fshort-wchar`.)
+- The .NET runtime in `toolchain/dotnet/`, for OpenOrbis' package tool (a `dotnet` on the PATH does too).
 
 To keep the tools somewhere else, set the `GARLIC_TOOLCHAIN` environment variable to that folder.
 

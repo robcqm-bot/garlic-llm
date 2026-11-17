@@ -75,6 +75,7 @@ static void reply(int fd, int status, const char* reason, const char* ctype, con
 
 static void reply_json_error(int fd, int status, const char* reason, const char* message, const char* type,
                              const char* code) {
+    api_note_reject();   // (every refusal the API writes goes into the figures, not only the model's failures)
     Sb s;
     sb_init(&s);
     api_json_error(&s, message, type, code);
@@ -98,12 +99,7 @@ void api_done(ApiJob* job) {
     job->done = 1;
 }
 
-// the header value of Authorization must be "Bearer <key>"
-static int authorized(const HttpRequest* r) {
-    if (!key) return 1;
-    size_t k = strlen(key);
-    return strncmp(r->auth, "Bearer ", 7) == 0 && strlen(r->auth + 7) == k && !memcmp(r->auth + 7, key, k);
-}
+// the key check is api_proto.c's api_auth_ok (tested in the host, constant-time: P0-02); this file only holds it
 
 static int read_request(int fd, char** buf_out, size_t* len_out, HttpRequest* req) {
     size_t cap = 16384, len = 0;
@@ -196,7 +192,7 @@ static void handle(int fd) {
                         "Access-Control-Allow-Headers: Authorization, Content-Type\r\n"
                         "Access-Control-Allow-Methods: GET, POST, OPTIONS\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
         api_send(fd, h, strlen(h));
-    } else if (!authorized(&req)) {
+    } else if (!api_auth_ok(&req, key)) {
         reply_json_error(fd, 401, "Unauthorized", "Missing or wrong API key.", "invalid_request_error",
                          "invalid_api_key");
     } else if (!strcmp(req.method, "GET") && (!strcmp(req.path, "/v1/models") || !strcmp(req.path, "/models"))) {

@@ -112,17 +112,25 @@ int api_http_parse(const char* buf, size_t len, HttpRequest* req) {
     if (plen == 0 || plen >= sizeof(req->path)) return -1;
     memcpy(req->path, sp1 + 1, plen);
     req->path[plen] = 0;
-    if (memchr(sp2 + 1, 'H', eol - sp2 - 1) == NULL) return -1;
+    // the API speaks HTTP/1.x and nothing else: a token that merely contains an H is not a version
+    if (eol - sp2 - 1 < 8 || memcmp(sp2 + 1, "HTTP/1.", 7) != 0 || sp2[8] < '0' || sp2[8] > '9') return -1;
     // headers
     p = eol + 1;
+    long first_cl = -1;
+    int seen_auth = 0;
     while (p < end) {
         eol = memchr(p, '\n', end - p);
         if (!eol) break;
         const char* line_end = eol;
         if (line_end > p && line_end[-1] == '\r') line_end--;
         if (line_end == p) break;
+        if (*p == ' ' || *p == '\t') return -1;   // (obs-fold: the API has no header continuations)
         const char* colon = memchr(p, ':', line_end - p);
         if (colon) {
+            // whitespace inside the name ("Transfer-Encoding : chunked") is not a valid field name (RFC 9112
+            // 5.1): refuse it, so that what the API ignores cannot be read differently by anything in between
+            for (const char* q = p; q < colon; q++)
+                if (*q == ' ' || *q == '\t') return -1;
             const char* v = colon + 1;
             while (v < line_end && (*v == ' ' || *v == '\t')) v++;
             size_t vlen = line_end - v;
@@ -134,11 +142,24 @@ int api_http_parse(const char* buf, size_t len, HttpRequest* req) {
                 char* ep;
                 long cl = strtol(num, &ep, 10);
                 if (*ep || cl < 0 || cl > 1 << 20) return -1;
+                // two Content-Length headers that disagree are refused: which one applies would depend on the
+                // reader, and the API has only one reading to give
+                if (first_cl >= 0 && first_cl != cl) return -1;
+                first_cl = cl;
                 req->content_length = cl;
+            } else if (ci_eq(p, colon - p, "transfer-encoding")) {
+                return -1;   // (chunked is not implemented: refusing it beats misreading its framing)
             } else if (ci_eq(p, colon - p, "authorization")) {
-                size_t k = vlen < sizeof(req->auth) - 1 ? vlen : sizeof(req->auth) - 1;
+                // two Authorization headers are refused outright: which credential applies would depend on the
+                // reader, and this API authenticates with exactly one
+                if (seen_auth++) return -1;
+                // kept as bytes with its length (a NUL inside must not cut the value short), and refused whole
+                // if it does not fit (a truncated key must never pass for the real one)
+                if (vlen >= sizeof(req->auth)) req->auth_overlong = 1;
+                size_t k = vlen < sizeof(req->auth) ? vlen : sizeof(req->auth) - 1;
                 memcpy(req->auth, v, k);
                 req->auth[k] = 0;
+                req->auth_len = k;
             }
         }
         p = eol + 1;
@@ -148,6 +169,25 @@ int api_http_parse(const char* buf, size_t len, HttpRequest* req) {
     req->body = buf + head;
     req->body_len = (size_t)req->content_length;
     return 1;
+}
+
+// ---- authentication ------------------------------------------------------------------------------------------------
+
+int api_ct_eq(const char* a, size_t an, const char* b, size_t bn) {
+    // both runs are read either way, so how long the comparison takes says nothing about where (or whether) the
+    // keys differ; only their lengths show (a header's length is public anyway)
+    size_t n = an < bn ? an : bn;
+    volatile unsigned char diff = 0;
+    for (size_t i = 0; i < n; i++) diff |= (unsigned char)a[i] ^ (unsigned char)b[i];
+    diff |= an != bn;
+    return !diff;
+}
+
+int api_auth_ok(const HttpRequest* req, const char* key) {
+    if (req->auth_overlong) return 0;   // (the header did not fit whole: what remains must never pass for a key)
+    if (!key) return 1;   // (no key configured: the API answers anyone, as the README says)
+    if (req->auth_len < 7 || memcmp(req->auth, "Bearer ", 7) != 0) return 0;
+    return api_ct_eq(req->auth + 7, req->auth_len - 7, key, strlen(key));
 }
 
 // ---- JSON reader --------------------------------------------------------------------------------------------------

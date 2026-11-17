@@ -1897,6 +1897,9 @@ static void tel_unlock(void* user) {
 
 void api_stats_json(Sb* out) { telemetry_json(&api_tel, out); }
 
+// Refused requests (api.c's error replies) also count: the figures of P0-01 cover them, not only the generations.
+void api_note_reject(void) { telemetry_add(&api_tel, "api_rejected", 1); }
+
 #include "api_run.inc"   // the OpenAI-compatible API's jobs on the model (api.c serves the requests)
 
 int main(void) {

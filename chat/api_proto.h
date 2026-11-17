@@ -26,6 +26,9 @@ typedef struct {
     char method[8];
     char path[256];
     char auth[256];             // the Authorization header's value ("" if none)
+    size_t auth_len;            // its length in bytes (a NUL inside does not cut the value short)
+    int auth_overlong;          // the header did not fit whole: refused by api_auth_ok (a truncated key must
+                                // never match the real one)
     long content_length;        // 0 if none
     const char* body;           // points into the buffer given to api_http_parse
     size_t body_len;
@@ -33,7 +36,17 @@ typedef struct {
 } HttpRequest;
 
 // Returns 1 when buf holds a whole request, 0 when more bytes are needed, -1 on a malformed or too big request.
+// Malformed also covers what the API does not implement and must not misread: Transfer-Encoding (chunked),
+// Content-Length headers that disagree (a request whose length two readers could take differently), header
+// continuations (obs-fold), and whitespace inside a header's name.
 int api_http_parse(const char* buf, size_t len, HttpRequest* req);
+
+// Constant-time byte comparison of two runs (both fully read either way): 1 if the contents and lengths are equal.
+int api_ct_eq(const char* a, size_t an, const char* b, size_t bn);
+
+// The API's authentication decision (P0-02, kept in the tested core): true if the request carries the right key
+// ("Authorization: Bearer <key>"), or key is NULL (no key configured). An overlong header is refused.
+int api_auth_ok(const HttpRequest* req, const char* key);
 
 // ---- JSON reader --------------------------------------------------------------------------------------------------
 // The whole document is parsed into a pool of nodes; children are linked (first child, then next sibling). An

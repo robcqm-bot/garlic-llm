@@ -4,7 +4,9 @@
 Runs scenarios (short prompt, long context, repetitive and unpredictable output, temperatures) against a console
 with the API on (L3), timing each request from the client: time to the first token, tokens/s, and inter-token
 latency. Exact token counts come from the deltas of GET /v1/stats (the API's own counters; PR-00); without the
-endpoint, they are estimated from the stream's events and the report says so.
+endpoint, they are estimated from the stream's events and the report says so. Those deltas are exact only
+while this client is the API's only one: a request from another client inside a run's window is counted into
+it (the console serves one request at a time, so keep the console to yourself while benchmarking).
 
 Every figure in the report is a measurement of the client side (Medido, cliente); engine-internal figures
 (prefill, draft acceptance) are not visible here and stay to the console's log and /v1/stats.
@@ -15,6 +17,7 @@ Run: python pc/bench.py --base-url http://192.168.1.5:8080 [--runs 5] [--scenari
 
 import argparse
 import json
+import math
 import statistics
 import sys
 import threading
@@ -115,7 +118,7 @@ def percentile(values, p):
     if not values:
         return None
     v = sorted(values)
-    i = int(len(v) * p / 100.0 + 0.999999) - 1
+    i = math.ceil(len(v) * p / 100.0) - 1
     return v[max(0, min(i, len(v) - 1))]
 
 
@@ -133,14 +136,24 @@ def summarize(runs):
 
 def bench(base_url, runs, names, key=None, out=None):
     stats = read_stats(base_url, key)
-    report = dict(meta=dict(base_url=base_url, started=time.strftime("%Y-%m-%d %H:%M:%S"),
-                            model=(http_json(base_url, "/v1/models", key).get("data") or [{}])[0].get("id"),
+    try:
+        model = (http_json(base_url, "/v1/models", key).get("data") or [{}])[0].get("id")
+    except Exception as e:
+        print(f"warning: /v1/models failed ({e}); the report says so", flush=True)
+        model = None
+    report = dict(meta=dict(base_url=base_url, started=time.strftime("%Y-%m-%d %H:%M:%S"), model=model,
                             stats_endpoint=bool(stats), evidence="Medido (cliente)"), scenarios={})
     names = names or list(SCENARIOS)
     for name in names:
         sc = SCENARIOS[name]
         print(f"[{name}] {runs} runs of up to {sc['max_tokens']} tokens...", flush=True)
-        runs_r = [run_once(base_url, name, sc, key) for _ in range(runs)]
+        runs_r = []
+        for _ in range(runs):
+            try:
+                runs_r.append(run_once(base_url, name, sc, key))
+            except Exception as e:   # (a refused or broken request is a row, not the end of the benchmark:
+                                     #  the runs before it stay in the report)
+                runs_r.append(dict(scenario=name, error=f"{type(e).__name__}: {e}"))
         report["scenarios"][name] = dict(runs=runs_r, summary=summarize(runs_r))
         s = report["scenarios"][name]["summary"]
         tps = s.get("tokens_per_second", {}).get("median")
@@ -160,9 +173,6 @@ class Stub(BaseHTTPRequestHandler):
 
     def log_message(self, *a):   # (quiet)
         pass
-
-    def _auth(self):
-        return True   # (no key in the stub)
 
     def do_GET(self):
         if self.path == "/v1/stats":

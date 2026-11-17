@@ -105,6 +105,25 @@ static void test_json_line(void) {
     sb_free(&s);
 }
 
+// the registry is emitted sorted by name, whatever order the metrics were created in (so two reports diff cleanly)
+static void test_sorted_output(void) {
+    static Telemetry t;
+    telemetry_init(&t);
+    telemetry_set_clock(&t, fake_clock);
+    telemetry_add(&t, "zz_last", 1);
+    telemetry_record(&t, "mm_middle", 1.0);
+    telemetry_add(&t, "aa_first", 2);
+    Sb s;
+    sb_init(&s);
+    telemetry_json(&t, &s);
+    CHECK(s.p);
+    const char* a = strstr(s.p, "\"aa_first\"");
+    const char* m = strstr(s.p, "\"mm_middle\"");
+    const char* z = strstr(s.p, "\"zz_last\"");
+    CHECK(a && m && z && a < m && m < z);
+    sb_free(&s);
+}
+
 static void test_registry_full(void) {
     static Telemetry t;
     telemetry_init(&t);
@@ -128,6 +147,7 @@ int main(void) {
     test_ring_window();
     test_reset_and_empty();
     test_json_line();
+    test_sorted_output();
     test_registry_full();
     printf("%d checks, %d failed\n", checks, fails);
     return fails != 0;

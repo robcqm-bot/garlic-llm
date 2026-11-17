@@ -2,6 +2,12 @@
 // p50 / p95 and a JSON (Lines) writer, so the log and GET /v1/stats carry machine-readable figures. No console
 // calls and no allocation here, so the same code is tested on Windows and Linux (tests/telemetry_test.c); the
 // concurrency and clock hooks are set by main.c (a mutex and the TSC), and stay plain in the tests.
+//
+// Its contract, to be kept as instances appear elsewhere: the lock is per Telemetry, and it does not guard the
+// static scratch inside telemetry.c — so two registries that are read at once need one shared lock passed to
+// both. set_clock/set_lock are for start-up (before threads exist): telemetry_init clears everything, and must
+// not be called on a live registry. Names are cut to TELEMETRY_MAX_NAME - 1 bytes, so give distinct metrics
+// names that differ inside that budget.
 #ifndef CHAT_TELEMETRY_H
 #define CHAT_TELEMETRY_H
 

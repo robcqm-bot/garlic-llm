@@ -208,9 +208,18 @@ static void test_completion(void) {
     telemetry_json(&api_tel, &stats);
     CHECK(stats.p && strstr(stats.p, "\"api_prompt_tokens\":{\"count\":27}") != NULL);
     CHECK(strstr(stats.p, "\"api_completion_tokens\":{\"count\":4}") != NULL);
-    CHECK(strstr(stats.p, "\"api_wall_seconds\":{\"count\":1") != NULL);
+    CHECK(strstr(stats.p, "\"api_decode_seconds\":{\"count\":1") != NULL);
     CHECK(strstr(stats.p, "\"api_tokens_per_second\":{\"count\":1") != NULL);
     CHECK(strstr(stats.p, "\"api_finish_stop\":{\"count\":1}") != NULL);
+    // with the MTP head the one drafting step kept 2 of the draft ("o", "l"; "a" was drawn): count 2. Without it
+    // nothing was kept, and a zero counter is left out of the JSON altogether.
+    CHECK(spec_on ? strstr(stats.p, "\"api_spec_kept\":{\"count\":2}") != NULL
+                  : strstr(stats.p, "\"api_spec_kept\"") == NULL);
+    // the metrics come out sorted by name, whatever order they were recorded in
+    const char* ct = strstr(stats.p, "\"api_completion_tokens\"");
+    const char* pt = strstr(stats.p, "\"api_prompt_tokens\"");
+    const char* tps = strstr(stats.p, "\"api_tokens_per_second\"");
+    CHECK(ct && pt && tps && ct < pt && pt < tps);
     sb_free(&stats);
 }
 

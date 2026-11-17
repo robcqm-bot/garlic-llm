@@ -1,0 +1,17 @@
+# The host tests (tests/run.py) on every push to main and every pull request: gcc is preinstalled on the runner,
+# and run.py picks it up and compiles with -fsanitize=address,undefined (it skips those on Windows, where zig cc
+# has none).
+name: Host tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: python tests/run.py

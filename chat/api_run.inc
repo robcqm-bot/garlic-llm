@@ -218,10 +218,11 @@ static void api_job(ApiJob* job) {
         error ? "engine error" : stopped ? "stopped on the console" : finish);
     telemetry_add(&api_tel, "api_prompt_tokens", (uint64_t)n);
     telemetry_add(&api_tel, "api_completion_tokens", (uint64_t)produced);
-    telemetry_add(&api_tel, "api_spec_kept", (uint64_t)kept);
-    if (dt > 0) {
+    telemetry_add(&api_tel, "api_spec_kept", (uint64_t)kept);   // (draft tokens the model read; a reply cut short
+                                                                // may have read more than it wrote)
+    if (dt > 0) {   // (dt is the decoding phase only: the prefill above is not in it)
         telemetry_record(&api_tel, "api_tokens_per_second", produced / dt);
-        telemetry_record(&api_tel, "api_wall_seconds", dt);
+        telemetry_record(&api_tel, "api_decode_seconds", dt);
     }
     telemetry_add(&api_tel, error ? "api_finish_error" : stopped ? "api_finish_stopped"
                                               : finish[0] == 's' ? "api_finish_stop"

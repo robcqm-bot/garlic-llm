@@ -25,6 +25,7 @@ static void test_http(void) {
     CHECK(r.content_length == 13);
     CHECK(r.body_len == 13 && !memcmp(r.body, "{\"a\":\"b\"}    ", 13));
     CHECK(!strcmp(r.auth, "Bearer abc"));
+    CHECK(!r.auth_overlong);
 
     const char* partial = "POST /x HTTP/1.1\r\nContent-Length: 10\r\n\r\nabc";
     CHECK(api_http_parse(partial, strlen(partial), &r) == 0);
@@ -39,6 +40,63 @@ static void test_http(void) {
     CHECK(api_http_parse(badcl, strlen(badcl), &r) == -1);
     const char* bigcl = "POST / HTTP/1.1\r\nContent-Length: 99999999\r\n\r\n";
     CHECK(api_http_parse(bigcl, strlen(bigcl), &r) == -1);
+}
+
+// a request with one Authorization header, as a client sends it (so auth and its length are the parser's own)
+static int auth_req(HttpRequest* r, const char* with) {
+    static char buf[128];
+    snprintf(buf, sizeof(buf), "POST / HTTP/1.1\r\nAuthorization: %s\r\nContent-Length: 0\r\n\r\n", with);
+    return api_http_parse(buf, strlen(buf), r) == 1;
+}
+
+// P0-02: framing the API does not implement is refused, not misread (api_http_parse), and the key check reads
+// everything it is given either way (api_ct_eq) without ever accepting a truncated header (api_auth_ok).
+static void test_hardening(void) {
+    HttpRequest r;
+    const char* chunked = "POST / HTTP/1.1\r\nTransfer-Encoding: chunked\r\n\r\n5\r\nhello\r\n0\r\n\r\n";
+    CHECK(api_http_parse(chunked, strlen(chunked), &r) == -1);
+    const char* cls = "POST / HTTP/1.1\r\nContent-Length: 5\r\nContent-Length: 6\r\n\r\nhello!";
+    CHECK(api_http_parse(cls, strlen(cls), &r) == -1);
+    const char* same_twice = "POST / HTTP/1.1\r\nContent-Length: 5\r\nContent-Length: 5\r\n\r\nhello";
+    CHECK(api_http_parse(same_twice, strlen(same_twice), &r) == 1 && r.body_len == 5);
+    const char* two_auths = "POST / HTTP/1.1\r\nAuthorization: Bearer a\r\nAuthorization: Bearer b\r\n\r\n";
+    CHECK(api_http_parse(two_auths, strlen(two_auths), &r) == -1);
+    const char* bad_version = "GET / HTTPgarbage\r\n\r\n";
+    CHECK(api_http_parse(bad_version, strlen(bad_version), &r) == -1);
+    const char* http2 = "GET / HTTP/2.0\r\n\r\n";
+    CHECK(api_http_parse(http2, strlen(http2), &r) == -1);
+
+    CHECK(api_ct_eq("abc", 3, "abc", 3));
+    CHECK(!api_ct_eq("abc", 3, "abd", 3));
+    CHECK(!api_ct_eq("abc", 3, "abc", 2));
+    CHECK(!api_ct_eq("abc", 2, "abc", 3));
+    CHECK(api_ct_eq("", 0, "", 0));
+
+    CHECK(api_auth_ok(&r, NULL));   // (no key configured: the API answers anyone)
+    // the auth decision on requests built by the parser itself (auth and its length as a client sends them)
+    CHECK(auth_req(&r, "Bearer abc"));
+    CHECK(api_auth_ok(&r, "abc"));
+    CHECK(!api_auth_ok(&r, "abd"));
+    CHECK(!api_auth_ok(&r, "ab"));
+    CHECK(!api_auth_ok(&r, "abcd"));
+    CHECK(auth_req(&r, "bearer abc"));
+    CHECK(!api_auth_ok(&r, "abc"));
+    CHECK(auth_req(&r, "Basic abc"));
+    CHECK(!api_auth_ok(&r, "abc"));
+    CHECK(auth_req(&r, ""));
+    CHECK(!api_auth_ok(&r, "abc"));
+
+    // an Authorization header that did not fit is refused, even when its first 255 characters are the key
+    char big[600] = "POST / HTTP/1.1\r\nAuthorization: Bearer ";
+    memset(big + strlen(big), 'k', 299);
+    strcpy(big + strlen(big), "\r\nContent-Length: 0\r\n\r\n");
+    CHECK(api_http_parse(big, strlen(big), &r) == 1);
+    CHECK(r.auth_overlong);
+    char key[256];
+    memset(key, 'k', 255);
+    key[255] = 0;
+    CHECK(!api_auth_ok(&r, key));
+    CHECK(!api_auth_ok(&r, "whatever"));
 }
 
 static void test_json(void) {
@@ -144,6 +202,7 @@ static void test_writers(void) {
 
 int main(void) {
     test_http();
+    test_hardening();
     test_json();
     test_chat();
     test_writers();

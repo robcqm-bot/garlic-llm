@@ -36,5 +36,8 @@ const char* api_model(void);
 // GET /v1/stats: the session's figures so far (telemetry.h: counters and recent samples of the API's requests)
 // as one JSON object. main.c provides it; the server thread reads it between requests.
 void api_stats_json(Sb* out);
+// A request was refused before the model saw it (bad request, wrong key, busy, engine error): the figures count
+// it as api_rejected. main.c provides it; api.c calls it from its error replies.
+void api_note_reject(void);
 
 #endif

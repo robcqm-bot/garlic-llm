@@ -49,12 +49,18 @@ def run_one(compiler, test, sources, std, san):
     for flags in (["-fsanitize=address,undefined"], []) if san else ([],):
         cmd = [*base, f"-std={std}", "-Wall", "-Wextra", "-g", "-I", str(ROOT / "chat"), *flags,
                str(ROOT / "tests" / test), *[str(ROOT / s) for s in sources], "-o", str(exe)]
-        r = subprocess.run(cmd, capture_output=True, text=True)
+        try:
+            r = subprocess.run(cmd, capture_output=True, text=True, timeout=300)
+        except subprocess.TimeoutExpired:
+            return False, "compile timed out"
         if r.returncode == 0:
             break
     else:
         return False, "compile failed:\n" + (r.stderr.strip() or r.stdout.strip())
-    r = subprocess.run([str(exe)], capture_output=True, text=True)
+    try:
+        r = subprocess.run([str(exe)], capture_output=True, text=True, timeout=120)
+    except subprocess.TimeoutExpired:
+        return False, "test hung (killed after 120 s)"
     note = (r.stdout + r.stderr).strip().replace("\n", " | ")
     return r.returncode == 0, note or "(no output)"
 
