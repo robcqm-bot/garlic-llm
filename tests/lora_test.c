@@ -1,4 +1,5 @@
-// Host tests for chat/lora.c (LoRA manifests, compatibility, staging) and chat/sha256.c.
+// Host tests for chat/lora.c (LoRA manifests, compatibility, staging; arena, activation, plan, delta) and
+// chat/sha256.c.
 // Build and run: gcc -std=c99 -Wall -Wextra -g -fsanitize=address,undefined -I chat tests/lora_test.c chat/lora.c chat/sha256.c chat/api_proto.c -o build/lora_test && build/lora_test
 #include <stdio.h>
 #include <stdlib.h>
@@ -138,6 +139,12 @@ static void* sim_alloc(void* user, uint64_t bytes) {
     return malloc(bytes);   // (the simulated Garlic memory: real bytes, so the copy is checked by ASan)
 }
 
+static void sim_free(void* user, void* p, uint64_t bytes) {
+    (void)user;
+    (void)bytes;
+    free(p);
+}
+
 // builds a fake .bin (header + 0xA5s), then a manifest JSON that stamps its true size and sha256
 static char* stage_json_n(uint64_t bin_len, const char* name, const char* module, int rank, uint32_t layers) {
     static char json[2048];
@@ -183,7 +190,7 @@ static void test_staging(void) {
     LoraRegistry reg;
     LoraModelInfo mi = model();
     JNode pool[API_MAX_NODES];
-    lora_registry_init(&reg, 4 << 20, sim_alloc, NULL);
+    lora_registry_init(&reg, 4 << 20, sim_alloc, sim_free, NULL);
 
     // a valid adapter becomes READY, the reservation is charged, and the bytes were copied
     uint64_t bin_len = 1024;
@@ -229,7 +236,7 @@ static void test_staging(void) {
 
     // the budget: staging more than what is left refuses with the numbers in the reason
     LoraRegistry small;
-    lora_registry_init(&small, 512, sim_alloc, NULL);
+    lora_registry_init(&small, 512, sim_alloc, sim_free, NULL);
     alloc_calls = alloc_bytes = 0;
     json = stage_json(1024, "wgu", 16, 32);
     uint8_t* sbin = stage_bin(1024, 32);
@@ -239,7 +246,7 @@ static void test_staging(void) {
 
     // an allocator that refuses leaves nothing reserved
     LoraRegistry fail;
-    lora_registry_init(&fail, 4 << 20, sim_alloc, NULL);
+    lora_registry_init(&fail, 4 << 20, sim_alloc, sim_free, NULL);
     alloc_fail_after = 0;   // (the first call fails)
     alloc_calls = 0;
     const char* sj = stage_json(1024, "wgu", 16, 32);
@@ -250,11 +257,493 @@ static void test_staging(void) {
 
     // a registry without an allocator (validation-only mode) stages nothing, on purpose
     LoraRegistry va;
-    lora_registry_init(&va, 4 << 20, NULL, NULL);
+    lora_registry_init(&va, 4 << 20, NULL, NULL, NULL);
     const char* sj2 = stage_json(1024, "wgu", 16, 32);
     CHECK(lora_stage(&va, &mi, "staged", sj2, strlen(sj2), pool, API_MAX_NODES, stage_bin(1024, 32),
                      1024) == NULL);
     CHECK(contains(va.error, "no allocator"));
+}
+
+// ---- part 2: arena, activation, plan, reference delta ---------------------------------------------------------------
+
+// float -> fp16 for the fixtures (the test values are dyadic halves, so the truncation is exact)
+static void put_half(uint8_t* p, float v) {
+    uint32_t x;
+    memcpy(&x, &v, 4);
+    if (v == 0.0f) {
+        p[0] = p[1] = 0;
+        return;
+    }
+    uint32_t sign = (x >> 16) & 0x8000u;
+    int32_t e = (int32_t)((x >> 23) & 0xffu) - 127 + 15;
+    uint16_t h = (uint16_t)(sign | ((uint32_t)e << 10) | ((x >> 13) & 0x3ffu));
+    p[0] = (uint8_t)(h & 0xff);
+    p[1] = (uint8_t)(h >> 8);
+}
+
+// the engine the activation tests plan against: 2 layers, only the tensor indices and shapes the fixtures touch.
+// The rows/cols are the view's truth (on the console main.c fills them from the Engine; here the fixtures say
+// what small matrices the "model" has), so the numeric tests use tiny honest ones.
+static LoraView make_view(uint32_t wgu_rows, uint32_t wgu_cols, uint32_t wdown_rows, uint32_t wdown_cols) {
+    static const uint32_t base[3] = {0, 8, 16};   // (8 tensors per layer; only the stride matters to the plan)
+    LoraView v;
+    memset(&v, 0, sizeof(v));
+    v.layers = 2;
+    v.layer_base = base;
+    uint32_t* idx = v.idx;
+    idx[0] = 6;    // wgu
+    idx[1] = 7;    // wdown
+    idx[2] = 5;    // wo
+    idx[3] = UINT32_MAX;   // wout (a full-attention-only view: no DeltaNet matrices)
+    idx[4] = 4;    // wqkv
+    idx[5] = UINT32_MAX;   // w_in
+    uint32_t* rows = v.rows;
+    uint32_t* cols = v.cols;
+    rows[0] = wgu_rows;
+    cols[0] = wgu_cols;
+    rows[1] = wdown_rows;
+    cols[1] = wdown_cols;
+    rows[2] = 4096;
+    cols[2] = 4096;
+    rows[4] = 10240;   // q|k|v|gate: 6144 + 4096 of gate (the 9B's projection)
+    cols[4] = 4096;
+    return v;
+}
+
+// the 9B-sized view for the plan-binding tests, and the small honest ones for the numeric tests
+static LoraView view_full(void) { return make_view(24576, 4096, 4096, 12288); }
+static LoraView view_wdown6(void) { return make_view(24576, 4096, 6, 4); }
+static LoraView view_wgu8(void) { return make_view(8, 3, 6, 4); }
+
+// one target of a fixture adapter: rows and rank, how many leading layers carry a block, and the matrix's d_in
+typedef struct {
+    const char* module;
+    uint32_t row0, row1;
+    int rank;
+    uint32_t d_in;
+    int nblocks;
+} FixtureTarget;
+
+// builds the .bin (A and B all zero; the numeric tests overwrite them) and the manifest that stamps its true size
+// and digest; overflow of the static buffers is a test bug, so the callers keep the fixtures small
+static char* fixture(const char* name, const FixtureTarget* ts, int nts, uint32_t layers, uint8_t** bin_out,
+                     uint64_t* len_out) {
+    static uint8_t bin[1 << 20];
+    static char json[4096];
+    uint64_t off = 16;
+    memcpy(bin, "LORA", 4);
+    uint32_t v2 = 2, nl = layers;
+    memcpy(bin + 4, &v2, 4);
+    memcpy(bin + 8, &nts, 4);
+    memcpy(bin + 12, &nl, 4);
+    char targets[2048] = "";
+    for (int t = 0; t < nts; t++) {
+        uint64_t block =
+            4 + (uint64_t)2 * ts[t].rank * ts[t].d_in + (uint64_t)2 * (ts[t].row1 - ts[t].row0) * ts[t].rank;
+        memset(bin + off, 0, 24);
+        snprintf((char*)(bin + off), 24, "%s", ts[t].module);
+        memcpy(bin + off + 24, &ts[t].row0, 4);
+        memcpy(bin + off + 28, &ts[t].row1, 4);
+        uint32_t r = (uint32_t)ts[t].rank;
+        memcpy(bin + off + 32, &r, 4);
+        memcpy(bin + off + 36, &ts[t].nblocks, 4);
+        off += 40;
+        for (int l = 0; l < ts[t].nblocks; l++) {
+            memcpy(bin + off, &l, 4);
+            memset(bin + off + 4, 0, (size_t)(block - 4));
+            off += block;
+        }
+        char one[256];
+        snprintf(one, sizeof(one), "%s{\"module\":\"%s\",\"row0\":%u,\"row1\":%u,\"rank\":%d}", t ? "," : "",
+                 ts[t].module, ts[t].row0, ts[t].row1, ts[t].rank);
+        strcat(targets, one);
+    }
+    uint8_t d[SHA256_DIGEST];
+    char hex[65];
+    sha256(bin, off, d);
+    sha256_hex(d, hex);
+    snprintf(json, sizeof(json),
+             "{\"name\":\"%s\",\"base\":\"Qwen/Qwen3.5-9B\","
+             "\"fingerprint\":{\"arch\":\"PMQ5\",\"layers\":%u,\"hidden\":4096,\"inter\":12288,\"heads\":16,"
+             "\"kv_heads\":4,\"head_dim\":256,\"vocab\":248070,\"rope_dim\":128},"
+             "\"tokenizer\":\"Qwen/Qwen3.5-9B\",\"chat_template\":\"qwen3.5\","
+             "\"targets\":[%s],\"size_bytes\":%llu,\"sha256\":\"%s\"}",
+             name, layers, targets, (unsigned long long)off, hex);
+    *bin_out = bin;
+    *len_out = off;
+    return json;
+}
+
+// stages a fixture with the registry's own allocator and returns its entry (NULL with the registry's reason)
+static const LoraEntry* put(LoraRegistry* reg, const LoraModelInfo* mi, const char* name, const FixtureTarget* ts,
+                            int nts, uint32_t layers) {
+    static JNode pool[API_MAX_NODES];
+    uint8_t* bin;
+    uint64_t len;
+    char* json = fixture(name, ts, nts, layers, &bin, &len);
+    return lora_stage(reg, mi, name, json, strlen(json), pool, API_MAX_NODES, bin, len);
+}
+
+static void test_arena(void) {
+    static uint8_t back[4096] __attribute__((aligned(256)));
+    LoraArena a;
+    lora_arena_init(&a, back, sizeof(back));
+    CHECK(a.used == 0 && a.high_water == 0 && a.nblocks == 1);
+
+    void* p1 = lora_arena_alloc(&a, 1024);
+    CHECK(p1 == back && (uintptr_t)p1 % 256 == 0 && a.used == 1024);
+    void* p2 = lora_arena_alloc(&a, 2048);
+    CHECK(p2 == back + 1024 && a.used == 3072);
+    CHECK(lora_arena_alloc(&a, 2048) == NULL);   // (1024 free < 2048: an honest no, nothing charged)
+    CHECK(a.used == 3072 && a.high_water == 3072);
+
+    lora_arena_free(&a, p1);
+    CHECK(a.used == 2048);
+    lora_arena_free(&a, p2);
+    CHECK(a.used == 0 && a.nblocks == 1);   // (the three blocks coalesced back into the one big free block)
+    void* p3 = lora_arena_alloc(&a, 1024);
+    CHECK(p3 == back);   // (first fit reused the same front block)
+    lora_arena_free(&a, p3);
+
+    // a split leaves the tail free and 256-aligned; taking the rest exactly empties the arena
+    void* head = lora_arena_alloc(&a, 256);
+    CHECK(head == back && a.nblocks == 2 && a.used == 256);
+    void* tail = lora_arena_alloc(&a, 3840);
+    CHECK(tail == back + 256 && a.used == 4096 && a.high_water == 4096);
+    lora_arena_free(&a, head);
+    lora_arena_free(&a, tail);
+    CHECK(a.used == 0 && a.nblocks == 1);
+
+    // foreign and double frees are no-ops (the foreign pointer comes from another object: forming one past
+    // `back` would itself be undefined, and the build traps exactly there)
+    static uint8_t foreign[64];
+    lora_arena_free(&a, foreign);
+    lora_arena_free(&a, NULL);
+    void* p4 = lora_arena_alloc(&a, 512);
+    lora_arena_free(&a, p4);
+    uint64_t used_now = a.used;
+    lora_arena_free(&a, p4);
+    CHECK(a.used == used_now && a.used == 0);
+
+    // the neighbour-preservation pattern: whatever one block writes must survive its neighbour's full lifecycle
+    void* na = lora_arena_alloc(&a, 1024);
+    void* nb = lora_arena_alloc(&a, 1024);
+    memset(na, 0x11, 1024);
+    memset(nb, 0x22, 1024);
+    lora_arena_free(&a, na);
+    void* nc = lora_arena_alloc(&a, 1024);
+    memset(nc, 0x33, 1024);
+    int ok = 1;
+    for (int i = 0; i < 1024; i++) ok &= ((uint8_t*)nb)[i] == 0x22;
+    CHECK(ok && nc == na);
+    lora_arena_free(&a, nb);
+    lora_arena_free(&a, nc);
+    CHECK(a.used == 0 && a.high_water == 4096);   // (the head+tail phase peaked at the whole arena)
+}
+
+// the registry of the activation tests: a real arena underneath (the same path the console wires)
+static LoraArena act_arena;
+
+static void* arena_alloc(void* user, uint64_t bytes) { return lora_arena_alloc((LoraArena*)user, bytes); }
+static void arena_free(void* user, void* p, uint64_t bytes) {
+    (void)bytes;
+    lora_arena_free((LoraArena*)user, p);
+}
+
+static void test_activation(void) {
+    static uint8_t back[8 << 20] __attribute__((aligned(256)));
+    LoraRegistry reg;
+    LoraModelInfo mi = model();
+    lora_arena_init(&act_arena, back, sizeof(back));
+    lora_registry_init(&reg, sizeof(back), arena_alloc, arena_free, &act_arena);
+    LoraView v = view_full();
+    char reason[LORA_REASON];
+
+    // nothing active: generations run the base model
+    CHECK(lora_generation_begin(&reg) == NULL);
+    lora_generation_end(&reg);   // (an end without a begin is a no-op)
+    CHECK(reg.gen == NULL);
+
+    FixtureTarget g = {"wgu", 0, 24576, 4, 4096, 2};
+    FixtureTarget d = {"wdown", 0, 4096, 4, 12288, 2};
+    const LoraEntry* alpha = put(&reg, &mi, "alpha", &g, 1, 32);
+    const LoraEntry* beta = put(&reg, &mi, "beta", &d, 1, 32);
+    CHECK(alpha && beta && alpha->state == LORA_READY && beta->state == LORA_READY);
+    uint64_t both = reg.used;
+    CHECK(both > 0);
+
+    CHECK(lora_activate(&reg, "nope", &v, reason, sizeof(reason)) == -1 && contains(reason, "no adapter"));
+    CHECK(lora_activate(&reg, "alpha", &v, reason, sizeof(reason)) == 0 && reg.active == alpha);
+    CHECK(alpha->state == LORA_ACTIVE && beta->state == LORA_READY);
+
+    // a generation retains; ending releases
+    const LoraPlan* plan = lora_generation_begin(&reg);
+    CHECK(plan && !strcmp(plan->name, "alpha") && alpha->refs == 1 && reg.gen == alpha);
+    const LoraPlan* again = lora_generation_begin(&reg);   // (a second begin hands the same frozen plan)
+    CHECK(again == plan && alpha->refs == 1);
+    lora_generation_end(&reg);
+    lora_generation_end(&reg);   // (the second end is a no-op)
+    CHECK(alpha->refs == 0 && reg.gen == NULL && reg.used == both);
+
+    // the swap at the frontier: a generation that began with alpha keeps alpha while beta activates; with no
+    // generation running, the demoted adapter frees at once
+    const LoraPlan* gen = lora_generation_begin(&reg);
+    CHECK(gen && gen == &alpha->plan);
+    CHECK(lora_activate(&reg, "beta", &v, reason, sizeof(reason)) == 0 && reg.active == beta);
+    CHECK(alpha->state == LORA_RETIRING && alpha->refs == 1 && alpha->mem != NULL);
+    CHECK(plan == &alpha->plan);   // (the frozen plan is untouched while the generation runs)
+    lora_generation_end(&reg);     // (alpha's last generation ends: its memory goes back to the arena)
+    CHECK(alpha->state == LORA_ABSENT && alpha->mem == NULL && alpha->refs == 0);
+    CHECK(reg.used == beta->reserved && beta->state == LORA_ACTIVE);
+    CHECK(lora_generation_begin(&reg) == &beta->plan);
+    lora_generation_end(&reg);
+
+    // activating the already-active name is a no-op; deactivating frees at once when nothing runs
+    CHECK(lora_activate(&reg, "beta", &v, reason, sizeof(reason)) == 0 && reg.active == beta);
+    CHECK(lora_deactivate(&reg, reason, sizeof(reason)) == 0);
+    CHECK(beta->state == LORA_ABSENT && reg.active == NULL && reg.used == 0 && act_arena.used == 0);
+    CHECK(lora_deactivate(&reg, reason, sizeof(reason)) == -1 && contains(reason, "no adapter is active"));
+
+    // a failed activation leaves the active adapter intact (the design's fallback); a failed stage too
+    alpha = put(&reg, &mi, "alpha", &g, 1, 32);   // (the freed hole takes the same name back)
+    CHECK(alpha && lora_activate(&reg, "alpha", &v, reason, sizeof(reason)) == 0);
+    beta = put(&reg, &mi, "beta", &d, 1, 32);
+    CHECK(beta && beta->state == LORA_READY);
+    LoraView broken = view_full();
+    broken.layers = 0;
+    CHECK(lora_activate(&reg, "beta", &broken, reason, sizeof(reason)) == -1 && contains(reason, "view"));
+    CHECK(reg.active == alpha && alpha->state == LORA_ACTIVE);
+    static JNode pool[API_MAX_NODES];
+    uint8_t* big = malloc(10u << 20);   // (over the arena's and the registry's budget: refused before any copy)
+    memset(big, 0xA5, 10u << 20);
+    memcpy(big, "LORA", 4);
+    uint32_t v2 = 2, one = 1;
+    memcpy(big + 4, &v2, 4);
+    memcpy(big + 8, &one, 4);
+    memcpy(big + 12, &mi.layers, 4);
+    char* j = stage_json_n(10u << 20, "huge", "wgu", 4, 32);
+    CHECK(lora_stage(&reg, &mi, "huge", j, strlen(j), pool, API_MAX_NODES, big, 10u << 20) == NULL);
+    CHECK(reg.active == alpha && contains(reg.error, "budget"));
+    free(big);
+
+    // deactivation during a generation is deferred; the retiring memory frees when that generation ends.
+    // Activating beta first frees alpha at once: no generation was running with it
+    CHECK(lora_activate(&reg, "beta", &v, reason, sizeof(reason)) == 0);
+    CHECK(alpha->state == LORA_ABSENT && reg.used == beta->reserved);
+    gen = lora_generation_begin(&reg);
+    CHECK(gen == &beta->plan && beta->refs == 1);
+    CHECK(lora_deactivate(&reg, reason, sizeof(reason)) == 0);
+    CHECK(beta->state == LORA_RETIRING && beta->mem != NULL && reg.used == beta->reserved);
+    lora_generation_end(&reg);
+    CHECK(beta->state == LORA_ABSENT && reg.used == 0 && reg.active == NULL);
+    alpha = put(&reg, &mi, "alpha", &g, 1, 32);   // (the hole takes the name back)
+    CHECK(alpha && lora_activate(&reg, "alpha", &v, reason, sizeof(reason)) == 0 && alpha->state == LORA_ACTIVE);
+
+    // a registry with no way to free refuses deactivation instead of leaking silently
+    LoraRegistry leak;
+    lora_registry_init(&leak, 4 << 20, sim_alloc, NULL, NULL);
+    const LoraEntry* solo = put(&leak, &mi, "solo", &g, 1, 32);
+    CHECK(solo && lora_activate(&leak, "solo", &v, reason, sizeof(reason)) == 0);
+    CHECK(lora_deactivate(&leak, reason, sizeof(reason)) == -1 && contains(reason, "no way to free"));
+}
+
+static void test_plan(void) {
+    static uint8_t back[8 << 20] __attribute__((aligned(256)));
+    LoraRegistry reg;
+    LoraModelInfo mi = model();
+    lora_arena_init(&act_arena, back, sizeof(back));
+    lora_registry_init(&reg, sizeof(back), arena_alloc, arena_free, &act_arena);
+    LoraView v = view_full();
+    char reason[LORA_REASON];
+
+    // the slots bind each covered layer to the tensor the view names, with the layer's block offset
+    FixtureTarget g = {"wgu", 0, 24576, 4, 4096, 2};
+    const LoraEntry* a = put(&reg, &mi, "plan", &g, 1, 32);
+    CHECK(a && lora_activate(&reg, "plan", &v, reason, sizeof(reason)) == 0);
+    const LoraPlan* p = lora_generation_begin(&reg);
+    CHECK(p && !strcmp(p->name, "plan") && p->layers == 2);
+    const LoraPlanSlot* s0 = lora_plan_slot(p, 0, 6);
+    const LoraPlanSlot* s1 = lora_plan_slot(p, 1, 6 + 8);   // (layer 1's wgu sits 8 tensors further)
+    CHECK(s0 && s0->tidx == 6 && s0->y0 == 0 && s0->y1 == 24576 && s0->rank == 4 && s0->d_in == 4096);
+    CHECK(s1 && s1->tidx == 14);
+    CHECK(s0->off == 60 && s1->off == 60 + 229380);   // (16 header + 40 target + 4 layer word; one block of
+                                                      // 4 + 2*4*4096 + 2*24576*4 between them)
+    CHECK(lora_plan_slot(p, 0, 7) == NULL);           // (wdown is not in this adapter)
+    CHECK(lora_plan_slot(p, 2, 6) == NULL);           // (past the plan's layers)
+    lora_generation_end(&reg);
+    CHECK(lora_deactivate(&reg, reason, sizeof(reason)) == 0);
+
+    // wqkv: exactly q|k|v is accepted, rows into the gate are refused
+    FixtureTarget qok = {"wqkv", 0, 6144, 4, 4096, 1};
+    const LoraEntry* q = put(&reg, &mi, "qkvok", &qok, 1, 32);
+    CHECK(q && lora_activate(&reg, "qkvok", &v, reason, sizeof(reason)) == 0);
+    p = lora_generation_begin(&reg);
+    const LoraPlanSlot* qs = lora_plan_slot(p, 0, 4);
+    CHECK(qs && qs->y1 == 6144 && qs->d_in == 4096);
+    lora_generation_end(&reg);
+    CHECK(lora_deactivate(&reg, reason, sizeof(reason)) == 0);
+    FixtureTarget qbad = {"wqkv", 0, 10240, 4, 4096, 1};
+    const LoraEntry* qb = put(&reg, &mi, "qkvbad", &qbad, 1, 32);
+    CHECK(qb && lora_activate(&reg, "qkvbad", &v, reason, sizeof(reason)) == -1 &&
+           contains(reason, "exactly the q|k|v"));
+
+    // partial rows (a target that is not the whole matrix) stage but never activate
+    FixtureTarget partial = {"wgu", 0, 12288, 4, 4096, 1};
+    const LoraEntry* pr = put(&reg, &mi, "partial", &partial, 1, 32);
+    CHECK(pr && lora_activate(&reg, "partial", &v, reason, sizeof(reason)) == -1 &&
+           contains(reason, "not the whole matrix"));
+
+    // a class the view lacks (w_in against full-attention-only layers) refuses
+    FixtureTarget wi = {"w_in", 0, 8192, 4, 4096, 1};
+    const LoraEntry* w = put(&reg, &mi, "win", &wi, 1, 32);
+    CHECK(w && lora_activate(&reg, "win", &v, reason, sizeof(reason)) == -1 && contains(reason, "no such matrix"));
+
+    // a .bin whose target header disagrees with the manifest dies at the plan, not at the frontier
+    static JNode pool[API_MAX_NODES];
+    uint8_t* bin;
+    uint64_t len;
+    char* j = fixture("liar", &g, 1, 32, &bin, &len);   // (the manifest says rank 4; the .bin below says 8)
+    uint32_t r8 = 8;
+    memcpy(bin + 16 + 32, &r8, 4);
+    uint8_t dg[SHA256_DIGEST];
+    char hx[65];
+    sha256(bin, len, dg);
+    sha256_hex(dg, hx);
+    char* cut = strstr(j, "\"sha256\":\"");
+    memcpy(cut + 10, hx, 64);   // (re-stamp the digest so the lie survives staging, only to die at the plan)
+    const LoraEntry* liar = lora_stage(&reg, &mi, "liar", j, strlen(j), pool, API_MAX_NODES, bin, len);
+    CHECK(liar && lora_activate(&reg, "liar", &v, reason, sizeof(reason)) == -1 && contains(reason, "disagrees"));
+    CHECK(reg.active == NULL);   // (every refusal above left nothing published)
+}
+
+static void test_delta_ref(void) {
+    static uint8_t back[1 << 20] __attribute__((aligned(256)));
+    LoraRegistry reg;
+    LoraModelInfo mi = model();
+    lora_arena_init(&act_arena, back, sizeof(back));
+    lora_registry_init(&reg, sizeof(back), arena_alloc, arena_free, &act_arena);
+    char reason[LORA_REASON];
+    float x[4] = {2.0f, 3.0f, 5.0f, 7.0f};
+
+    // a wdown of 6 rows, rank 2, d_in 4: A's rows pick x's coordinates, B spreads them over the output
+    FixtureTarget d = {"wdown", 0, 6, 2, 4, 1};
+    const LoraEntry* e = put(&reg, &mi, "num", &d, 1, 32);
+    LoraView vn = view_wdown6();
+    CHECK(e && lora_activate(&reg, "num", &vn, reason, sizeof(reason)) == 0);
+    const LoraPlan* p = lora_generation_begin(&reg);
+    const LoraPlanSlot* s = lora_plan_slot(p, 0, 7);
+    CHECK(s && s->rank == 2 && s->d_in == 4 && s->y0 == 0 && s->y1 == 6);
+    uint8_t* A = (uint8_t*)e->mem + s->off;
+    uint8_t* B = A + 2 * 2 * 4;
+    put_half(A + 0, 1.0f);   // A row 0 picks x[0]; A row 1 picks x[1]; the rest stays zero from the fixture
+    put_half(A + 10, 1.0f);
+    for (int i = 0; i < 6; i++) {
+        put_half(B + (size_t)i * 2 * 2 + 0, (float)i * 0.5f);   // B[i][0] = i/2
+        put_half(B + (size_t)i * 2 * 2 + 2, 1.0f);              // B[i][1] = 1
+    }
+    float y[6] = {0};
+    lora_delta_ref(p, 0, 7, x, y);
+    int ok = 1;
+    for (int i = 0; i < 6; i++) ok &= y[i] == 2.0f * (float)i * 0.5f + 3.0f * 1.0f;   // (i + 3, exact)
+    CHECK(ok && y[0] == 3.0f && y[5] == 8.0f);
+    float y2[6] = {0};
+    lora_delta_ref(p, 0, 7, x, y2);
+    CHECK(!memcmp(y, y2, sizeof(y)));   // (deterministic)
+    lora_generation_end(&reg);
+    CHECK(lora_deactivate(&reg, reason, sizeof(reason)) == 0);
+
+    // the fused block-diagonal: each member's B lives in its own rank-wide column block, so no delta leaks
+    // across members (the auditor's s003 finding, pinned as math)
+    FixtureTarget fu = {"wgu", 0, 8, 4, 3, 1};   // (two members of rank 2 fused: rows 0..4 gate, 4..8 up)
+    e = put(&reg, &mi, "fused", &fu, 1, 32);
+    LoraView vf = view_wgu8();
+    CHECK(e && lora_activate(&reg, "fused", &vf, reason, sizeof(reason)) == 0);
+    p = lora_generation_begin(&reg);
+    s = lora_plan_slot(p, 0, 6);
+    CHECK(s && s->rank == 4 && s->d_in == 3 && s->y1 == 8);
+    A = (uint8_t*)e->mem + s->off;
+    B = A + 2 * 4 * 3;
+    for (int r = 0; r < 4; r++)
+        for (int c = 0; c < 3; c++) put_half(A + 2 * (r * 3 + c), r == c ? 1.0f : 0.0f);   // A picks x[r]
+    memset(B, 0, 8 * 4 * 2);
+    put_half(B + 0, 1.0f);                // member 0: row 0 takes its dot 0 only
+    put_half(B + 2 * (4 * 4 + 2), 1.0f);  // member 1: row 4 takes its dot 2 only (column block 2..4)
+    float xf[3] = {1.0f, 2.0f, 4.0f};
+    float yf[8] = {0};
+    lora_delta_ref(p, 0, 6, xf, yf);
+    CHECK(yf[0] == 1.0f && yf[1] == 0.0f && yf[2] == 0.0f && yf[3] == 0.0f);
+    CHECK(yf[4] == 4.0f && yf[5] == 0.0f && yf[6] == 0.0f && yf[7] == 0.0f);
+    lora_generation_end(&reg);
+    CHECK(lora_deactivate(&reg, reason, sizeof(reason)) == 0);
+
+    // the scale is already in B (the importer multiplied alpha/r): the reference must not re-scale
+    e = put(&reg, &mi, "scaled", &d, 1, 32);
+    CHECK(e && lora_activate(&reg, "scaled", &vn, reason, sizeof(reason)) == 0);
+    p = lora_generation_begin(&reg);
+    s = lora_plan_slot(p, 0, 7);
+    A = (uint8_t*)e->mem + s->off;
+    B = A + 2 * 2 * 4;
+    put_half(A + 0, 1.0f);   // only row 0 of A picks x[0]
+    for (int i = 0; i < 6; i++) {
+        put_half(B + (size_t)i * 2 * 2 + 0, 2.0f);
+        put_half(B + (size_t)i * 2 * 2 + 2, 0.0f);
+    }
+    float ys[6] = {0};
+    lora_delta_ref(p, 0, 7, x, ys);
+    CHECK(ys[0] == 4.0f && ys[3] == 4.0f && ys[5] == 4.0f);   // (2 * x[0], exactly once per row)
+    lora_generation_end(&reg);
+}
+
+static void test_cycles(void) {
+    static uint8_t back[4 << 20] __attribute__((aligned(256)));
+    LoraRegistry reg;
+    LoraModelInfo mi = model();
+    lora_arena_init(&act_arena, back, sizeof(back));
+    lora_registry_init(&reg, sizeof(back), arena_alloc, arena_free, &act_arena);
+    LoraView v = view_full();
+    char reason[LORA_REASON];
+
+    // the backlog's acceptance criterion: 100 cycles of load/activate/run/unload without crash, corruption or
+    // memory growth. Here the arena's high-water is the honest witness; the console repeats it on hardware.
+    FixtureTarget g = {"wgu", 0, 24576, 4, 4096, 2};
+    uint64_t peak = 0;
+    for (int i = 0; i < 100; i++) {
+        const LoraEntry* e = put(&reg, &mi, "cycle", &g, 1, 32);
+        if (!e) break;
+        if (lora_activate(&reg, "cycle", &v, reason, sizeof(reason))) break;
+        const LoraPlan* p = lora_generation_begin(&reg);
+        if (!p) break;
+        static float x[4096], y[24576];
+        memset(x, 0, sizeof(x));
+        memset(y, 0, sizeof(y));
+        lora_delta_ref(p, (uint32_t)(i % 2), (uint32_t)(i % 2 ? 14 : 6), x, y);
+        lora_generation_end(&reg);
+        if (lora_deactivate(&reg, reason, sizeof(reason))) break;
+        if (act_arena.high_water > peak) peak = act_arena.high_water;
+        if (reg.used != 0 || act_arena.used != 0) break;
+    }
+    CHECK(reg.used == 0 && act_arena.used == 0 && act_arena.nblocks <= 4);
+    CHECK(peak > 0 && peak == act_arena.high_water);
+    CHECK(reg.n == 1);   // (the freed hole was reused every cycle: one slot serves all 100 loads)
+
+    // two names alternating: two slots and a flat high-water across 50 more cycles
+    FixtureTarget d = {"wdown", 0, 4096, 4, 12288, 2};
+    uint64_t peak2 = act_arena.high_water;
+    int done = 0;
+    for (int i = 0; i < 50; i++) {
+        const char* nm = i % 2 ? "even" : "odd";
+        const LoraEntry* e = put(&reg, &mi, nm, i % 2 ? &d : &g, 1, 32);
+        if (!e) break;
+        if (lora_activate(&reg, nm, &v, reason, sizeof(reason))) break;
+        lora_generation_begin(&reg);
+        lora_generation_end(&reg);
+        if (lora_deactivate(&reg, reason, sizeof(reason))) break;
+        done++;
+    }
+    CHECK(done == 50 && reg.n == 1 && act_arena.used == 0);   // (each name frees before the next stages, so one
+                                                              // slot alternates between the two names)
+    CHECK(act_arena.high_water == peak2);   // (not one byte more than the first hundred cycles needed)
+    CHECK(lora_deactivate(&reg, reason, sizeof(reason)) == -1);   // (nothing left active after the loops)
 }
 
 int main(void) {
@@ -265,6 +754,16 @@ int main(void) {
     test_manifest();
     fprintf(stderr, "%s", "staging\n");
     test_staging();
+    fprintf(stderr, "%s", "arena\n");
+    test_arena();
+    fprintf(stderr, "%s", "activation\n");
+    test_activation();
+    fprintf(stderr, "%s", "plan\n");
+    test_plan();
+    fprintf(stderr, "%s", "delta_ref\n");
+    test_delta_ref();
+    fprintf(stderr, "%s", "cycles\n");
+    test_cycles();
     printf("%d checks, %d failed\n", checks, fails);
     return fails != 0;
 }

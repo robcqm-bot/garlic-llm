@@ -1,4 +1,4 @@
-// LoRA adapters, part 1 of the hot-swap (see lora.h).
+// LoRA adapters, parts 1 and 2 of the hot-swap (see lora.h).
 #include "lora.h"
 
 #include <stdio.h>
@@ -204,10 +204,11 @@ int lora_check(const LoraManifest* m, const LoraModelInfo* model, char* reason_b
 }
 
 void lora_registry_init(LoraRegistry* reg, uint64_t budget, void* (*alloc_fn)(void* user, uint64_t bytes),
-                        void* user) {
+                        void (*free_fn)(void* user, void* p, uint64_t bytes), void* user) {
     memset(reg, 0, sizeof(*reg));
     reg->budget = budget;
     reg->alloc_fn = alloc_fn;
+    reg->free_fn = free_fn;
     reg->user = user;
 }
 
@@ -215,7 +216,6 @@ void lora_registry_init(LoraRegistry* reg, uint64_t budget, void* (*alloc_fn)(vo
 #define LORA_HEADER 16
 
 static const char* bin_problem(const uint8_t* bin, uint64_t len, const LoraManifest* m) {
-    static char problem[80];
     if (len != m->size_bytes) return "the .bin's size is not what the manifest declares";
     if (len < LORA_HEADER || memcmp(bin, "LORA", 4)) return "the .bin does not start with the LORA magic";
     uint32_t version = 0, nt = 0, nl = 0;
@@ -231,15 +231,23 @@ static const char* bin_problem(const uint8_t* bin, uint64_t len, const LoraManif
 const LoraEntry* lora_stage(LoraRegistry* reg, const LoraModelInfo* model, const char* name, const char* manifest_json,
                             size_t manifest_len, JNode* pool, int max, const uint8_t* bin, uint64_t bin_len) {
     reg->error[0] = 0;
-    if (reg->n == LORA_MAX_ENTRIES) {
-        snprintf(reg->error, sizeof(reg->error), "%s", "the registry is full");
-        return NULL;
-    }
-    for (int i = 0; i < reg->n; i++)
+    // freed slots stay behind as ABSENT holes (compacting would move entries the active pointer and the running
+    // generations hold), so the new stage takes the first hole; "full" means no hole and every slot live
+    int hole = -1;
+    for (int i = 0; i < reg->n; i++) {
+        if (reg->entry[i].state == LORA_ABSENT) {
+            if (hole < 0) hole = i;
+            continue;
+        }
         if (!strcmp(reg->entry[i].manifest.name, name)) {
             snprintf(reg->error, sizeof(reg->error), "%s", "an adapter with this name is already staged");
             return NULL;
         }
+    }
+    if (hole < 0 && reg->n >= LORA_MAX_ENTRIES) {
+        snprintf(reg->error, sizeof(reg->error), "%s", "the registry is full");
+        return NULL;
+    }
     LoraManifest m;
     if (lora_manifest_parse(&m, manifest_json, manifest_len, pool, max)) {
         snprintf(reg->error, sizeof(reg->error), "%s", m.error);
@@ -284,11 +292,271 @@ const LoraEntry* lora_stage(LoraRegistry* reg, const LoraModelInfo* model, const
     }
     memcpy(mem, bin, bin_len);
     reg->used += reserve;
-    LoraEntry* e = &reg->entry[reg->n++];
+    LoraEntry* e = hole >= 0 ? &reg->entry[hole] : &reg->entry[reg->n++];
     memset(e, 0, sizeof(*e));
     e->state = LORA_READY;
     e->manifest = m;
     e->mem = mem;
     e->reserved = reserve;
     return e;
+}
+
+// ---- part 2 (PR-04): arena, activation, plan, reference delta ----
+
+void lora_arena_init(LoraArena* a, void* base, uint64_t bytes) {
+    memset(a, 0, sizeof(*a));
+    a->base = (uint8_t*)base;
+    a->size = bytes;
+    if (bytes) {   // (one free block spanning the whole arena: allocations split it from the front)
+        a->block[0].off = 0;
+        a->block[0].bytes = bytes;
+        a->block[0].free = 1;
+        a->nblocks = 1;
+    }
+}
+
+// the engine's allocations round to 256 and so does everything here: block offsets are sums of rounded sizes, so
+// every block starts 256-aligned whatever the base's own alignment is
+static uint64_t round256(uint64_t v) { return (v + 255) & ~255ull; }
+
+void* lora_arena_alloc(LoraArena* a, uint64_t bytes) {
+    uint64_t need = round256(bytes);
+    if (!need || need > a->size) return NULL;
+    for (int i = 0; i < a->nblocks; i++) {
+        if (!a->block[i].free || a->block[i].bytes < need) continue;
+        uint64_t rest = a->block[i].bytes - need;
+        if (rest >= 256 && a->nblocks < LORA_ARENA_BLOCKS) {   // split: the front is taken, the tail stays free
+            a->block[a->nblocks].off = a->block[i].off + need;
+            a->block[a->nblocks].bytes = rest;
+            a->block[a->nblocks].free = 1;
+            a->nblocks++;
+            a->block[i].bytes = need;
+        }
+        a->block[i].free = 0;
+        a->used += a->block[i].bytes;
+        if (a->used > a->high_water) a->high_water = a->used;
+        return a->base + a->block[i].off;
+    }
+    return NULL;   // nothing fits, or the block table is full (a caller bug: more live blocks than entries)
+}
+
+void lora_arena_free(LoraArena* a, void* p) {
+    if (!p) return;
+    // the block is found by building each block's address from the base (always in-bounds arithmetic) and
+    // comparing: subtracting the caller's pointer from the base would be undefined for a foreign pointer (and
+    // the build traps exactly there — the foreign-free no-op is a real case, not an excuse)
+    int me = -1;
+    for (int i = 0; i < a->nblocks; i++)
+        if (!a->block[i].free && a->base + a->block[i].off == (uint8_t*)p) {
+            me = i;
+            break;
+        }
+    if (me < 0) return;   // never taken from here: the caller's bug, ignored (a double free stays a no-op)
+    a->block[me].free = 1;
+    a->used -= a->block[me].bytes;
+    // coalesce with the address neighbours, both sides (blocks are appended out of order as they split, so
+    // adjacency is by offset, not by position in the table)
+    for (int pass = 0; pass < 2; pass++)
+        for (int i = 0; i < a->nblocks; i++) {
+            if (i == me || !a->block[i].free) continue;
+            if (a->block[i].off + a->block[i].bytes == a->block[me].off) {   // i ends where me starts: me folds in
+                a->block[i].bytes += a->block[me].bytes;
+                a->block[me].free = 0;
+                a->block[me].bytes = 0;
+                me = i;
+            } else if (a->block[me].off + a->block[me].bytes == a->block[i].off) {   // i starts where me ends
+                a->block[me].bytes += a->block[i].bytes;
+                a->block[i].free = 0;
+                a->block[i].bytes = 0;
+            }
+        }
+    // the folded blocks are dead entries (free, zero bytes): sweep them out, or the 100 cycles would fill the
+    // table and refuse allocations that genuinely fit
+    int out = 0;
+    for (int i = 0; i < a->nblocks; i++)
+        if (a->block[i].free || a->block[i].bytes) a->block[out++] = a->block[i];
+    a->nblocks = out;
+}
+
+// fp16 little-endian -> float, the exact expansion engine.c does for its f16i weights (zero and subnormals
+// included; the importer refuses non-finite values, but the decode never assumes it)
+static float half(const uint8_t* p) {
+    uint32_t h = p[0] | ((uint32_t)p[1] << 8);
+    uint32_t sign = h & 0x8000u, exp = (h >> 10) & 0x1fu, man = h & 0x3ffu;
+    if (!exp) {
+        float v = (float)man * 5.9604644775390625e-8f;   // 2^-24
+        return sign ? -v : v;
+    }
+    uint32_t bits = (sign << 16) | ((exp + 112u) << 23) | (man << 13);
+    float out;
+    memcpy(&out, &bits, sizeof(out));
+    return out;
+}
+
+// the classes, in the order the plan's slots and the view's idx/rows/cols use
+static const char* const CLASSES[6] = {"wgu", "wdown", "wo", "wout", "wqkv", "w_in"};
+
+static int class_of(const char* module) {
+    for (int c = 0; c < 6; c++)
+        if (!strcmp(module, CLASSES[c])) return c;
+    return -1;
+}
+
+static int refuse(char* reason, size_t cap, const char* what) {
+    snprintf(reason, cap, "%s", what);
+    return -1;
+}
+
+static void lora_free_entry(LoraRegistry* reg, LoraEntry* e);   // (the activation frees a demoted, unused one)
+
+int lora_activate(LoraRegistry* reg, const char* name, const LoraView* view, char* reason, size_t cap) {
+    reason[0] = 0;
+    LoraEntry* target = NULL;
+    for (int i = 0; i < reg->n; i++)
+        if (reg->entry[i].state != LORA_ABSENT && !strcmp(reg->entry[i].manifest.name, name)) {
+            target = &reg->entry[i];
+            break;
+        }
+    if (!target) return refuse(reason, cap, "no adapter staged under this name");
+    if (target->state == LORA_ACTIVE) return 0;   // (idempotent: the request may be older than the frontier)
+    if (target->state != LORA_READY && target->state != LORA_RETIRING)
+        return refuse(reason, cap, "the adapter is not staged (ready)");
+    if (!view || !view->layers || view->layers > LORA_MAX_LAYERS)
+        return refuse(reason, cap, "the engine view is empty or too deep");
+
+    // the plan walks the staged .bin (its header was checked at staging) and binds every block to the tensor the
+    // view names; any disagreement leaves the published state untouched: this all happens before the swap
+    LoraPlan plan;
+    memset(&plan, 0, sizeof(plan));
+    plan.mem = (const uint8_t*)target->mem;
+    plan.layers = view->layers;
+    snprintf(plan.name, sizeof(plan.name), "%s", target->manifest.name);
+    for (uint32_t l = 0; l < plan.layers; l++)
+        for (int c = 0; c < 6; c++) plan.slot[l][c].off = UINT32_MAX;
+    const LoraManifest* m = &target->manifest;
+    uint64_t off = LORA_HEADER;
+    for (int t = 0; t < m->ntargets; t++) {
+        char module[LORA_MAX_MODULE];
+        uint32_t row0, row1, rank, nblocks;
+        if (off + LORA_MAX_MODULE + 16 > m->size_bytes)
+            return refuse(reason, cap, "the staged .bin ends inside a target header");
+        memcpy(module, plan.mem + off, LORA_MAX_MODULE);
+        module[LORA_MAX_MODULE - 1] = 0;
+        memcpy(&row0, plan.mem + off + 24, 4);
+        memcpy(&row1, plan.mem + off + 28, 4);
+        memcpy(&rank, plan.mem + off + 32, 4);
+        memcpy(&nblocks, plan.mem + off + 36, 4);
+        if (strcmp(module, m->target[t].module) || row0 != m->target[t].row0 || row1 != m->target[t].row1 ||
+            rank != (uint32_t)m->target[t].rank)
+            return refuse(reason, cap, "the staged .bin's target disagrees with the manifest");
+        int c = class_of(module);
+        if (c < 0) return refuse(reason, cap, "the staged .bin names a module the plan does not know");
+        if (view->idx[c] == UINT32_MAX) return refuse(reason, cap, "the model the view describes has no such matrix");
+        if (!nblocks || nblocks > plan.layers) return refuse(reason, cap, "a target's layer count is empty or past the model");
+        // the importer writes whole matrices only; wqkv is the exception whose rows are exactly q|k|v (a model
+        // whose projection carries the output-gate after v, like the 9B, keeps those gate rows base)
+        uint32_t d_in = view->cols[c], want_rows = view->rows[c];
+        if (c == 4) {   // (4 == CLASSES index of wqkv)
+            uint32_t qkv_rows = (m->fingerprint.heads + 2u * m->fingerprint.kv_heads) * m->fingerprint.head_dim;
+            if (row0 != 0 || row1 != qkv_rows || row1 > want_rows)
+                return refuse(reason, cap, "the wqkv target must cover exactly the q|k|v rows");
+        } else if (row0 != 0 || row1 != want_rows) {
+            return refuse(reason, cap, "a target's rows are not the whole matrix as the importer writes them");
+        }
+        off += 40;
+        for (uint32_t b = 0; b < nblocks; b++) {
+            if (off + 4 > m->size_bytes) return refuse(reason, cap, "the staged .bin ends inside a layer block");
+            uint32_t layer;
+            memcpy(&layer, plan.mem + off, 4);
+            if (layer >= plan.layers) return refuse(reason, cap, "a block names a layer the model does not have");
+            if (plan.slot[layer][c].off != UINT32_MAX)
+                return refuse(reason, cap, "a layer is covered twice for the same matrix");
+            uint64_t bytes = 4 + (uint64_t)2 * rank * d_in + (uint64_t)2 * (row1 - row0) * rank;
+            if (off + bytes > m->size_bytes) return refuse(reason, cap, "a block runs past the staged .bin's end");
+            LoraPlanSlot* s = &plan.slot[layer][c];
+            s->tidx = view->idx[c] + (view->layer_base[layer] - view->layer_base[0]);
+            s->off = (uint32_t)(off + 4);
+            s->y0 = row0;
+            s->y1 = row1;
+            s->rank = rank;
+            s->d_in = d_in;
+            off += bytes;
+        }
+    }
+    if (off != m->size_bytes) return refuse(reason, cap, "the staged .bin's blocks do not end where its size says");
+
+    // published: the plan is good, so a retiring target can serve again, and the old active retires — its
+    // generations hold it by refs and it frees at its last generation's end, or right away if none runs
+    if (target->state == LORA_RETIRING) target->state = LORA_READY;
+    if (reg->active && reg->active != target) {
+        LoraEntry* old = (LoraEntry*)reg->active;
+        old->state = LORA_RETIRING;
+        if (old->refs == 0) lora_free_entry(reg, old);
+    }
+    target->plan = plan;
+    target->state = LORA_ACTIVE;
+    reg->active = target;
+    return 0;
+}
+
+// the memory goes back to the allocator and the slot becomes a hole for the next stage of the same adapter (the
+// 100 cycles). Only ever called with refs == 0: a generation holding a ref keeps the memory and the plan alive.
+static void lora_free_entry(LoraRegistry* reg, LoraEntry* e) {
+    if (reg->free_fn && e->mem) reg->free_fn(reg->user, e->mem, e->reserved);
+    reg->used -= e->reserved;
+    memset(e, 0, sizeof(*e));   // state LORA_ABSENT: the hole stays, the name frees for a re-stage
+}
+
+int lora_deactivate(LoraRegistry* reg, char* reason, size_t cap) {
+    reason[0] = 0;
+    if (!reg->active) return refuse(reason, cap, "no adapter is active");
+    if (!reg->free_fn) return refuse(reason, cap, "the registry has no way to free: deactivate is refused");
+    LoraEntry* e = (LoraEntry*)reg->active;
+    reg->active = NULL;
+    e->state = LORA_RETIRING;
+    if (e->refs == 0) lora_free_entry(reg, e);   // (nothing runs with it: straight back to the arena)
+    return 0;
+}
+
+const LoraPlan* lora_generation_begin(LoraRegistry* reg) {
+    if (reg->gen) return &reg->gen->plan;   // (a generation is already open: hand the same frozen plan again)
+    if (!reg->active) return NULL;
+    LoraEntry* e = (LoraEntry*)reg->active;
+    e->refs++;
+    reg->gen = e;
+    return &e->plan;
+}
+
+void lora_generation_end(LoraRegistry* reg) {
+    if (!reg->gen) return;
+    LoraEntry* e = reg->gen;
+    reg->gen = NULL;
+    if (e->refs > 0) e->refs--;
+    if (e->state == LORA_RETIRING && e->refs == 0) lora_free_entry(reg, e);
+}
+
+const LoraPlanSlot* lora_plan_slot(const LoraPlan* plan, uint32_t layer, uint32_t tidx) {
+    if (!plan || layer >= plan->layers) return NULL;
+    const LoraPlanSlot* s = plan->slot[layer];
+    for (int c = 0; c < 6; c++)
+        if (s[c].off != UINT32_MAX && s[c].tidx == tidx) return &s[c];
+    return NULL;
+}
+
+void lora_delta_ref(const LoraPlan* plan, uint32_t layer, uint32_t tidx, const float* x, float* y) {
+    const LoraPlanSlot* s = lora_plan_slot(plan, layer, tidx);
+    if (!s) return;
+    const uint8_t* a = plan->mem + s->off;
+    const uint8_t* b = a + (uint64_t)2 * s->rank * s->d_in;
+    float dots[LORA_MAX_RANK];
+    for (uint32_t r = 0; r < s->rank; r++) {
+        float acc = 0;
+        for (uint32_t c = 0; c < s->d_in; c++) acc += half(a + 2 * ((uint64_t)r * s->d_in + c)) * x[c];
+        dots[r] = acc;
+    }
+    for (uint32_t i = 0; i < s->y1 - s->y0; i++) {
+        float acc = 0;
+        for (uint32_t r = 0; r < s->rank; r++) acc += half(b + 2 * ((uint64_t)i * s->rank + r)) * dots[r];
+        y[s->y0 + i] += acc;
+    }
 }
