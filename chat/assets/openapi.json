@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Garlic LLM API",
-    "version": "1.20",
+    "version": "1.21",
     "summary": "OpenAI-compatible chat API for Garlic LLM, running on a PlayStation 4.",
     "description": "Garlic LLM runs Qwen3.5 on the PS4's own GPU. This API speaks the OpenAI Chat Completions protocol, so existing OpenAI client libraries work by changing the base URL to http://<console-address>:8080/v1.\n\nThe API is off until it is turned on with L3 on the console's chat screen, which then shows the address.\n\nOne request runs at a time; a request sent meanwhile waits for it. While the model answers, the console's screen says so and the conversation that was on it is cleared. Circle on the controller stops the reply: the client gets what was written so far, with finish_reason \"length\".\n\nReasoning is always off. Parameters the console does not implement (for example tools, logprobs, presence_penalty) are ignored. Only n = 1 is supported.",
     "license": { "name": "MIT", "identifier": "MIT" }
@@ -86,6 +86,45 @@
             "content": {
               "application/json": {
                 "schema": { "type": "object", "properties": { "status": { "type": "string", "const": "ok" } } }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/stats": {
+      "get": {
+        "tags": ["System"],
+        "operationId": "stats",
+        "summary": "The requests' figures so far",
+        "description": "Counters and recent samples of the API requests of this session: prompt and completion tokens, seconds per request, tokens/s, tokens kept from the draft, and how the requests finished. Samples carry mean, min, max, p50 and p95 (of the most recent 512).",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "The figures so far.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ts": { "type": "number", "description": "Seconds since the counters started." },
+                    "metrics": {
+                      "type": "object",
+                      "description": "One entry per metric, e.g. api_prompt_tokens.",
+                      "additionalProperties": {
+                        "type": "object",
+                        "properties": {
+                          "count": { "type": "integer" },
+                          "mean": { "type": "number" },
+                          "min": { "type": "number" },
+                          "max": { "type": "number" },
+                          "p50": { "type": "number" },
+                          "p95": { "type": "number" }
+                        }
+                      }
+                    }
+                  }
+                }
               }
             }
           }

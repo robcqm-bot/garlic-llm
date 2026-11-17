@@ -1,0 +1,270 @@
+#!/usr/bin/env python3
+"""Benchmark client for Garlic LLM's OpenAI-compatible API (P0-01, the baseline the backlog asks to record).
+
+Runs scenarios (short prompt, long context, repetitive and unpredictable output, temperatures) against a console
+with the API on (L3), timing each request from the client: time to the first token, tokens/s, and inter-token
+latency. Exact token counts come from the deltas of GET /v1/stats (the API's own counters; PR-00); without the
+endpoint, they are estimated from the stream's events and the report says so.
+
+Every figure in the report is a measurement of the client side (Medido, cliente); engine-internal figures
+(prefill, draft acceptance) are not visible here and stay to the console's log and /v1/stats.
+
+Run: python pc/bench.py --base-url http://192.168.1.5:8080 [--runs 5] [--scenarios short,long] [--key K]
+     [--out report.json] [--selftest]   (the selftest runs the harness against a local stub of the API)
+"""
+
+import argparse
+import json
+import statistics
+import sys
+import threading
+import time
+import urllib.request
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+# The backlog's minimum matrix (section 4.4): short and long prompts, predictable and unpredictable output, and
+# two temperatures. max_tokens keeps every run in the tens of seconds on a console.
+SCENARIOS = {
+    "short": dict(prompt="Hello! How are you today?", max_tokens=64, temperature=0.7),
+    "long_context": dict(prompt="Read this text and then answer. " + ("The quick brown fox jumps over the lazy dog. " * 120)
+                         + "\n\nHow many times does the word fox appear? Answer with one word.", max_tokens=32,
+                         temperature=0.0),
+    "repetitive": dict(prompt="Count from one to sixty, one number per line.", max_tokens=192, temperature=0.0),
+    "unpredictable": dict(prompt="Write four varied sentences about unrelated things.", max_tokens=160,
+                          temperature=1.3),
+    "code": dict(prompt="Write a Python function that reverses each word of a sentence. Only the function.",
+                 max_tokens=160, temperature=0.2),
+}
+
+
+def http_json(base_url, path, key=None, timeout=30):
+    req = urllib.request.Request(base_url.rstrip("/") + path)
+    if key:
+        req.add_header("Authorization", f"Bearer {key}")
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        return json.loads(r.read().decode("utf-8"))
+
+
+def read_stats(base_url, key=None):
+    try:
+        return http_json(base_url, "/v1/stats", key)
+    except Exception:
+        return None
+
+
+def stats_counter(stats, name):
+    try:
+        return int(stats["metrics"][name]["count"])
+    except (KeyError, TypeError):
+        return None
+
+
+def stream_chat(base_url, body, key=None, timeout=600):
+    """One streamed chat request; returns (events, ttft_seconds, finish, error). An event is (t, text)."""
+    req = urllib.request.Request(base_url.rstrip("/") + "/v1/chat/completions",
+                                 data=json.dumps(body).encode("utf-8"),
+                                 headers={"Content-Type": "application/json",
+                                          **({"Authorization": f"Bearer {key}"} if key else {})})
+    events, t0, ttft, finish, error = [], time.perf_counter(), None, None, None
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        for raw in r:
+            line = raw.decode("utf-8").strip()
+            if not line.startswith("data: "):
+                continue
+            payload = line[6:]
+            if payload == "[DONE]":
+                break
+            chunk = json.loads(payload)
+            delta = chunk.get("choices", [{}])[0].get("delta", {})
+            if delta.get("content"):
+                t = time.perf_counter()
+                if ttft is None:
+                    ttft = t - t0
+                events.append((t, delta["content"]))
+            fr = chunk.get("choices", [{}])[0].get("finish_reason")
+            if fr:
+                finish = fr
+            if chunk.get("error"):
+                error = chunk["error"].get("message", "unknown error")
+    return events, ttft, finish, error
+
+
+def run_once(base_url, name, sc, key=None):
+    """One timed request; the figures are the client's measurements of that request."""
+    body = {"messages": [{"role": "user", "content": sc["prompt"]}], "max_tokens": sc["max_tokens"],
+            "temperature": sc["temperature"], "stream": True}
+    before = read_stats(base_url, key)
+    t0 = time.perf_counter()
+    events, ttft, finish, error = stream_chat(base_url, body, key)
+    wall = time.perf_counter() - t0
+    after = read_stats(base_url, key)
+    exact = (stats_counter(after, "api_completion_tokens") is not None and before is not None
+             and stats_counter(before, "api_completion_tokens") is not None)
+    tokens = (stats_counter(after, "api_completion_tokens") - stats_counter(before, "api_completion_tokens")
+              if exact else len(events))
+    gaps = [events[i][0] - events[i - 1][0] for i in range(1, len(events))]
+    return dict(scenario=name, wall=round(wall, 3), ttft=round(ttft, 3) if ttft is not None else None,
+                tokens=tokens, tokens_per_second=round(tokens / wall, 2) if wall > 0 and tokens else None,
+                inter_token_p50=round(statistics.median(gaps) * 1000, 1) if len(gaps) > 2 else None,
+                inter_token_p95=round(percentile([g * 1000 for g in gaps], 95), 1) if len(gaps) > 2 else None,
+                finish_reason=finish, error=error, exact_tokens=exact)
+
+
+def percentile(values, p):
+    """Nearest-rank percentile, the same rule telemetry.c uses, of a list of numbers."""
+    if not values:
+        return None
+    v = sorted(values)
+    i = int(len(v) * p / 100.0 + 0.999999) - 1
+    return v[max(0, min(i, len(v) - 1))]
+
+
+def summarize(runs):
+    ok = [r for r in runs if not r["error"]]
+    cols = ("wall", "ttft", "tokens_per_second", "inter_token_p50", "inter_token_p95")
+    out = {"runs": len(runs), "errors": len(runs) - len(ok)}
+    for c in cols:
+        vals = [r[c] for r in ok if r[c] is not None]
+        if vals:
+            out[c] = dict(median=round(statistics.median(vals), 3), p95=round(percentile(vals, 95), 3),
+                          min=round(min(vals), 3), max=round(max(vals), 3))
+    return out
+
+
+def bench(base_url, runs, names, key=None, out=None):
+    stats = read_stats(base_url, key)
+    report = dict(meta=dict(base_url=base_url, started=time.strftime("%Y-%m-%d %H:%M:%S"),
+                            model=(http_json(base_url, "/v1/models", key).get("data") or [{}])[0].get("id"),
+                            stats_endpoint=bool(stats), evidence="Medido (cliente)"), scenarios={})
+    names = names or list(SCENARIOS)
+    for name in names:
+        sc = SCENARIOS[name]
+        print(f"[{name}] {runs} runs of up to {sc['max_tokens']} tokens...", flush=True)
+        runs_r = [run_once(base_url, name, sc, key) for _ in range(runs)]
+        report["scenarios"][name] = dict(runs=runs_r, summary=summarize(runs_r))
+        s = report["scenarios"][name]["summary"]
+        tps = s.get("tokens_per_second", {}).get("median")
+        print(f"[{name}] median {tps if tps is not None else '?'} tokens/s"
+              f", ttft {s.get('ttft', {}).get('median', '?')} s, errors {s['errors']}", flush=True)
+    if out:
+        with open(out, "w", encoding="utf-8") as f:
+            json.dump(report, f, indent=1)
+        print("report:", out)
+    return report
+
+
+# ---- the selftest's stub of the API (the harness is checked against it, without a console) -------------------------
+
+class Stub(BaseHTTPRequestHandler):
+    """A minimal stand-in: streamed replies one token (word) at a time, a /v1/stats that counts, non-stream too."""
+
+    def log_message(self, *a):   # (quiet)
+        pass
+
+    def _auth(self):
+        return True   # (no key in the stub)
+
+    def do_GET(self):
+        if self.path == "/v1/stats":
+            body = json.dumps(dict(ts=0.0, metrics={
+                "api_completion_tokens": {"count": Stub.tokens_served},
+                "api_prompt_tokens": {"count": Stub.prompts_served}})).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+        elif self.path == "/v1/models":
+            body = b'{"data":[{"id":"Stub-9B"}]}'
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+        else:
+            self.send_error(404)
+
+    def do_POST(self):
+        if self.path != "/v1/chat/completions":
+            self.send_error(404)
+            return
+        n = int(self.headers.get("Content-Length", 0))
+        body = json.loads(self.rfile.read(n))
+        words = ("".join(chr((i % 26) + 97) + " " for i in range(body.get("max_tokens", 16)))).split()
+        Stub.prompts_served += 1
+        self.send_response(200)
+        if body.get("stream"):
+            self.send_header("Content-Type", "text/event-stream")
+            self.end_headers()
+            self.wfile.write(b'data: {"id":"c","object":"chat.completion.chunk","created":1,"model":"Stub-9B",'
+                             b'"choices":[{"index":0,"delta":{"role":"assistant"},"finish_reason":null}]}\n\n')
+            for w in words:
+                self.wfile.write(b"data: " + json.dumps(dict(id="c", object="chat.completion.chunk", created=1,
+                                                             model="Stub-9B",
+                                                             choices=[dict(index=0, delta=dict(content=w + " "),
+                                                                            finish_reason=None)])
+                                                    ).encode() + b"\n\n")
+                self.wfile.flush()
+                Stub.tokens_served += 1
+                time.sleep(0.002)
+            self.wfile.write(b'data: {"id":"c","object":"chat.completion.chunk","created":1,"model":"Stub-9B",'
+                             b'"choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n')
+        else:
+            Stub.tokens_served += len(words)
+            text = " ".join(words)
+            payload = dict(id="c", object="chat.completion", created=1, model="Stub-9B",
+                           choices=[dict(index=0, message=dict(role="assistant", content=text), finish_reason="stop")],
+                           usage=dict(prompt_tokens=5, completion_tokens=len(words), total_tokens=5 + len(words)))
+            payload = json.dumps(payload).encode()
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(payload)))
+            self.end_headers()
+            self.wfile.write(payload)
+
+
+Stub.tokens_served = 0
+Stub.prompts_served = 0
+
+
+def selftest():
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Stub)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    url = f"http://127.0.0.1:{server.server_address[1]}"
+    report = bench(url, runs=2, names=["short", "repetitive"], out=None)
+    server.shutdown()
+    ok = True
+    for name in ("short", "repetitive"):
+        s = report["scenarios"][name]["summary"]
+        ok &= s["runs"] == 2 and s["errors"] == 0
+    # exact figures: each run of "short" (64 tokens) and "repetitive" (192) served that many stub tokens
+    shorts = [r["tokens"] for r in report["scenarios"]["short"]["runs"]]
+    reps = [r["tokens"] for r in report["scenarios"]["repetitive"]["runs"]]
+    ok &= shorts == [64, 64] and reps == [192, 192]
+    ok &= report["meta"]["stats_endpoint"] is True
+    ok &= all(r["inter_token_p50"] is not None for rs in report["scenarios"].values() for r in rs["runs"])
+    print("SELFTEST", "PASS" if ok else "FAIL")
+    return 0 if ok else 1
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--base-url", help="the API's base URL, e.g. http://192.168.1.5:8080")
+    ap.add_argument("--runs", type=int, default=5, help="requests per scenario (default 5; the backlog asks >=30 for A/B)")
+    ap.add_argument("--scenarios", help="comma-separated subset of: " + ",".join(SCENARIOS))
+    ap.add_argument("--key", help="API key if the console has one (/data/garlic_api_key.txt)")
+    ap.add_argument("--out", help="write the JSON report here")
+    ap.add_argument("--selftest", action="store_true", help="run the harness against a local stub of the API")
+    args = ap.parse_args()
+    if args.selftest:
+        sys.exit(selftest())
+    if not args.base_url:
+        ap.error("--base-url is required (or --selftest)")
+    names = [n.strip() for n in args.scenarios.split(",")] if args.scenarios else None
+    for n in names or []:
+        if n not in SCENARIOS:
+            ap.error(f"unknown scenario {n}; pick from {', '.join(SCENARIOS)}")
+    bench(args.base_url, args.runs, names, args.key, args.out)
+
+
+if __name__ == "__main__":
+    main()

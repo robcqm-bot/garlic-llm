@@ -8,6 +8,10 @@
 static uint32_t api_ids[16384];   // the prompt of a job (byte-level tokens: at most one per byte of text)
 #define API_MAX_TEXT 15000        // bytes of message text a request may carry (the prompt must fit api_ids)
 
+// Figures of the requests so far (P0-01): they go into api_tel (declared by the context around this include, as
+// eng and the rest are; telemetry.h comes with it), which GET /v1/stats serves and the log gets as one JSON line
+// per request. Nothing here is console-bound: the test gives api_tel a plain one of its own.
+
 // How many bytes at the start of p (n) are whole UTF-8 characters (the rest waits for the next token).
 static size_t api_utf8_whole(const uint8_t* p, size_t n) {
     size_t i = n;
@@ -149,7 +153,7 @@ static void api_job(ApiJob* job) {
     Sb text, pend;   // the reply (all of it), and the bytes of the last tokens not yet a whole character
     sb_init(&text);
     sb_init(&pend);
-    int produced = 0, stopped = 0;
+    int produced = 0, stopped = 0, kept = 0;   // kept: tokens a step wrote from the MTP head's draft
     const char* finish = "length";
     // The tokens to write: the one a step drew, after those it kept from the MTP head's draft (the model has read
     // these already). Without the head a step is one token.
@@ -205,12 +209,29 @@ static void api_job(ApiJob* job) {
             break;
         }
         pos += 1 + ne;
+        kept += ne;
         q[ne] = next_token;
         nq = ne + 1, iq = 0;
     }
     double dt = now() - t0;
     say("api: %d tokens in %.1f s (%.1f tokens/s), %s", produced, dt, dt > 0 ? produced / dt : 0.0,
         error ? "engine error" : stopped ? "stopped on the console" : finish);
+    telemetry_add(&api_tel, "api_prompt_tokens", (uint64_t)n);
+    telemetry_add(&api_tel, "api_completion_tokens", (uint64_t)produced);
+    telemetry_add(&api_tel, "api_spec_kept", (uint64_t)kept);
+    if (dt > 0) {
+        telemetry_record(&api_tel, "api_tokens_per_second", produced / dt);
+        telemetry_record(&api_tel, "api_wall_seconds", dt);
+    }
+    telemetry_add(&api_tel, error ? "api_finish_error" : stopped ? "api_finish_stopped"
+                                              : finish[0] == 's' ? "api_finish_stop"
+                                                                 : "api_finish_length",
+                  1);
+    Sb line;   // one JSON line for the log (ps4ai_log.txt), the same object GET /v1/stats serves
+    sb_init(&line);
+    telemetry_json_line(&api_tel, &line);
+    say("%s", line.p && !line.oom ? line.p : "");
+    sb_free(&line);
 
     if (streamed) {
         if (!client_gone && !error) {

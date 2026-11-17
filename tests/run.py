@@ -1,0 +1,82 @@
+#!/usr/bin/env python3
+"""Runs the host tests (the ones whose headers document their build line): every tests/*_test.c is compiled with
+its sources and executed; the exit code says whether all of them passed. The compiler is looked up in toolchain/
+(zig, as build_chat.py uses) and then on the PATH (gcc, clang). Address/UB sanitizers are used where the compiler
+supports them (not on Windows, where zig cc has no ASan).
+
+Run: python tests/run.py [--compiler PATH] [--no-san]
+"""
+
+import argparse
+import os
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+BUILD = ROOT / "build"
+
+# one entry per test: the file, the sources it needs (as its header documents), and the C standard it wants
+TESTS = [
+    ("api_proto_test.c", ["chat/api_proto.c"], "c99"),
+    ("api_run_test.c", ["chat/api_proto.c", "chat/telemetry.c"], "gnu99"),
+    ("telemetry_test.c", ["chat/telemetry.c", "chat/api_proto.c"], "c99"),
+]
+
+
+def find_compiler(arg):
+    if arg:
+        return arg
+    zig = ROOT / "toolchain" / "zig" / ("zig.exe" if os.name == "nt" else "zig")
+    if zig.exists():
+        return str(zig)
+    for name in ("gcc", "clang"):
+        found = shutil.which(name)
+        if found:
+            return found
+    sys.exit("no compiler: put zig in toolchain/zig/ (see README, Build from source) or pass --compiler")
+
+
+def is_zig(compiler):
+    return Path(compiler).stem == "zig"
+
+
+def run_one(compiler, test, sources, std, san):
+    """Compiles and runs one test; returns (ok, note). Sanitizers are dropped if the compiler rejects them."""
+    exe = BUILD / (Path(test).stem + (".exe" if os.name == "nt" else ""))
+    base = [compiler] if not is_zig(compiler) else [compiler, "cc"]
+    for flags in (["-fsanitize=address,undefined"], []) if san else ([],):
+        cmd = [*base, f"-std={std}", "-Wall", "-Wextra", "-g", "-I", str(ROOT / "chat"), *flags,
+               str(ROOT / "tests" / test), *[str(ROOT / s) for s in sources], "-o", str(exe)]
+        r = subprocess.run(cmd, capture_output=True, text=True)
+        if r.returncode == 0:
+            break
+    else:
+        return False, "compile failed:\n" + (r.stderr.strip() or r.stdout.strip())
+    r = subprocess.run([str(exe)], capture_output=True, text=True)
+    note = (r.stdout + r.stderr).strip().replace("\n", " | ")
+    return r.returncode == 0, note or "(no output)"
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--compiler")
+    ap.add_argument("--no-san", action="store_true", help="compile without -fsanitize=address,undefined")
+    args = ap.parse_args()
+    compiler = find_compiler(args.compiler)
+    # zig cc rejects its sanitizers on Windows targets; start without them there
+    san = not args.no_san and os.name != "nt"
+    BUILD.mkdir(exist_ok=True)
+    print(f"compiler: {compiler}")
+    failed = 0
+    for test, sources, std in TESTS:
+        ok, note = run_one(compiler, test, sources, std, san)
+        print(f"{'PASS' if ok else 'FAIL'}  {test}  ({note})")
+        failed += not ok
+    print(f"{len(TESTS) - failed}/{len(TESTS)} tests passed")
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

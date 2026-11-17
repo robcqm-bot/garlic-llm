@@ -29,6 +29,7 @@
 #include "api.h"
 #include "api_proto.h"
 #include "engine.h"
+#include "telemetry.h"
 #include "tokenizer.h"
 #include "pyrun.h"
 #include "ui.h"
@@ -1879,12 +1880,32 @@ static void api_chat_end(void) {
 #endif
 }
 
+// GET /v1/stats (api.c serves it): the requests' figures so far. The server thread reads api_tel while the main
+// thread records into it, so every read and write goes through a mutex of its own.
+static OrbisPthreadMutex tel_mu;
+static Telemetry api_tel;
+
+static void tel_lock(void* user) {
+    (void)user;
+    scePthreadMutexLock(&tel_mu);
+}
+
+static void tel_unlock(void* user) {
+    (void)user;
+    scePthreadMutexUnlock(&tel_mu);
+}
+
+void api_stats_json(Sb* out) { telemetry_json(&api_tel, out); }
+
 #include "api_run.inc"   // the OpenAI-compatible API's jobs on the model (api.c serves the requests)
 
 int main(void) {
     if (rename(LOG_FILE, LOG_PREV)) unlink(LOG_FILE);   // the last log of this app is kept, as LOG_PREV
     say("starting");
     boot_report();
+    scePthreadMutexInit(&tel_mu, NULL, "garlic_tel");
+    telemetry_set_clock(&api_tel, now);   // (now(): the TSC in seconds, the same clock the requests are timed with)
+    telemetry_set_lock(&api_tel, tel_lock, tel_unlock, NULL);
     sceSysmoduleLoadModule(ORBIS_SYSMODULE_IME_DIALOG);
     sceCommonDialogInitialize();
     sceUserServiceInitialize(NULL);

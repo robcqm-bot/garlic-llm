@@ -7,6 +7,8 @@
 
 #include <stddef.h>
 
+#include "api_proto.h"   // Sb (api_stats_json writes the figures with it)
+
 #define API_PORT 8080
 
 typedef struct ApiJob {
@@ -31,5 +33,8 @@ int api_send(int fd, const char* p, size_t n);
 // The model's name as the API reports it.
 void api_set_model(const char* name);
 const char* api_model(void);
+// GET /v1/stats: the session's figures so far (telemetry.h: counters and recent samples of the API's requests)
+// as one JSON object. main.c provides it; the server thread reads it between requests.
+void api_stats_json(Sb* out);
 
 #endif

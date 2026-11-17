@@ -207,6 +207,12 @@ static void handle(int fd) {
         sb_free(&s);
     } else if (!strcmp(req.method, "GET") && !strcmp(req.path, "/health")) {
         reply(fd, 200, "OK", "application/json", "{\"status\":\"ok\"}", 15);
+    } else if (!strcmp(req.method, "GET") && !strcmp(req.path, "/v1/stats")) {
+        Sb s;
+        sb_init(&s);
+        api_stats_json(&s);
+        reply(fd, 200, "OK", "application/json", s.p && !s.oom ? s.p : "{}", s.p && !s.oom ? s.n : 2);
+        sb_free(&s);
     } else if (!strcmp(req.method, "GET") && (!strcmp(req.path, "/openapi.json") || !strcmp(req.path, "/"))) {
         size_t n = 0;
         uint8_t* spec = read_all(API_ASSETS "/openapi.json", &n);

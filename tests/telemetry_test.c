@@ -1,0 +1,134 @@
+// Host tests for chat/telemetry.c (the benchmark and observability registry, P0-01).
+// Build and run: gcc -std=c99 -Wall -Wextra -g -fsanitize=address,undefined -I chat tests/telemetry_test.c chat/telemetry.c chat/api_proto.c -o build/telemetry_test && build/telemetry_test
+#include <math.h>
+#include <stdio.h>
+#include <string.h>
+
+#include "telemetry.h"
+
+static int fails, checks;
+#define CHECK(c)                                                              \
+    do {                                                                      \
+        checks++;                                                             \
+        if (!(c)) {                                                           \
+            fails++;                                                          \
+            printf("FAIL %s:%d: %s\n", __FILE__, __LINE__, #c);               \
+        }                                                                     \
+    } while (0)
+
+static double fake_clock(void) {
+    static double t;
+    return t += 1.0;   // one second per call, so ts is deterministic
+}
+
+static int contains(const char* hay, const char* needle) { return strstr(hay, needle) != NULL; }
+
+static void test_counters(void) {
+    static Telemetry t;   // (static: Telemetry is ~128 KiB, too big for a test stack)
+    telemetry_init(&t);
+    telemetry_set_clock(&t, fake_clock);
+    telemetry_add(&t, "api_prompt_tokens", 27);
+    telemetry_add(&t, "api_prompt_tokens", 5);
+    telemetry_add(&t, "api_spec_kept", 3);
+    Sb s;
+    sb_init(&s);
+    telemetry_json(&t, &s);
+    CHECK(s.p && contains(s.p, "\"api_prompt_tokens\":{\"count\":32}"));
+    CHECK(contains(s.p, "\"api_spec_kept\":{\"count\":3}"));
+    sb_free(&s);
+}
+
+static void test_samples_and_percentiles(void) {
+    static Telemetry t;
+    telemetry_init(&t);
+    telemetry_set_clock(&t, fake_clock);
+    // 100 samples 1..100: p50 = 50, p95 = 95 (nearest-rank on a whole window)
+    for (int i = 1; i <= 100; i++) telemetry_record(&t, "api_wall_seconds", (double)i);
+    Sb s;
+    sb_init(&s);
+    telemetry_json(&t, &s);
+    CHECK(s.p && contains(s.p, "\"count\":100"));
+    CHECK(contains(s.p, "\"mean\":50.5"));
+    CHECK(contains(s.p, "\"min\":1"));
+    CHECK(contains(s.p, "\"max\":100"));
+    CHECK(contains(s.p, "\"p50\":50"));
+    CHECK(contains(s.p, "\"p95\":95"));
+    sb_free(&s);
+}
+
+static void test_ring_window(void) {
+    static Telemetry t;
+    telemetry_init(&t);
+    telemetry_set_clock(&t, fake_clock);
+    // past TELEMETRY_WINDOW samples the percentiles must come from the most recent ones only
+    for (int i = 0; i < TELEMETRY_WINDOW + 10; i++) telemetry_record(&t, "m", i < 10 ? 1000.0 : (double)(i - 9));
+    Sb s;
+    sb_init(&s);
+    telemetry_json(&t, &s);
+    // min/max cover everything since the reset (ten 1000s, then 1..512); the window holds the last 512 samples
+    // (values 1..512), so the percentiles no longer see the 1000s
+    CHECK(s.p && contains(s.p, "\"min\":1,"));
+    CHECK(contains(s.p, "\"max\":1000"));
+    CHECK(!contains(s.p, "\"p50\":1000"));
+    sb_free(&s);
+}
+
+static void test_reset_and_empty(void) {
+    static Telemetry t;
+    telemetry_init(&t);
+    telemetry_set_clock(&t, fake_clock);
+    Sb s;
+    sb_init(&s);
+    telemetry_json(&t, &s);
+    CHECK(s.p && !strcmp(s.p, "{\"ts\":1.000,\"metrics\":{}}"));
+    sb_free(&s);
+    telemetry_record(&t, "x", 1.0);
+    telemetry_reset(&t);
+    sb_init(&s);
+    telemetry_json(&t, &s);
+    // (the reset restarted the clock: ts counts from it, whatever came before)
+    CHECK(!strcmp(s.p, "{\"ts\":1.000,\"metrics\":{}}"));
+    sb_free(&s);
+}
+
+static void test_json_line(void) {
+    static Telemetry t;
+    telemetry_init(&t);
+    telemetry_set_clock(&t, fake_clock);
+    telemetry_add(&t, "c", 1);
+    Sb s;
+    sb_init(&s);
+    telemetry_json_line(&t, &s);
+    CHECK(s.p && s.n > 0 && s.p[s.n - 1] == '\n');
+    CHECK(contains(s.p, "\"ts\":"));
+    CHECK(contains(s.p, "\"c\":{\"count\":1}"));
+    sb_free(&s);
+}
+
+static void test_registry_full(void) {
+    static Telemetry t;
+    telemetry_init(&t);
+    telemetry_set_clock(&t, fake_clock);
+    char name[16];
+    for (int i = 0; i < TELEMETRY_MAX_METRICS + 3; i++) {
+        snprintf(name, sizeof(name), "m%d", i);
+        telemetry_add(&t, name, 1);
+    }
+    Sb s;
+    sb_init(&s);
+    telemetry_json(&t, &s);
+    CHECK(s.p && contains(s.p, "\"m0\"") && contains(s.p, "\"m31\""));
+    CHECK(!contains(s.p, "\"m32\""));   // a full registry drops, never corrupts
+    sb_free(&s);
+}
+
+int main(void) {
+    test_counters();
+    test_samples_and_percentiles();
+    test_ring_window();
+    test_reset_and_empty();
+    test_json_line();
+    test_registry_full();
+    printf("%d checks, %d failed\n", checks, fails);
+    return fails != 0;
+}

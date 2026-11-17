@@ -106,7 +106,7 @@ curl http://192.168.1.5:8080/v1/chat/completions \
   -d '{"messages":[{"role":"user","content":"Hello"}],"max_tokens":128}'
 ```
 
-- `GET /v1/models`, `POST /v1/chat/completions` (`stream: true` for server-sent events), `GET /health`.
+- `GET /v1/models`, `POST /v1/chat/completions` (`stream: true` for server-sent events), `GET /health`, `GET /v1/stats` (the session's figures: prompt and completion tokens, tokens/s, seconds per request).
 - The OpenAPI 3.1 description is at `GET /openapi.json` (also in [`chat/assets/openapi.json`](chat/assets/openapi.json)).
 - Replies are generated the way the chat generates its own, speculative decoding included.
 - One request runs at a time, and the chat screen is busy while it does: it says that a request is being answered, and ○ stops the reply (the client gets what was written so far, with `finish_reason: "length"`). Requests wait while the keyboard, voice mode or a Python program is open.
@@ -164,7 +164,20 @@ The scripts that made them from the original checkpoints are in `pc/`, and each 
 | `chat/py/` | MicroPython and its port to the console |
 | `shaders/` | The GPU kernels |
 | `pc/` | Converters for the models, reference implementations in NumPy, and the scripts that build the app's data files |
+| `tests/` | Host tests for the parts of `chat/` that have no console calls, and `run.py` to run them all |
 | `build_chat.py` | Builds the PKG |
+
+**Host tests.** The protocol and telemetry code runs anywhere, and its tests do too:
+
+```bash
+python tests/run.py
+```
+
+`pc/bench.py` measures a console from outside (time to the first token, tokens/s, inter-token latency) over the API, once it is on:
+
+```bash
+python pc/bench.py --base-url http://192.168.1.5:8080 --runs 5 --out report.json
+```
 
 ## Troubleshooting
 

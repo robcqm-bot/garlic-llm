@@ -1,7 +1,7 @@
 // Host test for chat/api_run.inc (the API's model side), with a mock engine and tokenizer, so the job logic runs
 // without the PS4. The real file is included as main.c includes it. Every test runs twice: one token per step
 // (engine_run), and several per step as with the MTP head (engine_spec_step).
-// Build and run: gcc -std=gnu99 -Wall -Wextra -g -fsanitize=address,undefined -I chat tests/api_run_test.c chat/api_proto.c -o build/api_run_test && build/api_run_test
+// Build and run: gcc -std=gnu99 -Wall -Wextra -g -fsanitize=address,undefined -I chat tests/api_run_test.c chat/api_proto.c chat/telemetry.c -o build/api_run_test && build/api_run_test
 #include <stdarg.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -11,6 +11,7 @@
 
 #include "api.h"
 #include "api_proto.h"
+#include "telemetry.h"
 
 // ---- mock model and tokenizer ----------------------------------------------------------------------------------------
 #define IM_START 1000u
@@ -68,7 +69,10 @@ const char* api_model(void) { return "Qwen3.5-9B"; }
 static void say(const char* fmt, ...) {
     (void)fmt;
 }
-static double now(void) { return 0; }
+static double now_t;
+static double now(void) { return now_t += 0.5; }   // (a fake clock: the request's figures come out nonzero)
+// main.c owns api_tel (its clock and mutex); the tests give it a plain one (api_run.inc uses it as it is)
+static Telemetry api_tel;
 static void api_chat_begin(void) { chat_begun++, msgs_cleared++; }   // (the real one clears the conversation)
 static void api_chat_reply(void) { chat_replies++; }
 static int api_chat_step(int produced) { return stop_at >= 0 && produced >= stop_at; }
@@ -172,6 +176,7 @@ static void run_job(const char* body, const uint32_t* sc, int sc_len) {
     script_k = 0;
     engine_calls = 0;
     fed = 0;
+    telemetry_init(&api_tel);   // (a fresh registry per job, so its counters assert exactly)
     ApiJob job;
     memset(&job, 0, sizeof(job));
     job.body = (char*)body;
@@ -197,6 +202,16 @@ static void test_completion(void) {
     CHECK(strstr(wire, "\"prompt_tokens\":27") != NULL);
     CHECK(strstr(wire, "\"completion_tokens\":4") != NULL);
     CHECK(pos == 0 && msgs_cleared >= 1);
+    // the telemetry of the request (P0-01): what GET /v1/stats serves and the log line carries
+    Sb stats;
+    sb_init(&stats);
+    telemetry_json(&api_tel, &stats);
+    CHECK(stats.p && strstr(stats.p, "\"api_prompt_tokens\":{\"count\":27}") != NULL);
+    CHECK(strstr(stats.p, "\"api_completion_tokens\":{\"count\":4}") != NULL);
+    CHECK(strstr(stats.p, "\"api_wall_seconds\":{\"count\":1") != NULL);
+    CHECK(strstr(stats.p, "\"api_tokens_per_second\":{\"count\":1") != NULL);
+    CHECK(strstr(stats.p, "\"api_finish_stop\":{\"count\":1}") != NULL);
+    sb_free(&stats);
 }
 
 static void test_length(void) {
