@@ -20,7 +20,7 @@ Reglas del backlog que este diseño materializa:
 |---|---|
 | `chat/firewall.h/.c` | Motor: carga de política, decisión, cuota, redacción, línea de auditoría |
 | `tests/firewall_test.c` | Tests de host (parsing, orden, wildcards, default-deny, cuota, redacción, JSONL) |
-| `chat/main.c` | Carga de `/data/garlic_firewall.txt` al arranque (si existe) + métricas `fw_allowed`/`fw_denied` en `/v1/stats` |
+| `chat/main.c` | Carga de `/data/garlic_firewall.txt` al arranque (si existe; sin archivo o vacío = todo denegado). Las métricas `fw_allowed`/`fw_denied` en `/v1/stats` llegan con el primer consumidor real de `fw_check` (P2-03/P2-04), no en este PR |
 | `chat/assets/openapi.json` | Métricas nuevas documentadas |
 
 ## 3. Política: `/data/garlic_firewall.txt`
@@ -52,13 +52,16 @@ typedef struct { int allow; int rule; char reason[80]; } FwDecision;   // rule: 
 int        fw_load(Fw* fw, const char* text);            // 0 = política válida; <0 = inválida (fw->error)
 FwDecision fw_check(Fw* fw, const char* user, const char* capability, const char* target);
 size_t     fw_redact(const Fw* fw, char* text, size_t n); // quita los patrones `redact` de text (in situ)
-void       fw_decision_json(Sb* out, const FwDecision*, const char* user, const char* capability,
-                            const char* target);          // una línea JSONL para el audit log
+void       fw_decision_json(Sb* out, const Fw* fw, const FwDecision*, const char* user,
+                            const char* capability, const char* target);
+                                                          // una línea JSONL completa (con 
+) para el audit log
 ```
 
-- `fw_check` es **pura**: mismas entradas → misma salida (test de 1000 llamadas). Cero dependencias del modelo o de la UI.
+- `fw_check` es **determinista**: mismas entradas → misma salida (test de 1000 llamadas), con la excepción declarada de los contadores de cuota — la misma llamada tras los mismos gastos da la misma decisión. Cero dependencias del modelo o de la UI.
 - Flujo obligatorio del llamador (se documentará en `firewall.h`): `fw_check` → si allow, `fw_redact` sobre lo que vaya a salir → `fw_decision_json` al audit log → métrica `fw_allowed`/`fw_denied`.
-- **Audit log:** `/data/garlic_audit.txt`, append-only, una línea JSONL por decisión (`{"ts":…,"allow":…,"rule":…,"user":…,"capability":…,"target":…}` — el mismo formato JSONL de `telemetry`). Nunca se reescribe ni se rota desde el código.
+- **Audit log:** `/data/garlic_audit.txt`, append-only, una línea JSONL completa (con `
+`) por decisión (`{"ts":…,"allow":…,"rule":…,"user":…,"capability":…,"target":…,"reason":…}` — el mismo formato JSONL de `telemetry`), validada en los tests con el parser JSON del propio proyecto. Nunca se reescribe ni se rota desde el código.
 
 ## 5. Redacción (v1, honesta)
 

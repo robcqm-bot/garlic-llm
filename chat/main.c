@@ -29,6 +29,7 @@
 #include "api.h"
 #include "api_proto.h"
 #include "engine.h"
+#include "firewall.h"
 #include "telemetry.h"
 #include "tokenizer.h"
 #include "pyrun.h"
@@ -1802,6 +1803,29 @@ static void api_label(void) {
     else api_chip[0] = 0;
 }
 
+// The semantic firewall (P0-03): its policy loads once, if there is one; without it every capability stays
+// denied. Nothing calls fw_check yet (the console has no outbound paths to guard): the gate is in place for
+// P2-03's tools and P2-04's sidecar, which will not be able to skip it.
+#define FW_FILE "/data/garlic_firewall.txt"
+
+static Fw firewall;
+
+static void fw_config(void) {
+    fw_set_clock(&firewall, now);
+    size_t n = 0;
+    char* text = (char*)read_all(FW_FILE, &n);
+    if (!text || !n) {   // (no file, or a zero-byte one: both are a policy that allows nothing)
+        fw_load(&firewall, "");
+        say("firewall: no %s (or it is empty): every capability stays denied", FW_FILE);
+        return;
+    }
+    if (fw_load(&firewall, text))
+        say("firewall: %s; until it is fixed, everything stays denied", firewall.error);
+    else
+        say("firewall: %d rules, %d redact patterns", firewall.nrules, firewall.nredact);
+    free(text);
+}
+
 static void api_config(void) {
     size_t sz = 0;
     char* f = (char*)read_all(API_FILE, &sz);
@@ -1909,6 +1933,7 @@ int main(void) {
     scePthreadMutexInit(&tel_mu, NULL, "garlic_tel");
     telemetry_set_clock(&api_tel, now);   // (now(): the TSC in seconds, the same clock the requests are timed with)
     telemetry_set_lock(&api_tel, tel_lock, tel_unlock, NULL);
+    fw_config();
     sceSysmoduleLoadModule(ORBIS_SYSMODULE_IME_DIALOG);
     sceCommonDialogInitialize();
     sceUserServiceInitialize(NULL);

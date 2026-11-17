@@ -22,6 +22,7 @@ TESTS = [
     ("api_proto_test.c", ["chat/api_proto.c"], "c99"),
     ("api_run_test.c", ["chat/api_proto.c", "chat/telemetry.c"], "gnu99"),
     ("telemetry_test.c", ["chat/telemetry.c", "chat/api_proto.c"], "c99"),
+    ("firewall_test.c", ["chat/firewall.c", "chat/api_proto.c"], "c99"),
 ]
 
 
