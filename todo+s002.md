@@ -69,6 +69,7 @@ Igual que en s001 (ver `todo+s001.md` §A): Garlic LLM, homebrew PS4 con Qwen3.5
 
 ## G. Checklist del próximo sprint (s003)
 
+0. **Entorno (desde s002):** copia de trabajo `D:\GarlicLLM\garlic-llm` (NTFS, toolchain instalado, build de consola ≈13 s); copia canónica en el USB `E:\GarlicLLM\garlic-llm` (origin, acepta push de la rama activa con updateInstead). Trabajar en D: y cerrar la sesión con `git push origin main`.
 1. Leer `todo+s002.md` (este) y el backlog DOCX; `python tests/run.py` → 3/3 PASS (85+117+20 checks esperados).
 2. Abrir PR-02 (P0-03, Firewall Semántico) con diseño breve primero (contratos, dónde vive la política, audit log) para aprobación del propietario antes de implementar.
 3. Si el propietario ya corrió `pc/bench.py` en la consola: archivar el informe JSON como registro Medido (junto a este documento o en `docs/`).
