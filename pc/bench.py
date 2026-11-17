@@ -105,6 +105,8 @@ def run_once(base_url, name, sc, key=None):
              and stats_counter(before, "api_completion_tokens") is not None)
     tokens = (stats_counter(after, "api_completion_tokens") - stats_counter(before, "api_completion_tokens")
               if exact else len(events))
+    # inter-token figures need at least 4 events to mean anything (a reply of <=3 tokens has no gaps worth
+    # summarizing; its p50/p95 stay None in the report)
     gaps = [events[i][0] - events[i - 1][0] for i in range(1, len(events))]
     return dict(scenario=name, wall=round(wall, 3), ttft=round(ttft, 3) if ttft is not None else None,
                 tokens=tokens, tokens_per_second=round(tokens / wall, 2) if wall > 0 and tokens else None,

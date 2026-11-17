@@ -311,6 +311,14 @@ static void test_spec(void) {
     CHECK(strstr(wire, "\"completion_tokens\":8") != NULL);
     CHECK(engine_calls == 1 + 3);   // the prompt, then H + ol, a + " P", S + 4 (8 steps one token at a time)
     CHECK(fed == 8);
+    // the draft's tokens the model read: 2 ("ol") + 2 (" P") + 1 ("4") = 5 over the three steps (fed - 3 steps)
+    {
+        Sb stats;
+        sb_init(&stats);
+        telemetry_json(&api_tel, &stats);
+        CHECK(stats.p && strstr(stats.p, "\"api_spec_kept\":{\"count\":5}") != NULL);
+        sb_free(&stats);
+    }
 
     spec_keep = 8;   // the draft would keep more than max_tokens allows
     run_job("{\"messages\":[{\"role\":\"user\",\"content\":\"hi\"}],\"max_tokens\":4}", sc, 8);

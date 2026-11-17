@@ -36,11 +36,15 @@ void telemetry_set_lock(Telemetry* t, void (*lock)(void*), void (*unlock)(void*)
 }
 
 static TelemetryMetric* telemetry_metric(Telemetry* t, const char* name, int is_counter) {
+    // the name is identified by its kept form (TELEMETRY_MAX_NAME - 1 bytes): looking the full name up against
+    // truncated storage would let one long metric become several with the same name
+    char cut[TELEMETRY_MAX_NAME];
+    snprintf(cut, sizeof(cut), "%s", name);
     for (int i = 0; i < t->n; i++)
-        if (!strcmp(t->m[i].name, name)) return &t->m[i];
+        if (!strcmp(t->m[i].name, cut)) return &t->m[i];
     if (t->n == TELEMETRY_MAX_METRICS) return NULL;   // full registry: this metric is dropped
     TelemetryMetric* m = &t->m[t->n++];
-    snprintf(m->name, sizeof(m->name), "%s", name);
+    snprintf(m->name, sizeof(m->name), "%s", cut);
     m->is_counter = is_counter;
     m->min = DBL_MAX;
     m->max = -DBL_MAX;

@@ -105,6 +105,33 @@ static void test_json_line(void) {
     sb_free(&s);
 }
 
+// a name longer than TELEMETRY_MAX_NAME - 1 is cut: two long names that share the kept prefix become one metric
+// (documented in telemetry.h; this pins the behaviour so a change to it is a decision, not an accident)
+static void test_long_names(void) {
+    static Telemetry t;
+    telemetry_init(&t);
+    telemetry_set_clock(&t, fake_clock);
+    char a[64], b[64];
+    memset(a, 'x', sizeof(a) - 1);
+    memset(b, 'x', sizeof(b) - 1);
+    a[sizeof(a) - 1] = b[sizeof(b) - 1] = 0;
+    a[27] = '1';
+    b[27] = '2';   // (identical but for one byte that falls outside the 27 bytes the name keeps)
+    telemetry_add(&t, a, 1);
+    telemetry_add(&t, b, 1);
+    Sb s, expected;
+    sb_init(&s);
+    telemetry_json(&t, &s);
+    char kept[TELEMETRY_MAX_NAME];
+    snprintf(kept, sizeof(kept), "%s", a);   // the name as the registry truncates it (27 x's)
+    sb_init(&expected);
+    sb_json_str(&expected, kept, strlen(kept));
+    sb_str(&expected, ":{\"count\":2}");   // both adds landed on the one truncated metric
+    CHECK(s.p && contains(s.p, expected.p));
+    sb_free(&expected);
+    sb_free(&s);
+}
+
 // the registry is emitted sorted by name, whatever order the metrics were created in (so two reports diff cleanly)
 static void test_sorted_output(void) {
     static Telemetry t;
@@ -147,6 +174,7 @@ int main(void) {
     test_ring_window();
     test_reset_and_empty();
     test_json_line();
+    test_long_names();
     test_sorted_output();
     test_registry_full();
     printf("%d checks, %d failed\n", checks, fails);
