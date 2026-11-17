@@ -113,6 +113,8 @@ static uint64_t gpu_alloc(Engine* e, uint64_t size) {
     return (uint64_t)(uintptr_t)(e->mem + off);
 }
 
+void* engine_alloc(Engine* e, uint64_t bytes) { return (void*)(uintptr_t)gpu_alloc(e, bytes); }
+
 int eng_margin_mb = 64;
 
 static int reserve_garlic(Engine* e) {

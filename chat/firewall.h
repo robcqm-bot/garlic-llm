@@ -59,8 +59,9 @@ typedef struct {
     char error[FW_ERROR];          // why fw_load refused the policy
 } Fw;
 
-// Parses the policy. Returns 0, or -1 with fw->error set (the whole policy is refused, never just a line).
-int fw_load(Fw* fw, const char* text);
+// Parses the policy (text_len bytes: the buffer does not need a terminator). Returns 0, or -1 with fw->error
+// set (the whole policy is refused, never just a line).
+int fw_load(Fw* fw, const char* text, size_t text_len);
 // The decision for one call. Deterministic on its inputs (the quota counters aside: the same call after the
 // same spends gets the same decision). The caller's order is fixed: check, redact what would go out, log, count.
 FwDecision fw_check(Fw* fw, const char* user, const char* capability, const char* target);

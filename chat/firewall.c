@@ -92,7 +92,7 @@ static int rule_fields(FwRule* r, const char** p, const char* lend, char* error,
     return 0;
 }
 
-int fw_load(Fw* fw, const char* text) {
+int fw_load(Fw* fw, const char* text, size_t text_len) {
     memset(fw->rule, 0, sizeof(fw->rule));
     memset(fw->redact, 0, sizeof(fw->redact));
     fw->nrules = fw->nredact = 0;
@@ -100,9 +100,10 @@ int fw_load(Fw* fw, const char* text) {
     fw->loaded = 0;
     fw->error[0] = 0;
     int line = 0;
-    for (const char* p = text; p; ) {
-        const char* eol = strchr(p, '\n');
-        const char* end = eol ? eol : p + strlen(p);
+    const char* const text_end = text + text_len;
+    for (const char* p = text; p && p < text_end; ) {
+        const char* eol = memchr(p, '\n', (size_t)(text_end - p));
+        const char* end = eol ? eol : text_end;
         const char* lend = end;
         if (lend > p && lend[-1] == '\r') lend--;
         line++;

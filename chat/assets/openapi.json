@@ -97,7 +97,7 @@
         "tags": ["System"],
         "operationId": "stats",
         "summary": "The requests' figures so far",
-        "description": "Counters and recent samples of the API requests of this session: prompt and completion tokens, decoding seconds and tokens/s of each request (the prefill is not counted), tokens kept from the speculative draft (a reply cut short may have read more than it wrote), refused requests (api_rejected), and how the requests finished. Samples carry mean, min, max, p50 and p95 (of the most recent 512).",
+        "description": "Counters and recent samples of the API requests of this session: prompt and completion tokens, decoding seconds and tokens/s of each request (the prefill is not counted), tokens kept from the speculative draft (a reply cut short may have read more than it wrote), refused requests (api_rejected), the LoRA adapters staged or refused at start-up (lora_loaded, lora_refused), and how the requests finished. Samples carry mean, min, max, p50 and p95 (of the most recent 512).",
         "responses": {
           "200": {
             "description": "The figures so far.",

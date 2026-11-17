@@ -33,7 +33,7 @@ static void test_load(void) {
         "allow alexa          tool:volume  *            50\n"
         "allow *              tool:volume  speaker-*\n"
         "redact 192.168.1.5\n";
-    CHECK(fw_load(&fw, policy) == 0);
+    CHECK(fw_load(&fw, policy, strlen(policy)) == 0);
     CHECK(fw.loaded && fw.nrules == 4 && fw.nredact == 1);
     CHECK(fw.rule[0].line == 3 && fw.rule[1].line == 4 && fw.rule[2].line == 5);
     CHECK(fw.rule[2].quota == 50 && fw.rule[0].quota == 0);
@@ -41,28 +41,28 @@ static void test_load(void) {
     CHECK(!strcmp(fw.redact[0].pattern, "192.168.1.5"));
 
     // an empty policy loads fine: it allows nothing, and every call gets the default deny
-    CHECK(fw_load(&fw, "# only comments\n\n") == 0 && fw.loaded && fw.nrules == 0);
+    CHECK(fw_load(&fw, "# only comments\n\n", strlen("# only comments\n\n")) == 0 && fw.loaded && fw.nrules == 0);
 
     // a policy written the way a PC editor writes it (CRLF endings, blanks after the last field, no newline at
     // the end) loads the same as one written with bare LF
-    CHECK(fw_load(&fw, "allow * api *\r\ndeny * egress-wan *\r\n") == 0 && fw.nrules == 2);
-    CHECK(fw_load(&fw, "allow * api * 10 \n") == 0 && fw.nrules == 1 && fw.rule[0].quota == 10);
-    CHECK(fw_load(&fw, "allow * api *") == 0 && fw.nrules == 1);   // (no trailing newline: still a whole line)
+    CHECK(fw_load(&fw, "allow * api *\r\ndeny * egress-wan *\r\n", strlen("allow * api *\r\ndeny * egress-wan *\r\n")) == 0 && fw.nrules == 2);
+    CHECK(fw_load(&fw, "allow * api * 10 \n", strlen("allow * api * 10 \n")) == 0 && fw.nrules == 1 && fw.rule[0].quota == 10);
+    CHECK(fw_load(&fw, "allow * api *", strlen("allow * api *")) == 0 && fw.nrules == 1);   // (no trailing newline: still a whole line)
 
     // the fixed ceilings refuse the policy, they do not silently drop the rest
     char many[8192];
     many[0] = 0;
     for (int i = 0; i < 65; i++) snprintf(many + strlen(many), 32, "allow * api t%d\n", i);
-    CHECK(fw_load(&fw, many) == -1 && contains(fw.error, "over 64 rules"));
+    CHECK(fw_load(&fw, many, strlen(many)) == -1 && contains(fw.error, "over 64 rules"));
     char reds[2048];
     reds[0] = 0;
     for (int i = 0; i < 17; i++) snprintf(reds + strlen(reds), 32, "redact p%02d\n", i);
-    CHECK(fw_load(&fw, reds) == -1 && contains(fw.error, "over 16 redact"));
+    CHECK(fw_load(&fw, reds, strlen(reds)) == -1 && contains(fw.error, "over 16 redact"));
     char longfield[160];
     strcpy(longfield, "allow ");
     memset(longfield + 6, 't', 100);   // (a user of 100 bytes: over the 95 a field keeps)
     longfield[106] = 0;
-    CHECK(fw_load(&fw, longfield) == -1 && contains(fw.error, "too long"));
+    CHECK(fw_load(&fw, longfield, strlen(longfield)) == -1 && contains(fw.error, "too long"));
 
     // any broken line refuses the whole policy (fail-closed), with the line in the error
     static const char* bad[] = {
@@ -82,8 +82,8 @@ static void test_load(void) {
         "allow\n",                                            // allow without anything
     };
     for (size_t i = 0; i < sizeof(bad) / sizeof(bad[0]); i++)
-        CHECK(fw_load(&fw, bad[i]) == -1 && fw.error[0] && !fw.loaded);
-    CHECK(fw_load(&fw, "allow *  api *\n") == 0 && fw.nrules == 1);   // (blanks separate tokens: valid)
+        CHECK(fw_load(&fw, bad[i], strlen(bad[i])) == -1 && fw.error[0] && !fw.loaded);
+    CHECK(fw_load(&fw, "allow *  api *\n", strlen("allow *  api *\n")) == 0 && fw.nrules == 1);   // (blanks separate tokens: valid)
 }
 
 static void test_decisions(void) {
@@ -94,7 +94,7 @@ static void test_decisions(void) {
         "allow *                        python-net    speaker-*\n"
         "allow *                        tool:volume   *\n"
         "allow *                        tool:quota    *            2\n";
-    CHECK(fw_load(&fw, policy) == 0);
+    CHECK(fw_load(&fw, policy, strlen(policy)) == 0);
 
     // default deny: no rule covers it
     FwDecision d = fw_check(&fw, "alexa", "egress-wan", "https://x.example");
@@ -141,14 +141,14 @@ static void test_decisions(void) {
     CHECK(!d.allow && d.rule == -1 && contains(d.reason, "no policy loaded"));
 
     // a specific user does not match another's name, and * matches both
-    CHECK(fw_load(&fw, "allow alexa api *\n") == 0);
+    CHECK(fw_load(&fw, "allow alexa api *\n", strlen("allow alexa api *\n")) == 0);
     CHECK(fw_check(&fw, "alexa", "api", "*").allow);
     CHECK(!fw_check(&fw, "sofia", "api", "*").allow);
 }
 
 static void test_redact(void) {
     Fw fw;
-    CHECK(fw_load(&fw, "redact 192.168.1.5\nredact leo@garlicllm.dev\n") == 0);
+    CHECK(fw_load(&fw, "redact 192.168.1.5\nredact leo@garlicllm.dev\n", strlen("redact 192.168.1.5\nredact leo@garlicllm.dev\n")) == 0);
     char text[256];
     // every occurrence goes, and the buffer ends NUL-terminated at the new length
     strcpy(text, "from 192.168.1.5 to 192.168.1.5 signed leo@garlicllm.dev");
@@ -157,19 +157,19 @@ static void test_redact(void) {
     CHECK(!strcmp(text, "from [redacted] to [redacted] signed [redacted]"));
     CHECK(n == strlen(text));
     // a pattern that overlaps the mark's own bytes still goes (patterns apply in policy order)
-    CHECK(fw_load(&fw, "redact red\n") == 0);
+    CHECK(fw_load(&fw, "redact red\n", strlen("redact red\n")) == 0);
     strcpy(text, "credredred");
     n = fw_redact(&fw, text, strlen(text), sizeof(text));
     text[n] = 0;
     CHECK(!strcmp(text, "c[redacted][redacted][redacted]") && n == strlen(text));
     // nothing to redact: the text comes back untouched
-    CHECK(fw_load(&fw, "redact zzz\n") == 0);
+    CHECK(fw_load(&fw, "redact zzz\n", strlen("redact zzz\n")) == 0);
     strcpy(text, "untouched");
     n = fw_redact(&fw, text, strlen(text), sizeof(text));
     CHECK(n == 9 && !strcmp(text, "untouched"));
     // redaction never overflows to make room for itself: an occurrence whose mark would not fit stays literal
     // (the buffer keeps exactly the original text and its terminator, cap = n + 1)
-    CHECK(fw_load(&fw, "redact a\n") == 0);
+    CHECK(fw_load(&fw, "redact a\n", strlen("redact a\n")) == 0);
     strcpy(text, "aaaa");
     n = fw_redact(&fw, text, 4, 5);
     text[n] = 0;
@@ -183,7 +183,7 @@ static void test_redact(void) {
 
 static void test_audit_line(void) {
     Fw fw;
-    CHECK(fw_load(&fw, "deny * egress-wan *\n") == 0);
+    CHECK(fw_load(&fw, "deny * egress-wan *\n", strlen("deny * egress-wan *\n")) == 0);
     fw_set_clock(&fw, fake_clock);
     JNode pool[32];
     // the deny's line, validated with the project's own JSON parser (a substring check would let broken JSON pass)
@@ -201,7 +201,7 @@ static void test_audit_line(void) {
     CHECK(contains(s.p, "\"reason\":\"line 1\""));
     sb_free(&s);
     // the allow's line and the default deny's line (rule -1) are JSON too
-    CHECK(fw_load(&fw, "allow * egress-lan *\n") == 0);
+    CHECK(fw_load(&fw, "allow * egress-lan *\n", strlen("allow * egress-lan *\n")) == 0);
     fw_set_clock(&fw, fake_clock);
     d = fw_check(&fw, "sofia", "egress-lan", "printer.local");
     sb_init(&s);

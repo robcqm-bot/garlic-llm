@@ -7,6 +7,8 @@
 // think before answering on / off, L3 = the OpenAI-compatible API on / off (api.h).
 // The model weights live in /data (see model.idx); GPU code, tokenizer and fonts are in the package's assets.
 
+#include <dirent.h>
+#include <sys/stat.h>
 #include <math.h>
 #include <stdarg.h>
 #include <stdint.h>
@@ -30,6 +32,7 @@
 #include "api_proto.h"
 #include "engine.h"
 #include "firewall.h"
+#include "lora.h"
 #include "telemetry.h"
 #include "tokenizer.h"
 #include "pyrun.h"
@@ -1815,11 +1818,11 @@ static void fw_config(void) {
     size_t n = 0;
     char* text = (char*)read_all(FW_FILE, &n);
     if (!text || !n) {   // (no file, or a zero-byte one: both are a policy that allows nothing)
-        fw_load(&firewall, "");
+        fw_load(&firewall, "", 0);
         say("firewall: no %s (or it is empty): every capability stays denied", FW_FILE);
         return;
     }
-    if (fw_load(&firewall, text))
+    if (fw_load(&firewall, text, n))   // (n bytes: read_all's buffer carries no terminator)
         say("firewall: %s; until it is fixed, everything stays denied", firewall.error);
     else
         say("firewall: %d rules, %d redact patterns", firewall.nrules, firewall.nredact);
@@ -1924,6 +1927,76 @@ void api_stats_json(Sb* out) { telemetry_json(&api_tel, out); }
 // Refused requests (api.c's error replies) also count: the figures of P0-01 cover them, not only the generations.
 void api_note_reject(void) { telemetry_add(&api_tel, "api_rejected", 1); }
 
+// ---- the LoRA adapters (P1-01, PR-03) ----
+// The pair (.lora.json + .lora.bin) is copied to /data like the API key; at start-up every manifest is checked
+// against the loaded model and the valid ones are staged into Garlic memory (what is left after the model, the
+// MTP head and the voice models). Nothing calls them yet: activation is PR-04. The budget is Calculado
+// (docs/design/P1-01-lora-hot-swap.md section 6); the real ceiling is measured on hardware.
+#define LORA_BUDGET (64u << 20)
+
+static LoraRegistry lora_reg;
+
+static void* lora_alloc(void* user, uint64_t bytes) {
+    (void)user;
+    return engine_alloc(&eng, bytes);
+}
+
+static void lora_config(void) {
+    lora_registry_init(&lora_reg, LORA_BUDGET, lora_alloc, NULL);
+    DIR* d = opendir("/data");
+    if (!d) {
+        say("lora: /data does not scan; no adapters");
+        return;
+    }
+    struct dirent* de;
+    while ((de = readdir(d))) {
+        size_t len = strlen(de->d_name);
+        if (len <= 10 || strcmp(de->d_name + len - 10, ".lora.json")) continue;   // (the manifest of the pair)
+        char base_name[256], json_path[300], bin_path[300];
+        snprintf(base_name, sizeof(base_name), "%.*s", (int)(len - 10), de->d_name);
+        snprintf(json_path, sizeof(json_path), "/data/%s", de->d_name);
+        snprintf(bin_path, sizeof(bin_path), "/data/%s.lora.bin", base_name);
+        // the sizes are checked before anything is read: a mislabeled giant file must not drain system RAM
+        struct stat js, bs;
+        if (stat(json_path, &js) || stat(bin_path, &bs) || js.st_size <= 0 || js.st_size > 65536 ||
+            bs.st_size <= 0 || bs.st_size > LORA_MAX_BIN) {
+            telemetry_add(&api_tel, "lora_refused", 1);
+            say("lora: %s refused: missing or over-sized pair", base_name);
+            continue;
+        }
+        size_t jn = 0, bn = 0;
+        char* json = (char*)read_all(json_path, &jn);
+        uint8_t* bin = (uint8_t*)read_all(bin_path, &bn);
+        JNode* pool = malloc(sizeof(JNode) * API_MAX_NODES);
+        LoraModelInfo mi;
+        snprintf(mi.arch, sizeof(mi.arch), "%s", eng.qwen35 ? "PMQ5" : "PMDL");
+        mi.layers = eng.n_layers;
+        mi.hidden = eng.hidden;
+        mi.inter = eng.inter;
+        mi.heads = eng.n_heads;
+        mi.kv_heads = eng.n_kv;
+        mi.head_dim = eng.head_dim;
+        mi.vocab = eng.vocab;
+        mi.rope_dim = eng.rope_dim;
+        const char* missing = !json ? "the manifest did not read"
+                              : !bin ? "the .bin did not read"
+                              : !pool ? "no memory for the parse pool"
+                                      : NULL;
+        const LoraEntry* e = missing ? NULL
+                                     : lora_stage(&lora_reg, &mi, base_name, json, jn, pool, API_MAX_NODES, bin, bn);
+        telemetry_add(&api_tel, e ? "lora_loaded" : "lora_refused", 1);
+        if (e)
+            say("lora: %s ready, %u of %u MiB of Garlic reserved", base_name, (unsigned)(e->reserved >> 20),
+                (unsigned)(LORA_BUDGET >> 20));
+        else
+            say("lora: %s refused: %s", base_name, missing ? missing : lora_reg.error);
+        free(pool);
+        free(json);
+        free(bin);
+    }
+    closedir(d);
+}
+
 #include "api_run.inc"   // the OpenAI-compatible API's jobs on the model (api.c serves the requests)
 
 int main(void) {
@@ -1984,6 +2057,7 @@ int main(void) {
     if (spec_init(&eng, eng_assets) == 0) spec_lend();   // (before the start-up tests: they use it)
     else say("spec: no MTP head (mtp.idx, the q4s model or a kernel missing)");
 #endif
+    lora_config();   // (outside GARLIC_SPEC: the 4B stages adapters too, and after every Garlic consumer)
     kv_split_test();
     tts_boot();
     size_t flex1 = 0;

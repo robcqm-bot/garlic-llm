@@ -19,6 +19,15 @@ Igual que s002 §A. Backlog v1.0 congelado (31 líneas). La secuencia de PRs ava
 | B16 | `fw_redact(text, n, cap)`: la sustitución nunca desborda — una ocurrencia cuyo reemplazo no cabe se deja literal | Hallazgo P1-2 del auditor: la primitiva puede crecer el texto y necesita capacidad explícita |
 | B17 | Métricas `fw_allowed`/`fw_denied` en `/v1/stats`: **aplazadas al primer consumidor real** de `fw_check` | Hallazgo P1-3: openapi documentaba claves que el código jamás emitiría (sin llamadores no hay métricas) |
 
+## C-bis. PR-03 implementado y auditado (s003, continuación)
+
+1. **Implementación**: `chat/sha256.h/.c` (SHA-256 FIPS 180-4 portable), `chat/lora.h/.c` (manifest JSON con el parser del proyecto, huella campo a campo, registry con presupuesto, staging con allocador inyectable, formato v2 con bloques por capa), `pc/import_lora.py` (PEFT→Garlic: mapeo por bloques de filas, conjuntos fusionados en block-diagonal, --check byte a byte, --selftest con fixture bf16 sintético completo), `chat/main.c` (lora_config: escaneo de /data, métricas), `chat/engine.h/.c` (engine_alloc público), CI-ready en tests/run.py.
+2. **Auditorías (dos pasadas, ambas aplicadas y verificadas una a una)**:
+   - Agente Flash: **4 P1** — read_all/strlen over-read (el staging habría muerto en consola), dtype F16 forzado en A (corrupción silenciosa de BF16/F32), vocabulario de matrices que no coincidía con el motor (wgu fusionada; wqkv con filas de output-gate), importador incapaz de convertir atención/DeltaNet. Más P2/P3: int_field sin validar, alpha/r en fp16 saturable, --check ausente, name vs par, filas sin cota, duplicados, CRLF en working tree.
+   - **OpenAI gpt-6-luna** (3 llamadas, 40,521 tokens): convergió en los mismos P1 y añadió cobertura de capas vs fingerprint, validación del config del base obligatoria, validación estructural de safetensors, offsets del selftest, escalamiento en fp32 con chequeo de finito.
+3. **Estado final**: tests **5/5 PASS (329 checks)**, `import_lora.py --selftest PASS` (bf16, stray refusal, block-diagonal, alpha/r verificado byte a byte, --check), **PKG de consola regenerado** con firewall + LoRA staging. Formato v2 documentado en el diseño (actualizado).
+4. Formato v2 (rompe compatibilidad con v1 que nunca se publicó): por-target nblocks + (capa, A, B); B fusionada en block-diagonal; wgu/wdown/wo/wout/wqkv/w_in como vocabulario real del motor.
+
 ## C. Completado en s003
 
 1. **P3 de las auditorías de s002 cerrados:** normalización de nombres de métrica en `telemetry.c` (bug latente real: nombres largos creaban entradas duplicadas; commit `da3d167`), `api_spec_kept` exacto en `test_spec`, umbral de gaps documentado en `bench.py`.

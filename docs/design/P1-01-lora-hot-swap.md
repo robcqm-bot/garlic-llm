@@ -36,18 +36,19 @@ Del conversor (`pc/convert_9b_q4s.py`) y del layout HF: cada capa tiene un mixer
 
 | Target PEFT (HF) | Matriz Garlic | Nota |
 |---|---|---|
-| `mlp.gate_proj` / `mlp.up_proj` / `mlp.down_proj` | `gu` (par), `down` de cada capa | Matrices completas: LoRA directo |
-| `self_attn.o_proj` (capas full_attention) | `wo` | Completa |
-| `self_attn.q_proj` / `k_proj` / `v_proj` | **filas de `wqkv`** (fusión q\|k\|v) | El LoRA toca un bloque de filas: `W' = W + BA` solo afecta las filas objetivo — el manifest guarda `(matriz, fila_inicio, fila_fin)` |
-| `linear_attn.in_proj*` (DeltaNet) | **filas de `w_in`** (4096 → 12352) | Igual: bloque de filas |
-| `linear_attn.out_proj` | `wout` | Completa |
+| `mlp.gate_proj` / `mlp.up_proj` | **bloques de `wgu`** (fusionada, 2×inter: gate filas [0, inter), up filas [inter, 2×inter)) | Verificado contra `chat/engine.c` (orden real: wgu, wdown) — gate y up no existen como matrices separadas |
+| `mlp.down_proj` | `wdown` de cada capa | Completa |
+| `self_attn.o_proj` (capas full_attention) | `wo` | Solo las capas full-attention (6 de 32, según `full_mask`) |
+| `self_attn.q_proj` / `k_proj` / `v_proj` | **bloques de `wqkv`** (q\|k\|v\|output-gate en Qwen3.5: el gate va tras v) | Cada miembro toma su bloque de filas, en cualquier combinación |
+| `linear_attn.in_proj*` (DeltaNet) | **`w_in` entera** (los miembros in_proj_* se apilan en block-diagonal: rank = miembros × r) | Deben venir como el conjunto completo |
+| `linear_attn.out_proj` | `wout` | Solo las capas DeltaNet (26 de 32) |
 | `lm_head`, `embed_tokens`, normas, `conv1d`, `A`, `dt_bias` | — | **Rechazado v1** con motivo explícito |
 
 El importador traduce nombres HF → `(matriz, filas)` y verifica con el índice de safetensors que el nombre existe en el base declarado.
 
 ## 4. Formato del adaptador y manifest
 
-- **`<nombre>.lora.bin`**: bloque `LORA` (magic, versión, dims por target) + A y B en fp16 contiguos por target, ya en el orden de filas de la matriz Garlic (el importador reordena los bloques de `wqkv`/`w_in`).
+- **`<nombre>.lora.bin`** (formato versión 2): `LORA` + u32 versión + u32 ntargets + u32 nlayers; por target: nombre (24 bytes), row0, row1, rank (un conjunto fusionado cuenta miembros × r), nblocks, y nblocks × (u32 capa, A rank×d_in fp16, B d_out×rank fp16). **B de los conjuntos fusionados va en block-diagonal** (cada miembro en su bloque de columnas): concatenar los B en crudo acoplaría los deltas — hallazgo de la auditoría de s003.
 - **`<nombre>.lora.json`** (manifest, al lado): `base` (`"Qwen/Qwen3.5-9B"` + `revision`), `fingerprint` (huella del modelo, §4-bis), `targets` (lista con matriz/filas/rank/alpha), `tokenizer`, `chat_template`, `size_bytes`, `sha256` del `.bin`.
 - **§4-bis Huella del modelo:** el manifest lleva la huella de `model.idx` (arch `PMQ5`, layers 32, hidden 4096, inter 12288, heads 16/4, head_dim 256, vocab 248070, rope_dim, dims DeltaNet). El motor la compara campo a campo contra el modelo cargado: **cualquier diferencia = rechazo antes de tocar memoria**. Es la respuesta a "mismo nombre de modelo no garantiza mismos tensores" (riesgo declarado en el backlog §3.5).
 
@@ -59,7 +60,7 @@ El importador traduce nombres HF → `(matriz, filas)` y verifica con el índice
 4. Verifica formas (d_in/d_out por matriz contra la huella) y rank ≤ 64.
 5. Reordena bloques de filas para `wqkv`/`w_in`, aplica escala `alpha/rank` ya multiplicada en B (el motor no re-escala: menos trabajo en consola).
 6. Escribe `.lora.bin` + `.lora.json` con sha256.
-7. `--check`: relee y compara unas filas contra el safetensors origen (mismo espíritu que el `--check` del conversor del 9B).
+7. `--check <adapter> <nombre>`: re-convierte en memoria y compara byte a byte contra el par ya convertido (implementado en s003).
 
 ## 6. Presupuesto de memoria (Calculado, con dims reales del `model.idx`)
 
