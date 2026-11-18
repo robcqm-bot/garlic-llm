@@ -77,18 +77,19 @@ static int cmp_double(const void* a, const void* b) {
     return x < y ? -1 : x > y ? 1 : 0;
 }
 
-static double percentile_of(const double* v, int n, double p) {
-    static double ranks[TELEMETRY_WINDOW];   // (static: 4 KiB on the stack of a PS4 thread are not to be trusted)
-    memcpy(ranks, v, sizeof(double) * (size_t)n);
-    qsort(ranks, (size_t)n, sizeof(double), cmp_double);
+// the sort scratch lives IN the registry (t->ranks): a static here would be shared by every instance, and two
+// registries read under different locks would corrupt each other's sort (the audit's multi-instance class)
+static double percentile_of(Telemetry* t, const double* v, int n, double p) {
+    memcpy(t->ranks, v, sizeof(double) * (size_t)n);
+    qsort(t->ranks, (size_t)n, sizeof(double), cmp_double);
     int idx = (int)ceil((p / 100.0) * n) - 1;   // nearest-rank
     if (idx >= n) idx = n - 1;
     if (idx < 0) idx = 0;
-    return ranks[idx];
+    return t->ranks[idx];
 }
 
 // one metric as "name":{...} (counters as {"count":N}; samples with mean, min, max and the window's p50/p95)
-static void telemetry_json_metric(Sb* out, const TelemetryMetric* m) {
+static void telemetry_json_metric(Telemetry* t, Sb* out, const TelemetryMetric* m) {
     char b[64];
     sb_json_str(out, m->name, strlen(m->name));
     sb_str(out, ":{\"count\":");
@@ -110,10 +111,10 @@ static void telemetry_json_metric(Sb* out, const TelemetryMetric* m) {
     int n = (int)(m->seen < TELEMETRY_WINDOW ? m->seen : TELEMETRY_WINDOW);
     if (n) {
         sb_str(out, ",\"p50\":");
-        snprintf(b, sizeof(b), "%.6g", percentile_of(m->samples, n, 50.0));
+        snprintf(b, sizeof(b), "%.6g", percentile_of(t, m->samples, n, 50.0));
         sb_str(out, b);
         sb_str(out, ",\"p95\":");
-        snprintf(b, sizeof(b), "%.6g", percentile_of(m->samples, n, 95.0));
+        snprintf(b, sizeof(b), "%.6g", percentile_of(t, m->samples, n, 95.0));
         sb_str(out, b);
     }
     sb_str(out, "}");
@@ -139,7 +140,7 @@ static void telemetry_json_body(Telemetry* t, Sb* out) {
         if (m->is_counter ? !m->counter : !m->seen) continue;   // nothing since the reset: left out
         if (!first) sb_str(out, ",");
         first = 0;
-        telemetry_json_metric(out, m);
+        telemetry_json_metric(t, out, m);
     }
     sb_str(out, "}}");
 }

@@ -203,6 +203,22 @@ int lora_check(const LoraManifest* m, const LoraModelInfo* model, char* reason_b
     return 0;
 }
 
+// the adapter's name is also a file name (the pair the owner copies to /data) and a JSON string: it comes from
+// the API's activation request or from a directory scan, so it gets a strict alphabet. Anything else refused
+// here cannot become a path ("../" tricks) nor break the emitters later.
+int lora_name_ok(const char* name) {
+    if (!name || !name[0]) return 0;
+    for (const char* p = name; *p; p++) {
+        char c = *p;
+        int ok = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-' || c == '_' ||
+                 c == '.';
+        if (!ok) return 0;
+    }
+    if (name[0] == '.') return 0;   // (hidden/dot entries and, with two of them, the traversal itself)
+    if (strstr(name, "..")) return 0;
+    return 1;
+}
+
 void lora_registry_init(LoraRegistry* reg, uint64_t budget, void* (*alloc_fn)(void* user, uint64_t bytes),
                         void (*free_fn)(void* user, void* p, uint64_t bytes), void* user) {
     memset(reg, 0, sizeof(*reg));
@@ -231,6 +247,11 @@ static const char* bin_problem(const uint8_t* bin, uint64_t len, const LoraManif
 const LoraEntry* lora_stage(LoraRegistry* reg, const LoraModelInfo* model, const char* name, const char* manifest_json,
                             size_t manifest_len, JNode* pool, int max, const uint8_t* bin, uint64_t bin_len) {
     reg->error[0] = 0;
+    if (!lora_name_ok(name)) {
+        snprintf(reg->error, sizeof(reg->error), "%s",
+                 "the adapter's name has characters outside [A-Za-z0-9._-] (or a traversal)");
+        return NULL;
+    }
     // freed slots stay behind as ABSENT holes (compacting would move entries the active pointer and the running
     // generations hold), so the new stage takes the first hole; "full" means no hole and every slot live
     int hole = -1;

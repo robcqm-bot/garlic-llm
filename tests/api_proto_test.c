@@ -40,6 +40,16 @@ static void test_http(void) {
     CHECK(api_http_parse(badcl, strlen(badcl), &r) == -1);
     const char* bigcl = "POST / HTTP/1.1\r\nContent-Length: 99999999\r\n\r\n";
     CHECK(api_http_parse(bigcl, strlen(bigcl), &r) == -1);
+    // (audit 2026-11-17: the version token is exactly 8 bytes, and Content-Length is digits and nothing else --
+    // strtol used to accept "+5" and stop at an embedded NUL)
+    const char* version_junk = "GET / HTTP/1.1junk\r\n\r\n";
+    CHECK(api_http_parse(version_junk, strlen(version_junk), &r) == -1);
+    const char* version_10 = "GET / HTTP/1.0\r\n\r\n";
+    CHECK(api_http_parse(version_10, strlen(version_10), &r) == 1);
+    const char* plus_cl = "POST / HTTP/1.1\r\nContent-Length: +5\r\n\r\nhello";
+    CHECK(api_http_parse(plus_cl, strlen(plus_cl), &r) == -1);
+    const char* nul_cl = "POST / HTTP/1.1\r\nContent-Length: 5\r\n\r\nhello";
+    CHECK(api_http_parse(nul_cl, strlen(nul_cl), &r) == 1 && r.content_length == 5);
 }
 
 // a request with one Authorization header, as a client sends it (so auth and its length are the parser's own)

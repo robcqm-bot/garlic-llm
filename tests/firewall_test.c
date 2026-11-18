@@ -179,6 +179,31 @@ static void test_redact(void) {
     n = fw_redact(&fw, text, 2, 12);
     text[n] = 0;
     CHECK(n == 11 && !strcmp(text, "x[redacted]"));   // ("x" + the 10-byte mark)
+    // (audit 2026-11-17: an occurrence that stays literal is the sensitive bytes REMAINING -- the ex variant
+    // counts them so the caller can decide whether that is acceptable for the destination)
+    strcpy(text, "aaaa");
+    int dropped = -1;
+    n = fw_redact_ex(&fw, text, 4, 5, &dropped);
+    text[n] = 0;
+    CHECK(n == 4 && dropped == 4);   // (each of the four "a"s stayed literal: the buffer keeps the secret)
+    strcpy(text, "xa");
+    n = fw_redact_ex(&fw, text, 2, 12, &dropped);
+    CHECK(n == 11 && dropped == 0);  // (fully redacted: dropped says so)
+}
+
+static void test_nul_policy(void) {
+    Fw fw;
+    // (audit 2026-11-17: a NUL anywhere in the policy would truncate a name into a different, valid-looking
+    // user or target once the field becomes a C string -- malformed is refused whole, fail-closed)
+    char text[128];
+    int n = snprintf(text, sizeof(text), "allow leo api *\n");
+    text[n] = '\0';   // (the same policy with a NUL right after the name: the byte stream differs)
+    char with_nul[128];
+    int m = snprintf(with_nul, sizeof(with_nul), "allow leo");
+    with_nul[m] = '\0';
+    m = snprintf(with_nul + m + 1, (size_t)(sizeof(with_nul) - m - 1), " api *\n");
+    CHECK(fw_load(&fw, with_nul, (size_t)(10 + 1 + m)) == -1 && contains(fw.error, "NUL"));
+    CHECK(fw_load(&fw, text, (size_t)n) == 0);   // (the clean one still loads)
 }
 
 static void test_audit_line(void) {
@@ -231,6 +256,7 @@ int main(void) {
     test_load();
     test_decisions();
     test_redact();
+    test_nul_policy();
     test_audit_line();
     printf("%d checks, %d failed\n", checks, fails);
     return fails != 0;

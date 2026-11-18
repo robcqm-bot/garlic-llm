@@ -17,7 +17,8 @@ typedef struct ApiJob {
     char lora_name[64];         // kind 1: the adapter's name ("/v1/lora" control jobs, PR-04)
     char* body;                 // the request's JSON (validated by the server thread)
     size_t body_len;
-    volatile int done;          // 1 once the main thread has written the reply
+    volatile int done;          // 1 once the main thread has written the reply; published and observed only
+                                // through seq-cst atomics (api.c): the plain spin was a formal data race
     struct ApiJob* next;
 } ApiJob;
 

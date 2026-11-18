@@ -3,11 +3,11 @@
 // calls and no allocation here, so the same code is tested on Windows and Linux (tests/telemetry_test.c); the
 // concurrency and clock hooks are set by main.c (a mutex and the TSC), and stay plain in the tests.
 //
-// Its contract, to be kept as instances appear elsewhere: the lock is per Telemetry, and it does not guard the
-// static scratch inside telemetry.c — so two registries that are read at once need one shared lock passed to
-// both. set_clock/set_lock are for start-up (before threads exist): telemetry_init clears everything, and must
-// not be called on a live registry. Names are cut to TELEMETRY_MAX_NAME - 1 bytes, so give distinct metrics
-// names that differ inside that budget.
+// Its contract, to be kept as instances appear elsewhere: everything mutable lives in the struct (the
+// percentile scratch included), so the per-instance lock guards all of it and two registries under different
+// locks never touch each other. set_clock/set_lock are for start-up (before threads exist): telemetry_init
+// clears everything, and must not be called on a live registry. Names are cut to TELEMETRY_MAX_NAME - 1 bytes,
+// so give distinct metrics names that differ inside that budget.
 #ifndef CHAT_TELEMETRY_H
 #define CHAT_TELEMETRY_H
 
@@ -36,6 +36,8 @@ typedef struct {
     double (*clock_fn)(void);   // seconds; NULL = clock() / CLOCKS_PER_SEC (the tests set their own)
     void (*lock)(void*), (*unlock)(void*);   // around every read and write; NULL = none (single-threaded)
     void* user;
+    double ranks[TELEMETRY_WINDOW];   // percentile sort scratch, per instance (a static shared it across
+                                      // registries that read under different locks: never again)
 } Telemetry;
 
 void telemetry_init(Telemetry* t);

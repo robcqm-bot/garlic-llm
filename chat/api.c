@@ -8,6 +8,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
 #include <unistd.h>
 #include <orbis/Net.h>
 #include <orbis/Sysmodule.h>
@@ -96,7 +97,7 @@ void api_done(ApiJob* job) {
     scePthreadMutexLock(&api_mu);
     busy = 0;
     scePthreadMutexUnlock(&api_mu);
-    job->done = 1;
+    __atomic_store_n(&job->done, 1, __ATOMIC_SEQ_CST);   // (release: the reply is already on the wire)
 }
 
 // the key check is api_proto.c's api_auth_ok (tested in the host, constant-time: P0-02); this file only holds it
@@ -168,7 +169,7 @@ static void serve_chat(int fd, HttpRequest* req) {
     }
     say("api: chat request, %zu bytes, %s", req->body_len, cr.stream ? "streamed" : "whole reply");
     // the main loop writes the reply to fd; the connection is closed here once it is written
-    while (!job->done) sceKernelUsleep(5000);
+    while (!__atomic_load_n(&job->done, __ATOMIC_SEQ_CST)) sceKernelUsleep(5000);
     free(job->body);
     free(job);
 }
@@ -228,7 +229,7 @@ static void serve_lora(int fd, HttpRequest* req, int kind) {
     }
     if (kind == 1) say("api: lora activate %s", name);
     else say("api: lora deactivate");
-    while (!job->done) sceKernelUsleep(5000);
+    while (!__atomic_load_n(&job->done, __ATOMIC_SEQ_CST)) sceKernelUsleep(5000);
     free(job);
 }
 
@@ -266,13 +267,15 @@ static void handle(int fd) {
         Sb s;
         sb_init(&s);
         api_stats_json(&s);
-        reply(fd, 200, "OK", "application/json", s.p && !s.oom ? s.p : "{}", s.p && !s.oom ? s.n : 2);
+        if (s.p && !s.oom) reply(fd, 200, "OK", "application/json", s.p, s.n);
+        else reply_json_error(fd, 500, "Internal Server Error", "Out of memory.", "server_error", NULL);
         sb_free(&s);
     } else if (!strcmp(req.method, "GET") && !strcmp(req.path, "/v1/lora")) {
         Sb s;
         sb_init(&s);
         api_lora_json(&s);
-        reply(fd, 200, "OK", "application/json", s.p && !s.oom ? s.p : "{}", s.p && !s.oom ? s.n : 2);
+        if (s.p && !s.oom) reply(fd, 200, "OK", "application/json", s.p, s.n);
+        else reply_json_error(fd, 500, "Internal Server Error", "Out of memory.", "server_error", NULL);
         sb_free(&s);
     } else if (!strcmp(req.method, "POST") && !strcmp(req.path, "/v1/lora/activate")) {
         serve_lora(fd, &req, 1);
@@ -349,8 +352,12 @@ static int api_setup(void) {
         return -1;
     }
     scePthreadMutexInit(&api_mu, NULL, "garlic_api");
+    // the key decides fail-closed: a key file that exists but cannot be loaded (unreadable, empty after the
+    // trim, out of memory) is NOT the unauthenticated "no file" mode -- it is a misconfiguration, and turning
+    // on an open listener for it would be the audit's first risk. The API refuses to start instead.
     size_t n = 0;
     uint8_t* kd = read_all(API_KEY_FILE, &n);
+    int key_failed = 0;
     if (kd) {
         while (n && (kd[n - 1] == '\n' || kd[n - 1] == '\r' || kd[n - 1] == ' ')) n--;
         if (n) {
@@ -358,9 +365,18 @@ static int api_setup(void) {
             if (key) {
                 memcpy(key, kd, n);
                 key[n] = 0;
-            }
-        }
+            } else
+                key_failed = 1;
+        } else
+            key_failed = 1;   // (an empty key file is a botched edit, not "no key")
         free(kd);
+    } else {
+        struct stat ks;
+        if (!stat(API_KEY_FILE, &ks)) key_failed = 1;   // (exists and did not read: not the same as absent)
+    }
+    if (key_failed) {
+        say("api: " API_KEY_FILE " exists but could not be loaded; the API stays off (fix the file and re-enable)");
+        return -1;
     }
     ready = 1;
     return 0;

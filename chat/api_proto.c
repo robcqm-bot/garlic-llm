@@ -112,8 +112,11 @@ int api_http_parse(const char* buf, size_t len, HttpRequest* req) {
     if (plen == 0 || plen >= sizeof(req->path)) return -1;
     memcpy(req->path, sp1 + 1, plen);
     req->path[plen] = 0;
-    // the API speaks HTTP/1.x and nothing else: a token that merely contains an H is not a version
-    if (eol - sp2 - 1 < 8 || memcmp(sp2 + 1, "HTTP/1.", 7) != 0 || sp2[8] < '0' || sp2[8] > '9') return -1;
+    // the API speaks HTTP/1.x and nothing else, and the version token is exactly 8 bytes ("HTTP/1.1junk" is
+    // not a version): the request line ends right after the digit, CR stripped
+    const char* vend = eol;
+    if (vend > sp2 + 1 && vend[-1] == '\r') vend--;
+    if (vend - sp2 - 1 != 8 || memcmp(sp2 + 1, "HTTP/1.", 7) != 0 || sp2[8] < '0' || sp2[8] > '9') return -1;
     // headers
     p = eol + 1;
     long first_cl = -1;
@@ -135,13 +138,15 @@ int api_http_parse(const char* buf, size_t len, HttpRequest* req) {
             while (v < line_end && (*v == ' ' || *v == '\t')) v++;
             size_t vlen = line_end - v;
             if (ci_eq(p, colon - p, "content-length")) {
-                char num[24];
-                if (vlen == 0 || vlen >= sizeof(num)) return -1;
-                memcpy(num, v, vlen);
-                num[vlen] = 0;
-                char* ep;
-                long cl = strtol(num, &ep, 10);
-                if (*ep || cl < 0 || cl > 1 << 20) return -1;
+                // digits and nothing else, every byte of the value: strtol would accept "+5" and stop at an
+                // embedded NUL, and either misreading lands on the framing
+                long cl = 0;
+                if (vlen == 0 || vlen > 7) return -1;
+                for (size_t q = 0; q < vlen; q++) {
+                    if (v[q] < '0' || v[q] > '9') return -1;
+                    cl = cl * 10 + (v[q] - '0');
+                }
+                if (cl > 1 << 20) return -1;
                 // two Content-Length headers that disagree are refused: which one applies would depend on the
                 // reader, and the API has only one reading to give
                 if (first_cl >= 0 && first_cl != cl) return -1;

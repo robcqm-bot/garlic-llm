@@ -67,9 +67,11 @@ int fw_load(Fw* fw, const char* text, size_t text_len);
 FwDecision fw_check(Fw* fw, const char* user, const char* capability, const char* target);
 // Replaces every occurrence of the policy's redact patterns with "[redacted]", in place. text holds cap bytes
 // and n of them are the content; the buffer keeps the terminator, so cap must be at least n + 1. An occurrence
-// whose replacement would not fit is left as it is (redaction never overflows to make room for itself).
-// Returns the new length and NUL-terminates.
+// whose replacement would not fit is left as it is (redaction never overflows to make room for itself) -- which
+// means the sensitive bytes stayed in the buffer, so the ex variant counts them in *dropped and the caller
+// decides whether that is acceptable for the destination. Returns the new length and NUL-terminates.
 size_t fw_redact(const Fw* fw, char* text, size_t n, size_t cap);
+size_t fw_redact_ex(const Fw* fw, char* text, size_t n, size_t cap, int* dropped);
 // One complete audit line (JSONL, the telemetry format, newline included):
 // {"ts":s,"allow":0/1,"rule":N,"user":..,"capability":..,"target":..,"reason":..}\n
 // The caller appends it to /data/garlic_audit.txt for every decision, allow or deny.

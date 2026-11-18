@@ -2070,11 +2070,9 @@ void api_lora_json(Sb* out) {
     static const char* const state_names[] = {"absent", "loading", "ready", "failed", "active", "retiring"};
     scePthreadMutexLock(&lora_mu);
     sb_str(out, "{\"active\":");
-    if (lora_reg.active) {
-        sb_str(out, "\"");
-        sb_str(out, lora_reg.active->manifest.name);
-        sb_str(out, "\"");
-    } else
+    if (lora_reg.active)
+        sb_json_str(out, lora_reg.active->manifest.name, strlen(lora_reg.active->manifest.name));
+    else
         sb_str(out, "null");
     sb_str(out, ",\"budget\":");
     sb_int(out, (long long)lora_reg.budget);
@@ -2087,13 +2085,14 @@ void api_lora_json(Sb* out) {
     for (int i = 0; i < lora_reg.n; i++) {
         const LoraEntry* e = &lora_reg.entry[i];
         if (e->state == LORA_ABSENT) continue;
-        sb_str(out, first ? "{" : ",");
+        sb_str(out, first ? "{" : ",");   // (ONE brace per element: the first here, the others after their comma)
         first = 0;
-        sb_str(out, "{\"name\":\"");
-        sb_str(out, e->manifest.name);
-        sb_str(out, "\",\"state\":\"");
-        sb_str(out, state_names[e->state]);
-        sb_str(out, "\",\"refs\":");
+        sb_json_str(out, "name", 4);
+        sb_str(out, ":");
+        sb_json_str(out, e->manifest.name, strlen(e->manifest.name));
+        sb_str(out, ",\"state\":");
+        sb_json_str(out, state_names[e->state], strlen(state_names[e->state]));
+        sb_str(out, ",\"refs\":");
         sb_int(out, e->refs);
         sb_str(out, ",\"reserved\":");
         sb_int(out, (long long)e->reserved);
@@ -2139,22 +2138,31 @@ static void lora_run_job(ApiJob* job) {
     if (ok) {
         const char* nm = lora_reg.active ? lora_reg.active->manifest.name : "";
         sb_str(&body, "{\"ok\":true,\"active\":");
-        if (nm[0]) {
-            sb_str(&body, "\"");
-            sb_str(&body, nm);
-            sb_str(&body, "\"");
-        } else
-            sb_str(&body, "null");
+        if (nm[0]) sb_json_str(&body, nm, strlen(nm));
+        else sb_str(&body, "null");
         sb_str(&body, "}");
     } else {
-        sb_str(&body, "{\"ok\":false,\"error\":\"");
-        sb_str(&body, reason);
-        sb_str(&body, "\"}");
+        sb_str(&body, "{\"ok\":false,\"error\":");
+        sb_json_str(&body, reason, strlen(reason));
+        sb_str(&body, "}");
+    }
+    if (body.oom) {   // (a control job that cannot say why still says something: the connection must never close
+        sb_free(&body);                       //  mute, and the OOM body below is emitted with its exact length)
+        sb_init(&body);
+        sb_str(&body, "{\"ok\":false,\"error\":\"out of memory\"}");
+        ok = 0;
     }
     sb_str(&head, ok ? "HTTP/1.1 200 OK" : "HTTP/1.1 409 Conflict");
     sb_str(&head, "\r\nContent-Type: application/json\r\nContent-Length: ");
     sb_int(&head, (long long)body.n);
     sb_str(&head, "\r\nAccess-Control-Allow-Origin: *\r\nConnection: close\r\n\r\n");
+    if (!head.p || head.oom) {   // (the header sb failed: a fixed one, with the OOM body's length of 36 bytes)
+        sb_free(&head);
+        sb_init(&head);
+        sb_str(&head, ok ? "HTTP/1.1 200 OK" : "HTTP/1.1 409 Conflict");
+        sb_str(&head, "\r\nContent-Type: application/json\r\nContent-Length: 36\r\n"
+                      "Access-Control-Allow-Origin: *\r\nConnection: close\r\n\r\n");
+    }
     if (head.p && body.p && api_send(job->fd, head.p, head.n) == 0) api_send(job->fd, body.p, body.n);
     sb_free(&body);
     sb_free(&head);

@@ -192,6 +192,13 @@ static void test_staging(void) {
     JNode pool[API_MAX_NODES];
     lora_registry_init(&reg, 4 << 20, sim_alloc, sim_free, NULL);
 
+    // (audit 2026-11-17: the name doubles as a file name and a JSON string, and it arrives from the API or a
+    // directory scan -- the strict alphabet is the door, pinned here)
+    CHECK(lora_name_ok("mi-lora_v2.1"));
+    CHECK(!lora_name_ok("../etc/passwd") && !lora_name_ok("a/b") && !lora_name_ok("a\\b"));
+    CHECK(!lora_name_ok(".hidden") && !lora_name_ok("a..b") && !lora_name_ok("") && !lora_name_ok(NULL));
+    CHECK(!lora_name_ok("con espacio") && !lora_name_ok("comilla\"x"));
+
     // a valid adapter becomes READY, the reservation is charged, and the bytes were copied
     uint64_t bin_len = 1024;
     uint8_t* bin = stage_bin(bin_len, 32);

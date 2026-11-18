@@ -348,6 +348,36 @@
      }
     }
    }
+  },
+  "/models": {
+   "get": {
+    "tags": [
+     "System"
+    ],
+    "operationId": "listModelsAlias",
+    "summary": "Alias of /v1/models",
+    "description": "OpenAI client libraries that strip the /v1 prefix land here.",
+    "responses": {
+     "200": {
+      "description": "The same object as /v1/models."
+     }
+    }
+   }
+  },
+  "/": {
+   "get": {
+    "tags": [
+     "System"
+    ],
+    "operationId": "indexAlias",
+    "summary": "Alias of /openapi.json",
+    "description": "A browser hitting the console's root gets the API description.",
+    "responses": {
+     "200": {
+      "description": "The OpenAPI document."
+     }
+    }
+   }
   }
  },
  "components": {

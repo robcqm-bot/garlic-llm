@@ -130,4 +130,25 @@ de esta sesión es nueva: el kit del agente (19 skills + AGENTS.md global) se in
 
 - s001-s003: ~66,625 tokens (detalle en s003).
 - s004 (2026-11-17): **0 tokens** — la cuota de `gpt-6-luna` estaba agotada (429, ventana ~119 h). La auditoría
-  corrió con los paquetes `auditoria_pr04/paquete{1,2}_*.md` pasados directamente por el propietario.
+  de PR-04 corrió con los paquetes `auditoria_pr04/paquete{1,2}_*.md` pasados directamente por el propietario.
+- s004-bis (2026-11-17, misma jornada): auditoría de INTEGRACIÓN y seguridad (paquetes
+  `auditoria_integracion/paquete{A,B,C}_*.md`, también directa) — veredicto FALLA con 4 P1 + 8 P2/P3. **Los 12
+  verificados uno a uno: todos reales. Todos corregidos** (suite 5/5, 435 checks):
+  - P1 clave: archivo presente pero ilegible/vacío/sin memoria dejaba la API ABIERTA (key=NULL → permitivo);
+    ahora fail-closed — la API ni arranca y el motivo queda en el log.
+  - P1 el nombre de adaptador llegaba a las rutas /data sin más validación (traversal con ../); puerta única
+    `lora_name_ok` ([A-Za-z0-9._-], sin punto inicial ni ..) en `lora_stage` + tests.
+  - P1 política con bytes NUL truncaba usuarios/targets a otros válidos → `fw_load` rechaza la política entera.
+  - P1 `fw_redact` dejaba el dato sensible literal cuando el reemplazo no cabía, sin aviso → `fw_redact_ex`
+    cuenta los `dropped` (contrato en firewall.h).
+  - P2 la PRIMERA llave de `entries` en /v1/lora seguía rota (mi arreglo de s004 fue a medias — corrección
+    honesta: el auditor la cazó en esta pasada); ahora un brace por elemento con `sb_json_str` para nombres y
+    motivos (escaping).
+  - P2 `done` del job sin sincronización formal (volatile + spin) → atomics seq-cst; OOM en /v1/stats y
+    /v1/lora devolvía 200 `{}` → ahora 500; OOM en control job → cuerpo fijo con longitud exacta.
+  - P2 versión HTTP por prefijo → token exacto de 8 bytes (CR descontado); Content-Length sólo dígitos
+    (strtol aceptaba "+5" y paraba en NUL); scratch del percentil movido al struct (multi-instancia).
+  - P3 alias GET /models y GET / documentados en openapi.
+- **Lección**: mi arreglo de la llave fue aplicado a medias y la misma clase volvió en la siguiente auditoría —
+  los fixes de emisión JSON deben probarse con json.tool contra una salida real o con un test que parsee el
+  resultado (pendiente: un test HTTP de host para los emisores, console-bound hoy).

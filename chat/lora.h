@@ -140,6 +140,10 @@ const LoraEntry* lora_stage(LoraRegistry* reg, const LoraModelInfo* model, const
 // of reserving (the design's staging test uses a simulated one; main.c wires the arena's). free_fn NULL keeps
 // staging working but makes lora_deactivate refuse: without it the memory would leak silently, and the 100-cycle
 // criterion is about honest reuse, not forgetting.
+// The adapter's name doubles as a file name (the /data pair) and a JSON string, and it arrives from the API or a
+// directory scan: lora_stage refuses anything outside [A-Za-z0-9._-], dot-leading or containing ".." (and so
+// does this predicate, which the tests pin).
+int lora_name_ok(const char* name);
 void lora_registry_init(LoraRegistry* reg, uint64_t budget, void* (*alloc_fn)(void* user, uint64_t bytes),
                         void (*free_fn)(void* user, void* p, uint64_t bytes), void* user);
 

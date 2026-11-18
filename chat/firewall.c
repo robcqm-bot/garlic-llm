@@ -101,6 +101,13 @@ int fw_load(Fw* fw, const char* text, size_t text_len) {
     fw->error[0] = 0;
     int line = 0;
     const char* const text_end = text + text_len;
+    // the policy is a text format and every field ends up a C string: one embedded NUL would truncate a name
+    // into a different, valid-looking user or target. A policy with NUL bytes anywhere is malformed and rejects
+    // the whole file (B13: a broken file must not open anything)
+    if (memchr(text, '\0', text_len)) {
+        snprintf(fw->error, FW_ERROR, "%s", "the policy contains NUL bytes; it is refused whole");
+        return -1;
+    }
     for (const char* p = text; p && p < text_end; ) {
         const char* eol = memchr(p, '\n', (size_t)(text_end - p));
         const char* end = eol ? eol : text_end;
@@ -211,8 +218,9 @@ FwDecision fw_check(Fw* fw, const char* user, const char* capability, const char
 
 // ---- redaction and the audit line -----------------------------------------------------------------------------------
 
-size_t fw_redact(const Fw* fw, char* text, size_t n, size_t cap) {
+size_t fw_redact_ex(const Fw* fw, char* text, size_t n, size_t cap, int* dropped) {
     static const char mark[] = "[redacted]";
+    if (dropped) *dropped = 0;
     for (int i = 0; i < fw->nredact; i++) {
         const char* pat = fw->redact[i].pattern;
         size_t plen = strlen(pat);
@@ -222,7 +230,8 @@ size_t fw_redact(const Fw* fw, char* text, size_t n, size_t cap) {
                 size_t grown = sizeof(mark) - 1 - plen;   // what this occurrence adds (it can be none or less)
                 if (n + grown + 1 > cap) {                // the buffer must keep the text plus one terminator
                     w++;                                   // (this occurrence stays as it is: redaction never
-                    continue;                              //  overflows to make room for itself)
+                    if (dropped) (*dropped)++;             //  overflows to make room for itself -- but the
+                    continue;                              //  caller hears about it, loud)
                 }
                 size_t rest = n - w - plen;
                 if (rest) memmove(text + w + sizeof(mark) - 1, text + w + plen, rest);
@@ -236,6 +245,10 @@ size_t fw_redact(const Fw* fw, char* text, size_t n, size_t cap) {
     }
     text[n] = 0;
     return n;
+}
+
+size_t fw_redact(const Fw* fw, char* text, size_t n, size_t cap) {
+    return fw_redact_ex(fw, text, n, cap, NULL);
 }
 
 void fw_set_clock(Fw* fw, double (*fn)(void)) {
