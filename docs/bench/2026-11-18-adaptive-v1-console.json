@@ -1,0 +1,87 @@
+{
+  "mode": "adaptive-v1",
+  "requests": 150,
+  "errors": 0,
+  "client_commit": "297fe25",
+  "client_sha256": "61588c6ef90fb851cdb0b2c69c6c3ee60c6147cbb946e16f7f41f00ee08be315",
+  "config": "2026-11-18-adaptive-v1-config.txt",
+  "application_version": "1.23",
+  "source_commit": "611e8eb",
+  "comparison": "sequential preliminary, separate launches, no thermometry",
+  "gate": "NOT PASSED",
+  "greedy_note": "long_context changed 100 to 30. A separate max_tokens=1 probe returned 3 before any engine_spec_step/warmup. Cause unconfirmed; isolate bootstrap/autotune and mode in same launch.",
+  "comparisons": {
+    "short": {
+      "adaptive_tps": 28.31,
+      "fixed_tps": 29.985,
+      "throughput_gain_pct": -5.586126396531599,
+      "wall_p95_change_pct": 5.781990521327041,
+      "text_matches_normal": 0,
+      "policy": {},
+      "client_inter_event_p95_change_pct": -2.44328097731239,
+      "text_matches_fixed": 0
+    },
+    "long_context": {
+      "adaptive_tps": 0.12,
+      "fixed_tps": 0.18,
+      "throughput_gain_pct": null,
+      "wall_p95_change_pct": -1.3988543864938197,
+      "text_matches_normal": 0,
+      "policy": {},
+      "throughput_note": "reply changed from 3 tokens to 2; rounded throughput not a comparable speed metric",
+      "client_inter_event_p95_change_pct": null,
+      "text_matches_fixed": 0
+    },
+    "repetitive": {
+      "adaptive_tps": 46.055,
+      "fixed_tps": 45.365,
+      "throughput_gain_pct": 1.5209963628347811,
+      "wall_p95_change_pct": -1.3488495107114584,
+      "text_matches_normal": 30,
+      "policy": {
+        "spec_k_revert": 60,
+        "spec_k_up": 74
+      },
+      "client_inter_event_p95_change_pct": 7.10382513661203,
+      "text_matches_fixed": 30
+    },
+    "unpredictable": {
+      "adaptive_tps": 24.62,
+      "fixed_tps": 27.87,
+      "throughput_gain_pct": -11.661284535342665,
+      "wall_p95_change_pct": 18.645418326693218,
+      "text_matches_normal": 0,
+      "policy": {
+        "spec_fallback": 28,
+        "spec_k_down": 56,
+        "spec_k_revert": 6,
+        "spec_k_up": 32
+      },
+      "client_inter_event_p95_change_pct": 0.0,
+      "text_matches_fixed": 0
+    },
+    "code": {
+      "adaptive_tps": 23.815,
+      "fixed_tps": 27.68,
+      "throughput_gain_pct": -13.963150289017335,
+      "wall_p95_change_pct": -23.716099249855738,
+      "text_matches_normal": 0,
+      "policy": {
+        "spec_fallback": 0,
+        "spec_k_down": 0,
+        "spec_k_revert": 0,
+        "spec_k_up": 0
+      },
+      "client_inter_event_p95_change_pct": 2.951388888888884,
+      "text_matches_fixed": 0
+    }
+  },
+  "gate_reasons": [
+    "no measured representative load gained >=5% over fixed in client throughput",
+    "short client throughput -5.59%; wall p95 +5.78%; stochastic responses differ, so wall change is descriptive",
+    "repetitive client inter-event p95 +7.10%",
+    "greedy long_context discrepancy unresolved; prefill-only probe confirms it precedes warmup/K decisions"
+  ],
+  "next_launch_mode": "fixed K=2, theta=0.5; adaptive file archived on console",
+  "diagnostic": "2026-11-18-prefill-one-token.json"
+}

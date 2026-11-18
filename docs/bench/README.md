@@ -77,7 +77,7 @@ registró la comprobación aparte. El cliente ya interpreta la omisión sólo en
 BEFORE; AFTER debe acreditar el contador. Selftest cubre el caso de dos eventos
 que representan tres tokens y evita fingir exactitud si AFTER carece del contador.
 
-## Próxima condición — adaptativo v1, aún sin medir
+## Perfil adaptativo v1
 
 Perfil experimental registrado antes de ejecutar en
 `2026-11-18-adaptive-v1-config.txt`: K=1..3, inicio 2, ventana 4, permanencia 8,
@@ -85,6 +85,53 @@ warmup mínimo 2, umbrales 0.3/0.75, márgenes 5% y draft/verify <=0.5.
 Se redujo el warmup respecto al ejemplo de operación para limitar su coste en
 respuestas cortas. Son parámetros de prueba, no calibración cerrada.
 
-Los archivos ya están escritos y releídos en la PS4. El proceso actual sigue
-normal hasta cerrar/abrir Garlic. Confirmar el log de arranque y las métricas
-de K antes de etiquetar el siguiente reporte como adaptativo.
+Se confirmó el arranque adaptativo antes de medir. Fuentes:
+`2026-11-18-adaptive-v1.json` y `2026-11-18-adaptive-v1-console.json`.
+**150/150 peticiones sin errores de API; Gate de aceptación NO superado.**
+
+| Carga | Fijo K=2, tok/s cliente | Adaptativo v1, tok/s cliente | Cambio observado |
+|---|---:|---:|---:|
+| Corto | 29.985 | 28.310 | -5.59% |
+| Repetitivo | 45.365 | 46.055 | +1.52% |
+| Impredecible | 27.870 | 24.620 | -11.66% |
+| Código | 27.680 | 23.815 | -13.96% |
+
+Son tasas de petición completa, con prefill: respuestas estocásticas de distinta
+longitud impiden atribuir todo el cambio al decode. Como comprobación auxiliar,
+la mediana aproximada de `api_tokens_per_second`, calculada por diferencias de
+sumas de muestras redondeadas, fue fijo/adaptativo: corto 47.652/43.433;
+repetitivo 51.227/52.146; impredecible 31.175/27.285; código 40.467/39.766.
+No tratar estas reconstrucciones como muestras exactas del servidor.
+
+El controlador sí operó: K solicitado 1..3, 106 aumentos, 66 reversiones,
+56 reducciones y 28 fallbacks; estos últimos en 28/30 requests impredecibles.
+No hubo ninguna mejora mediana >=5% sobre fijo en throughput cliente. El p95
+cliente de intervalos entre eventos de la carga repetitiva pasó de 54.9 a
+58.8 ms (+7.10%); son eventos SSE, no timestamps GPU por token.
+
+En contexto largo, fijo/normal respondieron `100` (tres tokens), y el adaptativo
+`30` (dos). No comparar 0.18/0.12 tok/s como si fuera una regresión de velocidad
+con igual cantidad de salida. Repetitivo conservó el mismo texto en los 30 pares.
+
+Se hizo un probe separado, fuera de las 150 mediciones, con `max_tokens=1`:
+devolvió `3`, sin posibilidad de llamar a `engine_spec_step`/warmup. Evidencia en
+`2026-11-18-prefill-one-token.json`. La diferencia ya existe en el prefill;
+**su causa sigue sin confirmar**. La revisión de fuente encontró el mismo
+camino de prefill para fijo K2 y adaptativo start2; el autotune por arranque
+es una hipótesis, no una explicación demostrada. Antes de modificar sampling,
+comparar modos dentro del mismo arranque y registrar el token/logits del prefill.
+
+Se restauró la próxima apertura a fijo K2/theta0.5. El archivo experimental quedó
+archivado en consola como `/data/garlic_spec_adaptive.v1-tested-20261118.txt`.
+El proceso abierto mantiene adaptación hasta cerrar/abrir Garlic. El perfil v1
+no se promueve a predeterminado; PR-06 permanece parcial.
+
+## Corrección adicional de observabilidad
+
+El log de cada request se emitía antes de añadir sus figuras spec y memoria LoRA
+liberada, mezclando ventanas. Se movió la emisión después de esos registros y
+antes del reset. Regresión host: 7/7 suites, 566 checks, y revisión independiente
+suplementaria PASS; ELF recompilado. Fuente aún no desplegada: la consola y los
+tres reportes anteriores corresponden a 1.23. La corrección cambia también el
+momento del log respecto al envío de la respuesta; repetir futuras comparaciones
+en la misma versión, sin atribuir ese cambio a velocidad GPU.

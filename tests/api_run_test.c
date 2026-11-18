@@ -67,8 +67,15 @@ int api_send(int fd, const char* p, size_t n) {
     return 0;
 }
 const char* api_model(void) { return "Qwen3.5-9B"; }
+static char logged_stats[1 << 16];
 static void say(const char* fmt, ...) {
-    (void)fmt;
+    if (strcmp(fmt, "%s")) return;
+    va_list args;
+    va_start(args, fmt);
+    const char* text = va_arg(args, const char*);
+    if (text && text[0] == '{' && strstr(text, "\"metrics\""))
+        snprintf(logged_stats, sizeof(logged_stats), "%s", text);
+    va_end(args);
 }
 static double now_t;
 static double now(void) { return now_t += 0.5; }   // (a fake clock: the request's figures come out nonzero)
@@ -182,6 +189,7 @@ static int fails, checks;
     } while (0)
 
 static void run_job(const char* body, const uint32_t* sc, int sc_len) {
+    logged_stats[0] = 0;
     memset(wire, 0, sizeof(wire));
     wire_n = 0;
     script = sc;
@@ -264,6 +272,8 @@ static void test_completion(void) {
         CHECK(strstr(stats.p, "\"spec_proposed\":{\"count\":4}") != NULL);
         CHECK(strstr(stats.p, "\"spec_gpu_verify_ms\":{\"count\":20}") != NULL);
         CHECK(strstr(stats.p, "\"spec_gpu_draft_ms\":{\"count\":10}") != NULL);
+        CHECK(strstr(logged_stats, "\"spec_cycles\":{\"count\":2}") != NULL);
+        CHECK(strstr(logged_stats, "\"spec_gpu_draft_ms\":{\"count\":10}") != NULL);
         CHECK(strstr(stats.p, "\"spec_k_requested\":{\"count\":2,\"mean\":2.5") != NULL);
         CHECK(strstr(stats.p, "\"spec_k_effective\":{\"count\":2,\"mean\":1.5") != NULL);
         CHECK(strstr(stats.p, "\"spec_k_up\":{\"count\":1}") != NULL);
@@ -281,6 +291,7 @@ static void test_completion(void) {
     }
     // the metrics come out sorted by name, whatever order they were recorded in
     CHECK(strstr(stats.p, "\"api_token_gap_seconds\":{\"count\":3") != NULL);
+    CHECK(strstr(logged_stats, "\"api_completion_tokens\":{\"count\":4}") != NULL);
     const char* ct = strstr(stats.p, "\"api_completion_tokens\"");
     const char* pt = strstr(stats.p, "\"api_prompt_tokens\"");
     const char* tps = strstr(stats.p, "\"api_tokens_per_second\"");

@@ -251,12 +251,6 @@ static void api_job(ApiJob* job) {
                                               : finish[0] == 's' ? "api_finish_stop"
                                                                  : "api_finish_length",
                   1);
-    Sb line;   // one JSON line for the log (ps4ai_log.txt), the same object GET /v1/stats serves
-    sb_init(&line);
-    telemetry_json_line(&api_tel, &line);
-    say("%s", line.p && !line.oom ? line.p : "");
-    sb_free(&line);
-
     if (streamed) {
         if (!client_gone && !error) {
             Sb last;
@@ -328,6 +322,13 @@ done:
     lora_generation_end(&lora_reg);
     if (lora_reg.freed != lora_freed0) telemetry_add(&api_tel, "lora_freed", lora_reg.freed - lora_freed0);
     LORA_UNLOCK();
+    // publish the log only after THIS request's head and retirement figures joined the registry.
+    // Logging above done used to pair current token counts with the previous request's speculative figures.
+    Sb line;
+    sb_init(&line);
+    telemetry_json_line(&api_tel, &line);
+    say("%s", line.p && !line.oom ? line.p : "");
+    sb_free(&line);
     // the engine's state is this request's; the conversation on screen starts again at position 0
     pos = 0;
     need_close = 0;

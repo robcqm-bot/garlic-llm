@@ -60,18 +60,18 @@ reutilización de memoria de voz/MTP sin probar sus vidas útiles.
 
 ## F. Pendiente inmediato
 
-**La tanda normal ya terminó**; ver §I. Se escribieron y releyeron
-`/data/garlic_spec.txt` con `2 0.5\n` y `/data/garlic_spec_adaptive.txt` con el
-perfil experimental `docs/bench/2026-11-18-adaptive-v1-config.txt`.
-**La próxima apertura usará adaptación**, pero el proceso abierto sigue en K=0.
-La versión instalada lee la configuración sólo al iniciar. Se pidió al
-propietario cerrar/abrir únicamente Garlic, sin poner la consola en reposo.
+**Las tres tandas terminaron**; ver §I y §J. Adaptativo v1 NO superó el Gate.
+Se restauró `/data/garlic_spec.txt` a `2 0.5\n` y se archivó el archivo adaptativo
+como `/data/garlic_spec_adaptive.v1-tested-20261118.txt`.
+**La próxima apertura será fija K2**, pero el proceso abierto conserva adaptación.
+Se pidió al propietario cerrar/abrir únicamente Garlic para devolverlo a fijo,
+sin poner la consola en reposo. Verificar log de arranque antes de afirmar que volvió.
 La API seguirá activa por `/data/garlic_api.txt=1`.
 
-Tras confirmar nuevo arranque con adaptación: benchmark de 30 ejecuciones
-por escenario; una corrida
-estricta final debe intercalar condiciones y evitar carga de host ajena al bench.
-No dejar todos los ensayos como si fueran normal si no se verificó el log de arranque.
+No iniciar otra tanda completa a ciegas: aislar primero la diferencia de prefill
+y revisar warmup/ventanas/fallback con los datos obtenidos. La comparación siguiente
+debe permitir cambiar modos dentro del mismo arranque, conservando autotune, y
+una validación estricta debe intercalar condiciones y registrar temperatura.
 
 Siguen pendientes auditoría contractual externa, Gates PR-04/05 y sincronización
 canónica/CI. No se hizo push. Modelos conservados en `models/`, con manifiesto
@@ -80,9 +80,8 @@ y hashes, por instrucción del propietario.
 ## G. Reanudación
 
 1. Leer este documento y docs/bench/README.md.
-2. Comprobar si el propietario ya reinició Garlic: consultar log por FTP antes
-   de etiquetar una tanda como adaptativa.
-3. Ejecutar benchmark adaptativo y verificar datos completos.
+2. Confirmar reapertura en modo fijo (se retiró el perfil v1 de la ruta activa).
+3. Revisar §J y aislar prefill antes de cambiar sampling o declarar equivalencia.
 4. No cerrar PR-06 ni saltar a PR-07 mientras falten Gates correspondientes.
 5. El trabajo de periféricos quedó detenido por instrucción del propietario;
    no se instaló ningún servicio USB ni plugin de control.
@@ -90,8 +89,8 @@ y hashes, por instrucción del propietario.
 ## H. Prompt
 
 Continuar Garlic desde s007. 1.23 instalada y API operativa; baseline fijo de
-150 requests guardado más normal de 150 requests (§I). Configuración de próximo
-arranque ya preparada para adaptación; confirmar reinicio real antes de medir.
+150 requests guardado más normal de 150 (§I) y adaptativo de 150 (§J).
+Perfil v1 no cumple el Gate. Próximo arranque preparado para volver a fijo K2.
 Fuente incluye logger
 corregido y benchmark robusto; ambos revisados y comprobados en host, logger
 también compilado a ELF pero no desplegado. LoRA no cabe con su reserva actual.
@@ -120,3 +119,28 @@ Medir antes de afirmar mejoras; no retomar periféricos salvo nueva instrucción
   window4, dwell8, warmup2, low0.3, high0.75, improve0.05, worsen0.05, ratio0.5.
   Escrita y releída en PS4; pendiente de cerrar/abrir Garlic para aplicarla.
 - No se recompiló ni cambió la app instalada durante estas mediciones.
+
+## J. Adaptativo v1 y resultado del Gate
+
+- Arranque confirmado: configuración adaptativa activa, K inicial2, API ok.
+  **150/150 requests, 0 errores de API**, contadores exactos; total de las tres
+  tandas: 450 peticiones de benchmark sin errores de API.
+- Throughput cliente adaptativo/fijo: corto28.310/29.985, repetitivo46.055/45.365,
+  impredecible24.620/27.870, código23.815/27.680. No mejora >=5% en dos cargas.
+- K1..3 observados; 106 up,66 revert,56 down,28 fallback. La ventana y política
+  produjeron fallback en 28/30 requests impredecibles, con pérdida frente a fijo.
+- Contexto largo cambió `100` a `30`; repetitivo conservó 30/30 textos.
+  Un probe adicional max_tokens1 devolvió `3`, sin decode/warmup posible: la
+  diferencia se origina en prefill. No se atribuye al controlador sin prueba.
+  Revisor independiente no halló un bug concreto: mismo prefill fijo/start2;
+  posible autotune por arranque, a confirmar con modos dentro de un mismo boot
+  y registro del token/logits antes de decode. Calidad queda `unconfirmed`.
+- **Gate adaptativo NO superado; PR-06 no se cierra ni se pasa a PR-07.**
+- Corrección adicional: log de API se emitía antes de publicar SpecFigures y
+  lora_freed, mezclando tokens actuales con métricas spec previas. Movido después
+  del push y antes del reset; regresión host y revisión suplementaria confirman.
+  **7/7 PASS,566 checks (api_run147)** y ELF compilado; fuente no desplegada.
+- No hubo cambios de código instalado entre condiciones. Reportes y límites
+  detallados en docs/bench/README.md. No hay prueba distribucional ni térmica.
+- Estado seguro preparado: próximo arranque fijo K2/theta0.5. Perfil experimental
+  archivado, no eliminado. Pendiente confirmar que el propietario reabrió Garlic.
