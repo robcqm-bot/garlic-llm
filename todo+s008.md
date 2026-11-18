@@ -54,6 +54,15 @@ Modelos preservados en models/ ignorado,5617502360bytes, manifest/hashes locales
 
 ## G. Pendiente
 
+**Actualización final:** USB conectado en PC como D: PS4-JB/exFAT. Lectura local
+completa terminó con SHA256 idéntico al origen:
+7cd3b5391d4d4b5feca77cd0f5b34b28780cee2465898b377dccf2899dedde49.
+Renombrado a `D:\Garlic-LLM-1.24-PR06-full.pkg` (5662703616bytes), con archivo
+.sha256 e INSTALAR-GARLIC-1.24.txt escritos y sincronizados. Ya no falta verificar
+ni copiar; pendiente propietario expulsa USB, instala en PS4 sobre app existente
+y abre Garlic. No desinstalar primero. No ejecutado aún el diagnóstico1.24.
+Los puntos de transferencia siguientes son histórico del incidente resuelto.
+
 1. PKG completo1.24 generado5662703616bytes, hash
    7cd3b5391d4d4b5feca77cd0f5b34b28780cee2465898b377dccf2899dedde49.
    Transferencia FTP completada a /mnt/usb0/Garlic-LLM-1.24-PR06-full.pkg.part,

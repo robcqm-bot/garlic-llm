@@ -1,0 +1,13 @@
+{
+  "version": "1.24",
+  "source_commit": "49d24d7",
+  "package": "Garlic-LLM-1.24-PR06-full.pkg",
+  "bytes": 5662703616,
+  "sha256": "7cd3b5391d4d4b5feca77cd0f5b34b28780cee2465898b377dccf2899dedde49",
+  "verification": "Full local SHA256 of USB file matched original package on Windows",
+  "includes_models": true,
+  "model_count": 5,
+  "ready_to_install": true,
+  "installed_on_ps4": false,
+  "same_launch_diagnostic_measured": false
+}
