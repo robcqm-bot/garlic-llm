@@ -36,3 +36,19 @@ distribucional, temperatura ni la auditoría contractual pendiente.
 La versión1.23 ignora estos archivos; el orquestador debe abortar al faltar el
 contador. El PKG1.24 completo conserva los cinco modelos. No instalar un PKG
 pequeño sobre la instalación cuyos modelos sólo existen en app0.
+
+## Secuencia de interpretación antes de calibrar
+
+1. Prefill: comparar tres repeticiones T0/max_tokens1 por modo; guardar log de
+   tokens prefill y textos. Si fijo/adaptativo divergen dentro del mismo arranque,
+   detener calibración y localizar esa divergencia antes de tocar sampling.
+2. Greedy completo: repetir contexto largo y carga repetitiva por modo. Igualdad
+   de un primer token no prueba igualdad de la secuencia ni distribución.
+3. Rendimiento: comparar matriz completa con condiciones intercaladas y mismas
+   semillas; no promover una política por una sola ronda corta.
+
+La evidencia v1 localiza dos costes a investigar: en repetitivo hubo74 aumentos
+y60 reversiones; en impredecible28/30 peticiones terminaron en fallback. Son
+resultados observados del perfil probado, no prueba de la causa. Una ventana
+más larga, más warmup o evitar trials repetidos son hipótesis de calibración;
+todavía no se selecciona un perfil v2 ni se atribuye mejora a esos cambios.

@@ -56,7 +56,11 @@ Modelos preservados en models/ ignorado,5617502360bytes, manifest/hashes locales
 
 1. PKG completo1.24 generado5662703616bytes, hash
    7cd3b5391d4d4b5feca77cd0f5b34b28780cee2465898b377dccf2899dedde49.
-   Transferencia FTP al USB de PS4 en curso; verificar readback SHA256 antes de instalar.
+   Transferencia FTP completada a /mnt/usb0/Garlic-LLM-1.24-PR06-full.pkg.part,
+   SIZE remoto igual al origen. Readback SHA256 interrumpido cerca43% con451:
+   usb0 quedó vacío/no montado; API health200 sigue activo. NO verificado,
+   NO renombrado a.pkg ni instalado. Se pidió conectar USB a PC para verificar
+   localmente y finalizar. No repetir transferencia completa sin inspeccionar.
 2. Propietario instala y abre1.24. No sobrescribir con PKG pequeño: modelos app0.
 3. Ejecutar prefills intercalados, luego greedy completo, evaluar diferencias.
 4. Rediseñar/calibrar política y repetir matriz y Gates; PR-06 sigue parcial.
