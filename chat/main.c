@@ -8,6 +8,7 @@
 // The model weights live in /data (see model.idx); GPU code, tokenizer and fonts are in the package's assets.
 
 #include <dirent.h>
+#include <errno.h>
 #include <sys/stat.h>
 #include <math.h>
 #include <stdarg.h>
@@ -30,6 +31,7 @@
 
 #include "api.h"
 #include "api_proto.h"
+#include "spec_bench.h"
 #include "log_line.h"
 #include "engine.h"
 #include "firewall.h"
@@ -1799,6 +1801,37 @@ static void boot_report(void) {
 // the speed and Circle stops the reply, as in the chat; with the stick pushed (scrolling) L3 does nothing.
 
 #define API_FILE "/data/garlic_api.txt"   // "1": the API is on when the app starts
+
+// Only the model-owning thread reads this fixture, before taking the screen or acquiring a generation ref.
+// Read one byte beyond the limit to reject oversized files without trusting a separate stat.
+static int api_bench_read(const char* path, char* text, size_t cap, size_t* n) {
+    int fd = open(path, O_RDONLY);
+    if(fd < 0) return errno == ENOENT ? 1 : -1;
+    *n = 0;
+    while(*n <= cap) {
+        ssize_t got = read(fd, text + *n, cap + 1 - *n);
+        if(got < 0 && errno == EINTR) continue;
+        if(got < 0) { close(fd); return -1; }
+        if(!got) break;
+        *n += (size_t)got;
+    }
+    close(fd);
+    return !*n || *n > cap ? -1 : 0;
+}
+static int api_bench_config(SpecBenchConfig* out) {
+    memset(out, 0, sizeof(*out));
+    out->mode = SPEC_BENCH_CONFIGURED;
+    char text[4097];
+    size_t n = 0;
+    int status = api_bench_read("/data/garlic_bench_mode.txt", text, 32, &n);
+    if(status == 1) return 0;
+    if(status || spec_bench_parse_mode(text, n, &out->mode)) return -1;
+    if(out->mode == SPEC_BENCH_ADAPTIVE) {
+        if(api_bench_read("/data/garlic_bench_adaptive.txt", text, 4096, &n) ||
+           sc_parse(&out->adaptive, text, n)) return -1;
+    }
+    return 0;
+}
 // L3 is a click of the stick that also scrolls: it counts only while the stick and the D-pad are at rest
 #define PAD_DIRS (ORBIS_PAD_BUTTON_UP | ORBIS_PAD_BUTTON_DOWN | ORBIS_PAD_BUTTON_LEFT | ORBIS_PAD_BUTTON_RIGHT)
 

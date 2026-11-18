@@ -7,6 +7,7 @@
 struct LoraPlan;
 
 #include <stdint.h>
+#include "spec_bench.h"
 
 // Speculative decoding with the MTP head (engine_spec.inc): the 9B app only. Not the 4B (its own MTP head is not
 // converted). Without mtp.idx or the q4s model it stays off (spec_init fails).
@@ -311,6 +312,7 @@ int engine_spec_step(Engine* e, uint32_t tok, int pos, float temperature, uint32
 void spec_stats(const Engine* e, char* buf, int n);
 void spec_stats_reset(void);
 void spec_generation_begin(Engine* e, int pos);   // before prefill; reset policy, resync head after fallback
+int spec_bench_apply(Engine* e, const SpecBenchConfig* config);   // API only, immediately after engine_reset
 #include "spec_figures.h"
 void spec_figures(SpecFigures* f);   // no locks: call from the thread that owns the engine (the main loop)
 // T3's weights read again into their memory (after the head borrowed it).

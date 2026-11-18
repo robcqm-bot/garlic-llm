@@ -1,0 +1,72 @@
+{
+  "purpose": "quality diagnostic, not timing benchmark",
+  "boot": [
+    "[garlic   40.112] spec adaptive: fixed mode (configuration absent or invalid)",
+    "[garlic   41.823] spec: MTP head ready (234 MiB of the 273 lent; draft rows 32768, K up to 2, theta 0.50)"
+  ],
+  "replies": [
+    {
+      "id": "chatcmpl-1",
+      "object": "chat.completion",
+      "created": 1795041844,
+      "model": "Qwen3.5-9B",
+      "choices": [
+        {
+          "index": 0,
+          "message": {
+            "role": "assistant",
+            "content": "3"
+          },
+          "finish_reason": "length"
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 1234,
+        "completion_tokens": 1,
+        "total_tokens": 1235
+      }
+    },
+    {
+      "id": "chatcmpl-2",
+      "object": "chat.completion",
+      "created": 1795041861,
+      "model": "Qwen3.5-9B",
+      "choices": [
+        {
+          "index": 0,
+          "message": {
+            "role": "assistant",
+            "content": "3"
+          },
+          "finish_reason": "length"
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 1234,
+        "completion_tokens": 1,
+        "total_tokens": 1235
+      }
+    },
+    {
+      "id": "chatcmpl-3",
+      "object": "chat.completion",
+      "created": 1795041877,
+      "model": "Qwen3.5-9B",
+      "choices": [
+        {
+          "index": 0,
+          "message": {
+            "role": "assistant",
+            "content": "3"
+          },
+          "finish_reason": "length"
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 1234,
+        "completion_tokens": 1,
+        "total_tokens": 1235
+      }
+    }
+  ]
+}

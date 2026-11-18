@@ -19,6 +19,7 @@ BUILD = ROOT / "build"
 
 # one entry per test: the file, the sources it needs (as its header documents), and the C standard it wants
 TESTS = [
+    ("spec_bench_test.c", ["chat/spec_bench.c"], "c99"),
     ("log_line_test.c", ["chat/log_line.c"], "c99"),
     ("spec_control_test.c", ["chat/spec_control.c"], "c99"),
     ("api_proto_test.c", ["chat/api_proto.c"], "c99"),

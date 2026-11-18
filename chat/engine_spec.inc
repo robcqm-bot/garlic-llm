@@ -262,6 +262,33 @@ void spec_generation_begin(Engine* e, int pos) {
     }
 }
 
+// Called only after engine_reset and before prefill; the next reset restores the startup policy.
+int spec_bench_apply(Engine* e, const SpecBenchConfig* config) {
+    Spec* s = &g_spec;
+    if(config->mode == SPEC_BENCH_CONFIGURED) return 0;
+    if(config->mode == SPEC_BENCH_NORMAL) {
+        s->adaptive = 0;
+        s->kmax = 0;
+        return 0;
+    }
+    if(!s->ready || s->fixed_k <= 0) {
+        fail(e, "bench: the speculative head or configured draft cap is unavailable");
+        return -1;
+    }
+    if(config->mode == SPEC_BENCH_FIXED) {
+        s->adaptive = 0;
+        s->kmax = s->fixed_k;
+        return 0;
+    }
+    if(config->mode == SPEC_BENCH_ADAPTIVE && !sc_init(&s->control, &config->adaptive)) {
+        s->adaptive = 1;
+        s->kmax = s->control.k;
+        return 0;
+    }
+    fail(e, "bench: invalid diagnostic mode or adaptive configuration");
+    return -1;
+}
+
 // A new conversation (engine_reset): from position 0 every pair goes into the head's cache.
 static void spec_reset(Engine* e) {
     (void)e;

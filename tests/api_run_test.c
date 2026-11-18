@@ -12,6 +12,7 @@
 #include "api.h"
 #include "api_proto.h"
 #include "telemetry.h"
+#include "spec_bench.h"
 
 // ---- mock model and tokenizer ----------------------------------------------------------------------------------------
 #define IM_START 1000u
@@ -50,6 +51,20 @@ static int chat_begun, chat_ended, chat_replies, stop_at = -1;
 // Scripted reply: the model emits script[k], then IM_END. Tokens 500/501 are the two halves of "é".
 static const uint32_t* script;
 static int script_len, script_k, engine_calls, prompt_len_seen;
+static SpecBenchMode bench_mode = SPEC_BENCH_CONFIGURED;
+static int bench_invalid, bench_unavailable, bench_applied, bench_order_errors;
+static int api_bench_config(SpecBenchConfig* out) {
+    memset(out, 0, sizeof(*out));
+    out->mode = bench_mode;
+    return bench_invalid;
+}
+static int spec_bench_apply(MockEngine* e, const SpecBenchConfig* config) {
+    (void)e;
+    (void)config;
+    if (engine_calls) bench_order_errors++;
+    bench_applied++;
+    return bench_unavailable;
+}
 static char wire[1 << 16];
 static size_t wire_n;
 static int wire_fail;   // the client has gone: sends fail
@@ -510,6 +525,36 @@ static void test_spec_windows(void) {
     sb_free(&b);
 }
 
+static void test_bench(void) {
+    const char* body = "{\"messages\":[{\"role\":\"user\",\"content\":\"hi\"}],\"max_tokens\":1}";
+    const uint32_t sc[] = {'a'+1};
+    for (int i=0;i<3;i++) {
+        bench_mode=(SpecBenchMode)i;
+        int applied=bench_applied;
+        run_job(body,sc,1);
+        CHECK(strstr(wire,"200 OK")!=NULL);
+        CHECK(bench_applied==applied+1 && engine_calls==1);
+        CHECK(bench_order_errors==0);
+        Sb stats; sb_init(&stats); telemetry_json(&api_tel,&stats);
+        const char* names[]={"bench_mode_normal","bench_mode_fixed","bench_mode_adaptive"};
+        for(int j=0;j<3;j++) CHECK((strstr(stats.p,names[j])!=NULL)==(i==j));
+        sb_free(&stats);
+    }
+    bench_invalid=1;
+    int begun=chat_begun, applied=bench_applied;
+    run_job(body,sc,1);
+    CHECK(strstr(wire,"invalid_bench_config")!=NULL);
+    CHECK(chat_begun==begun && bench_applied==applied && engine_calls==0);
+    bench_invalid=0;
+    bench_unavailable=1;
+    run_job(body,sc,1);
+    CHECK(strstr(wire,"bench_unavailable")!=NULL);
+    CHECK(engine_calls==0 && chat_begun==chat_ended);
+    CHECK(eng.lora==NULL && lora_reg.gen==NULL);
+    bench_unavailable=0;
+    bench_mode=SPEC_BENCH_CONFIGURED;
+}
+
 int main(void) {
     test_utf8();
     for (spec_on = 0; spec_on <= 1; spec_on++) {
@@ -526,6 +571,7 @@ int main(void) {
         CHECK(chat_begun == chat_ended);   // every request that took the screen gave it back
         CHECK(chat_replies <= chat_begun);
     }
+    test_bench();
     printf("%d checks, %d failed\n", checks, fails);
     return fails != 0;
 }

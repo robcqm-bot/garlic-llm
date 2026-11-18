@@ -1,7 +1,9 @@
 # PR-06: operación y validación pendiente en PS4
 
-El modo fijo sigue siendo predeterminado. No hay mediciones nuevas de PS4 en
-esta sesión. El PKG sin `--full` necesita los modelos existentes en consola.
+El modo fijo sigue siendo predeterminado. Las mediciones1.23 y el Gate fallido
+del perfil v1 están en `bench/README.md`; diagnóstico1.24 en `bench/same-launch.md`.
+El PKG sin `--full` necesita modelos en /data: no conserva los modelos app0
+al sustituir una instalación completa.
 
 ## Configuración
 
@@ -87,6 +89,11 @@ total del request, aunque no tenga una observación causal completada.
 - Auditoría contractual externa y auditoría acumulada de integración pendientes.
 
 ## Revisión suplementaria local
+
+Seguimiento tras medición: el perfil v1 no supera el Gate. El diagnóstico1.24
+descrito en `bench/same-launch.md` permite comparar fijo/adaptativo/normal en
+un único arranque, sin cambiar sampling ni habilitar adaptación por defecto.
+Es una herramienta de aislamiento del PR-06, no evidencia de mejora.
 
 Un agente distinto al autor revisó los cambios. Dos P2 confirmados y corregidos:
 apagado manual invalidando draft/head antes de reanudar, y aceptación alta que

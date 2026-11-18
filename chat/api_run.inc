@@ -124,6 +124,19 @@ static void api_job(ApiJob* job) {
                   "invalid_request_error", "context_length_exceeded");
         return;
     }
+    SpecBenchConfig bench_config;
+    if(api_bench_config(&bench_config)) {
+        api_error(job->fd, "HTTP/1.1 503 Service Unavailable", "The diagnostic mode file is invalid or unreadable.",
+                  "server_error", "invalid_bench_config");
+        return;
+    }
+#ifndef GARLIC_SPEC
+    if(bench_config.mode > SPEC_BENCH_NORMAL) {
+        api_error(job->fd, "HTTP/1.1 503 Service Unavailable", "This build has no speculative head.",
+                  "server_error", "bench_unavailable");
+        return;
+    }
+#endif
     // the model answers this request: the conversation on screen starts again from nothing (a request refused
     // above leaves it as it was)
     pos = 0;
@@ -148,11 +161,23 @@ static void api_job(ApiJob* job) {
     lora_freed0 = lora_reg.freed;
     LORA_UNLOCK();
     engine_reset(&eng);
+#ifdef GARLIC_SPEC
+    if(spec_bench_apply(&eng, &bench_config)) {
+        api_error(job->fd, "HTTP/1.1 503 Service Unavailable", eng.error, "server_error", "bench_unavailable");
+        goto done;
+    }
+#endif
+    if(bench_config.mode >= SPEC_BENCH_NORMAL) {
+        const char* metric = bench_config.mode == SPEC_BENCH_NORMAL ? "bench_mode_normal" :
+                             bench_config.mode == SPEC_BENCH_FIXED ? "bench_mode_fixed" : "bench_mode_adaptive";
+        telemetry_add(&api_tel, metric, 1);
+    }
     if (engine_run(&eng, api_ids, n, 0, (float)cr.temperature, seed++, &next_token)) {
         api_error(job->fd, "HTTP/1.1 500 Internal Server Error", eng.error, "server_error", NULL);
         goto done;   // (the tail gives the screen back and releases the generation's ref)
     }
     pos = n;
+    say("api: prefill next_token=%u, bench_mode=%d", next_token, (int)bench_config.mode);
 
     int fd = job->fd, streamed = 0, client_gone = 0, error = 0;
     if (cr.stream) {

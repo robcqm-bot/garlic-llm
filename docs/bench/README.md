@@ -128,6 +128,11 @@ no se promueve a predeterminado; PR-06 permanece parcial.
 
 ## Corrección adicional de observabilidad
 
+**Actualización:** la restauración fija ya está confirmada por log y health.
+`2026-11-18-fixed-restored-prefill.json` contiene tres probes max_tokens1 del
+fijo restaurado; todos devolvieron `3`. Por tanto, ese primer token también
+aparece sin adaptación. El protocolo siguiente está en `same-launch.md`.
+
 El log de cada request se emitía antes de añadir sus figuras spec y memoria LoRA
 liberada, mezclando ventanas. Se movió la emisión después de esos registros y
 antes del reset. Regresión host: 7/7 suites, 566 checks, y revisión independiente

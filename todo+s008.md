@@ -1,0 +1,71 @@
+# todo+s008.md — continuidad Garlic LLM
+
+Sesión2026-11-18, autoritativo. Predecesor: `todo+s007.md`.
+Repo: `G:\Dev\Projects\GarlicLLM\garlic-llm`. Ignorar CONTINUA_AQUI.md.
+
+## C. Completado
+
+- 450 peticiones benchmark1.23, cero errores API: fijo/normal/adaptativo v1,
+  30 por carga/modo. Evidencia y límites en docs/bench/README.md.
+- Perfil adaptativo v1 NO supera Gate; consola restaurada fijo K2/theta0.5,
+  health200. No avanzar a PR-07 ni promover el perfil.
+- Tres probes adicionales del fijo restaurado también devolvieron `3` como
+  primer token; variación de prefill no exclusiva de adaptación. Autotune por
+  arranque es hipótesis, sin demostrar.
+- Fixture1.24 permite seleccionar normal/fixed/adaptive al inicio de cada
+  request API, después de reset y antes de prefill. Sin archivo se conserva
+  el comportamiento de arranque. El siguiente reset restaura la política.
+- Parser portable estricto y lectura consola acotada cap+1. Configuración
+  diagnóstica separada de producción.503 ante configuración inválida o head
+  no disponible; no nuevo endpoint HTTP. Token prefill registrado en log.
+- Orquestador pc/bench_modes.py: orden rotatorio dentro del mismo lanzamiento,
+  checkpoints, contadores que confirman modo, FTP rename/readback, restauración
+  finally y originales guardados en reporte para recuperación.
+- Host8/8 PASS,614 checks; selftest bench_modes PASS, incluidos binario viejo,
+  caída de red, fallo rename y fallo restauración. ELF enlazado3857944bytes.
+- Revisión independiente suplementaria: TOCTOU stat/read_all confirmado y
+  corregido con lectura acotada; contadores documentados como intentos;
+  complete=false ante restauración fallida. No sustituye auditoría contractual.
+- En PS4 real se verificó rename sobre destino existente/readback usando
+  archivos de prueba propios, después borrados. No se activó fixture todavía.
+- PKG completo1.23 preservado por rename en build/releases/Garlic-LLM-1.23-full.pkg,
+  hash e6959f4908f6e32202576261ef340d30beb68a57a730859109fba95a71ab522c.
+
+## D. Límites y lecciones
+
+Medir dentro de un mismo lanzamiento antes de atribuir variación al controlador.
+Max_tokens1 aísla prefill. Normal puede usar batching diferente al head activo.
+Los contadores diagnósticos cuentan intentos aplicados, incluso prefill fallido.
+No confundir fixtures leídas por request con configuración productiva de arranque.
+El contador confirma aplicación;1.23 ignora los archivos y debe causar aborto.
+Finalmente no corre si muere el proceso/PC; restaurar desde originales del reporte.
+
+LoRA sigue bloqueado en hardware: falta arena64MiB con9B+voz; no probado adaptador.
+Equivalencia distribucional y térmica no demostradas. Auditor contractual externo
+sin cuota: pendiente; no consumir claves ni afirmar aprobación contractual.
+
+## E. Estado por archivo
+
+chat/spec_bench.* parser portable; main.c fixture acotada; engine.h/engine_spec.inc
+aplicación en frontera de generación; api_run.inc contador y log prefill;
+pc/bench_modes.py orquestador; tests/spec_bench_test.c y api_run_test.c regresiones;
+OpenAPI y docs/bench/same-launch.md contrato. build_chat.py versión9B1.24.
+Modelos preservados en models/ ignorado,5617502360bytes, manifest/hashes locales.
+
+## G. Pendiente
+
+1. PKG completo1.24 generado5662703616bytes, hash
+   7cd3b5391d4d4b5feca77cd0f5b34b28780cee2465898b377dccf2899dedde49.
+   Transferencia FTP al USB de PS4 en curso; verificar readback SHA256 antes de instalar.
+2. Propietario instala y abre1.24. No sobrescribir con PKG pequeño: modelos app0.
+3. Ejecutar prefills intercalados, luego greedy completo, evaluar diferencias.
+4. Rediseñar/calibrar política y repetir matriz y Gates; PR-06 sigue parcial.
+5. No retomar puente USB teclado/mouse, por instrucción de centrarse en Garlic.
+
+## H. Reanudar
+
+PS4 192.168.137.2, FTP anónimo2121, API8080;9090 es BinLoader, nunca HTTP.
+No poner en reposo. Sólo cerrar/abrir app si lo requiere una instalación.
+Git requiere -c safe.directory=G:/Dev/Projects/GarlicLLM/garlic-llm.
+Zig0.13/OpenOrbis/.NET locales. No push autorizado; sólo commit local.
+Conservar modelos/paquetes. Documento vigente s008; previos históricos.
