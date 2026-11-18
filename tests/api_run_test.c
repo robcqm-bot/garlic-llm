@@ -164,15 +164,7 @@ static void lora_run_job(ApiJob* job) { (void)job; }
 
 // the speculative head's figures (engine.h owns the real struct; the mock feeds controlled values, so the job's
 // emission asserts deterministically)
-#define SPEC_KMAX 3
-#define SPEC_FIG_RING 512
-typedef struct {
-    uint64_t cycles, proposed, kept;
-    uint64_t gpu_v_ms, gpu_d_ms, wall_ms;
-    uint32_t j_seq[SPEC_FIG_RING];       // accepted prefixes of the last cycles, oldest first
-    uint32_t w_ms_seq[SPEC_FIG_RING];    // their wall durations, ms
-    uint32_t j_n, w_n;
-} SpecFigures;
+#include "spec_figures.h"
 static SpecFigures spec_figures_mock;
 static void spec_figures(SpecFigures* f) { *f = spec_figures_mock; }
 
@@ -228,6 +220,18 @@ static void test_completion(void) {
         spec_figures_mock.w_ms_seq[0] = 40;
         spec_figures_mock.w_ms_seq[1] = 60;
         spec_figures_mock.w_n = 2;
+        spec_figures_mock.requested_seq[0] = 2;
+        spec_figures_mock.requested_seq[1] = 3;
+        spec_figures_mock.k_seq[0] = 1;
+        spec_figures_mock.k_seq[1] = 2;
+        spec_figures_mock.adaptive_up = 1;
+        spec_figures_mock.adaptive_down = 2;
+        spec_figures_mock.adaptive_revert = 3;
+        spec_figures_mock.adaptive_fallback = 1;
+        spec_figures_mock.draft_seq[0] = 0.01;
+        spec_figures_mock.draft_seq[1] = 0.03;
+        spec_figures_mock.verify_seq[0] = 0.02;
+        spec_figures_mock.verify_seq[1] = 0.06;
     }
     run_job("{\"messages\":[{\"role\":\"user\",\"content\":\"hi\"}],\"max_tokens\":10}", sc, 4);
     CHECK(strncmp(wire, "HTTP/1.1 200 OK\r\nContent-Type: application/json", 46) == 0);
@@ -260,6 +264,14 @@ static void test_completion(void) {
         CHECK(strstr(stats.p, "\"spec_proposed\":{\"count\":4}") != NULL);
         CHECK(strstr(stats.p, "\"spec_gpu_verify_ms\":{\"count\":20}") != NULL);
         CHECK(strstr(stats.p, "\"spec_gpu_draft_ms\":{\"count\":10}") != NULL);
+        CHECK(strstr(stats.p, "\"spec_k_requested\":{\"count\":2,\"mean\":2.5") != NULL);
+        CHECK(strstr(stats.p, "\"spec_k_effective\":{\"count\":2,\"mean\":1.5") != NULL);
+        CHECK(strstr(stats.p, "\"spec_k_up\":{\"count\":1}") != NULL);
+        CHECK(strstr(stats.p, "\"spec_k_down\":{\"count\":2}") != NULL);
+        CHECK(strstr(stats.p, "\"spec_k_revert\":{\"count\":3}") != NULL);
+        CHECK(strstr(stats.p, "\"spec_fallback\":{\"count\":1}") != NULL);
+        CHECK(strstr(stats.p, "\"spec_draft_seconds\":{\"count\":2,\"mean\":0.02") != NULL);
+        CHECK(strstr(stats.p, "\"spec_verify_seconds\":{\"count\":2,\"mean\":0.04") != NULL);
         CHECK(strstr(stats.p, "\"spec_acceptance_rate\":{\"count\":1,\"mean\":0.75") != NULL);
         CHECK(strstr(stats.p, "\"spec_accepted_prefix\":{\"count\":2,\"mean\":1.5") != NULL);
         CHECK(strstr(stats.p, "\"spec_step_seconds\":{\"count\":2,\"mean\":0.05") != NULL);
@@ -268,6 +280,7 @@ static void test_completion(void) {
         CHECK(strstr(stats.p, "\"spec_step_seconds\"") == NULL);
     }
     // the metrics come out sorted by name, whatever order they were recorded in
+    CHECK(strstr(stats.p, "\"api_token_gap_seconds\":{\"count\":3") != NULL);
     const char* ct = strstr(stats.p, "\"api_completion_tokens\"");
     const char* pt = strstr(stats.p, "\"api_prompt_tokens\"");
     const char* tps = strstr(stats.p, "\"api_tokens_per_second\"");

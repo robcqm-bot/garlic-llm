@@ -764,6 +764,9 @@ static void start_turn(const char* user_text) {
     if (in_voice_mode) show_voice(VM_THINK);
     else show_chat();
     double t0 = now();
+#ifdef GARLIC_SPEC
+    if (!in_voice_mode) spec_generation_begin(&eng, pos);
+#endif
     if (think) {   // the prompt up to "assistant\n", the DeltaNet state saved there, then <think>\n
         if (engine_run(&eng, ids, head, pos, view.temperature, seed++, &next_token)) show_error(eng.error);
         think_saved = think_save();
@@ -942,7 +945,7 @@ static void finish_turn(int ended_by_model) {
         ended_by_model ? "ended" : "stopped", view.tok_per_s, t_ans > 0 ? reply_tokens / t_ans : 0.0, view.temperature,
         msgs[n_msgs - 1].text);
 #ifdef GARLIC_SPEC
-    if (spec_active(&eng)) {
+    {
         char sl[300];
         spec_stats(&eng, sl, sizeof(sl));
         say("%s", sl);
@@ -1898,7 +1901,7 @@ static void api_chat_end(void) {
         msg_append(note, tr(S_API_DONE), strlen(tr(S_API_DONE)));
     }
 #ifdef GARLIC_SPEC
-    if (spec_active(&eng)) {   // (the MTP head's figures of this reply, as finish_turn logs them for the chat)
+    {   // also reset after economic fallback, when spec_active is already false
         char sl[300];
         spec_stats(&eng, sl, sizeof(sl));
         say("%s", sl);

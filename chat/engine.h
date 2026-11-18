@@ -310,28 +310,13 @@ int engine_spec_step(Engine* e, uint32_t tok, int pos, float temperature, uint32
                      int* n_out, uint32_t* next);
 void spec_stats(const Engine* e, char* buf, int n);
 void spec_stats_reset(void);
-// The draft chain's cap (engine_spec.inc's chain; spec_kmax adjusts it at runtime, PR-06 will drive it).
-#define SPEC_KMAX 3
-// The per-cycle figures are kept for the last SPEC_FIG_RING completed cycles, IN EXECUTION ORDER: the consumer's
-// window (telemetry's 512) must see the same order the cycles ran in, or its p95 of accepted prefixes would
-// depend on the emission order instead of the run (the audit's numeric case: 600 cycles that keep 40 early
-// drafts and 560 late duds must read p95 0, and the same counts in the other order must read p95 1).
-#define SPEC_FIG_RING 512
-// One photograph of the head's counters (cumulative since the last spec_stats_reset, which the app does once per
-// reply, so consecutive photos differ by exactly one request). GPU totals are integer milliseconds: the mean per
-// cycle is ms/cycles across ANY span, without weighting one 1-cycle request like a 100-cycle one. j_seq[0..j_n)
-// and w_seq[0..w_n) are the accepted prefixes and wall durations of the last completed cycles, oldest first.
-typedef struct {
-    uint64_t cycles, proposed, kept;
-    uint64_t gpu_v_ms, gpu_d_ms, wall_ms;
-    uint32_t j_seq[SPEC_FIG_RING];   // accepted prefixes (drafts kept per cycle), oldest first
-    uint32_t w_ms_seq[SPEC_FIG_RING];   // wall duration of each of those cycles, milliseconds
-    uint32_t j_n, w_n;               // how many of the rings hold a completed cycle (<= SPEC_FIG_RING)
-} SpecFigures;
+void spec_generation_begin(Engine* e, int pos);   // before prefill; reset policy, resync head after fallback
+#include "spec_figures.h"
 void spec_figures(SpecFigures* f);   // no locks: call from the thread that owns the engine (the main loop)
 // T3's weights read again into their memory (after the head borrowed it).
 int t3_reload(Engine* e);
 // The draft length cap (0 = the head off; k < 0 keeps it); returns the old one.
+// After off, a positive cap resumes only at spec_generation_begin + prefill (head history was discarded).
 int spec_kmax(int k);
 float spec_theta(float theta);   // the draft's stop threshold (theta < 0 keeps it); returns the old one
 

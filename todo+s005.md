@@ -1,6 +1,6 @@
 # todo+s005.md — Documento de continuidad del proyecto Garlic LLM
 
-**Sesión:** 2026-11-17 (s005, misma jornada que s004) · **Estado:** Autoritativo
+**Sesión:** 2026-11-17 (s005, misma jornada que s004) · **Estado:** Histórico; sucesor vigente: `todo+s006.md`
 **Predecesor:** `todo+s004.md` (histórico; su §G/§H quedan sustituidos por este documento)
 **Copia de trabajo:** `G:\Dev\Projects\GarlicLLM\garlic-llm` (G:, NTFS interno). **Sigue ADELANTE del USB
 canónico** — ver §F.1 (ahora 9 commits: `5969ce7` → `9c89aeb`).

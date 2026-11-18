@@ -3,7 +3,7 @@
 
 Runs scenarios (short prompt, long context, repetitive and unpredictable output, temperatures) against a console
 with the API on (L3), timing each request from the client: time to the first token, tokens/s, and inter-token
-latency. Exact token counts come from the deltas of GET /v1/stats (the API's own counters; PR-00); without the
+latency between SSE text events (not necessarily token IDs). Exact token counts come from the deltas of GET /v1/stats (the API's own counters; PR-00); without the
 endpoint, they are estimated from the stream's events and the report says so. Those deltas are exact only
 while this client is the API's only one: a request from another client inside a run's window is counted into
 it (the console serves one request at a time, so keep the console to yourself while benchmarking).
@@ -95,24 +95,41 @@ def stream_chat(base_url, body, key=None, timeout=600):
 def run_once(base_url, name, sc, key=None):
     """One timed request; the figures are the client's measurements of that request."""
     body = {"messages": [{"role": "user", "content": sc["prompt"]}], "max_tokens": sc["max_tokens"],
-            "temperature": sc["temperature"], "stream": True}
+            "temperature": sc["temperature"], "stream": True, "seed": sc.get("seed", 1)}
     before = read_stats(base_url, key)
     t0 = time.perf_counter()
     events, ttft, finish, error = stream_chat(base_url, body, key)
     wall = time.perf_counter() - t0
     after = read_stats(base_url, key)
     exact = (stats_counter(after, "api_completion_tokens") is not None and before is not None
-             and stats_counter(before, "api_completion_tokens") is not None)
+             and stats_counter(before, "api_completion_tokens") is not None
+             and stats_counter(after, "api_completion_tokens") >= stats_counter(before, "api_completion_tokens"))
     tokens = (stats_counter(after, "api_completion_tokens") - stats_counter(before, "api_completion_tokens")
               if exact else len(events))
-    # inter-token figures need at least 4 events to mean anything (a reply of <=3 tokens has no gaps worth
-    # summarizing; its p50/p95 stay None in the report)
+    # SSE text events need not correspond to token IDs (UTF-8 pieces may be joined).
     gaps = [events[i][0] - events[i - 1][0] for i in range(1, len(events))]
     return dict(scenario=name, wall=round(wall, 3), ttft=round(ttft, 3) if ttft is not None else None,
                 tokens=tokens, tokens_per_second=round(tokens / wall, 2) if wall > 0 and tokens else None,
-                inter_token_p50=round(statistics.median(gaps) * 1000, 1) if len(gaps) > 2 else None,
-                inter_token_p95=round(percentile([g * 1000 for g in gaps], 95), 1) if len(gaps) > 2 else None,
+                inter_event_p50=round(statistics.median(gaps) * 1000, 1) if len(gaps) > 2 else None,
+                inter_event_p95=round(percentile([g * 1000 for g in gaps], 95), 1) if len(gaps) > 2 else None,
+                event_offsets_seconds=[round(t - events[0][0], 6) for t, _ in events],
+                text="".join(text for _, text in events), seed=body["seed"],
+                counter_deltas=counter_deltas(before, after),
+                stats_after=after, stats_window="session totals and last 512 samples; may include prior runs",
                 finish_reason=finish, error=error, exact_tokens=exact)
+
+
+def counter_deltas(before, after):
+    """Only counters: a sample's count is observations, not its measured value."""
+    out = {}
+    for name, metric in (after or {}).get("metrics", {}).items():
+        if "mean" in metric:
+            continue
+        previous = (before or {}).get("metrics", {}).get(name, {}).get("count", 0)
+        value = metric.get("count", 0) - previous
+        if before is not None and value >= 0:
+            out[name] = value
+    return out
 
 
 def percentile(values, p):
@@ -126,7 +143,7 @@ def percentile(values, p):
 
 def summarize(runs):
     ok = [r for r in runs if not r["error"]]
-    cols = ("wall", "ttft", "tokens_per_second", "inter_token_p50", "inter_token_p95")
+    cols = ("wall", "ttft", "tokens_per_second", "inter_event_p50", "inter_event_p95")
     out = {"runs": len(runs), "errors": len(runs) - len(ok)}
     for c in cols:
         vals = [r[c] for r in ok if r[c] is not None]
@@ -136,7 +153,7 @@ def summarize(runs):
     return out
 
 
-def bench(base_url, runs, names, key=None, out=None):
+def bench(base_url, runs, names, key=None, out=None, label=None):
     stats = read_stats(base_url, key)
     try:
         model = (http_json(base_url, "/v1/models", key).get("data") or [{}])[0].get("id")
@@ -144,7 +161,9 @@ def bench(base_url, runs, names, key=None, out=None):
         print(f"warning: /v1/models failed ({e}); the report says so", flush=True)
         model = None
     report = dict(meta=dict(base_url=base_url, started=time.strftime("%Y-%m-%d %H:%M:%S"), model=model,
-                            stats_endpoint=bool(stats), evidence="Medido (cliente)"), scenarios={})
+                            stats_endpoint=bool(stats), evidence="Medido (cliente)", label=label,
+                            latency_granularity="SSE text event at client; server token-ID gaps in stats_after",
+                            report_version=2), scenarios={})
     names = names or list(SCENARIOS)
     for name in names:
         sc = SCENARIOS[name]
@@ -253,7 +272,12 @@ def selftest():
     reps = [r["tokens"] for r in report["scenarios"]["repetitive"]["runs"]]
     ok &= shorts == [64, 64] and reps == [192, 192]
     ok &= report["meta"]["stats_endpoint"] is True
-    ok &= all(r["inter_token_p50"] is not None for rs in report["scenarios"].values() for r in rs["runs"])
+    ok &= all(r["inter_event_p50"] is not None for rs in report["scenarios"].values() for r in rs["runs"])
+    ok &= all(len(r["event_offsets_seconds"]) == r["tokens"] and r["event_offsets_seconds"][0] == 0
+              and r["counter_deltas"]["api_completion_tokens"] == r["tokens"] and r["seed"] == 1
+              for rs in report["scenarios"].values() for r in rs["runs"])
+    ok &= counter_deltas({"metrics": {"a": {"count": 4}}},
+                         {"metrics": {"a": {"count": 7}, "s": {"count": 8, "mean": 1}}}) == {"a": 3}
     print("SELFTEST", "PASS" if ok else "FAIL")
     return 0 if ok else 1
 
@@ -265,6 +289,7 @@ def main():
     ap.add_argument("--scenarios", help="comma-separated subset of: " + ",".join(SCENARIOS))
     ap.add_argument("--key", help="API key if the console has one (/data/garlic_api_key.txt)")
     ap.add_argument("--out", help="write the JSON report here")
+    ap.add_argument("--label", help="record the manually selected console configuration (does not change it)")
     ap.add_argument("--selftest", action="store_true", help="run the harness against a local stub of the API")
     args = ap.parse_args()
     if args.selftest:
@@ -275,7 +300,7 @@ def main():
     for n in names or []:
         if n not in SCENARIOS:
             ap.error(f"unknown scenario {n}; pick from {', '.join(SCENARIOS)}")
-    bench(args.base_url, args.runs, names, args.key, args.out)
+    bench(args.base_url, args.runs, names, args.key, args.out, args.label)
 
 
 if __name__ == "__main__":

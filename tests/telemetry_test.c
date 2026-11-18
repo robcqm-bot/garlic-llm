@@ -163,8 +163,10 @@ static void test_registry_full(void) {
     Sb s;
     sb_init(&s);
     telemetry_json(&t, &s);
-    CHECK(s.p && contains(s.p, "\"m0\"") && contains(s.p, "\"m31\""));
-    CHECK(!contains(s.p, "\"m32\""));   // a full registry drops, never corrupts
+    snprintf(name, sizeof(name), "\"m%d\"", TELEMETRY_MAX_METRICS - 1);
+    CHECK(s.p && contains(s.p, "\"m0\"") && contains(s.p, name));
+    snprintf(name, sizeof(name), "\"m%d\"", TELEMETRY_MAX_METRICS);
+    CHECK(!contains(s.p, name));   // a full registry drops, never corrupts
     sb_free(&s);
 }
 

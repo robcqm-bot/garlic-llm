@@ -178,6 +178,7 @@ static void api_job(ApiJob* job) {
     int nq = 1, iq = 0;
     q[0] = next_token;
     double t0 = now();
+    double previous_token_at = 0;
     api_chat_reply();
     while (produced < cr.max_tokens) {
         uint32_t t = q[iq++];
@@ -187,6 +188,9 @@ static void api_job(ApiJob* job) {
         }
         const uint8_t* bytes = NULL;
         int nb = tok_piece(&tok, t, &bytes);
+        double token_at = now();
+        if (produced) telemetry_record(&api_tel, "api_token_gap_seconds", token_at - previous_token_at);
+        previous_token_at = token_at;
         produced++;
         if (nb > 0) {
             sb_add(&text, (const char*)bytes, nb);
@@ -298,6 +302,16 @@ done:
         if (f.cycles) {
             telemetry_add(&api_tel, "spec_cycles", f.cycles);
             telemetry_add(&api_tel, "spec_proposed", f.proposed);   // (the kept drafts are api_spec_kept already)
+            telemetry_add(&api_tel, "spec_k_up", f.adaptive_up);
+            telemetry_add(&api_tel, "spec_k_down", f.adaptive_down);
+            telemetry_add(&api_tel, "spec_k_revert", f.adaptive_revert);
+            telemetry_add(&api_tel, "spec_fallback", f.adaptive_fallback);
+            for (uint32_t i = 0; i < f.j_n; i++) {
+                telemetry_record(&api_tel, "spec_k_requested", f.requested_seq[i]);
+                telemetry_record(&api_tel, "spec_k_effective", f.k_seq[i]);
+                telemetry_record(&api_tel, "spec_draft_seconds", f.draft_seq[i]);
+                telemetry_record(&api_tel, "spec_verify_seconds", f.verify_seq[i]);
+            }
             if (f.proposed)
                 telemetry_record(&api_tel, "spec_acceptance_rate", (double)f.kept / (double)f.proposed);
             for (uint32_t i = 0; i < f.j_n; i++)
