@@ -310,6 +310,17 @@ int engine_spec_step(Engine* e, uint32_t tok, int pos, float temperature, uint32
                      int* n_out, uint32_t* next);
 void spec_stats(const Engine* e, char* buf, int n);
 void spec_stats_reset(void);
+// The draft chain's cap (engine_spec.inc's chain; spec_kmax adjusts it at runtime, PR-06 will drive it).
+#define SPEC_KMAX 3
+// One photograph of the head's counters (cumulative since the last spec_stats_reset, which the app does once per
+// reply, so consecutive photos differ by exactly one request). j_hist counts how many cycles kept each
+// accepted-prefix length -- the distribution the backlog's P1-02 asks for and the input of the future controller.
+typedef struct {
+    uint64_t cycles, proposed, kept;
+    double gpu_v, gpu_d, wall;      // seconds: GPU verify, GPU draft, wall in the engine
+    uint32_t j_hist[SPEC_KMAX + 1];
+} SpecFigures;
+void spec_figures(SpecFigures* f);   // no locks: call from the thread that owns the engine (the main loop)
 // T3's weights read again into their memory (after the head borrowed it).
 int t3_reload(Engine* e);
 // The draft length cap (0 = the head off; k < 0 keeps it); returns the old one.

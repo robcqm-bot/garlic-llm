@@ -16,8 +16,8 @@
 //      the draft chain from its last output: up to K_MAX steps, each proposed only if the draft's top probability is
 //      at least theta (draft_sample stops the chain and the gated kernels skip the rest).
 // The prompt (engine_run, batched) also feeds the head with its pairs, so the draft sees the whole conversation.
+// SPEC_KMAX comes from engine.h now (the contract's draft cap).
 
-#define SPEC_KMAX 3
 #define SPEC_ROWS PF_ROWS            // rows of the MTP buffers (a prompt batch)
 #define ST_STOP 0
 #define ST_K 1
@@ -63,6 +63,7 @@ typedef struct {
     // statistics since the last spec_stats_reset
     uint64_t cycles, proposed, kept, tokens;
     double gpu_v, gpu_d, wall;
+    uint32_t j_hist[SPEC_KMAX + 1];   // cycles by accepted-prefix length (spec_figures serves it per request)
 } Spec;
 
 static Spec g_spec;
@@ -515,6 +516,7 @@ int engine_spec_step(Engine* e, uint32_t tok, int pos, float temperature, uint32
     *next = engine_token_of(e, nx);
     e->last_row = nx;
     s->cycles++, s->proposed += K, s->kept += j, s->tokens += j + 1;
+    if (j <= SPEC_KMAX) s->j_hist[j]++;
     // the head over the new pairs (h_pos+r, x_pos+r+1), r = 0..j (the last with the token just drawn), and a draft
     int stop = 0;
     for (int i = 0; i < 4; i++) stop |= s->stop_rows[i] == nx;
@@ -562,6 +564,20 @@ void spec_stats_reset(void) {
     Spec* s = &g_spec;
     s->cycles = s->proposed = s->kept = s->tokens = 0;
     s->gpu_v = s->gpu_d = s->wall = 0;
+    memset(s->j_hist, 0, sizeof(s->j_hist));
+}
+
+// The photograph the request end reads (api_run.inc, before api_chat_end resets): the same figures as the
+// console's spec_stats line, plus the accepted-prefix distribution, so /v1/stats carries what the log says.
+void spec_figures(SpecFigures* f) {
+    const Spec* s = &g_spec;
+    f->cycles = s->cycles;
+    f->proposed = s->proposed;
+    f->kept = s->kept;
+    f->gpu_v = s->gpu_v;
+    f->gpu_d = s->gpu_d;
+    f->wall = s->wall;
+    memcpy(f->j_hist, s->j_hist, sizeof(f->j_hist));
 }
 
 // The head's carry (h at the position before the next token) goes with the DeltaNet state ("Pensar"): 16 KiB.

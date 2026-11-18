@@ -162,6 +162,17 @@ static int engine_spec_step(MockEngine* e, uint32_t tk, int pos0, float temperat
 static LoraRegistry lora_reg;
 static void lora_run_job(ApiJob* job) { (void)job; }
 
+// the speculative head's figures (engine.h owns the real struct; the mock feeds controlled values, so the job's
+// emission asserts deterministically)
+#define SPEC_KMAX 3
+typedef struct {
+    uint64_t cycles, proposed, kept;
+    double gpu_v, gpu_d, wall;
+    uint32_t j_hist[SPEC_KMAX + 1];
+} SpecFigures;
+static SpecFigures spec_figures_mock;
+static void spec_figures(SpecFigures* f) { *f = spec_figures_mock; }
+
 #include "api_run.inc"
 
 // ---- test helpers --------------------------------------------------------------------------------------------------
@@ -199,6 +210,17 @@ static const char* body_of(const char* w) {
 
 static void test_completion(void) {
     static const uint32_t sc[] = {'H' + 1, 'o' + 1, 'l' + 1, 'a' + 1};
+    // (PR-05) the head's figures the job will photograph at its end: two cycles keeping 1 and 2 drafts
+    memset(&spec_figures_mock, 0, sizeof(spec_figures_mock));
+    if (spec_on) {
+        spec_figures_mock.cycles = 2;
+        spec_figures_mock.proposed = 4;
+        spec_figures_mock.kept = 2;
+        spec_figures_mock.gpu_v = 0.02;
+        spec_figures_mock.gpu_d = 0.01;
+        spec_figures_mock.j_hist[1] = 1;
+        spec_figures_mock.j_hist[2] = 1;
+    }
     run_job("{\"messages\":[{\"role\":\"user\",\"content\":\"hi\"}],\"max_tokens\":10}", sc, 4);
     CHECK(strncmp(wire, "HTTP/1.1 200 OK\r\nContent-Type: application/json", 46) == 0);
     CHECK(strstr(wire, "\"content\":\"Hola\"") != NULL);
@@ -222,6 +244,20 @@ static void test_completion(void) {
     // nothing was kept, and a zero counter is left out of the JSON altogether.
     CHECK(spec_on ? strstr(stats.p, "\"api_spec_kept\":{\"count\":2}") != NULL
                   : strstr(stats.p, "\"api_spec_kept\"") == NULL);
+    // (PR-05) the head's figures reach the registry only when the request speculated: the counters as deltas of
+    // the photograph, the rate kept/proposed, the prefix distribution, and the GPU costs per cycle
+    if (spec_on) {
+        CHECK(strstr(stats.p, "\"spec_cycles\":{\"count\":2}") != NULL);
+        CHECK(strstr(stats.p, "\"spec_proposed\":{\"count\":4}") != NULL);
+        CHECK(strstr(stats.p, "\"spec_acceptance_rate\":{\"count\":1,\"mean\":0.5") != NULL);
+        CHECK(strstr(stats.p, "\"spec_accepted_prefix\":{\"count\":2,\"mean\":1.5") != NULL);
+        CHECK(strstr(stats.p, "\"spec_draft_seconds\":{\"count\":1,\"mean\":0.005") != NULL);
+        CHECK(strstr(stats.p, "\"spec_verify_seconds\":{\"count\":1,\"mean\":0.01") != NULL);
+        CHECK(strstr(stats.p, "\"spec_step_seconds\":{\"count\":") != NULL);
+    } else {
+        CHECK(strstr(stats.p, "\"spec_cycles\"") == NULL);
+        CHECK(strstr(stats.p, "\"spec_step_seconds\"") == NULL);
+    }
     // the metrics come out sorted by name, whatever order they were recorded in
     const char* ct = strstr(stats.p, "\"api_completion_tokens\"");
     const char* pt = strstr(stats.p, "\"api_prompt_tokens\"");
