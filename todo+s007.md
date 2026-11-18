@@ -144,3 +144,11 @@ Medir antes de afirmar mejoras; no retomar periféricos salvo nueva instrucción
   detallados en docs/bench/README.md. No hay prueba distribucional ni térmica.
 - Estado seguro preparado: próximo arranque fijo K2/theta0.5. Perfil experimental
   archivado, no eliminado. Pendiente confirmar que el propietario reabrió Garlic.
+
+## K. Restauración confirmada
+
+El propietario cerró y abrió Garlic. Log verificado: `fixed mode`, K máximo2,
+theta0.50; `/health` respondió HTTP200 `status=ok`. La consola ya está en fijo,
+no queda pendiente otra reapertura para retirar el perfil v1.
+El siguiente trabajo es aislar prefill/autotune y rediseñar/calibrar la política;
+no volver a ejecutar el perfil v1 como si estuviera aprobado.
