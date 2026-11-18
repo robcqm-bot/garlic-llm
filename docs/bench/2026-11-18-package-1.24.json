@@ -8,6 +8,6 @@
   "includes_models": true,
   "model_count": 5,
   "ready_to_install": true,
-  "installed_on_ps4": false,
-  "same_launch_diagnostic_measured": false
+  "installed_on_ps4": true,
+  "same_launch_diagnostic_measured": true
 }

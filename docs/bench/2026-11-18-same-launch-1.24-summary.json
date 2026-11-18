@@ -1,0 +1,243 @@
+{
+  "application_version": "1.24",
+  "source_commit": "49d24d7",
+  "requests": 54,
+  "errors": 0,
+  "same_launch": true,
+  "thermal_measurements": false,
+  "runs_per_mode_per_load": 3,
+  "prefill_token_ids": [
+    16,
+    16,
+    16,
+    16,
+    16,
+    16,
+    16,
+    16,
+    16
+  ],
+  "prefill_log_lines": [
+    "[garlic  143.823] api: prefill next_token=16, bench_mode=1",
+    "[garlic  160.340] api: prefill next_token=16, bench_mode=2",
+    "[garlic  176.256] api: prefill next_token=16, bench_mode=0",
+    "[garlic  192.725] api: prefill next_token=16, bench_mode=2",
+    "[garlic  208.672] api: prefill next_token=16, bench_mode=0",
+    "[garlic  225.148] api: prefill next_token=16, bench_mode=1",
+    "[garlic  241.028] api: prefill next_token=16, bench_mode=0",
+    "[garlic  257.497] api: prefill next_token=16, bench_mode=1",
+    "[garlic  273.987] api: prefill next_token=16, bench_mode=2"
+  ],
+  "fixtures_restored_absent": true,
+  "production_config": "2 0.5\n",
+  "health_after": {
+    "status": "ok"
+  },
+  "summary": {
+    "short": {
+      "normal": {
+        "requests": 3,
+        "client_median_tokens_per_second": 20.26,
+        "client_median_ttft_seconds": 0.361,
+        "median_client_inter_event_p95_ms": 54.6,
+        "decisions": {
+          "spec_k_up": 0,
+          "spec_k_down": 0,
+          "spec_k_revert": 0,
+          "spec_fallback": 0
+        }
+      },
+      "fixed": {
+        "requests": 3,
+        "client_median_tokens_per_second": 30.62,
+        "client_median_ttft_seconds": 0.37,
+        "median_client_inter_event_p95_ms": 54.2,
+        "decisions": {
+          "spec_k_up": 0,
+          "spec_k_down": 0,
+          "spec_k_revert": 0,
+          "spec_fallback": 0
+        }
+      },
+      "adaptive": {
+        "requests": 3,
+        "client_median_tokens_per_second": 29.14,
+        "client_median_ttft_seconds": 0.364,
+        "median_client_inter_event_p95_ms": 55.7,
+        "decisions": {
+          "spec_k_up": 0,
+          "spec_k_down": 0,
+          "spec_k_revert": 0,
+          "spec_fallback": 0
+        }
+      },
+      "adaptive_vs_fixed_percent": -4.833442194644022
+    },
+    "long_context": {
+      "normal": {
+        "requests": 3,
+        "client_median_tokens_per_second": 0.19,
+        "client_median_ttft_seconds": 15.665,
+        "median_client_inter_event_p95_ms": null,
+        "decisions": {
+          "spec_k_up": 0,
+          "spec_k_down": 0,
+          "spec_k_revert": 0,
+          "spec_fallback": 0
+        }
+      },
+      "fixed": {
+        "requests": 3,
+        "client_median_tokens_per_second": 0.18,
+        "client_median_ttft_seconds": 16.259,
+        "median_client_inter_event_p95_ms": null,
+        "decisions": {
+          "spec_k_up": 0,
+          "spec_k_down": 0,
+          "spec_k_revert": 0,
+          "spec_fallback": 0
+        }
+      },
+      "adaptive": {
+        "requests": 3,
+        "client_median_tokens_per_second": 0.18,
+        "client_median_ttft_seconds": 16.258,
+        "median_client_inter_event_p95_ms": null,
+        "decisions": {
+          "spec_k_up": 0,
+          "spec_k_down": 0,
+          "spec_k_revert": 0,
+          "spec_fallback": 0
+        }
+      },
+      "adaptive_vs_fixed_percent": 0.0
+    },
+    "repetitive": {
+      "normal": {
+        "requests": 3,
+        "client_median_tokens_per_second": 24.13,
+        "client_median_ttft_seconds": 0.404,
+        "median_client_inter_event_p95_ms": 53.7,
+        "decisions": {
+          "spec_k_up": 0,
+          "spec_k_down": 0,
+          "spec_k_revert": 0,
+          "spec_fallback": 0
+        }
+      },
+      "fixed": {
+        "requests": 3,
+        "client_median_tokens_per_second": 45.57,
+        "client_median_ttft_seconds": 0.429,
+        "median_client_inter_event_p95_ms": 53.2,
+        "decisions": {
+          "spec_k_up": 0,
+          "spec_k_down": 0,
+          "spec_k_revert": 0,
+          "spec_fallback": 0
+        }
+      },
+      "adaptive": {
+        "requests": 3,
+        "client_median_tokens_per_second": 46.41,
+        "client_median_ttft_seconds": 0.415,
+        "median_client_inter_event_p95_ms": 55.2,
+        "decisions": {
+          "spec_k_up": 9,
+          "spec_k_down": 0,
+          "spec_k_revert": 7,
+          "spec_fallback": 0
+        }
+      },
+      "adaptive_vs_fixed_percent": 1.8433179723502224
+    },
+    "unpredictable": {
+      "normal": {
+        "requests": 3,
+        "client_median_tokens_per_second": 23.6,
+        "client_median_ttft_seconds": 0.366,
+        "median_client_inter_event_p95_ms": 53.4,
+        "decisions": {
+          "spec_k_up": 0,
+          "spec_k_down": 0,
+          "spec_k_revert": 0,
+          "spec_fallback": 0
+        }
+      },
+      "fixed": {
+        "requests": 3,
+        "client_median_tokens_per_second": 27.91,
+        "client_median_ttft_seconds": 0.391,
+        "median_client_inter_event_p95_ms": 54.3,
+        "decisions": {
+          "spec_k_up": 0,
+          "spec_k_down": 0,
+          "spec_k_revert": 0,
+          "spec_fallback": 0
+        }
+      },
+      "adaptive": {
+        "requests": 3,
+        "client_median_tokens_per_second": 26.49,
+        "client_median_ttft_seconds": 0.38,
+        "median_client_inter_event_p95_ms": 53.4,
+        "decisions": {
+          "spec_k_up": 9,
+          "spec_k_down": 6,
+          "spec_k_revert": 3,
+          "spec_fallback": 0
+        }
+      },
+      "adaptive_vs_fixed_percent": -5.087782156933008
+    },
+    "code": {
+      "normal": {
+        "requests": 3,
+        "client_median_tokens_per_second": 20.32,
+        "client_median_ttft_seconds": 0.481,
+        "median_client_inter_event_p95_ms": 53.7,
+        "decisions": {
+          "spec_k_up": 0,
+          "spec_k_down": 0,
+          "spec_k_revert": 0,
+          "spec_fallback": 0
+        }
+      },
+      "fixed": {
+        "requests": 3,
+        "client_median_tokens_per_second": 28.23,
+        "client_median_ttft_seconds": 0.511,
+        "median_client_inter_event_p95_ms": 55.6,
+        "decisions": {
+          "spec_k_up": 0,
+          "spec_k_down": 0,
+          "spec_k_revert": 0,
+          "spec_fallback": 0
+        }
+      },
+      "adaptive": {
+        "requests": 3,
+        "client_median_tokens_per_second": 28.13,
+        "client_median_ttft_seconds": 0.507,
+        "median_client_inter_event_p95_ms": 54.6,
+        "decisions": {
+          "spec_k_up": 3,
+          "spec_k_down": 0,
+          "spec_k_revert": 0,
+          "spec_fallback": 0
+        }
+      },
+      "adaptive_vs_fixed_percent": -0.3542330853701814
+    }
+  },
+  "limitations": [
+    "Small diagnostic sample, not performance gate",
+    "Same greedy output does not establish distributional equivalence",
+    "Long-context expected count 120; all modes answered 100",
+    "Autotune across launches remains unconfirmed"
+  ],
+  "greedy_text_agreement": {
+    "long_context": true,
+    "repetitive": true
+  }
+}

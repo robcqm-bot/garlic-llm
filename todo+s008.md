@@ -81,6 +81,31 @@ Los puntos de transferencia siguientes son histórico del incidente resuelto.
 
 ## H. Reanudar
 
+**Pruebas1.24 terminadas:** propietario instaló y abrió1.24; health/OpenAPI
+verificados.54 peticiones intercaladas dentro del mismo arranque, cero errores:
+9 prefills max_tokens1 (token16, texto1 en todos),18 greedy completas
+(contexto largo/repetitivo,3 por modo/carga) y27 de corto/impredecible/código.
+Textos greedy idénticos entre modos y rondas:100 y cuenta1..60 respectivamente.
+Esto no acredita corrección: la respuesta correcta de repeticiones era120.
+No hay divergencia fijo/adaptativo en este arranque; causa entre arranques sigue
+sin demostrar (autotune hipótesis). No prueba equivalencia distribucional.
+
+Medianas cliente tok/s normal/fijo/adaptativo: corto20.26/30.62/29.14;
+repetitivo24.13/45.57/46.41; impredecible23.60/27.91/26.49;
+código20.32/28.23/28.13. Contexto largo TTFT15.665/16.259/16.258s;
+respuesta3tokens, no interpretar throughput total como decode.
+Sólo3 muestras por modo/carga: diagnóstico, no Gate de rendimiento.
+Adaptativo no demuestra mejora requerida; impredecible~-5.09% frente a fijo.
+En repetitivo9up/7revert. Esta muestra1.24 tuvo cero fallback; no confundir con
+28/30 del arranque anterior1.23 ni atribuir causalidad sin controlar costes.
+
+Reportes `docs/bench/2026-11-18-same-launch-*-1.24.json` y resumen
+`2026-11-18-same-launch-1.24-summary.json`. Log crudo ignorado:
+`build/ps4-install/same-launch-1.24-log.txt`. Sin nuevas modificaciones de código.
+Fixtures restauradas ausentes, config productiva2 0.5 y health200 verificados.
+No se necesita reiniciar app: el próximo reset restaura modo fijo. PR-06 parcial;
+siguiente trabajo calibrar/rediseñar política, después repetir Gates completos.
+
 PS4 192.168.137.2, FTP anónimo2121, API8080;9090 es BinLoader, nunca HTTP.
 No poner en reposo. Sólo cerrar/abrir app si lo requiere una instalación.
 Git requiere -c safe.directory=G:/Dev/Projects/GarlicLLM/garlic-llm.

@@ -126,7 +126,25 @@ archivado en consola como `/data/garlic_spec_adaptive.v1-tested-20261118.txt`.
 El proceso abierto mantiene adaptación hasta cerrar/abrir Garlic. El perfil v1
 no se promueve a predeterminado; PR-06 permanece parcial.
 
-## Corrección adicional de observabilidad
+## Diagnóstico1.24 dentro de un mismo arranque
+
+Tres reportes `2026-11-18-same-launch-*-1.24.json` y resumen
+`2026-11-18-same-launch-1.24-summary.json`:54 peticiones, cero errores,
+3 muestras por modo/carga y orden rotatorio, sin reiniciar Garlic.
+Prefill9/9: token16/texto1. Greedy18/18: mismo texto entre modos y rondas
+en contexto largo y repetitivo. Igualdad no equivale a corrección: el conteo
+respondió100 cuando el texto contenía120 repeticiones. La causa de variación
+entre arranques no queda demostrada; autotune sigue como hipótesis.
+
+Adaptativo frente a fijo: corto~-4.83%, repetitivo~+1.84%, impredecible~-5.09%,
+código~-0.35% (medianas cliente, muestras pequeñas). No alcanza mejora>=5%
+en dos cargas ni cierra Gate. En repetitivo9aumentos/7reversiones; cero fallback
+en esta muestra1.24, distinto del arranque previo. No comparar ventanas como
+si fueran muestras independientes ni extrapolar estos números a térmica.
+Contexto largo reporta TTFT, no usar3tokens para comparar decode.
+Fixtures retiradas y configuración fija K2/theta0.5 más health200 verificados.
+
+### Histórico de corrección de observabilidad
 
 **Actualización:** la restauración fija ya está confirmada por log y health.
 `2026-11-18-fixed-restored-prefill.json` contiene tres probes max_tokens1 del
