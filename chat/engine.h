@@ -2,9 +2,9 @@
 #ifndef CHAT_ENGINE_H
 #define CHAT_ENGINE_H
 
-// the plan of a staged LoRA adapter (chat/lora.h); the engine only carries the pointer, the deltas dispatch
-// through it between the base matvecs
-typedef struct LoraPlan LoraPlan;
+// the plan of a staged LoRA adapter (chat/lora.h, which owns the typedef); the engine only carries the pointer,
+// the deltas dispatch through it between the base matvecs
+struct LoraPlan;
 
 #include <stdint.h>
 
@@ -217,7 +217,7 @@ typedef struct {
     const GpuKernel *k_qx8, *k_sumsplit, *k_swar[4][5], *k_swar3[4][5];   // q4s (fmt 6), q3s (fmt 8)
     // staged LoRA adapters (lora.h, PR-04): the plan the generation runs with (NULL: the base model alone) and
     // the two delta kernels; missing from an older kernels.bin, which just means adapters cannot be activated
-    const LoraPlan* lora;
+    const struct LoraPlan* lora;
     const GpuKernel *k_lora_mv, *k_lora_mvr;
     uint64_t x8, dx8, init8, yp;
     uint64_t yp_rows;                            // the largest rows x 4 tokens x 4 parts the partial sums take

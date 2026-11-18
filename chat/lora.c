@@ -421,17 +421,24 @@ int lora_activate(LoraRegistry* reg, const char* name, const LoraView* view, cha
     if (target->state == LORA_ACTIVE) return 0;   // (idempotent: the request may be older than the frontier)
     if (target->state != LORA_READY && target->state != LORA_RETIRING)
         return refuse(reason, cap, "the adapter is not staged (ready)");
-    if (!view || !view->layers || view->layers > LORA_MAX_LAYERS)
-        return refuse(reason, cap, "the engine view is empty or too deep");
-
-    // the plan walks the staged .bin (its header was checked at staging) and binds every block to the tensor the
-    // view names; any disagreement leaves the published state untouched: this all happens before the swap
+    // a retiring adapter whose generations still run serves them through its frozen plan: taking it back is only
+    // a publish. The plan must not be rebuilt, still less rewritten, while refs > 0
+    int frozen = target->state == LORA_RETIRING && target->refs > 0;
     LoraPlan plan;
-    memset(&plan, 0, sizeof(plan));
-    plan.mem = (const uint8_t*)target->mem;
-    plan.layers = view->layers;
-    snprintf(plan.name, sizeof(plan.name), "%s", target->manifest.name);
-    for (uint32_t l = 0; l < plan.layers; l++)
+    if (frozen) {
+        plan = target->plan;
+    } else {
+        if (target->state != LORA_READY) return refuse(reason, cap, "the adapter is not staged (ready)");
+        if (!view || !view->layers || view->layers > LORA_MAX_LAYERS)
+            return refuse(reason, cap, "the engine view is empty or too deep");
+
+        // the plan walks the staged .bin (its header was checked at staging) and binds every block to the tensor
+        // the view names; any disagreement leaves the published state untouched: this all happens before the swap
+        memset(&plan, 0, sizeof(plan));
+        plan.mem = (const uint8_t*)target->mem;
+        plan.layers = view->layers;
+        snprintf(plan.name, sizeof(plan.name), "%s", target->manifest.name);
+        for (uint32_t l = 0; l < plan.layers; l++)
         for (int c = 0; c < 6; c++) plan.slot[l][c].off = UINT32_MAX;
     const LoraManifest* m = &target->manifest;
     uint64_t off = LORA_HEADER;
@@ -473,8 +480,12 @@ int lora_activate(LoraRegistry* reg, const char* name, const LoraView* view, cha
                 return refuse(reason, cap, "a layer is covered twice for the same matrix");
             uint64_t bytes = 4 + (uint64_t)2 * rank * d_in + (uint64_t)2 * (row1 - row0) * rank;
             if (off + bytes > m->size_bytes) return refuse(reason, cap, "a block runs past the staged .bin's end");
+            // this layer's own kind decides where the class lives in its block: displacing the first instance's
+            // index across kinds would bind the delta to the wrong tensor (or to none) on hybrid models
+            uint8_t toff = (view->full_mask >> layer) & 1 ? view->off_full[c] : view->off_delta[c];
+            if (toff == 0) return refuse(reason, cap, "the model's layer kind has no such matrix");
             LoraPlanSlot* s = &plan.slot[layer][c];
-            s->tidx = view->idx[c] + (view->layer_base[layer] - view->layer_base[0]);
+            s->tidx = view->layer_base[layer] + toff;
             s->off = (uint32_t)(off + 4);
             s->y0 = row0;
             s->y1 = row1;
@@ -484,16 +495,20 @@ int lora_activate(LoraRegistry* reg, const char* name, const LoraView* view, cha
         }
     }
     if (off != m->size_bytes) return refuse(reason, cap, "the staged .bin's blocks do not end where its size says");
+    }
 
-    // published: the plan is good, so a retiring target can serve again, and the old active retires — its
-    // generations hold it by refs and it frees at its last generation's end, or right away if none runs
-    if (target->state == LORA_RETIRING) target->state = LORA_READY;
+    // published: the plan is good (or frozen and already serving), so a retiring target can serve again, and the
+    // old active retires -- its generations hold it by refs and it frees at its last generation's end, or right
+    // away if none runs. The frozen path never writes the plan: a generation is reading it
     if (reg->active && reg->active != target) {
         LoraEntry* old = (LoraEntry*)reg->active;
         old->state = LORA_RETIRING;
         if (old->refs == 0) lora_free_entry(reg, old);
     }
-    target->plan = plan;
+    if (!frozen) {
+        if (target->state == LORA_RETIRING) target->state = LORA_READY;
+        target->plan = plan;
+    }
     target->state = LORA_ACTIVE;
     reg->active = target;
     return 0;

@@ -1966,15 +1966,17 @@ static void lora_model_info(LoraModelInfo* mi) {
     mi->rope_dim = eng.rope_dim;
 }
 
-// the plan builder's view of the engine's real tensors: the index of each matrix class's first instance (the
-// class sits at a fixed offset inside its layer's tensor block, so layer L is idx + layer_base[L] - layer_base[0])
-// and that tensor's shape. A class the loaded model lacks (wqkv/w_in on the 4B) is UINT32_MAX: activating an
-// adapter that targets it refuses.
+// the plan builder's view of the engine's real tensors: for each matrix class, the first instance anywhere (for
+// the shape) and the offset the class takes inside each kind of layer's block -- the two kinds do not agree
+// (wgu/wdown sit at different places in a full-attention layer than in a DeltaNet one), so the plan binds per
+// layer kind. A class the loaded model lacks (wqkv/w_in on the 4B) is UINT32_MAX: activating an adapter that
+// targets it refuses.
 static void lora_view_build(void) {
     LoraView* v = &lora_view;
     memset(v, 0, sizeof(*v));
     v->layers = eng.n_layers;
     v->layer_base = eng.layer_base;
+    v->full_mask = eng.full_mask;
     static const uint8_t in_full[6] = {6, 7, 5, 0, 4, 0};    // wgu, wdown, wo, -, wqkv, - (0: not in this kind)
     static const uint8_t in_delta[6] = {8, 9, 0, 7, 0, 2};   // wgu, wdown, -, wout, -, w_in
     int first_full = -1, first_delta = -1;
@@ -1983,6 +1985,8 @@ static void lora_view_build(void) {
         if (first_delta < 0 && !(eng.full_mask >> i & 1)) first_delta = (int)i;
     }
     for (int c = 0; c < 6; c++) {
+        v->off_full[c] = in_full[c];
+        v->off_delta[c] = in_delta[c];
         int layer = (c == 2 || c == 4) ? first_full : (c == 3 || c == 5) ? first_delta
                                             : first_full >= 0 ? first_full : first_delta;   // wgu/wdown live in both
         uint8_t off = 0;
@@ -2083,7 +2087,7 @@ void api_lora_json(Sb* out) {
     for (int i = 0; i < lora_reg.n; i++) {
         const LoraEntry* e = &lora_reg.entry[i];
         if (e->state == LORA_ABSENT) continue;
-        sb_str(out, first ? "{" : ",{");
+        sb_str(out, first ? "{" : ",");
         first = 0;
         sb_str(out, "{\"name\":\"");
         sb_str(out, e->manifest.name);
@@ -2107,15 +2111,21 @@ static void lora_run_job(ApiJob* job) {
     scePthreadMutexLock(&lora_mu);
     uint32_t freed0 = lora_reg.freed;
     if (job->kind == 1) {
-        const LoraEntry* staged = NULL;
-        for (int i = 0; i < lora_reg.n && !staged; i++)
-            if (lora_reg.entry[i].state != LORA_ABSENT && !strcmp(lora_reg.entry[i].manifest.name, job->lora_name))
-                staged = &lora_reg.entry[i];
-        if (!staged) staged = lora_stage_pair(job->lora_name);   // (installed while running: stage it now)
-        if (staged)
-            ok = lora_activate(&lora_reg, job->lora_name, &lora_view, reason, sizeof(reason)) == 0;
-        else
-            snprintf(reason, sizeof(reason), "%s", lora_reg.error);
+        // no kernels, no activation: an adapter that silently applied nothing would be a lie (the base matvecs
+        // would run alone while /v1/lora claimed it was active)
+        if (!eng.k_lora_mv || !eng.k_lora_mvr)
+            snprintf(reason, sizeof(reason), "%s", "this kernels.bin has no LoRA kernels: regenerate the assets");
+        else {
+            const LoraEntry* staged = NULL;
+            for (int i = 0; i < lora_reg.n && !staged; i++)
+                if (lora_reg.entry[i].state != LORA_ABSENT && !strcmp(lora_reg.entry[i].manifest.name, job->lora_name))
+                    staged = &lora_reg.entry[i];
+            if (!staged) staged = lora_stage_pair(job->lora_name);   // (installed while running: stage it now)
+            if (staged)
+                ok = lora_activate(&lora_reg, job->lora_name, &lora_view, reason, sizeof(reason)) == 0;
+            else
+                snprintf(reason, sizeof(reason), "%s", lora_reg.error);
+        }
         telemetry_add(&api_tel, ok ? "lora_activated" : "lora_refused", 1);
     } else {
         ok = lora_deactivate(&lora_reg, reason, sizeof(reason)) == 0;

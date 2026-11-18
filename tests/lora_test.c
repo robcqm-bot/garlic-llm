@@ -281,15 +281,18 @@ static void put_half(uint8_t* p, float v) {
     p[1] = (uint8_t)(h >> 8);
 }
 
-// the engine the activation tests plan against: 2 layers, only the tensor indices and shapes the fixtures touch.
-// The rows/cols are the view's truth (on the console main.c fills them from the Engine; here the fixtures say
-// what small matrices the "model" has), so the numeric tests use tiny honest ones.
+// the engine the activation tests plan against: 2 full-attention layers, only the tensor indices and shapes the
+// fixtures touch. The rows/cols are the view's truth (on the console main.c fills them from the Engine; here the
+// fixtures say what small matrices the "model" has), so the numeric tests use tiny honest ones.
 static LoraView make_view(uint32_t wgu_rows, uint32_t wgu_cols, uint32_t wdown_rows, uint32_t wdown_cols) {
     static const uint32_t base[3] = {0, 8, 16};   // (8 tensors per layer; only the stride matters to the plan)
     LoraView v;
     memset(&v, 0, sizeof(v));
     v.layers = 2;
     v.layer_base = base;
+    v.full_mask = 0x3;   // (both layers full attention: the DeltaNet offsets stay 0 = class absent there)
+    static const uint8_t off_full[6] = {6, 7, 5, 0, 4, 0};   // wgu, wdown, wo, -, wqkv, -
+    memcpy(v.off_full, off_full, sizeof(off_full));
     uint32_t* idx = v.idx;
     idx[0] = 6;    // wgu
     idx[1] = 7;    // wdown
@@ -539,6 +542,23 @@ static void test_activation(void) {
     alpha = put(&reg, &mi, "alpha", &g, 1, 32);   // (the hole takes the name back)
     CHECK(alpha && lora_activate(&reg, "alpha", &v, reason, sizeof(reason)) == 0 && alpha->state == LORA_ACTIVE);
 
+    // the frozen-plan rule: reactivating a retiring adapter whose generation is still running publishes its plan
+    // as-is -- the running generation must not see its plan move or change under it
+    const LoraEntry* gamma = put(&reg, &mi, "gamma", &d, 1, 32);
+    CHECK(gamma && gamma->state == LORA_READY);
+    gen = lora_generation_begin(&reg);   // (alpha runs: refs 1)
+    CHECK(gen == &alpha->plan && alpha->refs == 1);
+    CHECK(lora_activate(&reg, "gamma", &v, reason, sizeof(reason)) == 0);   // (alpha retires, holding its refs)
+    CHECK(alpha->state == LORA_RETIRING && alpha->refs == 1 && reg.active == gamma);
+    const LoraPlan* frozen = gen;
+    CHECK(lora_activate(&reg, "alpha", &v, reason, sizeof(reason)) == 0);   // (the swap back mid-generation)
+    CHECK(reg.active == alpha && alpha->state == LORA_ACTIVE && gen == frozen && gen == &alpha->plan);
+    CHECK(gamma->state == LORA_ABSENT);   // (demoted with nothing running: freed at once)
+    CHECK(alpha->refs == 1);              // (the running generation never noticed any of it)
+    lora_generation_end(&reg);
+    CHECK(alpha->refs == 0 && alpha->state == LORA_ACTIVE);
+    CHECK(lora_deactivate(&reg, reason, sizeof(reason)) == 0 && reg.used == 0 && reg.freed >= 2);
+
     // a registry with no way to free refuses deactivation instead of leaking silently
     LoraRegistry leak;
     lora_registry_init(&leak, 4 << 20, sim_alloc, NULL, NULL);
@@ -706,7 +726,8 @@ static void test_cycles(void) {
     // the backlog's acceptance criterion: 100 cycles of load/activate/run/unload without crash, corruption or
     // memory growth. Here the arena's high-water is the honest witness; the console repeats it on hardware.
     FixtureTarget g = {"wgu", 0, 24576, 4, 4096, 2};
-    uint64_t peak = 0;
+    uint64_t after_first = 0;
+    int done = 0;
     for (int i = 0; i < 100; i++) {
         const LoraEntry* e = put(&reg, &mi, "cycle", &g, 1, 32);
         if (!e) break;
@@ -719,17 +740,20 @@ static void test_cycles(void) {
         lora_delta_ref(p, (uint32_t)(i % 2), (uint32_t)(i % 2 ? 14 : 6), x, y);
         lora_generation_end(&reg);
         if (lora_deactivate(&reg, reason, sizeof(reason))) break;
-        if (act_arena.high_water > peak) peak = act_arena.high_water;
+        done++;
+        if (done == 1) after_first = act_arena.high_water;
         if (reg.used != 0 || act_arena.used != 0) break;
     }
+    CHECK(done == 100);   // (the loop may not end early: every one of the 100 cycles ran whole)
     CHECK(reg.used == 0 && act_arena.used == 0 && act_arena.nblocks <= 4);
-    CHECK(peak > 0 && peak == act_arena.high_water);
+    CHECK(after_first > 0 && act_arena.high_water == after_first);   // (the peak the FIRST cycle needed is the
+                                                                     // peak 99 more cycles needed: flat)
     CHECK(reg.n == 1);   // (the freed hole was reused every cycle: one slot serves all 100 loads)
 
-    // two names alternating: two slots and a flat high-water across 50 more cycles
+    // two names alternating: one slot and a flat high-water across 50 more cycles
     FixtureTarget d = {"wdown", 0, 4096, 4, 12288, 2};
     uint64_t peak2 = act_arena.high_water;
-    int done = 0;
+    done = 0;
     for (int i = 0; i < 50; i++) {
         const char* nm = i % 2 ? "even" : "odd";
         const LoraEntry* e = put(&reg, &mi, nm, i % 2 ? &d : &g, 1, 32);

@@ -800,7 +800,8 @@ static void matvec(Engine* e, uint32_t idx, uint64_t x, uint64_t y) {
 // n rows per call (one workgroup each, y advancing y_stride -- the full matrix's rows, which is how mmr lays them).
 static void lora_delta(Engine* e, uint32_t layer, uint32_t tidx, uint64_t x, uint64_t y, uint32_t y_stride,
                        uint32_t n) {
-    if (!e->lora || !e->k_lora_mv) return;
+    if (!e->lora || !e->k_lora_mv || (n > 1 && !e->k_lora_mvr)) return;   // (main.c refuses activation without
+                                                                          // both kernels; this is the seat belt)
     const LoraPlanSlot* s = lora_plan_slot(e->lora, layer, tidx);
     if (!s) return;
     uint64_t ab = (uint64_t)(uintptr_t)e->lora->mem + s->off;

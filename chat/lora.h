@@ -155,14 +155,18 @@ void* lora_arena_alloc(LoraArena* a, uint64_t bytes);
 // ignored (the caller logs them: freeing what was never taken is a bug in the caller, not here).
 void lora_arena_free(LoraArena* a, void* p);
 
-// The engine's tensors as the plan builder may see them without engine.h: the tensor index of each matrix class's
-// first instance and the layer starts (main.c fills all of it straight from the Engine; the tests make small ones
-// up). idx[c] is UINT32_MAX when the loaded model has no such class (a 4B has no wqkv); rows/cols are the tensor's.
+// The engine's tensors as the plan builder may see them without engine.h (main.c fills it straight from the
+// Engine; the tests make small ones up). The two kinds of layers keep their matrices at different offsets inside
+// their block (wgu is the 7th tensor of a full-attention layer but the 9th of a DeltaNet one), so the plan binds
+// per layer kind: no index is ever displaced across kinds. idx[c] is UINT32_MAX when the loaded model has no such
+// class at all; off_full[c] / off_delta[c] are the per-kind offsets, 0 where the class does not live.
 typedef struct {
     uint32_t layers;
-    const uint32_t* layer_base;   // layers + 1 entries: index in t[] of each layer's first tensor
-    uint32_t idx[6];              // by class: wgu, wdown, wo, wout, wqkv, w_in (the matrix's first layer)
-    uint32_t rows[6], cols[6];    // the rows and columns that class's matrix has in the loaded model
+    const uint32_t* layer_base;   // layers entries: index in t[] of each layer's first tensor
+    uint32_t full_mask;           // bit i: layer i is a full-attention layer
+    uint32_t idx[6];              // by class (wgu, wdown, wo, wout, wqkv, w_in): the first instance anywhere
+    uint32_t rows[6], cols[6];    // that instance's shape (uniform across layers of either kind)
+    uint8_t off_full[6], off_delta[6];
 } LoraView;
 
 // Publishes the named staged adapter as the one the next generation uses, building its plan against the view.
