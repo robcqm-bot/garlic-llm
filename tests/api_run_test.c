@@ -165,10 +165,13 @@ static void lora_run_job(ApiJob* job) { (void)job; }
 // the speculative head's figures (engine.h owns the real struct; the mock feeds controlled values, so the job's
 // emission asserts deterministically)
 #define SPEC_KMAX 3
+#define SPEC_FIG_RING 512
 typedef struct {
     uint64_t cycles, proposed, kept;
-    double gpu_v, gpu_d, wall;
-    uint32_t j_hist[SPEC_KMAX + 1];
+    uint64_t gpu_v_ms, gpu_d_ms, wall_ms;
+    uint32_t j_seq[SPEC_FIG_RING];       // accepted prefixes of the last cycles, oldest first
+    uint32_t w_ms_seq[SPEC_FIG_RING];    // their wall durations, ms
+    uint32_t j_n, w_n;
 } SpecFigures;
 static SpecFigures spec_figures_mock;
 static void spec_figures(SpecFigures* f) { *f = spec_figures_mock; }
@@ -210,16 +213,21 @@ static const char* body_of(const char* w) {
 
 static void test_completion(void) {
     static const uint32_t sc[] = {'H' + 1, 'o' + 1, 'l' + 1, 'a' + 1};
-    // (PR-05) the head's figures the job will photograph at its end: two cycles keeping 1 and 2 drafts
+    // (PR-05) the head's figures the job will photograph at its end: two cycles keeping 1 and 2 drafts. The
+    // mock is internally consistent -- kept == the sum of the prefixes (the engine's own invariant)
     memset(&spec_figures_mock, 0, sizeof(spec_figures_mock));
     if (spec_on) {
         spec_figures_mock.cycles = 2;
         spec_figures_mock.proposed = 4;
-        spec_figures_mock.kept = 2;
-        spec_figures_mock.gpu_v = 0.02;
-        spec_figures_mock.gpu_d = 0.01;
-        spec_figures_mock.j_hist[1] = 1;
-        spec_figures_mock.j_hist[2] = 1;
+        spec_figures_mock.kept = 3;
+        spec_figures_mock.gpu_v_ms = 20;
+        spec_figures_mock.gpu_d_ms = 10;
+        spec_figures_mock.j_seq[0] = 1;
+        spec_figures_mock.j_seq[1] = 2;
+        spec_figures_mock.j_n = 2;
+        spec_figures_mock.w_ms_seq[0] = 40;
+        spec_figures_mock.w_ms_seq[1] = 60;
+        spec_figures_mock.w_n = 2;
     }
     run_job("{\"messages\":[{\"role\":\"user\",\"content\":\"hi\"}],\"max_tokens\":10}", sc, 4);
     CHECK(strncmp(wire, "HTTP/1.1 200 OK\r\nContent-Type: application/json", 46) == 0);
@@ -245,15 +253,16 @@ static void test_completion(void) {
     CHECK(spec_on ? strstr(stats.p, "\"api_spec_kept\":{\"count\":2}") != NULL
                   : strstr(stats.p, "\"api_spec_kept\"") == NULL);
     // (PR-05) the head's figures reach the registry only when the request speculated: the counters as deltas of
-    // the photograph, the rate kept/proposed, the prefix distribution, and the GPU costs per cycle
+    // the photograph (GPU costs in integer ms: the mean per cycle is ms/cycles over any span), the rate
+    // kept/proposed, the prefix distribution in execution order, and each cycle's wall time
     if (spec_on) {
         CHECK(strstr(stats.p, "\"spec_cycles\":{\"count\":2}") != NULL);
         CHECK(strstr(stats.p, "\"spec_proposed\":{\"count\":4}") != NULL);
-        CHECK(strstr(stats.p, "\"spec_acceptance_rate\":{\"count\":1,\"mean\":0.5") != NULL);
+        CHECK(strstr(stats.p, "\"spec_gpu_verify_ms\":{\"count\":20}") != NULL);
+        CHECK(strstr(stats.p, "\"spec_gpu_draft_ms\":{\"count\":10}") != NULL);
+        CHECK(strstr(stats.p, "\"spec_acceptance_rate\":{\"count\":1,\"mean\":0.75") != NULL);
         CHECK(strstr(stats.p, "\"spec_accepted_prefix\":{\"count\":2,\"mean\":1.5") != NULL);
-        CHECK(strstr(stats.p, "\"spec_draft_seconds\":{\"count\":1,\"mean\":0.005") != NULL);
-        CHECK(strstr(stats.p, "\"spec_verify_seconds\":{\"count\":1,\"mean\":0.01") != NULL);
-        CHECK(strstr(stats.p, "\"spec_step_seconds\":{\"count\":") != NULL);
+        CHECK(strstr(stats.p, "\"spec_step_seconds\":{\"count\":2,\"mean\":0.05") != NULL);
     } else {
         CHECK(strstr(stats.p, "\"spec_cycles\"") == NULL);
         CHECK(strstr(stats.p, "\"spec_step_seconds\"") == NULL);
@@ -406,6 +415,77 @@ static void test_utf8(void) {
     CHECK(api_utf8_whole((const uint8_t*)"ab", 2) == 2);
 }
 
+// (audit PR-05) the window must read what the RUN did, not an emission order: the same prefix multiset in two
+// opposite execution orders -- 600 cycles keeping 40 early drafts and 560 late duds, then the kept drafts late --
+// must give p95 0 and then p95 1 (the engine's ring only keeps the last 512 cycles, which is exactly the case)
+static void test_spec_windows(void) {
+    static const uint32_t sc[] = {'H' + 1, 'o' + 1};
+    const char* body = "{\"messages\":[{\"role\":\"user\",\"content\":\"x\"}],\"max_tokens\":5}";
+    const char* body_nospec = "{\"messages\":[{\"role\":\"user\",\"content\":\"y\"}],\"max_tokens\":3}";
+
+    // request A: the kept drafts happened first -- the ring's 512 slots are all duds, so p95 0
+    memset(&spec_figures_mock, 0, sizeof(spec_figures_mock));
+    spec_figures_mock.cycles = 600;
+    spec_figures_mock.proposed = 600;
+    spec_figures_mock.kept = 40;
+    spec_figures_mock.j_n = spec_figures_mock.w_n = SPEC_FIG_RING;
+    for (int i = 0; i < SPEC_FIG_RING; i++) spec_figures_mock.w_ms_seq[i] = 5;
+    run_job(body, sc, 2);
+    Sb a;
+    sb_init(&a);
+    telemetry_json(&api_tel, &a);
+    CHECK(strstr(a.p, "\"spec_accepted_prefix\":{\"count\":512") != NULL);
+    CHECK(strstr(a.p, "\"p95\":0") != NULL);
+    sb_free(&a);
+
+    // a request without the head runs no cycle: the head's figures stay exactly as they were
+    memset(&spec_figures_mock, 0, sizeof(spec_figures_mock));
+    Sb before;
+    sb_init(&before);
+    telemetry_json(&api_tel, &before);
+    ApiJob job;
+    memset(&job, 0, sizeof(job));
+    static char body_copy[128];
+    snprintf(body_copy, sizeof(body_copy), "%s", body_nospec);
+    job.body = body_copy;
+    job.body_len = strlen(body_copy);
+    job.fd = 7;
+    memset(wire, 0, sizeof(wire));
+    wire_n = 0;
+    script = sc;
+    script_len = 2;
+    script_k = 0;
+    engine_calls = 0;
+    fed = 0;
+    api_job(&job);   // (no telemetry_init: the same registry the previous request filled)
+    Sb after;
+    sb_init(&after);
+    telemetry_json(&api_tel, &after);
+    const char* cyc = strstr(before.p, "\"spec_cycles\":{\"count\":");
+    size_t n = (size_t)(strstr(cyc, ",") - cyc);
+    CHECK(cyc && (size_t)(strstr(after.p, "\"spec_cycles\"") - after.p) < after.n);
+    CHECK(!strncmp(strstr(after.p, "\"spec_cycles\":{\"count\":"), cyc, n + 1));   // (same counter text: unchanged)
+    sb_free(&before);
+    sb_free(&after);
+
+    // request B: the same counts, the kept drafts LAST -- the window flushed A's out, and now it holds them
+    memset(&spec_figures_mock, 0, sizeof(spec_figures_mock));
+    spec_figures_mock.cycles = 600;
+    spec_figures_mock.proposed = 600;
+    spec_figures_mock.kept = 40;
+    spec_figures_mock.j_n = spec_figures_mock.w_n = SPEC_FIG_RING;
+    for (int i = SPEC_FIG_RING - 40; i < SPEC_FIG_RING; i++) spec_figures_mock.j_seq[i] = 1;
+    for (int i = 0; i < SPEC_FIG_RING; i++) spec_figures_mock.w_ms_seq[i] = 5;
+    run_job(body, sc, 2);
+    Sb b;
+    sb_init(&b);
+    telemetry_json(&api_tel, &b);
+    const char* ap = strstr(b.p, "\"spec_accepted_prefix\"");
+    CHECK(ap && strstr(ap, "\"count\":512") != NULL && strstr(ap, "\"p95\":1") != NULL);
+    CHECK(strstr(b.p, "\"spec_gpu_verify_ms\":{\"count\":") == NULL);   // (the GPU totals were never fed: absent)
+    sb_free(&b);
+}
+
 int main(void) {
     test_utf8();
     for (spec_on = 0; spec_on <= 1; spec_on++) {
@@ -417,6 +497,7 @@ int main(void) {
         test_client_gone();
         test_spec();
         test_stop();
+        if (spec_on) test_spec_windows();
         CHECK(pos_errors == 0);            // every token went in at the position after the one before
         CHECK(chat_begun == chat_ended);   // every request that took the screen gave it back
         CHECK(chat_replies <= chat_begun);

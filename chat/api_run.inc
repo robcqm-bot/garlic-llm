@@ -214,13 +214,13 @@ static void api_job(ApiJob* job) {
         int ne = 0;   // tokens of the draft this step keeps
 #ifdef GARLIC_SPEC
         if (spec_active(&eng)) {   // (never more than max_tokens: the step keeps at most what is left of them)
-            double st0 = now();   // the block's wall time: the latency figure the controller of PR-06 will read
+            // (the block's wall time is the engine's own, per completed cycle: an api-side timer would also
+            // time the head's plain-decode fallback steps, which are not speculative blocks)
             if (engine_spec_step(&eng, t, pos, (float)cr.temperature, seed++, cr.max_tokens - produced + 1, q, &ne,
                                  &next_token)) {
                 error = 1;
                 break;
             }
-            telemetry_record(&api_tel, "spec_step_seconds", now() - st0);
         } else
 #endif
         if (engine_run(&eng, &t, 1, pos, (float)cr.temperature, seed++, &next_token)) {
@@ -288,7 +288,9 @@ static void api_job(ApiJob* job) {
 done:
     // the speculative figures of this request: api_chat_end (just below) prints and RESETS the engine's head
     // counters once per reply, so this photograph is exactly the request's own -- it goes into the figures only
-    // when the request actually speculated
+    // when the request completed at least one speculative cycle. The per-cycle samples go out in execution
+    // order (the rings carry it): the window's percentiles then mean what the run did, not what the emission
+    // order was
 #ifdef GARLIC_SPEC
     {
         SpecFigures f;
@@ -298,16 +300,15 @@ done:
             telemetry_add(&api_tel, "spec_proposed", f.proposed);   // (the kept drafts are api_spec_kept already)
             if (f.proposed)
                 telemetry_record(&api_tel, "spec_acceptance_rate", (double)f.kept / (double)f.proposed);
-            for (uint32_t j = 0; j <= SPEC_KMAX; j++)
-                for (uint32_t c = 0; c < f.j_hist[j]; c++)
-                    telemetry_record(&api_tel, "spec_accepted_prefix", (double)j);
-            telemetry_record(&api_tel, "spec_verify_seconds", f.gpu_v / (double)f.cycles);
-            telemetry_record(&api_tel, "spec_draft_seconds", f.gpu_d / (double)f.cycles);
+            for (uint32_t i = 0; i < f.j_n; i++)
+                telemetry_record(&api_tel, "spec_accepted_prefix", (double)f.j_seq[i]);
+            telemetry_add(&api_tel, "spec_gpu_verify_ms", f.gpu_v_ms);
+            telemetry_add(&api_tel, "spec_gpu_draft_ms", f.gpu_d_ms);
+            for (uint32_t i = 0; i < f.w_n; i++)
+                telemetry_record(&api_tel, "spec_step_seconds", (double)f.w_ms_seq[i] / 1e3);
         }
     }
 #endif
-    // the generation is over: its adapter's ref goes back (a retiring one frees here if it was the last), and the
-    // engine runs base-only until the next begin publishes whatever is active then
     LORA_LOCK();
     eng.lora = NULL;
     lora_generation_end(&lora_reg);

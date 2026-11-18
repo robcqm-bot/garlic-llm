@@ -63,7 +63,11 @@ typedef struct {
     // statistics since the last spec_stats_reset
     uint64_t cycles, proposed, kept, tokens;
     double gpu_v, gpu_d, wall;
-    uint32_t j_hist[SPEC_KMAX + 1];   // cycles by accepted-prefix length (spec_figures serves it per request)
+    // the last completed cycles, in execution order (the rings advance together; spec_figures unwinds them
+    // oldest first, so the consumer's window sees the run's order, not an emission order)
+    uint32_t j_seq[SPEC_FIG_RING];
+    uint32_t w_ms_seq[SPEC_FIG_RING];
+    uint64_t r_n;
 } Spec;
 
 static Spec g_spec;
@@ -516,7 +520,6 @@ int engine_spec_step(Engine* e, uint32_t tok, int pos, float temperature, uint32
     *next = engine_token_of(e, nx);
     e->last_row = nx;
     s->cycles++, s->proposed += K, s->kept += j, s->tokens += j + 1;
-    if (j <= SPEC_KMAX) s->j_hist[j]++;
     // the head over the new pairs (h_pos+r, x_pos+r+1), r = 0..j (the last with the token just drawn), and a draft
     int stop = 0;
     for (int i = 0; i < 4; i++) stop |= s->stop_rows[i] == nx;
@@ -544,7 +547,13 @@ int engine_spec_step(Engine* e, uint32_t tok, int pos, float temperature, uint32
         if (submit(e)) return -1;
         if (spec_draft(e, rows, j + 1, hp, stage_last, inv_temp, seed * 2654435761u + 17, s->kmax)) return -1;
     }
-    s->wall += (double)sceKernelReadTsc() / e->tsc_freq - t0;
+    // the completed cycle joins the per-cycle rings in execution order (the accepted prefix it kept, and its
+    // own wall time in ms): every figure the API publishes per cycle comes from here, never from a reordering
+    double dt = (double)sceKernelReadTsc() / e->tsc_freq - t0;
+    s->wall += dt;
+    uint64_t r = s->r_n++ % SPEC_FIG_RING;
+    s->j_seq[r] = j;
+    s->w_ms_seq[r] = (uint32_t)(dt * 1e3 + 0.5);
     e->last_gpu_seconds = 0;
     return 0;
 }
@@ -564,20 +573,29 @@ void spec_stats_reset(void) {
     Spec* s = &g_spec;
     s->cycles = s->proposed = s->kept = s->tokens = 0;
     s->gpu_v = s->gpu_d = s->wall = 0;
-    memset(s->j_hist, 0, sizeof(s->j_hist));
+    s->r_n = 0;
 }
 
-// The photograph the request end reads (api_run.inc, before api_chat_end resets): the same figures as the
-// console's spec_stats line, plus the accepted-prefix distribution, so /v1/stats carries what the log says.
+// The photograph the request end reads (api_run.inc, before api_chat_end resets): the counters as integer
+// milliseconds (the mean per cycle is ms/cycles over any span), and the last completed cycles' accepted
+// prefixes and wall durations in execution order -- the distribution without the reordering artefact the
+// audit demonstrated.
 void spec_figures(SpecFigures* f) {
     const Spec* s = &g_spec;
     f->cycles = s->cycles;
     f->proposed = s->proposed;
     f->kept = s->kept;
-    f->gpu_v = s->gpu_v;
-    f->gpu_d = s->gpu_d;
-    f->wall = s->wall;
-    memcpy(f->j_hist, s->j_hist, sizeof(f->j_hist));
+    f->gpu_v_ms = (uint64_t)(s->gpu_v * 1e3 + 0.5);
+    f->gpu_d_ms = (uint64_t)(s->gpu_d * 1e3 + 0.5);
+    f->wall_ms = (uint64_t)(s->wall * 1e3 + 0.5);
+    uint32_t n = s->r_n < SPEC_FIG_RING ? (uint32_t)s->r_n : SPEC_FIG_RING;
+    f->j_n = f->w_n = n;
+    uint64_t first = s->r_n - n;   // (the rings are full: the oldest kept cycle is r_n - n turns ago)
+    for (uint32_t i = 0; i < n; i++) {
+        uint64_t at = (first + i) % SPEC_FIG_RING;
+        f->j_seq[i] = s->j_seq[at];
+        f->w_ms_seq[i] = s->w_ms_seq[at];
+    }
 }
 
 // The head's carry (h at the position before the next token) goes with the DeltaNet state ("Pensar"): 16 KiB.
