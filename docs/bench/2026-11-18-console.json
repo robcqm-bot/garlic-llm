@@ -1,0 +1,38 @@
+{
+  "evidence": "Medido: consola; entorno registrado, sin medicion termica",
+  "date_local": "2026-11-18",
+  "timezone": "America/Hermosillo",
+  "ip": "192.168.137.2",
+  "application_version": "1.23",
+  "implementation_commit": "611e8eb",
+  "package_sha256": "e6959f4908f6e32202576261ef340d30beb68a57a730859109fba95a71ab522c",
+  "benchmark_script_sha256": "da580ade9496dac017b02aac429d9946aeeb03ef7c2a400bc004b6b40b9ceaef",
+  "mode": "fixed",
+  "k_max": 2,
+  "theta": 0.5,
+  "adaptive_config_present": false,
+  "firmware_boot_string": "13.508.001",
+  "firmware_raw": "0x13508001",
+  "ps4_pro_hardware": false,
+  "neo_mode": false,
+  "cpu_mode": 2,
+  "tsc_mhz": 1594.0,
+  "direct_memory_mib": 4608,
+  "engine_garlic_mib": 4512,
+  "context_limit": 16384,
+  "lora_arena_reserved": false,
+  "lora_arena_requested_mib": 64,
+  "cold_start_smoke": {
+    "health": "ok",
+    "model": "Qwen3.5-9B",
+    "reply": "API funcionando."
+  },
+  "limitations": [
+    "baseline fijo; no comparacion A/B todavia",
+    "temperatura y consumo no registrados",
+    "latencia cliente por eventos SSE, no necesariamente por token",
+    "seed=1 repetida: no prueba equivalencia distribucional",
+    "primera tentativa bloqueada por teclado modal: cancelada y excluida",
+    "hubo selftests/compilacion de pruebas host durante la tanda de contexto largo; repetir con PC dedicada para Gate estricto"
+  ]
+}

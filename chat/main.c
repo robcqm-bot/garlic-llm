@@ -30,6 +30,7 @@
 
 #include "api.h"
 #include "api_proto.h"
+#include "log_line.h"
 #include "engine.h"
 #include "firewall.h"
 #include "lora.h"
@@ -60,23 +61,20 @@ uint32_t* back;
 
 // Log to the kernel log and to LOG_FILE (synced every line, so it survives a crash; read it over FTP).
 void say(const char* fmt, ...) {   // a line in the log, with the seconds since the app started
-    char buf[420];
-    int h = snprintf(buf, 32, "[garlic %8.3f] ", sceKernelGetProcessTime() / 1e6);
+    LogLine line;
     va_list ap;
     va_start(ap, fmt);
-    int n = vsnprintf(buf + h, sizeof(buf) - h - 2, fmt, ap);
+    int failed = log_line_format(&line, sceKernelGetProcessTime() / 1e6, fmt, ap);
     va_end(ap);
-    if (n < 0) return;
-    if (n > (int)sizeof(buf) - h - 2) n = sizeof(buf) - h - 2;
-    buf[h + n] = '\n';
-    buf[h + n + 1] = 0;
-    sceKernelDebugOutText(0, buf);
+    if (failed) { log_line_release(&line); return; }
+    sceKernelDebugOutText(0, line.text);
     int f = open(LOG_FILE, O_WRONLY | O_CREAT | O_APPEND, 0666);
     if (f >= 0) {
-        write(f, buf, h + n + 1);
+        write(f, line.text, line.length);
         fsync(f);
         close(f);
     }
+    log_line_release(&line);
 }
 
 uint8_t* read_all(const char* path, size_t* size) {

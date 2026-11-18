@@ -1,6 +1,6 @@
 # todo+s006.md — Continuidad Garlic LLM
 
-Sesión: 2026-11-17. **Autoritativo**. Predecesor: `todo+s005.md`.
+Sesión: 2026-11-17. **Histórico; sucesor vigente: `todo+s007.md`**. Predecesor: `todo+s005.md`.
 Por indicación del propietario, omitir `CONTINUA_AQUI.md`: es histórico.
 Copia de trabajo: `G:\Dev\Projects\GarlicLLM\garlic-llm`.
 
