@@ -1,0 +1,11 @@
+k_min=1
+k_start=2
+k_max=3
+window=4
+dwell=8
+warmup=2
+low=0.3
+high=0.75
+improve=0.05
+worsen=0.05
+draft_ratio=0.5

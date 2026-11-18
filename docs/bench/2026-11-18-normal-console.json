@@ -1,0 +1,19 @@
+{
+  "mode": "normal",
+  "k_max": 0,
+  "theta": 0.5,
+  "application_version": "1.23",
+  "source_commit": "611e8eb",
+  "client_commit": "fc3f521",
+  "client_sha256": "e61d281632839a4d46b00632f40470384269d81d7256ad9c81de37213020ccd6",
+  "requests": 150,
+  "errors": 0,
+  "spec_cycles_delta": 0,
+  "greedy_text_matches": 60,
+  "greedy_pairs": 60,
+  "first_row_exact_flag_false": true,
+  "first_row_counter_verified": 34,
+  "first_row_explanation": "zero counter omitted in BEFORE; exact count confirmed by AFTER and delta; raw flag preserved",
+  "thermal_measurements": false,
+  "comparison": "sequential preliminary fixed then normal; not interleaved"
+}

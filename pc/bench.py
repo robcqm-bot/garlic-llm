@@ -59,10 +59,17 @@ def read_stats(base_url, key=None):
         return None
 
 
-def stats_counter(stats, name):
+def stats_counter(stats, name, missing_zero=False):
+    if not isinstance(stats, dict) or not isinstance(stats.get("metrics"), dict):
+        return None
+    # Only a BEFORE snapshot may treat an omitted counter as zero; AFTER must prove the counter exists.
+    if name not in stats["metrics"]:
+        return 0 if missing_zero else None
+    metric = stats["metrics"][name]
     try:
-        return int(stats["metrics"][name]["count"])
-    except (KeyError, TypeError):
+        count = int(metric["count"])
+        return count if count >= 0 else None
+    except (KeyError, TypeError, ValueError):
         return None
 
 
@@ -109,11 +116,10 @@ def run_once(base_url, name, sc, key=None, request_timeout=90):
     events, ttft, finish, error = stream_chat(base_url, body, key, timeout=request_timeout)
     wall = time.perf_counter() - t0
     after = read_stats(base_url, key)
-    exact = (stats_counter(after, "api_completion_tokens") is not None and before is not None
-             and stats_counter(before, "api_completion_tokens") is not None
-             and stats_counter(after, "api_completion_tokens") >= stats_counter(before, "api_completion_tokens"))
-    tokens = (stats_counter(after, "api_completion_tokens") - stats_counter(before, "api_completion_tokens")
-              if exact else len(events))
+    after_tokens = stats_counter(after, "api_completion_tokens")
+    before_tokens = stats_counter(before, "api_completion_tokens", missing_zero=True)
+    exact = after_tokens is not None and before_tokens is not None and after_tokens >= before_tokens
+    tokens = after_tokens - before_tokens if exact else len(events)
     # SSE text events need not correspond to token IDs (UTF-8 pieces may be joined).
     gaps = [events[i][0] - events[i - 1][0] for i in range(1, len(events))]
     return dict(scenario=name, wall=round(wall, 3), ttft=round(ttft, 3) if ttft is not None else None,
@@ -290,13 +296,25 @@ Stub.prompts_served = 0
 
 
 def selftest():
+    zero_counter_ok = (stats_counter({"metrics": {}}, "api_completion_tokens", missing_zero=True) == 0
+                       and stats_counter({"metrics": {}}, "api_completion_tokens") is None
+                       and stats_counter({"metrics": {"api_completion_tokens": None}},
+                                         "api_completion_tokens", missing_zero=True) is None
+                       and stats_counter(None, "api_completion_tokens") is None
+                       and stats_counter({"metrics": []}, "api_completion_tokens") is None)
     server = ThreadingHTTPServer(("127.0.0.1", 0), Stub)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     url = f"http://127.0.0.1:{server.server_address[1]}"
     report = bench(url, runs=2, names=["short", "repetitive"], out=None)
     server.shutdown()
     server.server_close()
-    ok = True
+    ok = zero_counter_ok
+    for after_metrics, expected_tokens, expected_exact in (({"api_completion_tokens": {"count": 3}}, 3, True),
+                                                          ({}, 2, False)):
+        with patch.object(sys.modules[__name__], "read_stats", side_effect=[{"metrics": {}}, {"metrics": after_metrics}]), \
+             patch.object(sys.modules[__name__], "stream_chat", return_value=([(1.0, "a"), (2.0, "b")], 0.1, "stop", None)):
+            first = run_once("http://selftest.invalid", "short", SCENARIOS["short"])
+            ok &= first["tokens"] == expected_tokens and first["exact_tokens"] is expected_exact
     for name in ("short", "repetitive"):
         s = report["scenarios"][name]["summary"]
         ok &= s["runs"] == 2 and s["errors"] == 0

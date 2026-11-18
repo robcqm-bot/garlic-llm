@@ -60,14 +60,16 @@ reutilización de memoria de voz/MTP sin probar sus vidas útiles.
 
 ## F. Pendiente inmediato
 
-Se escribió y releyó `/data/garlic_spec.txt` con `0 0.5\n`: **la próxima apertura
-usará decode normal**, pero el proceso que sigue abierto permanece en K fijo 2.
-La versión instalada lee esa configuración sólo al iniciar. Se pidió al
-propietario cerrar/abrir Garlic para continuar la comparación, sin abrir el teclado.
+**La tanda normal ya terminó**; ver §I. Se escribieron y releyeron
+`/data/garlic_spec.txt` con `2 0.5\n` y `/data/garlic_spec_adaptive.txt` con el
+perfil experimental `docs/bench/2026-11-18-adaptive-v1-config.txt`.
+**La próxima apertura usará adaptación**, pero el proceso abierto sigue en K=0.
+La versión instalada lee la configuración sólo al iniciar. Se pidió al
+propietario cerrar/abrir únicamente Garlic, sin poner la consola en reposo.
 La API seguirá activa por `/data/garlic_api.txt=1`.
 
-Tras confirmar nuevo arranque en modo K=0: benchmark normal con 30 ejecuciones
-por escenario. Luego configurar adaptación, reiniciar y medir; una corrida
+Tras confirmar nuevo arranque con adaptación: benchmark de 30 ejecuciones
+por escenario; una corrida
 estricta final debe intercalar condiciones y evitar carga de host ajena al bench.
 No dejar todos los ensayos como si fueran normal si no se verificó el log de arranque.
 
@@ -79,8 +81,8 @@ y hashes, por instrucción del propietario.
 
 1. Leer este documento y docs/bench/README.md.
 2. Comprobar si el propietario ya reinició Garlic: consultar log por FTP antes
-   de etiquetar una tanda como normal (K=0).
-3. Ejecutar benchmark normal, luego adaptativo, y verificar datos completos.
+   de etiquetar una tanda como adaptativa.
+3. Ejecutar benchmark adaptativo y verificar datos completos.
 4. No cerrar PR-06 ni saltar a PR-07 mientras falten Gates correspondientes.
 5. El trabajo de periféricos quedó detenido por instrucción del propietario;
    no se instaló ningún servicio USB ni plugin de control.
@@ -88,8 +90,33 @@ y hashes, por instrucción del propietario.
 ## H. Prompt
 
 Continuar Garlic desde s007. 1.23 instalada y API operativa; baseline fijo de
-150 requests guardado. Configuración de próximo arranque ya preparada para K=0;
-esperar/confirmar reinicio real antes de medir normal. Fuente incluye logger
+150 requests guardado más normal de 150 requests (§I). Configuración de próximo
+arranque ya preparada para adaptación; confirmar reinicio real antes de medir.
+Fuente incluye logger
 corregido y benchmark robusto; ambos revisados y comprobados en host, logger
 también compilado a ELF pero no desplegado. LoRA no cabe con su reserva actual.
 Medir antes de afirmar mejoras; no retomar periféricos salvo nueva instrucción.
+
+## I. Tanda normal y preparación adaptativa (2026-11-18)
+
+- La consola quedó con luz blanca parpadeante y sin responder a botones; FTP
+  seguía activo, app suspendida. WoL no la recuperó; no había pairing Remote Play.
+  Se retiró el script de recuperación pendiente. El propietario recuperó la
+  consola con desconexión de alimentación siguiendo el procedimiento de Sony.
+- Nuevo arranque verificado por API y log: 1.23, K máximo 0, theta 0.5.
+- **Normal: 150/150 requests, 0 errores**, 30 por cada una de las cinco cargas;
+  sin ciclos spec. Raw y metadatos guardados en `docs/bench/`.
+- Medianas cliente normal/fijo: corto 19.820/29.985; repetitivo 24.075/45.365;
+  impredecible 23.475/27.870; código 19.875/27.680 tok/s. TTFT contexto largo
+  normal/fijo: 15.854/16.481 s. Comparación preliminar secuencial, sin termometría.
+- Textos greedy iguales en los 60 pares de contexto largo y repetitivo.
+  No equivale a demostrar equivalencia distribucional del muestreo.
+- Primer request normal: flag exact_tokens=False por omisión de contador cero
+  en BEFORE, pero eventos/delta/contador final coincidieron en 34 tokens. Raw
+  preservado. Corregido el cliente: omisión sólo BEFORE se interpreta cero;
+  AFTER debe contener contador; valores inválidos/null no se convierten a cero.
+  Selftest y py_compile PASS; revisión suplementaria de lectura realizada.
+- Configuración adaptativa v1 registrada antes de medir: K1..3, start2,
+  window4, dwell8, warmup2, low0.3, high0.75, improve0.05, worsen0.05, ratio0.5.
+  Escrita y releída en PS4; pendiente de cerrar/abrir Garlic para aplicarla.
+- No se recompiló ni cambió la app instalada durante estas mediciones.

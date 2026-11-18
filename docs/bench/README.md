@@ -45,3 +45,46 @@ de sesión de 512 muestras; no son percentiles aislados de cada petición.
 - El cliente ahora conserva checkpoints atómicos, limita fallos consecutivos,
   permite configurar timeout y rechaza SSE truncado. El reporte fijo se generó
   con la versión anterior, cuyo SHA-256 consta en el archivo de entorno.
+
+## 2026-11-18 — normal contra fijo
+
+Tras recuperar la consola de un apagado bloqueado, se confirmó el arranque
+con K=0. **Normal: 150/150 peticiones sin errores**, 30 por escenario, sin ciclos
+especulativos. Fuente: `2026-11-18-normal-k0.json`; procedencia y salvedades en
+`2026-11-18-normal-console.json`. No se hicieron compilaciones ni selftests
+durante esta tanda.
+
+| Carga | Normal, tok/s cliente | Fijo K=2, tok/s cliente | Ganancia observada del fijo |
+|---|---:|---:|---:|
+| Corto | 19.820 | 29.985 | +51.29% |
+| Repetitivo | 24.075 | 45.365 | +88.43% |
+| Impredecible | 23.475 | 27.870 | +18.72% |
+| Código | 19.875 | 27.680 | +39.27% |
+
+Contexto largo genera sólo tres tokens. Comparar su espera inicial es más útil:
+TTFT normal **15.854 s**, fijo **16.481 s**. No calcular porcentajes de throughput
+con los valores 0.18/0.19 redondeados a dos decimales.
+
+Los 60 pares con temperatura cero (contexto largo y repetitivo) dieron textos
+idénticos. Es evidencia greedy para esas cargas, no equivalencia distribucional
+general. Las condiciones fueron secuenciales, no intercaladas; no hay registro
+térmico. Estas diferencias son preliminares y no cierran el Gate adaptativo.
+
+El primer request normal partió de un contador cero omitido por la API: el
+cliente antiguo lo marcó estimado aunque eventos, delta y contador final
+coincidieron en **34 tokens**. Se conservó ese flag original en el reporte y se
+registró la comprobación aparte. El cliente ya interpreta la omisión sólo en
+BEFORE; AFTER debe acreditar el contador. Selftest cubre el caso de dos eventos
+que representan tres tokens y evita fingir exactitud si AFTER carece del contador.
+
+## Próxima condición — adaptativo v1, aún sin medir
+
+Perfil experimental registrado antes de ejecutar en
+`2026-11-18-adaptive-v1-config.txt`: K=1..3, inicio 2, ventana 4, permanencia 8,
+warmup mínimo 2, umbrales 0.3/0.75, márgenes 5% y draft/verify <=0.5.
+Se redujo el warmup respecto al ejemplo de operación para limitar su coste en
+respuestas cortas. Son parámetros de prueba, no calibración cerrada.
+
+Los archivos ya están escritos y releídos en la PS4. El proceso actual sigue
+normal hasta cerrar/abrir Garlic. Confirmar el log de arranque y las métricas
+de K antes de etiquetar el siguiente reporte como adaptativo.
