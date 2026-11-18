@@ -1,6 +1,6 @@
 # todo+s003.md — Documento de continuidad del proyecto Garlic LLM
 
-**Sesión:** 2026-11-17 (s003, misma jornada que s001/s002) · **Estado:** Autoritativo
+**Sesión:** 2026-11-17 (s003, misma jornada que s001/s002) · **Estado:** HISTÓRICO — sustituido por `todo+s004.md` (PR-04 cerró en s004)
 **Predecesor:** `todo+s002.md` (histórico; su §G queda sustituido por este documento)
 **Copia de trabajo:** `D:\GarlicLLM\garlic-llm` (NTFS) · **Canónica:** USB `E:\GarlicLLM\garlic-llm` (origin, updateInstead)
 
