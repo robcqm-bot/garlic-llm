@@ -85,3 +85,31 @@ verificadas sin evidencia real. No repetir bloques tras fallo GPU sin rollback.
 - Lecciones: compartir structs con mocks evita desfasarlos; tests de saturación
   deben usar la constante de capacidad. Preservar CRLF de blobs heredados y
   comprobar whitespace con cr-at-eol, sin modificar configuración Git global.
+
+## J. Preparación de despliegue (2026-11-18)
+
+- Implementación guardada en commit local `611e8eb`; sin push.
+- Propietario autorizó instalar en PS4, IP `192.168.137.2`, FTP GoldHEN 2121.
+  App ejecutada: 1.19; API 8080 no disponible en esa versión.
+- Los modelos estaban dentro de `/app0/models`, sin copia en `/data`. No instalar
+  encima un PKG pequeño: se preparó un PKG completo para conservarlos.
+- Recuperados los cinco modelos originales a `models/`: **5,617,502,360 bytes**.
+  Se conservan para el futuro por instrucción expresa del propietario.
+  `models/README.md`, `models/manifest.json` y `models/SHA256SUMS` disponibles;
+  todo el directorio permanece gitignored.
+- Build `python build_chat.py --full` PASS, versión **1.23**, **5,662,703,616 bytes**.
+- `/data/garlic_api.txt` configurado a `1` y releído por FTP: API al arrancar la
+  versión nueva. No se habilitó adaptación: se medirá primero el modo fijo.
+- No hay instalador remoto HTTP disponible. El menú indicado inicialmente por
+  el agente no existe; se corrigió la instrucción. Se usará Package Installer
+  desde USB, con intervención física del propietario.
+- USB conectada a PC por el propietario: `D:\`, etiqueta `PS4-JB`, exFAT.
+  Se conserva `Garlic-LLM-1.19.pkg`; el nuevo paquete usa nombre distinto.
+- La instalación y el arranque en consola siguen pendientes; copiar el paquete
+  a USB no significa que ya esté instalado. Evidencia local en `build/ps4-install/`.
+- **USB terminada y verificada por lectura de vuelta**:
+  `D:\Garlic-LLM-1.23-PR06-full.pkg`, 5,662,703,616 bytes.
+  SHA-256: `e6959f4908f6e32202576261ef340d30beb68a57a730859109fba95a71ab522c`.
+  También se guardaron el `.sha256` y `D:\INSTALAR-GARLIC-1.23.txt`.
+  El siguiente paso es físico: conectar USB a PS4, cerrar 1.19, instalar 1.23
+  sobre la app existente y abrirla. Después comprobar /health y benchmark fijo.
