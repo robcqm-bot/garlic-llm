@@ -61,6 +61,10 @@ Modelos preservados en models/ ignorado,5617502360bytes, manifest/hashes locales
    usb0 quedó vacío/no montado; API health200 sigue activo. NO verificado,
    NO renombrado a.pkg ni instalado. Se pidió conectar USB a PC para verificar
    localmente y finalizar. No repetir transferencia completa sin inspeccionar.
+   Propietario confirmó desconexión accidental y reconectó en PS4. usb0 reapareció
+   con el.part y SIZE correcto. Segundo readback resultó muy lento; se detuvo
+   sólo el proceso lector verify124.py y se pidió mover USB a PC. No se renombró
+   ni instaló; esperar volumen Windows y verificar hash local antes de finalizar.
 2. Propietario instala y abre1.24. No sobrescribir con PKG pequeño: modelos app0.
 3. Ejecutar prefills intercalados, luego greedy completo, evaluar diferencias.
 4. Rediseñar/calibrar política y repetir matriz y Gates; PR-06 sigue parcial.
