@@ -12,6 +12,14 @@ static uint32_t api_ids[16384];   // the prompt of a job (byte-level tokens: at 
 // eng and the rest are; telemetry.h comes with it), which GET /v1/stats serves and the log gets as one JSON line
 // per request. Nothing here is console-bound: the test gives api_tel a plain one of its own.
 
+// The staged adapters (lora.h, main.c's lora_reg/lora_mu, PR-04): a generation runs with whatever adapter was
+// active when it began, to its very end. The locking is context-provided (real mutexes on the console, no-ops in
+// the host test, which has no threads).
+#ifndef LORA_LOCK
+#define LORA_LOCK() ((void)0)
+#define LORA_UNLOCK() ((void)0)
+#endif
+
 // How many bytes at the start of p (n) are whole UTF-8 characters (the rest waits for the next token).
 static size_t api_utf8_whole(const uint8_t* p, size_t n) {
     size_t i = n;
@@ -89,6 +97,10 @@ static void api_error(int fd, const char* status_line, const char* message, cons
 }
 
 static void api_job(ApiJob* job) {
+    if (job->kind) {   // a /v1/lora control job: the main loop runs it between generations, which is the frontier
+        lora_run_job(job);
+        return;
+    }
     static unsigned api_count;
     JNode* pool = malloc(sizeof(JNode) * API_MAX_NODES);
     ChatRequest cr;
@@ -128,12 +140,17 @@ static void api_job(ApiJob* job) {
     long long created = (long long)time(NULL);
     say("api: prompt of %d tokens, up to %d new, T %.2f%s", n, cr.max_tokens, cr.temperature,
         cr.stream ? ", streamed" : "");
+    // the generation begins: it runs with whatever adapter was active now, to its very end (the swap frontier).
+    // Its end releases the registry's ref and may free a retiring adapter, so the figures take the delta too
+    uint32_t lora_freed0;
+    LORA_LOCK();
+    eng.lora = lora_generation_begin(&lora_reg);
+    lora_freed0 = lora_reg.freed;
+    LORA_UNLOCK();
     engine_reset(&eng);
     if (engine_run(&eng, api_ids, n, 0, (float)cr.temperature, seed++, &next_token)) {
         api_error(job->fd, "HTTP/1.1 500 Internal Server Error", eng.error, "server_error", NULL);
-        pos = 0;
-        api_chat_end();
-        return;
+        goto done;   // (the tail gives the screen back and releases the generation's ref)
     }
     pos = n;
 
@@ -266,6 +283,14 @@ static void api_job(ApiJob* job) {
     }
     sb_free(&text);
     sb_free(&pend);
+done:
+    // the generation is over: its adapter's ref goes back (a retiring one frees here if it was the last), and the
+    // engine runs base-only until the next begin publishes whatever is active then
+    LORA_LOCK();
+    eng.lora = NULL;
+    lora_generation_end(&lora_reg);
+    if (lora_reg.freed != lora_freed0) telemetry_add(&api_tel, "lora_freed", lora_reg.freed - lora_freed0);
+    LORA_UNLOCK();
     // the engine's state is this request's; the conversation on screen starts again at position 0
     pos = 0;
     need_close = 0;

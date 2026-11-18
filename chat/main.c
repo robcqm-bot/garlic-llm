@@ -1927,22 +1927,117 @@ void api_stats_json(Sb* out) { telemetry_json(&api_tel, out); }
 // Refused requests (api.c's error replies) also count: the figures of P0-01 cover them, not only the generations.
 void api_note_reject(void) { telemetry_add(&api_tel, "api_rejected", 1); }
 
-// ---- the LoRA adapters (P1-01, PR-03) ----
-// The pair (.lora.json + .lora.bin) is copied to /data like the API key; at start-up every manifest is checked
-// against the loaded model and the valid ones are staged into Garlic memory (what is left after the model, the
-// MTP head and the voice models). Nothing calls them yet: activation is PR-04. The budget is Calculado
-// (docs/design/P1-01-lora-hot-swap.md section 6); the real ceiling is measured on hardware.
+// ---- the LoRA adapters (P1-01, PR-03 + PR-04) ----
+// The pair (.lora.json + .lora.bin) is copied to /data like the API key. At start-up every manifest is checked
+// against the loaded model and the valid ones are staged into the adapters' arena: one block of Garlic carved once
+// (the engine's bump cannot free, and unloading an adapter must return its bytes -- the backlog's 100 cycles).
+// Activation publishes one adapter for the next generation (POST /v1/lora/activate; the job runs on the main
+// loop, which is the frontier); a generation that began with one keeps it to the end, through the registry's
+// refcount. The budget is Calculado (docs/design/P1-01-lora-activacion.md); the real ceiling is Medido on
+// hardware only.
 #define LORA_BUDGET (64u << 20)
 
 static LoraRegistry lora_reg;
+static LoraArena lora_arena;
+static LoraView lora_view;          // the engine's tensors as the plan builder sees them (built once)
+static OrbisPthreadMutex lora_mu;   // the server thread reads the registry for GET /v1/lora while the main loop mutates it
 
 static void* lora_alloc(void* user, uint64_t bytes) {
     (void)user;
-    return engine_alloc(&eng, bytes);
+    return lora_arena_alloc(&lora_arena, bytes);
+}
+
+static void lora_free(void* user, void* p, uint64_t bytes) {
+    (void)user;
+    (void)bytes;
+    lora_arena_free(&lora_arena, p);
+}
+
+// what the loaded model is, against which every manifest is checked (the fingerprint must match field by field)
+static void lora_model_info(LoraModelInfo* mi) {
+    snprintf(mi->arch, sizeof(mi->arch), "%s", eng.qwen35 ? "PMQ5" : "PMDL");
+    mi->layers = eng.n_layers;
+    mi->hidden = eng.hidden;
+    mi->inter = eng.inter;
+    mi->heads = eng.n_heads;
+    mi->kv_heads = eng.n_kv;
+    mi->head_dim = eng.head_dim;
+    mi->vocab = eng.vocab;
+    mi->rope_dim = eng.rope_dim;
+}
+
+// the plan builder's view of the engine's real tensors: the index of each matrix class's first instance (the
+// class sits at a fixed offset inside its layer's tensor block, so layer L is idx + layer_base[L] - layer_base[0])
+// and that tensor's shape. A class the loaded model lacks (wqkv/w_in on the 4B) is UINT32_MAX: activating an
+// adapter that targets it refuses.
+static void lora_view_build(void) {
+    LoraView* v = &lora_view;
+    memset(v, 0, sizeof(*v));
+    v->layers = eng.n_layers;
+    v->layer_base = eng.layer_base;
+    static const uint8_t in_full[6] = {6, 7, 5, 0, 4, 0};    // wgu, wdown, wo, -, wqkv, - (0: not in this kind)
+    static const uint8_t in_delta[6] = {8, 9, 0, 7, 0, 2};   // wgu, wdown, -, wout, -, w_in
+    int first_full = -1, first_delta = -1;
+    for (uint32_t i = 0; i < eng.n_layers && (first_full < 0 || first_delta < 0); i++) {
+        if (first_full < 0 && (eng.full_mask >> i & 1)) first_full = (int)i;
+        if (first_delta < 0 && !(eng.full_mask >> i & 1)) first_delta = (int)i;
+    }
+    for (int c = 0; c < 6; c++) {
+        int layer = (c == 2 || c == 4) ? first_full : (c == 3 || c == 5) ? first_delta
+                                            : first_full >= 0 ? first_full : first_delta;   // wgu/wdown live in both
+        uint8_t off = 0;
+        if (layer >= 0) off = ((eng.full_mask >> layer) & 1) ? in_full[c] : in_delta[c];
+        if (off == 0) {
+            v->idx[c] = UINT32_MAX;
+            continue;
+        }
+        v->idx[c] = eng.layer_base[layer] + off;
+        v->rows[c] = eng.t[v->idx[c]].rows;
+        v->cols[c] = eng.t[v->idx[c]].cols;
+    }
+}
+
+// stages the /data pair of one adapter (the start-up scan and the activate job share this): reads both files,
+// checks their sizes, parses and validates the manifest, hashes the weights. NULL with lora_reg.error on any
+// refusal -- nothing becomes resident.
+static const LoraEntry* lora_stage_pair(const char* name) {
+    char json_path[300], bin_path[300];
+    snprintf(json_path, sizeof(json_path), "/data/%s.lora.json", name);
+    snprintf(bin_path, sizeof(bin_path), "/data/%s.lora.bin", name);
+    struct stat js, bs;
+    if (stat(json_path, &js) || stat(bin_path, &bs) || js.st_size <= 0 || js.st_size > 65536 || bs.st_size <= 0 ||
+        bs.st_size > LORA_MAX_BIN) {
+        snprintf(lora_reg.error, sizeof(lora_reg.error), "%s",
+                 "the .lora.json/.lora.bin pair is missing or over-sized");
+        return NULL;
+    }
+    size_t jn = 0, bn = 0;
+    char* json = (char*)read_all(json_path, &jn);
+    uint8_t* bin = (uint8_t*)read_all(bin_path, &bn);
+    JNode* pool = malloc(sizeof(JNode) * API_MAX_NODES);
+    LoraModelInfo mi;
+    lora_model_info(&mi);
+    const char* missing = !json ? "the manifest did not read"
+                          : !bin ? "the .bin did not read"
+                          : !pool ? "no memory for the parse pool"
+                                  : NULL;
+    const LoraEntry* e = missing ? NULL : lora_stage(&lora_reg, &mi, name, json, jn, pool, API_MAX_NODES, bin, bn);
+    if (missing) snprintf(lora_reg.error, sizeof(lora_reg.error), "%s", missing);
+    free(pool);
+    free(json);
+    free(bin);
+    return e;
 }
 
 static void lora_config(void) {
-    lora_registry_init(&lora_reg, LORA_BUDGET, lora_alloc, NULL);
+    scePthreadMutexInit(&lora_mu, NULL, "garlic_lora");
+    lora_registry_init(&lora_reg, LORA_BUDGET, lora_alloc, lora_free, NULL);
+    lora_view_build();
+    void* base = engine_alloc(&eng, LORA_BUDGET);
+    if (base)
+        lora_arena_init(&lora_arena, base, LORA_BUDGET);
+    else
+        say("lora: Garlic had no %u MiB left for the arena; no adapter can be staged", (unsigned)(LORA_BUDGET >> 20));
     DIR* d = opendir("/data");
     if (!d) {
         say("lora: /data does not scan; no adapters");
@@ -1952,50 +2047,113 @@ static void lora_config(void) {
     while ((de = readdir(d))) {
         size_t len = strlen(de->d_name);
         if (len <= 10 || strcmp(de->d_name + len - 10, ".lora.json")) continue;   // (the manifest of the pair)
-        char base_name[256], json_path[300], bin_path[300];
+        char base_name[256];
         snprintf(base_name, sizeof(base_name), "%.*s", (int)(len - 10), de->d_name);
-        snprintf(json_path, sizeof(json_path), "/data/%s", de->d_name);
-        snprintf(bin_path, sizeof(bin_path), "/data/%s.lora.bin", base_name);
-        // the sizes are checked before anything is read: a mislabeled giant file must not drain system RAM
-        struct stat js, bs;
-        if (stat(json_path, &js) || stat(bin_path, &bs) || js.st_size <= 0 || js.st_size > 65536 ||
-            bs.st_size <= 0 || bs.st_size > LORA_MAX_BIN) {
-            telemetry_add(&api_tel, "lora_refused", 1);
-            say("lora: %s refused: missing or over-sized pair", base_name);
-            continue;
-        }
-        size_t jn = 0, bn = 0;
-        char* json = (char*)read_all(json_path, &jn);
-        uint8_t* bin = (uint8_t*)read_all(bin_path, &bn);
-        JNode* pool = malloc(sizeof(JNode) * API_MAX_NODES);
-        LoraModelInfo mi;
-        snprintf(mi.arch, sizeof(mi.arch), "%s", eng.qwen35 ? "PMQ5" : "PMDL");
-        mi.layers = eng.n_layers;
-        mi.hidden = eng.hidden;
-        mi.inter = eng.inter;
-        mi.heads = eng.n_heads;
-        mi.kv_heads = eng.n_kv;
-        mi.head_dim = eng.head_dim;
-        mi.vocab = eng.vocab;
-        mi.rope_dim = eng.rope_dim;
-        const char* missing = !json ? "the manifest did not read"
-                              : !bin ? "the .bin did not read"
-                              : !pool ? "no memory for the parse pool"
-                                      : NULL;
-        const LoraEntry* e = missing ? NULL
-                                     : lora_stage(&lora_reg, &mi, base_name, json, jn, pool, API_MAX_NODES, bin, bn);
+        const LoraEntry* e = lora_stage_pair(base_name);
         telemetry_add(&api_tel, e ? "lora_loaded" : "lora_refused", 1);
         if (e)
-            say("lora: %s ready, %u of %u MiB of Garlic reserved", base_name, (unsigned)(e->reserved >> 20),
+            say("lora: %s ready, %u of %u MiB of the arena reserved", base_name, (unsigned)(e->reserved >> 20),
                 (unsigned)(LORA_BUDGET >> 20));
         else
-            say("lora: %s refused: %s", base_name, missing ? missing : lora_reg.error);
-        free(pool);
-        free(json);
-        free(bin);
+            say("lora: %s refused: %s", base_name, lora_reg.error);
     }
     closedir(d);
 }
+
+// GET /v1/lora (api.c serves it on the server thread): the registry's state as one JSON object. The same deal as
+// /v1/stats: the server thread reads while the main loop mutates, so every read goes through lora_mu.
+void api_lora_json(Sb* out) {
+    static const char* const state_names[] = {"absent", "loading", "ready", "failed", "active", "retiring"};
+    scePthreadMutexLock(&lora_mu);
+    sb_str(out, "{\"active\":");
+    if (lora_reg.active) {
+        sb_str(out, "\"");
+        sb_str(out, lora_reg.active->manifest.name);
+        sb_str(out, "\"");
+    } else
+        sb_str(out, "null");
+    sb_str(out, ",\"budget\":");
+    sb_int(out, (long long)lora_reg.budget);
+    sb_str(out, ",\"used\":");
+    sb_int(out, (long long)lora_reg.used);
+    sb_str(out, ",\"arena_high_water\":");
+    sb_int(out, (long long)lora_arena.high_water);
+    sb_str(out, ",\"entries\":[");
+    int first = 1;
+    for (int i = 0; i < lora_reg.n; i++) {
+        const LoraEntry* e = &lora_reg.entry[i];
+        if (e->state == LORA_ABSENT) continue;
+        sb_str(out, first ? "{" : ",{");
+        first = 0;
+        sb_str(out, "{\"name\":\"");
+        sb_str(out, e->manifest.name);
+        sb_str(out, "\",\"state\":\"");
+        sb_str(out, state_names[e->state]);
+        sb_str(out, "\",\"refs\":");
+        sb_int(out, e->refs);
+        sb_str(out, ",\"reserved\":");
+        sb_int(out, (long long)e->reserved);
+        sb_str(out, "}");
+    }
+    sb_str(out, "]}");
+    scePthreadMutexUnlock(&lora_mu);
+}
+
+// The /v1/lora control jobs (api.c queues them; the main loop runs them between generations, which is exactly the
+// frontier the swap is allowed at). The reply goes straight to the connection, then api_done releases it.
+static void lora_run_job(ApiJob* job) {
+    char reason[LORA_REASON] = "";
+    int ok = 0;
+    scePthreadMutexLock(&lora_mu);
+    uint32_t freed0 = lora_reg.freed;
+    if (job->kind == 1) {
+        const LoraEntry* staged = NULL;
+        for (int i = 0; i < lora_reg.n && !staged; i++)
+            if (lora_reg.entry[i].state != LORA_ABSENT && !strcmp(lora_reg.entry[i].manifest.name, job->lora_name))
+                staged = &lora_reg.entry[i];
+        if (!staged) staged = lora_stage_pair(job->lora_name);   // (installed while running: stage it now)
+        if (staged)
+            ok = lora_activate(&lora_reg, job->lora_name, &lora_view, reason, sizeof(reason)) == 0;
+        else
+            snprintf(reason, sizeof(reason), "%s", lora_reg.error);
+        telemetry_add(&api_tel, ok ? "lora_activated" : "lora_refused", 1);
+    } else {
+        ok = lora_deactivate(&lora_reg, reason, sizeof(reason)) == 0;
+        telemetry_add(&api_tel, ok ? "lora_retired" : "lora_refused", 1);
+    }
+    if (lora_reg.freed != freed0) telemetry_add(&api_tel, "lora_freed", lora_reg.freed - freed0);
+    scePthreadMutexUnlock(&lora_mu);
+    Sb body, head;
+    sb_init(&body);
+    sb_init(&head);
+    if (ok) {
+        const char* nm = lora_reg.active ? lora_reg.active->manifest.name : "";
+        sb_str(&body, "{\"ok\":true,\"active\":");
+        if (nm[0]) {
+            sb_str(&body, "\"");
+            sb_str(&body, nm);
+            sb_str(&body, "\"");
+        } else
+            sb_str(&body, "null");
+        sb_str(&body, "}");
+    } else {
+        sb_str(&body, "{\"ok\":false,\"error\":\"");
+        sb_str(&body, reason);
+        sb_str(&body, "\"}");
+    }
+    sb_str(&head, ok ? "HTTP/1.1 200 OK" : "HTTP/1.1 409 Conflict");
+    sb_str(&head, "\r\nContent-Type: application/json\r\nContent-Length: ");
+    sb_int(&head, (long long)body.n);
+    sb_str(&head, "\r\nAccess-Control-Allow-Origin: *\r\nConnection: close\r\n\r\n");
+    if (head.p && body.p && api_send(job->fd, head.p, head.n) == 0) api_send(job->fd, body.p, body.n);
+    sb_free(&body);
+    sb_free(&head);
+}
+
+// the registry mutates only on the main loop; lora_mu keeps the server thread's GET /v1/lora out of the mutating
+// sections (api_run.inc below). The host test has no threads at all, so it gets no-ops.
+#define LORA_LOCK() scePthreadMutexLock(&lora_mu)
+#define LORA_UNLOCK() scePthreadMutexUnlock(&lora_mu)
 
 #include "api_run.inc"   // the OpenAI-compatible API's jobs on the model (api.c serves the requests)
 

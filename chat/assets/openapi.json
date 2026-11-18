@@ -1,297 +1,757 @@
 {
-  "openapi": "3.1.0",
-  "info": {
-    "title": "Garlic LLM API",
-    "version": "1.21",
-    "summary": "OpenAI-compatible chat API for Garlic LLM, running on a PlayStation 4.",
-    "description": "Garlic LLM runs Qwen3.5 on the PS4's own GPU. This API speaks the OpenAI Chat Completions protocol, so existing OpenAI client libraries work by changing the base URL to http://<console-address>:8080/v1.\n\nThe API is off until it is turned on with L3 on the console's chat screen, which then shows the address.\n\nOne request runs at a time; a request sent meanwhile waits for it. While the model answers, the console's screen says so and the conversation that was on it is cleared. Circle on the controller stops the reply: the client gets what was written so far, with finish_reason \"length\".\n\nReasoning is always off. Parameters the console does not implement (for example tools, logprobs, presence_penalty) are ignored. Only n = 1 is supported.",
-    "license": { "name": "MIT", "identifier": "MIT" }
-  },
-  "servers": [
-    {
-      "url": "http://{host}:8080",
-      "description": "The console on your network (its address, port 8080)",
-      "variables": {
-        "host": { "default": "192.168.1.50", "description": "The PS4's IP address" }
-      }
+ "openapi": "3.1.0",
+ "info": {
+  "title": "Garlic LLM API",
+  "version": "1.22",
+  "summary": "OpenAI-compatible chat API for Garlic LLM, running on a PlayStation 4.",
+  "description": "Garlic LLM runs Qwen3.5 on the PS4's own GPU. This API speaks the OpenAI Chat Completions protocol, so existing OpenAI client libraries work by changing the base URL to http://<console-address>:8080/v1.\n\nThe API is off until it is turned on with L3 on the console's chat screen, which then shows the address.\n\nOne request runs at a time; a request sent meanwhile waits for it. While the model answers, the console's screen says so and the conversation that was on it is cleared. Circle on the controller stops the reply: the client gets what was written so far, with finish_reason \"length\".\n\nReasoning is always off. Parameters the console does not implement (for example tools, logprobs, presence_penalty) are ignored. Only n = 1 is supported.",
+  "license": {
+   "name": "MIT",
+   "identifier": "MIT"
+  }
+ },
+ "servers": [
+  {
+   "url": "http://{host}:8080",
+   "description": "The console on your network (its address, port 8080)",
+   "variables": {
+    "host": {
+     "default": "192.168.1.50",
+     "description": "The PS4's IP address"
     }
-  ],
-  "tags": [
-    { "name": "Chat", "description": "Chat completions" },
-    { "name": "Models", "description": "The loaded model" },
-    { "name": "System", "description": "Status and this description" }
-  ],
-  "security": [{ "bearerAuth": [] }, {}],
-  "paths": {
-    "/v1/chat/completions": {
-      "post": {
-        "tags": ["Chat"],
-        "operationId": "createChatCompletion",
-        "summary": "Create a chat completion",
-        "description": "Generates the assistant's next message from the conversation. With stream: true the reply comes as server-sent events (text/event-stream), one chat.completion.chunk per piece of text, ending with data: [DONE].",
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": { "schema": { "$ref": "#/components/schemas/ChatCompletionRequest" } }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "The completion, or the event stream when stream is true.",
-            "content": {
-              "application/json": { "schema": { "$ref": "#/components/schemas/ChatCompletion" } },
-              "text/event-stream": { "schema": { "type": "string", "description": "data: <chat.completion.chunk JSON>, then data: [DONE]" } }
-            }
-          },
-          "400": { "$ref": "#/components/responses/Error" },
-          "401": { "$ref": "#/components/responses/Error" },
-          "503": { "$ref": "#/components/responses/Error" }
-        }
-      }
-    },
-    "/v1/models": {
-      "get": {
-        "tags": ["Models"],
-        "operationId": "listModels",
-        "summary": "List the model",
-        "responses": {
-          "200": {
-            "description": "The model the console runs.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "required": ["object", "data"],
-                  "properties": {
-                    "object": { "type": "string", "const": "list" },
-                    "data": { "type": "array", "items": { "$ref": "#/components/schemas/Model" } }
-                  }
-                }
-              }
-            }
-          },
-          "401": { "$ref": "#/components/responses/Error" }
-        }
-      }
-    },
-    "/health": {
-      "get": {
-        "tags": ["System"],
-        "operationId": "health",
-        "summary": "Check that the server is up",
-        "security": [],
-        "responses": {
-          "200": {
-            "description": "The server is running.",
-            "content": {
-              "application/json": {
-                "schema": { "type": "object", "properties": { "status": { "type": "string", "const": "ok" } } }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/v1/stats": {
-      "get": {
-        "tags": ["System"],
-        "operationId": "stats",
-        "summary": "The requests' figures so far",
-        "description": "Counters and recent samples of the API requests of this session: prompt and completion tokens, decoding seconds and tokens/s of each request (the prefill is not counted), tokens kept from the speculative draft (a reply cut short may have read more than it wrote), refused requests (api_rejected), the LoRA adapters staged or refused at start-up (lora_loaded, lora_refused), and how the requests finished. Samples carry mean, min, max, p50 and p95 (of the most recent 512).",
-        "responses": {
-          "200": {
-            "description": "The figures so far.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "ts": { "type": "number", "description": "Seconds since the counters started." },
-                    "metrics": {
-                      "type": "object",
-                      "description": "One entry per metric, e.g. api_prompt_tokens.",
-                      "additionalProperties": {
-                        "type": "object",
-                        "properties": {
-                          "count": { "type": "integer" },
-                          "mean": { "type": "number" },
-                          "min": { "type": "number" },
-                          "max": { "type": "number" },
-                          "p50": { "type": "number" },
-                          "p95": { "type": "number" }
-                        }
-                      }
-                    }
-                  }
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/openapi.json": {
-      "get": {
-        "tags": ["System"],
-        "operationId": "openapiDocument",
-        "summary": "This OpenAPI document",
-        "security": [],
-        "responses": {
-          "200": { "description": "This document.", "content": { "application/json": { "schema": { "type": "object" } } } }
-        }
-      }
-    }
+   }
+  }
+ ],
+ "tags": [
+  {
+   "name": "Chat",
+   "description": "Chat completions"
   },
-  "components": {
-    "securitySchemes": {
-      "bearerAuth": {
-        "type": "http",
-        "scheme": "bearer",
-        "description": "Only when the console has an API key (the file /data/garlic_api_key.txt). Without one, no key is needed."
+  {
+   "name": "Models",
+   "description": "The loaded model"
+  },
+  {
+   "name": "System",
+   "description": "Status and this description"
+  }
+ ],
+ "security": [
+  {
+   "bearerAuth": []
+  },
+  {}
+ ],
+ "paths": {
+  "/v1/chat/completions": {
+   "post": {
+    "tags": [
+     "Chat"
+    ],
+    "operationId": "createChatCompletion",
+    "summary": "Create a chat completion",
+    "description": "Generates the assistant's next message from the conversation. With stream: true the reply comes as server-sent events (text/event-stream), one chat.completion.chunk per piece of text, ending with data: [DONE].",
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ChatCompletionRequest"
+       }
       }
+     }
     },
     "responses": {
-      "Error": {
-        "description": "An error.",
-        "content": {
-          "application/json": { "schema": { "$ref": "#/components/schemas/Error" } }
+     "200": {
+      "description": "The completion, or the event stream when stream is true.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ChatCompletion"
         }
+       },
+       "text/event-stream": {
+        "schema": {
+         "type": "string",
+         "description": "data: <chat.completion.chunk JSON>, then data: [DONE]"
+        }
+       }
       }
-    },
-    "schemas": {
-      "Role": {
-        "type": "string",
-        "enum": ["system", "user", "assistant", "tool"]
-      },
-      "Message": {
-        "type": "object",
-        "required": ["role", "content"],
-        "properties": {
-          "role": { "$ref": "#/components/schemas/Role" },
-          "content": {
-            "oneOf": [
-              { "type": "string" },
-              {
-                "type": "array",
-                "items": {
-                  "type": "object",
-                  "required": ["type", "text"],
-                  "properties": {
-                    "type": { "type": "string", "const": "text" },
-                    "text": { "type": "string" }
-                  }
-                }
-              }
-            ]
-          }
-        }
-      },
-      "ChatCompletionRequest": {
-        "type": "object",
-        "required": ["messages"],
-        "properties": {
-          "model": { "type": "string", "description": "Accepted and ignored: the console runs the one model it has (see GET /v1/models)." },
-          "messages": { "type": "array", "minItems": 1, "items": { "$ref": "#/components/schemas/Message" } },
-          "temperature": { "type": "number", "minimum": 0, "maximum": 2, "default": 0.7, "description": "0 = always the most likely token." },
-          "max_tokens": { "type": "integer", "minimum": 1, "maximum": 16384, "default": 512 },
-          "max_completion_tokens": { "type": "integer", "minimum": 1, "maximum": 16384, "description": "Same as max_tokens; it wins when both are given." },
-          "stream": { "type": "boolean", "default": false },
-          "seed": { "type": "integer", "minimum": 0, "description": "Makes the sampling repeatable." },
-          "n": { "type": "integer", "const": 1, "default": 1 }
-        }
-      },
-      "Usage": {
-        "type": "object",
-        "required": ["prompt_tokens", "completion_tokens", "total_tokens"],
-        "properties": {
-          "prompt_tokens": { "type": "integer" },
-          "completion_tokens": { "type": "integer" },
-          "total_tokens": { "type": "integer" }
-        }
-      },
-      "ChatCompletion": {
-        "type": "object",
-        "required": ["id", "object", "created", "model", "choices", "usage"],
-        "properties": {
-          "id": { "type": "string" },
-          "object": { "type": "string", "const": "chat.completion" },
-          "created": { "type": "integer" },
-          "model": { "type": "string" },
-          "choices": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "required": ["index", "message", "finish_reason"],
-              "properties": {
-                "index": { "type": "integer", "const": 0 },
-                "message": {
-                  "type": "object",
-                  "required": ["role", "content"],
-                  "properties": {
-                    "role": { "type": "string", "const": "assistant" },
-                    "content": { "type": "string" }
-                  }
-                },
-                "finish_reason": { "type": "string", "enum": ["stop", "length"] }
-              }
-            }
-          },
-          "usage": { "$ref": "#/components/schemas/Usage" }
-        }
-      },
-      "ChatCompletionChunk": {
-        "type": "object",
-        "required": ["id", "object", "created", "model", "choices"],
-        "properties": {
-          "id": { "type": "string" },
-          "object": { "type": "string", "const": "chat.completion.chunk" },
-          "created": { "type": "integer" },
-          "model": { "type": "string" },
-          "choices": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "required": ["index", "delta", "finish_reason"],
-              "properties": {
-                "index": { "type": "integer", "const": 0 },
-                "delta": {
-                  "type": "object",
-                  "properties": {
-                    "role": { "type": "string", "const": "assistant" },
-                    "content": { "type": "string" }
-                  }
-                },
-                "finish_reason": { "type": ["string", "null"], "enum": ["stop", "length", null] }
-              }
-            }
-          }
-        }
-      },
-      "Model": {
-        "type": "object",
-        "required": ["id", "object", "created", "owned_by"],
-        "properties": {
-          "id": { "type": "string", "example": "Qwen3.5-9B" },
-          "object": { "type": "string", "const": "model" },
-          "created": { "type": "integer" },
-          "owned_by": { "type": "string", "const": "garlic-llm" }
-        }
-      },
-      "Error": {
-        "type": "object",
-        "required": ["error"],
-        "properties": {
-          "error": {
-            "type": "object",
-            "required": ["message", "type", "code"],
-            "properties": {
-              "message": { "type": "string" },
-              "type": { "type": "string", "enum": ["invalid_request_error", "server_error"] },
-              "code": { "type": ["string", "null"] }
-            }
-          }
-        }
-      }
+     },
+     "400": {
+      "$ref": "#/components/responses/Error"
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "503": {
+      "$ref": "#/components/responses/Error"
+     }
     }
+   }
+  },
+  "/v1/models": {
+   "get": {
+    "tags": [
+     "Models"
+    ],
+    "operationId": "listModels",
+    "summary": "List the model",
+    "responses": {
+     "200": {
+      "description": "The model the console runs.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "required": [
+          "object",
+          "data"
+         ],
+         "properties": {
+          "object": {
+           "type": "string",
+           "const": "list"
+          },
+          "data": {
+           "type": "array",
+           "items": {
+            "$ref": "#/components/schemas/Model"
+           }
+          }
+         }
+        }
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+  "/health": {
+   "get": {
+    "tags": [
+     "System"
+    ],
+    "operationId": "health",
+    "summary": "Check that the server is up",
+    "security": [],
+    "responses": {
+     "200": {
+      "description": "The server is running.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "status": {
+           "type": "string",
+           "const": "ok"
+          }
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/v1/stats": {
+   "get": {
+    "tags": [
+     "System"
+    ],
+    "operationId": "stats",
+    "summary": "The requests' figures so far",
+    "description": "Counters and recent samples of the API requests of this session: prompt and completion tokens, decoding seconds and tokens/s of each request (the prefill is not counted), tokens kept from the speculative draft (a reply cut short may have read more than it wrote), refused requests (api_rejected), the LoRA adapters staged or refused at start-up (lora_loaded, lora_refused), activated, retired or refused through /v1/lora (lora_activated, lora_retired, lora_refused), adapters whose memory went back to the arena (lora_freed), and how the requests finished. Samples carry mean, min, max, p50 and p95 (of the most recent 512).",
+    "responses": {
+     "200": {
+      "description": "The figures so far.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "ts": {
+           "type": "number",
+           "description": "Seconds since the counters started."
+          },
+          "metrics": {
+           "type": "object",
+           "description": "One entry per metric, e.g. api_prompt_tokens.",
+           "additionalProperties": {
+            "type": "object",
+            "properties": {
+             "count": {
+              "type": "integer"
+             },
+             "mean": {
+              "type": "number"
+             },
+             "min": {
+              "type": "number"
+             },
+             "max": {
+              "type": "number"
+             },
+             "p50": {
+              "type": "number"
+             },
+             "p95": {
+              "type": "number"
+             }
+            }
+           }
+          }
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/openapi.json": {
+   "get": {
+    "tags": [
+     "System"
+    ],
+    "operationId": "openapiDocument",
+    "summary": "This OpenAPI document",
+    "security": [],
+    "responses": {
+     "200": {
+      "description": "This document.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/v1/lora": {
+   "get": {
+    "tags": [
+     "LoRA"
+    ],
+    "operationId": "listLora",
+    "summary": "The adapter registry's state",
+    "description": "The staged adapters and what the engine runs with. One adapter is active at a time (a generation that began with one keeps it to the end, through the refcount); activating another takes effect at the next generation boundary.",
+    "responses": {
+     "200": {
+      "description": "The registry's state.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/LoraRegistry"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/v1/lora/activate": {
+   "post": {
+    "tags": [
+     "LoRA"
+    ],
+    "operationId": "activateLora",
+    "summary": "Stage (if needed) and activate an adapter",
+    "description": "Reads the pair from /data if it is not staged yet, verifies it against the loaded model (fingerprint, targets, hash) and publishes it: the next generation runs with it. The previously active adapter retires and frees when its last generation ends. An adapter already staged and ready can be re-activated; one whose plan does not fit the model refuses with its reason and the active state stays untouched.",
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "required": [
+         "name"
+        ],
+        "properties": {
+         "name": {
+          "type": "string",
+          "description": "The adapter's base name (the pair's, without the .lora.json/.lora.bin extensions)."
+         }
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Activated (or it was already active).",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/LoraResult"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "The body is not an object with a name."
+     },
+     "409": {
+      "description": "Refused: the reason says why (unknown name, staging refused, plan refused).",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/LoraResult"
+        }
+       }
+      }
+     },
+     "503": {
+      "description": "Busy with another request."
+     }
+    }
+   }
+  },
+  "/v1/lora/deactivate": {
+   "post": {
+    "tags": [
+     "LoRA"
+    ],
+    "operationId": "deactivateLora",
+    "summary": "Retire the active adapter",
+    "description": "Nothing becomes active for the following generations (they run the base model). The adapter's memory goes back to the arena when its last generation ends -- at once if none is running. Refused when nothing is active or the registry has no way to free.",
+    "responses": {
+     "200": {
+      "description": "Retired.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/LoraResult"
+        }
+       }
+      }
+     },
+     "409": {
+      "description": "Refused: the reason says why.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/LoraResult"
+        }
+       }
+      }
+     },
+     "503": {
+      "description": "Busy with another request."
+     }
+    }
+   }
   }
+ },
+ "components": {
+  "securitySchemes": {
+   "bearerAuth": {
+    "type": "http",
+    "scheme": "bearer",
+    "description": "Only when the console has an API key (the file /data/garlic_api_key.txt). Without one, no key is needed."
+   }
+  },
+  "responses": {
+   "Error": {
+    "description": "An error.",
+    "content": {
+     "application/json": {
+      "schema": {
+       "$ref": "#/components/schemas/Error"
+      }
+     }
+    }
+   }
+  },
+  "schemas": {
+   "Role": {
+    "type": "string",
+    "enum": [
+     "system",
+     "user",
+     "assistant",
+     "tool"
+    ]
+   },
+   "Message": {
+    "type": "object",
+    "required": [
+     "role",
+     "content"
+    ],
+    "properties": {
+     "role": {
+      "$ref": "#/components/schemas/Role"
+     },
+     "content": {
+      "oneOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "array",
+        "items": {
+         "type": "object",
+         "required": [
+          "type",
+          "text"
+         ],
+         "properties": {
+          "type": {
+           "type": "string",
+           "const": "text"
+          },
+          "text": {
+           "type": "string"
+          }
+         }
+        }
+       }
+      ]
+     }
+    }
+   },
+   "ChatCompletionRequest": {
+    "type": "object",
+    "required": [
+     "messages"
+    ],
+    "properties": {
+     "model": {
+      "type": "string",
+      "description": "Accepted and ignored: the console runs the one model it has (see GET /v1/models)."
+     },
+     "messages": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+       "$ref": "#/components/schemas/Message"
+      }
+     },
+     "temperature": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 2,
+      "default": 0.7,
+      "description": "0 = always the most likely token."
+     },
+     "max_tokens": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 16384,
+      "default": 512
+     },
+     "max_completion_tokens": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 16384,
+      "description": "Same as max_tokens; it wins when both are given."
+     },
+     "stream": {
+      "type": "boolean",
+      "default": false
+     },
+     "seed": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Makes the sampling repeatable."
+     },
+     "n": {
+      "type": "integer",
+      "const": 1,
+      "default": 1
+     }
+    }
+   },
+   "Usage": {
+    "type": "object",
+    "required": [
+     "prompt_tokens",
+     "completion_tokens",
+     "total_tokens"
+    ],
+    "properties": {
+     "prompt_tokens": {
+      "type": "integer"
+     },
+     "completion_tokens": {
+      "type": "integer"
+     },
+     "total_tokens": {
+      "type": "integer"
+     }
+    }
+   },
+   "ChatCompletion": {
+    "type": "object",
+    "required": [
+     "id",
+     "object",
+     "created",
+     "model",
+     "choices",
+     "usage"
+    ],
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "object": {
+      "type": "string",
+      "const": "chat.completion"
+     },
+     "created": {
+      "type": "integer"
+     },
+     "model": {
+      "type": "string"
+     },
+     "choices": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "required": [
+        "index",
+        "message",
+        "finish_reason"
+       ],
+       "properties": {
+        "index": {
+         "type": "integer",
+         "const": 0
+        },
+        "message": {
+         "type": "object",
+         "required": [
+          "role",
+          "content"
+         ],
+         "properties": {
+          "role": {
+           "type": "string",
+           "const": "assistant"
+          },
+          "content": {
+           "type": "string"
+          }
+         }
+        },
+        "finish_reason": {
+         "type": "string",
+         "enum": [
+          "stop",
+          "length"
+         ]
+        }
+       }
+      }
+     },
+     "usage": {
+      "$ref": "#/components/schemas/Usage"
+     }
+    }
+   },
+   "ChatCompletionChunk": {
+    "type": "object",
+    "required": [
+     "id",
+     "object",
+     "created",
+     "model",
+     "choices"
+    ],
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "object": {
+      "type": "string",
+      "const": "chat.completion.chunk"
+     },
+     "created": {
+      "type": "integer"
+     },
+     "model": {
+      "type": "string"
+     },
+     "choices": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "required": [
+        "index",
+        "delta",
+        "finish_reason"
+       ],
+       "properties": {
+        "index": {
+         "type": "integer",
+         "const": 0
+        },
+        "delta": {
+         "type": "object",
+         "properties": {
+          "role": {
+           "type": "string",
+           "const": "assistant"
+          },
+          "content": {
+           "type": "string"
+          }
+         }
+        },
+        "finish_reason": {
+         "type": [
+          "string",
+          "null"
+         ],
+         "enum": [
+          "stop",
+          "length",
+          null
+         ]
+        }
+       }
+      }
+     }
+    }
+   },
+   "Model": {
+    "type": "object",
+    "required": [
+     "id",
+     "object",
+     "created",
+     "owned_by"
+    ],
+    "properties": {
+     "id": {
+      "type": "string",
+      "example": "Qwen3.5-9B"
+     },
+     "object": {
+      "type": "string",
+      "const": "model"
+     },
+     "created": {
+      "type": "integer"
+     },
+     "owned_by": {
+      "type": "string",
+      "const": "garlic-llm"
+     }
+    }
+   },
+   "Error": {
+    "type": "object",
+    "required": [
+     "error"
+    ],
+    "properties": {
+     "error": {
+      "type": "object",
+      "required": [
+       "message",
+       "type",
+       "code"
+      ],
+      "properties": {
+       "message": {
+        "type": "string"
+       },
+       "type": {
+        "type": "string",
+        "enum": [
+         "invalid_request_error",
+         "server_error"
+        ]
+       },
+       "code": {
+        "type": [
+         "string",
+         "null"
+        ]
+       }
+      }
+     }
+    }
+   },
+   "LoraRegistry": {
+    "type": "object",
+    "properties": {
+     "active": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "The adapter the next generation runs with."
+     },
+     "budget": {
+      "type": "integer",
+      "description": "The adapters' arena, bytes."
+     },
+     "used": {
+      "type": "integer",
+      "description": "What the staged adapters hold now, bytes."
+     },
+     "arena_high_water": {
+      "type": "integer",
+      "description": "The most the arena has held this session, bytes."
+     },
+     "entries": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "name": {
+         "type": "string"
+        },
+        "state": {
+         "type": "string",
+         "enum": [
+          "loading",
+          "ready",
+          "failed",
+          "active",
+          "retiring"
+         ]
+        },
+        "refs": {
+         "type": "integer",
+         "description": "Generations running with this adapter."
+        },
+        "reserved": {
+         "type": "integer"
+        }
+       }
+      }
+     }
+    }
+   },
+   "LoraResult": {
+    "type": "object",
+    "properties": {
+     "ok": {
+      "type": "boolean"
+     },
+     "active": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "error": {
+      "type": "string"
+     }
+    }
+   }
+  }
+ }
 }

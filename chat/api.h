@@ -13,6 +13,8 @@
 
 typedef struct ApiJob {
     int fd;                     // the connection: the main thread writes the whole reply to it
+    int kind;                   // 0: chat (the model answers it); 1: /v1/lora/activate; 2: /v1/lora/deactivate
+    char lora_name[64];         // kind 1: the adapter's name ("/v1/lora" control jobs, PR-04)
     char* body;                 // the request's JSON (validated by the server thread)
     size_t body_len;
     volatile int done;          // 1 once the main thread has written the reply
@@ -36,6 +38,9 @@ const char* api_model(void);
 // GET /v1/stats: the session's figures so far (telemetry.h: counters and recent samples of the API's requests)
 // as one JSON object. main.c provides it; the server thread reads it between requests.
 void api_stats_json(Sb* out);
+// GET /v1/lora: the adapter registry's state (the staged adapters, which one is active, the refcounts) as one
+// JSON object. main.c provides it; the server thread reads it between requests (PR-04).
+void api_lora_json(Sb* out);
 // A request was refused before the model saw it (bad request, wrong key, busy, engine error): the figures count
 // it as api_rejected. main.c provides it; api.c calls it from its error replies.
 void api_note_reject(void);

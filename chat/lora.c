@@ -504,6 +504,7 @@ int lora_activate(LoraRegistry* reg, const char* name, const LoraView* view, cha
 static void lora_free_entry(LoraRegistry* reg, LoraEntry* e) {
     if (reg->free_fn && e->mem) reg->free_fn(reg->user, e->mem, e->reserved);
     reg->used -= e->reserved;
+    reg->freed++;
     memset(e, 0, sizeof(*e));   // state LORA_ABSENT: the hole stays, the name frees for a re-stage
 }
 

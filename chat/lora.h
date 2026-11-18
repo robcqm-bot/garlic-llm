@@ -77,7 +77,7 @@ typedef struct {
 
 // what a generation runs with, built once at activation and frozen from then on: the generation captured this
 // pointer, so nothing may write it while its refcount is up
-typedef struct {
+typedef struct LoraPlan {
     const uint8_t* mem;                          // the staged .bin (the slots' off are relative to it)
     LoraPlanSlot slot[LORA_MAX_LAYERS][LORA_PLAN_SLOTS];
     uint32_t layers;
@@ -113,6 +113,7 @@ typedef struct {
     int n;
     uint64_t budget;            // bytes the registry may reserve in total
     uint64_t used;
+    uint32_t freed;             // how many staged adapters have gone back to the allocator (figures)
     void* (*alloc_fn)(void* user, uint64_t bytes);   // NULL: validation only, nothing becomes resident
     void (*free_fn)(void* user, void* p, uint64_t bytes);   // NULL: deactivate refuses (no silent leak)
     void* user;

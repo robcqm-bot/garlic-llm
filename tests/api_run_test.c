@@ -24,8 +24,9 @@ typedef struct {
     int qwen35, ctx_limit;
     uint32_t eos, eos2;
     char error[160];
+    const void* lora;   // (the real Engine carries the active adapter's plan; the mock never sets it)
 } MockEngine;
-static MockEngine eng = {1, 4096, 1005, EOS2, ""};
+static MockEngine eng = {1, 4096, 1005, EOS2, "", NULL};
 typedef struct {
     int dummy;
 } Tokenizer;
@@ -154,6 +155,12 @@ static int engine_spec_step(MockEngine* e, uint32_t tk, int pos0, float temperat
     else *next = IM_END;
     return 0;
 }
+
+// the staged adapters (PR-04): the job's begin/end run against an empty registry (nothing active, the base model
+// runs), and the control jobs never reach the model here
+#include "lora.h"
+static LoraRegistry lora_reg;
+static void lora_run_job(ApiJob* job) { (void)job; }
 
 #include "api_run.inc"
 

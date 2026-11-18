@@ -9,6 +9,8 @@
 
 #include "engine.h"
 
+#include "lora.h"   // lora_plan_slot: the staged adapters' deltas (PR-04)
+
 #include <fcntl.h>
 #include <math.h>
 #include <stdarg.h>
@@ -203,6 +205,11 @@ static int load_kernels(Engine* e, const char* dir) {
             }
         e->error[0] = 0;
     }
+    // the LoRA delta kernels (optional on purpose: an older kernels.bin without them means adapters cannot be
+    // activated -- main.c refuses -- but the base model runs exactly as before)
+    e->k_lora_mv = kernel(e, "lora_mv");
+    e->k_lora_mvr = kernel(e, "lora_mvr");
+    e->error[0] = 0;
     if (e->cpu_embed) {
         e->k_mv3 = kernel(e, "matvec_q3i");
         e->k_mv38 = kernel(e, "matvec_q3i8");
@@ -786,6 +793,24 @@ static void matvec(Engine* e, uint32_t idx, uint64_t x, uint64_t y) {
     dispatch(e, e->k_mv, args(e, "ppppu", w, w + t->scales, x, y, t->cols), t->rows / 4, 64);
 }
 
+// The staged adapter's contribution to a matrix the base matvec just computed (shaders/lora.h): y's covered rows
+// get += B * (A * x), the fp32 activations the base read, never its quantized intermediate. Cheap no-ops without
+// an adapter (one pointer test per matvec site), without the kernels (an older kernels.bin: adapters cannot be
+// activated anyway), or when this layer/matrix has no block in the plan (that layer stays base). Prefill dispatches
+// n rows per call (one workgroup each, y advancing y_stride -- the full matrix's rows, which is how mmr lays them).
+static void lora_delta(Engine* e, uint32_t layer, uint32_t tidx, uint64_t x, uint64_t y, uint32_t y_stride,
+                       uint32_t n) {
+    if (!e->lora || !e->k_lora_mv) return;
+    const LoraPlanSlot* s = lora_plan_slot(e->lora, layer, tidx);
+    if (!s) return;
+    uint64_t ab = (uint64_t)(uintptr_t)e->lora->mem + s->off;
+    if (n <= 1)
+        dispatch(e, e->k_lora_mv, args(e, "pppuuuu", ab, x, y, s->rank, s->d_in, s->y0, s->y1 - s->y0), 1, 64);
+    else
+        dispatch(e, e->k_lora_mvr,
+                 args(e, "pppuuuuuu", ab, x, y, s->rank, s->d_in, s->y0, s->y1 - s->y0, y_stride, n), n, 64);
+}
+
 static void step(Engine* e, uint32_t pos, uint32_t forced, uint32_t slot, int sample, float inv_temp,
                  uint32_t seed) {
     if (e->cpu_embed) {   // the CPU put this token's row in staging slot `slot`
@@ -807,6 +832,7 @@ static void step(Engine* e, uint32_t pos, uint32_t forced, uint32_t slot, int sa
         if (!full) {
             uint32_t vd = e->n_vh * e->dv;
             matvec(e, b + 2, e->xn, e->lin);
+            lora_delta(e, i, b + 2, e->xn, e->lin, 0, 1);
             dispatch(e, e->k_conv, args(e, "pppu", e->lin, W(e, b + 3), kc, (uint32_t)e->conv_n),
                      (uint32_t)(e->conv_n + 255) / 256, 256);
             dispatch(e, e->k_delta,
@@ -814,10 +840,12 @@ static void step(Engine* e, uint32_t pos, uint32_t forced, uint32_t slot, int sa
                           e->n_vh, (double)e->eps),
                      e->n_vh, 256);
             matvec(e, b + 7, e->attn, e->o);
+            lora_delta(e, i, b + 7, e->attn, e->o, 0, 1);
             (void)vd;
             goto mlp_block;
         }
         matvec(e, b + 4, e->xn, e->qkv);
+        lora_delta(e, i, b + 4, e->xn, e->qkv, 0, 1);
         // attention in blocks of 64 positions (one group per block and kv head), then merge the blocks
         uint32_t blocks = pos / ATT_BLOCK + 1;
         double sc = 1.0 / sqrt((double)e->head_dim);
@@ -858,12 +886,15 @@ static void step(Engine* e, uint32_t pos, uint32_t forced, uint32_t slot, int sa
             dispatch(e, e->k_sig, args(e, "ppu", e->attn, gate, n), (n + 255) / 256, 256);
         }
         matvec(e, b + 5, e->attn, e->o);
+        lora_delta(e, i, b + 5, e->attn, e->o, 0, 1);
     mlp_block:
         dispatch(e, e->k_add, args(e, "ppu", e->x, e->o, e->hidden), e->hidden / 256, 256);
         dispatch(e, e->k_rmsnorm, args(e, "pppuf", e->x, W(e, b + 1), e->xn, e->hidden, (double)e->eps), 1, 256);
         matvec(e, mlp, e->xn, e->gu);
+        lora_delta(e, i, mlp, e->xn, e->gu, 0, 1);
         dispatch(e, e->k_silu, args(e, "ppu", e->gu, e->hmlp, e->inter), (e->inter + 255) / 256, 256);
         matvec(e, mlp + 1, e->hmlp, e->down);
+        lora_delta(e, i, mlp + 1, e->hmlp, e->down, 0, 1);
         dispatch(e, e->k_add, args(e, "ppu", e->x, e->down, e->hidden), e->hidden / 256, 256);
     }
     if (sample) {
@@ -929,6 +960,7 @@ static void prefill(Engine* e, uint64_t stage, const uint32_t* tokens, uint32_t 
         if (!full) {   // Gated DeltaNet: input projection, conv + delta rule over the tokens in order, out projection
             uint32_t ld = e->t[b + 2].rows;
             mmr(e, b + 2, e->pf_xn, e->pf_a, n, 0);
+            lora_delta(e, i, b + 2, e->pf_xn, e->pf_a, ld, n);
             dispatch(e, e->k_convr, args(e, "pppuuu", e->pf_a, W(e, b + 3), kc, (uint32_t)e->conv_n, ld, n),
                      (uint32_t)(e->conv_n + 255) / 256, 256);
             dispatch(e, e->k_deltar,
@@ -936,10 +968,12 @@ static void prefill(Engine* e, uint64_t stage, const uint32_t* tokens, uint32_t 
                           e->n_vh, (double)e->eps, ld, n),
                      e->n_vh, 256);
             mmr(e, b + 7, e->pf_h, e->pf_x, n, 1);
+            lora_delta(e, i, b + 7, e->pf_h, e->pf_x, H, n);
         } else {       // full attention: q | k | v | gate for all, then norms + RoPE + cache and attention per token
             uint32_t ld = e->t[b + 4].rows, nq = e->n_heads * e->head_dim, G = e->n_heads + 2 * e->n_kv;
             double sc = 1.0 / sqrt((double)e->head_dim);
             mmr(e, b + 4, e->pf_xn, e->pf_a, n, 0);
+            lora_delta(e, i, b + 4, e->pf_xn, e->pf_a, ld, n);
             for (uint32_t r = 0; r < n; r++) {
                 uint64_t q = e->pf_a + (uint64_t)r * ld * 4;
                 if (e->tq)
@@ -976,11 +1010,14 @@ static void prefill(Engine* e, uint64_t stage, const uint32_t* tokens, uint32_t 
             uint64_t gate = e->pf_a + (uint64_t)(e->n_heads + 2 * e->n_kv) * e->head_dim * 4;
             dispatch(e, e->k_sigr, args(e, "ppuuu", e->pf_h, gate, nq, ld, n), (n * nq + 255) / 256, 256);
             mmr(e, b + 5, e->pf_h, e->pf_x, n, 1);
+            lora_delta(e, i, b + 5, e->pf_h, e->pf_x, H, n);
         }
         dispatch(e, e->k_rmsr, args(e, "pppuf", e->pf_x, W(e, b + 1), e->pf_xn, H, (double)e->eps), n, 256);
         mmr(e, mlp, e->pf_xn, e->pf_a, n, 0);
+        lora_delta(e, i, mlp, e->pf_xn, e->pf_a, e->t[mlp].rows, n);
         dispatch(e, e->k_silur, args(e, "ppuu", e->pf_a, e->pf_h, e->inter, n), (n * e->inter + 255) / 256, 256);
         mmr(e, mlp + 1, e->pf_h, e->pf_x, n, 1);
+        lora_delta(e, i, mlp + 1, e->pf_h, e->pf_x, H, n);
     }
     if (sample) {   // as step(): the last token's final norm, the logits and the pick
         uint64_t xl = e->pf_x + (uint64_t)(n - 1) * H * 4;

@@ -173,6 +173,65 @@ static void serve_chat(int fd, HttpRequest* req) {
     free(job);
 }
 
+// /v1/lora/activate | /v1/lora/deactivate (PR-04): control jobs on the same queue as the chat, so the main loop
+// runs them between generations and the frontier semantics hold without a lock of their own. The body of an
+// activate is {"name": "..."}; a deactivate needs none.
+static void serve_lora(int fd, HttpRequest* req, int kind) {
+    char name[64] = "";
+    if (kind == 1) {
+        JNode* pool = malloc(sizeof(JNode) * API_MAX_NODES);
+        if (!pool) {
+            reply_json_error(fd, 500, "Internal Server Error", "Out of memory.", "server_error", NULL);
+            return;
+        }
+        int root = json_parse(req->body, req->body_len, pool, API_MAX_NODES);
+        int ok = root >= 0 && pool[root].type == J_OBJ && json_get(pool, root, "name") >= 0 &&
+                 pool[json_get(pool, root, "name")].type == J_STR;
+        if (ok) {
+            Sb n;
+            sb_init(&n);
+            json_str_sb(pool, json_get(pool, root, "name"), &n);
+            ok = !n.oom && n.n > 0 && n.n < (int)sizeof(name);
+            if (ok) {
+                memcpy(name, n.p, n.n);
+                name[n.n] = 0;
+            }
+            sb_free(&n);
+        }
+        free(pool);
+        if (!ok) {
+            reply_json_error(fd, 400, "Bad Request", "The body must be an object with a name.",
+                             "invalid_request_error", "invalid_body");
+            return;
+        }
+    }
+    ApiJob* job = calloc(1, sizeof(ApiJob));
+    if (!job) {
+        reply_json_error(fd, 500, "Internal Server Error", "Out of memory.", "server_error", NULL);
+        return;
+    }
+    job->fd = fd;
+    job->kind = kind;
+    snprintf(job->lora_name, sizeof(job->lora_name), "%s", name);
+    scePthreadMutexLock(&api_mu);
+    int full = busy;
+    if (!full) {
+        busy = 1;
+        queued = job;
+    }
+    scePthreadMutexUnlock(&api_mu);
+    if (full) {
+        free(job);
+        reply_json_error(fd, 503, "Service Unavailable", "The model is busy with another request.", "server_error",
+                         "busy");
+        return;
+    }
+    if (kind == 1) say("api: lora activate %s", name);
+    else say("api: lora deactivate");
+    while (!job->done) sceKernelUsleep(5000);
+    free(job);
+}
+
 static void handle(int fd) {
     struct {
         long sec, usec;
@@ -209,6 +268,20 @@ static void handle(int fd) {
         api_stats_json(&s);
         reply(fd, 200, "OK", "application/json", s.p && !s.oom ? s.p : "{}", s.p && !s.oom ? s.n : 2);
         sb_free(&s);
+    } else if (!strcmp(req.method, "GET") && !strcmp(req.path, "/v1/lora")) {
+        Sb s;
+        sb_init(&s);
+        api_lora_json(&s);
+        reply(fd, 200, "OK", "application/json", s.p && !s.oom ? s.p : "{}", s.p && !s.oom ? s.n : 2);
+        sb_free(&s);
+    } else if (!strcmp(req.method, "POST") && !strcmp(req.path, "/v1/lora/activate")) {
+        serve_lora(fd, &req, 1);
+        free(buf);
+        return;
+    } else if (!strcmp(req.method, "POST") && !strcmp(req.path, "/v1/lora/deactivate")) {
+        serve_lora(fd, &req, 2);
+        free(buf);
+        return;
     } else if (!strcmp(req.method, "GET") && (!strcmp(req.path, "/openapi.json") || !strcmp(req.path, "/"))) {
         size_t n = 0;
         uint8_t* spec = read_all(API_ASSETS "/openapi.json", &n);

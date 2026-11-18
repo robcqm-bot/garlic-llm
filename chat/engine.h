@@ -2,6 +2,10 @@
 #ifndef CHAT_ENGINE_H
 #define CHAT_ENGINE_H
 
+// the plan of a staged LoRA adapter (chat/lora.h); the engine only carries the pointer, the deltas dispatch
+// through it between the base matvecs
+typedef struct LoraPlan LoraPlan;
+
 #include <stdint.h>
 
 // Speculative decoding with the MTP head (engine_spec.inc): the 9B app only. Not the 4B (its own MTP head is not
@@ -211,6 +215,10 @@ typedef struct {
     // fastest kernel variant (swar_tune at start-up)
     int swar;
     const GpuKernel *k_qx8, *k_sumsplit, *k_swar[4][5], *k_swar3[4][5];   // q4s (fmt 6), q3s (fmt 8)
+    // staged LoRA adapters (lora.h, PR-04): the plan the generation runs with (NULL: the base model alone) and
+    // the two delta kernels; missing from an older kernels.bin, which just means adapters cannot be activated
+    const LoraPlan* lora;
+    const GpuKernel *k_lora_mv, *k_lora_mvr;
     uint64_t x8, dx8, init8, yp;
     uint64_t yp_rows;                            // the largest rows x 4 tokens x 4 parts the partial sums take
     struct { uint32_t rows, cols, fmt; uint8_t v[4]; } swar_tab[24];
