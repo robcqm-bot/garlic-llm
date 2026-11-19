@@ -78,3 +78,13 @@ and mouse plugged at boot and after boot; text/Enter/Escape/Backspace/repeat;
 Shift/Caps and Spanish layout; keyboard/mouse disconnect and reconnect; pointer
 key hitboxes and wheel; controller coexistence; system IME focus return; Escape
 while generating/API; and a session with the external raw bridge stopped.
+
+## Coexistence with the external USB-KBM bridge
+
+While `/data/usb_kbm.running` exists (the opt-in raw bridge in `usb-kbm-ps4` owns
+the HID boot interfaces), `input_usb_poll` defers all native opens: the bridge
+forbids a double claim of the same devices. The marker is re-checked at most once
+per second next to the open retries, and the first deferral is logged once.
+Handles opened before the bridge started follow the normal read-failure path.
+With the bridge stopped and its marker removed, the next retry opens natively.
+Unvalidated on hardware: the bridge itself has never run on this console.

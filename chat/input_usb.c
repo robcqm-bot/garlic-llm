@@ -1,7 +1,10 @@
 #include "input_usb.h"
+#include <errno.h>
+#include <fcntl.h>
 #include <stdbool.h> // OpenOrbis Keyboard.h uses bool without including it
 #include <stddef.h>
 #include <string.h>
+#include <unistd.h>
 #include <orbis/Keyboard.h>
 #include <orbis/libkernel.h>
 
@@ -32,10 +35,32 @@ static struct {
     KeyRead key_read;
     KeyChar key_char;
     MouseRead mouse_read;
-    double key_retry, mouse_retry;
+    double key_retry, mouse_retry, bridge_retry;
+    int bridge_active, bridge_said;
     InputMap map;
 } usb;
 void say(const char* fmt,...);
+
+// The opt-in USB-KBM bridge owns the HID boot interfaces while /data/usb_kbm.running
+// exists; claiming them from here too would fight over the same devices (its docs
+// forbid a double claim). Checked at most once a second, next to the open retries.
+static int bridge_active(double seconds) {
+    if(seconds >= usb.bridge_retry) {
+        usb.bridge_retry = seconds + 1;
+        int fd = open("/data/usb_kbm.running", O_RDONLY);
+        int active = fd >= 0;
+        if(active) close(fd);
+        if(active != usb.bridge_active) {
+            usb.bridge_active = active;
+            usb.bridge_said = 0;
+        }
+    }
+    if(usb.bridge_active && !usb.bridge_said) {
+        usb.bridge_said = 1;
+        say("native input: usb_kbm bridge owns the devices, native opens deferred");
+    }
+    return usb.bridge_active;
+}
 
 static int symbol(int module,const char* name,void* destination) {
     void* address=NULL;
@@ -70,7 +95,7 @@ void input_usb_close(void) {
 }
 void input_usb_poll(InputFrame* f,double seconds,int width,int height) {
     input_frame_begin(&usb.map,f);
-    if(usb.keyboard<0 && usb.key_open && seconds>=usb.key_retry) {
+    if(usb.keyboard<0 && usb.key_open && seconds>=usb.key_retry && !bridge_active(seconds)) {
         usb.key_retry=seconds+1;
         usb.keyboard=usb.key_open(usb.user,0,0,NULL);
         if(usb.keyboard>=0) say("native keyboard: opened %d",usb.keyboard);
@@ -83,7 +108,7 @@ void input_usb_poll(InputFrame* f,double seconds,int width,int height) {
             memset(usb.map.held,0,sizeof(usb.map.held));usb.map.repeat=0;
         } else input_map_keys(&usb.map,f,data.keycodes,(unsigned)data.nkeys,data.mods,data.locks,seconds);
     }
-    if(usb.mouse<0 && usb.mouse_open && seconds>=usb.mouse_retry) {
+    if(usb.mouse<0 && usb.mouse_open && seconds>=usb.mouse_retry && !bridge_active(seconds)) {
         NativeMouseParam param={1,{0}};
         usb.mouse_retry=seconds+1;
         usb.mouse=usb.mouse_open(usb.user,0,0,&param);
