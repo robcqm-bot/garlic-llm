@@ -99,6 +99,7 @@ typedef struct {
     StrId label;
 } Hint;
 void draw_footer(const Hint* hints, int n, const char* right);
+int ui_footer_hit(int x, int y);   // latest footer; call only when main owns drawing (not during worker rendering)
 
 // ---- the on-screen keyboard (drawn by the app, driven by the controller) ----
 enum { KB_ES, KB_EN, KB_PT, KB_RU, N_KB_LAYOUTS };
@@ -117,6 +118,7 @@ void kb_toggle_emoji(Kb* kb);
 void kb_append(char* out, int max, const char* s);
 void kb_backspace(char* out);
 void draw_keyboard(const Kb* kb, const char* text, double time);
+int kb_pointer(Kb* kb, int x, int y);   // select a visible key, ignoring gaps/outside
 
 // ---- voice ----
 enum { VOICE_RECORDING, VOICE_TRANSCRIBING };

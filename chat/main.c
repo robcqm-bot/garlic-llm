@@ -31,7 +31,9 @@
 
 #include "api.h"
 #include "api_proto.h"
+#include "input_usb.h"
 #include "spec_bench.h"
+#include "spec_trace.h"
 #include "log_line.h"
 #include "engine.h"
 #include "firewall.h"
@@ -285,10 +287,28 @@ static uint32_t inj_buttons(void) {
     return 0;
 }
 
+static InputFrame native_frame;
+static int native_ready, native_editing;
+static uint32_t native_buttons(void) {
+    if(!native_ready) return 0;
+    input_usb_poll(&native_frame,(double)sceKernelReadTsc()/sceKernelGetTscFrequency(),SCREEN_W,SCREEN_H);
+    uint32_t b=native_frame.right_pressed?ORBIS_PAD_BUTTON_CIRCLE:0;
+    for(unsigned i=0;i<native_frame.n;i++) {
+        int a=input_key_action(native_frame.keys[i].key);
+        if(a==INPUT_ESCAPE) b|=ORBIS_PAD_BUTTON_CIRCLE;
+        if(a==INPUT_ENTER) b|=native_editing?ORBIS_PAD_BUTTON_R2:ORBIS_PAD_BUTTON_CROSS;
+        if(a==INPUT_BACKSPACE && native_editing) b|=ORBIS_PAD_BUTTON_SQUARE;
+        if(a==INPUT_UP) b|=ORBIS_PAD_BUTTON_UP;
+        if(a==INPUT_DOWN) b|=ORBIS_PAD_BUTTON_DOWN;
+        if(a==INPUT_LEFT) b|=ORBIS_PAD_BUTTON_LEFT;
+        if(a==INPUT_RIGHT) b|=ORBIS_PAD_BUTTON_RIGHT;
+    }
+    return b;
+}
 static uint32_t read_buttons(void) {
     OrbisPadData pd;
     memset(&pd, 0, sizeof(pd));
-    uint32_t inj = inj_buttons();
+    uint32_t inj = inj_buttons() | native_buttons();
     if (g_pad < 0 || scePadReadState(g_pad, &pd) != 0) return inj;
     uint32_t b = pd.buttons | inj;
     if (pd.leftStick.x < 50) b |= ORBIS_PAD_BUTTON_LEFT;   // the left stick moves like the D-pad
@@ -480,6 +500,7 @@ static void show_chat(void) {
     view_update();
     double t0 = now();
     draw_chat(&view);
+    if(native_frame.mouse_present) cursor_draw((float)native_frame.x,(float)native_frame.y);
     double t1 = now();
     present();
     if (generating && ++frames % 300 == 0)   // drawing time on the console's CPU, now and then
@@ -1236,6 +1257,7 @@ static Kb kb;
 static const char* kb_text;
 
 static void draw_kb_under(void) { draw_keyboard(&kb, kb_text, now()); }
+static int native_kb_result(int result) {native_editing=0;return result;}
 
 // The app's own keyboard. Returns 1 with the text in out when the user sends, 0 if they close it. With keep,
 // out already holds text to edit.
@@ -1244,6 +1266,7 @@ static int keyboard_ex(char* out, int max, int keep, int over_current) {
     if (!ready) kb_init(&kb, ui_lang), ready = 1;   // KB_* follow LANG_*: the console's language first
     if (!keep) out[0] = 0;
     kb_text = out;
+    native_editing=1;
     if (!over_current) {
         view_update();
         draw_chat(&view);
@@ -1251,11 +1274,29 @@ static int keyboard_ex(char* out, int max, int keep, int over_current) {
     }
     ui_backdrop_save();
     uint32_t prev = read_buttons();   // the button that opened the keyboard must not type
+    // A native key arriving while the backdrop was drawn belongs to this editor, not to the opening pad press.
+    for(unsigned i=0;i<native_frame.n;i++) {
+        InputKey* key=&native_frame.keys[i];
+        char text[5];
+        if(input_usb_text(key,text)) kb_append(out,max,text);
+        int action=input_key_action(key->key);
+        if(action==INPUT_ESCAPE) return native_kb_result(0);
+        if(action==INPUT_BACKSPACE) kb_backspace(out);
+        if(action==INPUT_UP) kb_move(&kb,0,-1);
+        if(action==INPUT_DOWN) kb_move(&kb,0,1);
+        if(action==INPUT_LEFT) kb_move(&kb,-1,0);
+        if(action==INPUT_RIGHT) kb_move(&kb,1,0);
+        if(action==INPUT_ENTER) return native_kb_result(out[0]!=0);
+    }
     const uint32_t DIRS = ORBIS_PAD_BUTTON_UP | ORBIS_PAD_BUTTON_DOWN | ORBIS_PAD_BUTTON_LEFT | ORBIS_PAD_BUTTON_RIGHT;
     double rep_next = 0, rep_start = 0, del_next = 0, del_start = 0;
     for (;;) {
         uint32_t b = read_buttons(), pressed = b & ~prev;
         double t = now();
+        for(unsigned i=0;i<native_frame.n;i++) {
+            char text[5];
+            if(input_usb_text(&native_frame.keys[i],text)) kb_append(out,max,text);
+        }
         // Auto-repeat by time, not by frames: a first step at once, a pause (so a tap moves one key), then
         // steady steps that speed up a little after a second.
         uint32_t dirs = b & DIRS, move = pressed & DIRS;
@@ -1275,12 +1316,12 @@ static int keyboard_ex(char* out, int max, int keep, int over_current) {
         if (move & ORBIS_PAD_BUTTON_DOWN) kb_move(&kb, 0, 1);
         if (move & ORBIS_PAD_BUTTON_LEFT) kb_move(&kb, -1, 0);
         if (move & ORBIS_PAD_BUTTON_RIGHT) kb_move(&kb, 1, 0);
-        if (pressed & ORBIS_PAD_BUTTON_CIRCLE) return 0;
+        if (pressed & ORBIS_PAD_BUTTON_CIRCLE) return native_kb_result(0);
         if (del) kb_backspace(out);
         if (pressed & ORBIS_PAD_BUTTON_TRIANGLE) kb_append(out, max, " ");
         if (pressed & ORBIS_PAD_BUTTON_L1) kb.shift = !kb.shift;
         if (pressed & ORBIS_PAD_BUTTON_R1) kb_toggle_emoji(&kb);
-        if (pressed & ORBIS_PAD_BUTTON_R2) return out[0] != 0;
+        if (pressed & ORBIS_PAD_BUTTON_R2) return native_kb_result(out[0] != 0);
         if (pressed & ORBIS_PAD_BUTTON_L2) {   // dictation: hold L2 and speak, the text is added
             static char spoken[2048];
             if (voice_to_text(ORBIS_PAD_BUTTON_L2, draw_kb_under, spoken, sizeof(spoken))) {
@@ -1289,12 +1330,15 @@ static int keyboard_ex(char* out, int max, int keep, int over_current) {
             }
             prev = read_buttons();
         }
-        if ((pressed & ORBIS_PAD_BUTTON_CROSS) && kb_press(&kb, out, max)) return out[0] != 0;
+        if ((pressed & ORBIS_PAD_BUTTON_CROSS) && kb_press(&kb, out, max)) return native_kb_result(out[0] != 0);
+        if(native_frame.left_pressed && kb_pointer(&kb,native_frame.x,native_frame.y) && kb_press(&kb,out,max))
+            return native_kb_result(out[0]!=0);
         draw_keyboard(&kb, out, now());
         if (toast_until > now()) {   // a dictation problem: show it over the keyboard too
             view_update();
             draw_toast(view.toast, view.toast_alpha, 340);
         }
+        if(native_frame.mouse_present) cursor_draw((float)native_frame.x,(float)native_frame.y);
         present();
     }
 }
@@ -2221,6 +2265,8 @@ int main(void) {
     sceCommonDialogInitialize();
     sceUserServiceInitialize(NULL);
     sceUserServiceGetInitialUser(&user_id);
+    input_usb_init(user_id);
+    native_ready=1;
     scePadInit();
     g_pad = scePadOpen(user_id, 0, 0, NULL);
     int lang = 1;
@@ -2290,13 +2336,37 @@ int main(void) {
         uint32_t buttons = read_buttons();
         uint32_t pressed = buttons & ~prev;
         prev = buttons;
+        static char native_text[2048];
+        native_text[0]=0;
+        if(!generating) {
+            for(unsigned i=0;i<native_frame.n;i++) {
+                char text[5];
+                if(input_usb_text(&native_frame.keys[i],text)) kb_append(native_text,sizeof(native_text),text);
+            }
+            // Footer geometry belongs to the last frame; main owns drawing only while not generating.
+            if(native_frame.left_pressed) {
+                int hit=ui_footer_hit(native_frame.x,native_frame.y);
+                if(hit==BTN_CROSS) pressed|=ORBIS_PAD_BUTTON_CROSS;
+                if(hit==BTN_TRIANGLE) pressed|=ORBIS_PAD_BUTTON_TRIANGLE;
+                if(hit==BTN_R3) pressed|=ORBIS_PAD_BUTTON_R3;
+            }
+        }
+        if(native_frame.wheel) {
+            int scroll=view.scroll+native_frame.wheel*80;
+            view.scroll=scroll>0?scroll:0;
+        }
         if (generating) {
             if (pressed & ORBIS_PAD_BUTTON_CIRCLE) finish_turn(0);
             else generate_one();
-        } else if (pressed & (ORBIS_PAD_BUTTON_CROSS | ORBIS_PAD_BUTTON_OPTIONS)) {
+        } else if (native_text[0] || (pressed & (ORBIS_PAD_BUTTON_CROSS | ORBIS_PAD_BUTTON_OPTIONS))) {
             static char text[2048];
             int cross = (pressed & ORBIS_PAD_BUTTON_CROSS) != 0;
-            if (cross ? keyboard(text, 1500, 0) : ask_user(text, sizeof(text))) {
+            int accepted;
+            if(native_text[0]) {
+                snprintf(text,sizeof(text),"%s",native_text);
+                accepted=keyboard(text,1500,1);
+            } else accepted=cross?keyboard(text,1500,0):ask_user(text,sizeof(text));
+            if (accepted) {
                 say("user wrote %d bytes", (int)strlen(text));
                 start_turn(text);
             }

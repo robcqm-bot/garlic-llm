@@ -1455,6 +1455,13 @@ static int hint_width(const Hint* h) {
 }
 
 static int footer_extra;   // (chat screen) room kept on the right for the L2 / R2 buttons drawn after the footer
+static struct { int left,right,button; } footer_hits[16];
+static int footer_hit_n;
+int ui_footer_hit(int x,int y) {
+    if(y<SCREEN_H-FOOTER_H || y>=SCREEN_H) return -1;
+    for(int i=0;i<footer_hit_n;i++) if(x>=footer_hits[i].left && x<footer_hits[i].right) return footer_hits[i].button;
+    return -1;
+}
 
 void draw_footer(const Hint* hints, int n, const char* right) {
     const int y = SCREEN_H - FOOTER_H, cy = y + FOOTER_H / 2;
@@ -1466,7 +1473,13 @@ void draw_footer(const Hint* hints, int n, const char* right) {
     if (gap > 44) gap = 44;
     if (gap < 14) gap = 14;
     int x = 72;
+    footer_hit_n=0;
     for (int i = 0; i < n; i++) {
+        if(footer_hit_n<16) {
+            footer_hits[footer_hit_n].left=x;
+            footer_hits[footer_hit_n].right=x+hint_width(&hints[i]);
+            footer_hits[footer_hit_n++].button=hints[i].btn;
+        }
         int w = draw_btn(hints[i].btn, x, cy);
         draw_str(&font_small, x + w + 10, cy - font_small.line / 2, tr(hints[i].label), C_TEXT_DIM);
         x += hint_width(&hints[i]) + gap;
@@ -1976,6 +1989,15 @@ int kb_press(Kb* kb, char* out, int max) {
 #define PANEL_PAD 30
 #define PANEL_H (PANEL_PAD + FIELD_H + 24 + KB_ROWS * (KEY_H + KEY_GAP) - KEY_GAP + PANEL_PAD)
 #define PANEL_Y (SCREEN_H - FOOTER_H - PANEL_H)
+
+int kb_pointer(Kb* kb,int x,int y) {
+    int x0=(SCREEN_W-KEYS_W)/2;
+    int y0=PANEL_Y+PANEL_PAD+FIELD_H+24;
+    x-=x0;y-=y0;
+    if(x<0 || y<0 || x>=KEYS_W || y>=KB_ROWS*(KEY_H+KEY_GAP)-KEY_GAP) return 0;
+    if(x%(KEY_W+KEY_GAP)>=KEY_W || y%(KEY_H+KEY_GAP)>=KEY_H) return 0;
+    kb->col=x/(KEY_W+KEY_GAP);kb->row=y/(KEY_H+KEY_GAP);return 1;
+}
 
 static void draw_field(int x, int y, int w, const char* text, double time) {
     rrect(x, y, w, FIELD_H, 20, 0x050E22, 255);
