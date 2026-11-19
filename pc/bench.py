@@ -73,7 +73,7 @@ def stats_counter(stats, name, missing_zero=False):
         return None
 
 
-def stream_chat(base_url, body, key=None, timeout=600):
+def stream_chat(base_url, body, key=None, timeout=600, metadata=None):
     """One streamed chat request; returns (events, ttft_seconds, finish, error). An event is (t, text)."""
     req = urllib.request.Request(base_url.rstrip("/") + "/v1/chat/completions",
                                  data=json.dumps(body).encode("utf-8"),
@@ -81,6 +81,9 @@ def stream_chat(base_url, body, key=None, timeout=600):
                                           **({"Authorization": f"Bearer {key}"} if key else {})})
     events, t0, ttft, finish, error = [], time.perf_counter(), None, None, None
     done = False
+    request_id = None
+    if metadata is not None:
+        metadata.clear()
     with urllib.request.urlopen(req, timeout=timeout) as r:
         for raw in r:
             line = raw.decode("utf-8").strip()
@@ -91,6 +94,17 @@ def stream_chat(base_url, body, key=None, timeout=600):
                 done = True
                 break
             chunk = json.loads(payload)
+            if "id" in chunk:
+                identifier = chunk["id"]
+                if not isinstance(identifier, str) or not identifier or len(identifier) > 128:
+                    error = "invalid_request_id"
+                    break
+                if request_id is not None and request_id != identifier:
+                    error = "inconsistent_request_id"
+                    break
+                request_id = identifier
+                if metadata is not None:
+                    metadata["request_id"] = identifier
             delta = chunk.get("choices", [{}])[0].get("delta", {})
             if delta.get("content"):
                 t = time.perf_counter()
@@ -113,7 +127,8 @@ def run_once(base_url, name, sc, key=None, request_timeout=90):
             "temperature": sc["temperature"], "stream": True, "seed": sc.get("seed", 1)}
     before = read_stats(base_url, key)
     t0 = time.perf_counter()
-    events, ttft, finish, error = stream_chat(base_url, body, key, timeout=request_timeout)
+    metadata = {}
+    events, ttft, finish, error = stream_chat(base_url, body, key, timeout=request_timeout, metadata=metadata)
     wall = time.perf_counter() - t0
     after = read_stats(base_url, key)
     after_tokens = stats_counter(after, "api_completion_tokens")
@@ -128,6 +143,7 @@ def run_once(base_url, name, sc, key=None, request_timeout=90):
                 inter_event_p95=round(percentile([g * 1000 for g in gaps], 95), 1) if len(gaps) > 2 else None,
                 event_offsets_seconds=[round(t - events[0][0], 6) for t, _ in events],
                 text="".join(text for _, text in events), seed=body["seed"],
+                request_id=metadata.get("request_id"),
                 counter_deltas=counter_deltas(before, after),
                 stats_after=after, stats_window="session totals and last 512 samples; may include prior runs",
                 finish_reason=finish, error=error, exact_tokens=exact)
@@ -323,6 +339,7 @@ def selftest():
     reps = [r["tokens"] for r in report["scenarios"]["repetitive"]["runs"]]
     ok &= shorts == [64, 64] and reps == [192, 192]
     ok &= report["meta"]["stats_endpoint"] is True
+    ok &= all(r["request_id"] == "c" for rs in report["scenarios"].values() for r in rs["runs"])
     ok &= all(r["inter_event_p50"] is not None for rs in report["scenarios"].values() for r in rs["runs"])
     ok &= all(len(r["event_offsets_seconds"]) == r["tokens"] and r["event_offsets_seconds"][0] == 0
               and r["counter_deltas"]["api_completion_tokens"] == r["tokens"] and r["seed"] == 1
@@ -352,6 +369,17 @@ def selftest():
             b'data: {"choices":[{"delta":{"content":"partial"},"finish_reason":null}]}\n\n')):
         events, _, finish, error = stream_chat("http://selftest.invalid", {})
         ok &= len(events) == 1 and finish is None and error.startswith("truncated_stream")
+    metadata = {"request_id": "stale"}
+    with patch("urllib.request.urlopen", return_value=io.BytesIO(
+            b'data: {"id":"a","choices":[{"delta":{"content":"first"}}]}\n\n'
+            b'data: {"id":"b","choices":[{"delta":{},"finish_reason":"stop"}]}\n\n'
+            b'data: [DONE]\n\n')):
+        _, _, _, error = stream_chat("http://selftest.invalid", {}, metadata=metadata)
+        ok &= error == "inconsistent_request_id" and metadata == {"request_id": "a"}
+    with patch("urllib.request.urlopen", return_value=io.BytesIO(
+            b'data: {"choices":[{"delta":{},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n')):
+        _, _, _, error = stream_chat("http://selftest.invalid", {}, metadata=metadata)
+        ok &= error is None and metadata == {}
     with tempfile.TemporaryDirectory(prefix="garlic_bench_interrupt_") as directory:
         path = os.path.join(directory, "report.json")
         save_report({"meta": {"complete": True}}, path)

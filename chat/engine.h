@@ -315,6 +315,7 @@ void spec_generation_begin(Engine* e, int pos);   // before prefill; reset polic
 int spec_bench_apply(Engine* e, const SpecBenchConfig* config);   // API only, immediately after engine_reset
 #include "spec_figures.h"
 void spec_figures(SpecFigures* f);   // no locks: call from the thread that owns the engine (the main loop)
+int spec_policy_trace(SpecTrace* out);   // adaptive requests only; call before the next generation reset
 // T3's weights read again into their memory (after the head borrowed it).
 int t3_reload(Engine* e);
 // The draft length cap (0 = the head off; k < 0 keeps it); returns the old one.

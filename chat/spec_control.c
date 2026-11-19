@@ -83,9 +83,31 @@ int sc_init(SpecControl* s, const SpecConfig* c) {
 void sc_normal(SpecControl* s, double seconds) {
     if (s->warm_n >= s->cfg.warmup || !isfinite(seconds) || seconds <= 0 || seconds > 3600) return;
     s->warm_cost += seconds;
+    s->warm_seq[s->warm_n] = seconds;
     if (++s->warm_n == s->cfg.warmup) s->normal = s->warm_cost / s->warm_n;
 }
 static void window_clear(SpecControl* s) { s->n = s->at = s->age = 0; }
+
+static int decision(SpecControl* s, SpecDecision* d, SpecReason reason) {
+    d->sequence = ++s->trace_total;
+    d->reason = reason;
+    d->k_after = s->k;
+    s->trace[(d->sequence - 1) % SC_TRACE_MAX] = *d;
+    return s->k;
+}
+
+void sc_trace_copy(const SpecControl* s, SpecTrace* out) {
+    memset(out, 0, sizeof(*out));
+    out->config = s->cfg;
+    out->warm_n = s->warm_n;
+    out->final_k = s->k;
+    out->normal = s->normal;
+    out->total = s->trace_total;
+    out->n = s->trace_total < SC_TRACE_MAX ? (uint32_t)s->trace_total : SC_TRACE_MAX;
+    memcpy(out->warm, s->warm_seq, (size_t)s->warm_n * sizeof(double));
+    uint64_t first = s->trace_total - out->n;
+    for (uint32_t i = 0; i < out->n; i++) out->decisions[i] = s->trace[(first + i) % SC_TRACE_MAX];
+}
 
 int sc_observe(SpecControl* s, const SpecObservation* o) {
     if (!s->k || o->truncated || o->requested != s->k || o->proposed < 0 || o->proposed > s->k ||
@@ -105,30 +127,41 @@ int sc_observe(SpecControl* s, const SpecObservation* o) {
     }
     double per_token = (draft + verify) / tokens;
     double a = proposed ? (double)accepted / proposed : 0;
+    SpecDecision d = {0};
+    d.k_before = s->k;
+    d.candidate = s->candidate;
+    d.window_samples = (uint32_t)s->n;
+    d.age = (uint32_t)s->age;
+    d.tokens = tokens; d.proposed = proposed; d.accepted = accepted;
+    d.draft = draft; d.verify = verify; d.per_token = per_token;
+    d.normal = s->normal; d.reference = s->reference;
     // a high acceptance rate cannot justify staying slower than the local normal reference.
     if (s->normal > 0 && per_token > s->normal * (1 + s->cfg.worsen)) {
         s->candidate = 0;
         s->reference = 0;
         if (s->k > s->cfg.k_min) { s->k--; s->down++; window_clear(s); }
         else { s->k = 0; s->fallback++; }
-        return s->k;
+        return decision(s, &d, s->k ? SC_ECON_DOWN : SC_ECON_FALLBACK);
     }
     if (s->candidate) {
         s->candidate = 0;
         if (per_token > s->reference * (1 - s->cfg.improve)) {
-            s->k--; s->revert++; window_clear(s); return s->k;
+            s->k--; s->revert++; window_clear(s); return decision(s, &d, SC_REVERT);
         }
         s->reference = per_token;
-        window_clear(s); return s->k;
+        window_clear(s); return decision(s, &d, SC_TRIAL_ACCEPT);
     }
     if (a < s->cfg.low || (s->reference > 0 && per_token > s->reference * (1 + s->cfg.worsen))) {
         if (s->k > s->cfg.k_min) { s->k--; s->down++; }
-        s->reference = 0; window_clear(s); return s->k;
+        SpecReason reason = a < s->cfg.low ?
+            (s->k < d.k_before ? SC_ACCEPT_DOWN : SC_ACCEPT_FLOOR) :
+            (s->k < d.k_before ? SC_COST_DOWN : SC_COST_FLOOR);
+        s->reference = 0; window_clear(s); return decision(s, &d, reason);
     }
     s->reference = per_token;
     if (a > s->cfg.high && s->k < s->cfg.k_max && draft <= verify * s->cfg.draft_ratio) {
         s->k++; s->up++; s->candidate = 1;
     }
     window_clear(s);
-    return s->k;
+    return decision(s, &d, s->k > d.k_before ? SC_TRIAL_UP : SC_HOLD);
 }

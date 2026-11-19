@@ -703,6 +703,12 @@ void spec_figures(SpecFigures* f) {
     }
 }
 
+int spec_policy_trace(SpecTrace* out) {
+    if (!g_spec.adaptive) return 0;
+    sc_trace_copy(&g_spec.control, out);
+    return 1;
+}
+
 // The head's carry (h at the position before the next token) goes with the DeltaNet state ("Pensar"): 16 KiB.
 uint64_t spec_carry(void) { return g_spec.ready ? g_spec.Hc : 0; }
 

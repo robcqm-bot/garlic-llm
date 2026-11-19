@@ -160,12 +160,16 @@ static void api_job(ApiJob* job) {
     eng.lora = lora_generation_begin(&lora_reg);
     lora_freed0 = lora_reg.freed;
     LORA_UNLOCK();
+#ifdef GARLIC_SPEC
+    int policy_trace_allowed = 0;
+#endif
     engine_reset(&eng);
 #ifdef GARLIC_SPEC
     if(spec_bench_apply(&eng, &bench_config)) {
         api_error(job->fd, "HTTP/1.1 503 Service Unavailable", eng.error, "server_error", "bench_unavailable");
         goto done;
     }
+    policy_trace_allowed = 1;
 #endif
     if(bench_config.mode >= SPEC_BENCH_NORMAL) {
         const char* metric = bench_config.mode == SPEC_BENCH_NORMAL ? "bench_mode_normal" :
@@ -354,6 +358,19 @@ done:
     telemetry_json_line(&api_tel, &line);
     say("%s", line.p && !line.oom ? line.p : "");
     sb_free(&line);
+    // One bounded photograph after the response, never synchronous logging inside the decode loop.
+#ifdef GARLIC_SPEC
+    {
+        SpecTrace trace;
+        if (policy_trace_allowed && spec_policy_trace(&trace)) {
+            Sb policy;
+            sb_init(&policy);
+            if (!spec_trace_json(&policy, id, &trace) && !policy.oom) say("%s", policy.p);
+            else say("api: policy trace unavailable");
+            sb_free(&policy);
+        }
+    }
+#endif
     // the engine's state is this request's; the conversation on screen starts again at position 0
     pos = 0;
     need_close = 0;

@@ -13,6 +13,7 @@
 #include "api_proto.h"
 #include "telemetry.h"
 #include "spec_bench.h"
+#include "spec_trace.h"
 
 // ---- mock model and tokenizer ----------------------------------------------------------------------------------------
 #define IM_START 1000u
@@ -83,6 +84,8 @@ int api_send(int fd, const char* p, size_t n) {
 }
 const char* api_model(void) { return "Qwen3.5-9B"; }
 static char logged_stats[1 << 16];
+static char logged_policy[1 << 16];
+static int policy_logged_after_reply;
 static void say(const char* fmt, ...) {
     if (strcmp(fmt, "%s")) return;
     va_list args;
@@ -90,6 +93,10 @@ static void say(const char* fmt, ...) {
     const char* text = va_arg(args, const char*);
     if (text && text[0] == '{' && strstr(text, "\"metrics\""))
         snprintf(logged_stats, sizeof(logged_stats), "%s", text);
+    if (text && strstr(text, "\"type\":\"spec_policy\"")) {
+        snprintf(logged_policy,sizeof(logged_policy),"%s",text);
+        policy_logged_after_reply = strstr(wire,"200 OK") != NULL;
+    }
     va_end(args);
 }
 static double now_t;
@@ -189,6 +196,9 @@ static void lora_run_job(ApiJob* job) { (void)job; }
 #include "spec_figures.h"
 static SpecFigures spec_figures_mock;
 static void spec_figures(SpecFigures* f) { *f = spec_figures_mock; }
+static int trace_enabled;
+static SpecTrace policy_mock;
+static int spec_policy_trace(SpecTrace* out) { *out = policy_mock; return trace_enabled; }
 
 #include "api_run.inc"
 
@@ -205,6 +215,8 @@ static int fails, checks;
 
 static void run_job(const char* body, const uint32_t* sc, int sc_len) {
     logged_stats[0] = 0;
+    logged_policy[0] = 0;
+    policy_logged_after_reply = 0;
     memset(wire, 0, sizeof(wire));
     wire_n = 0;
     script = sc;
@@ -547,12 +559,25 @@ static void test_bench(void) {
     CHECK(chat_begun==begun && bench_applied==applied && engine_calls==0);
     bench_invalid=0;
     bench_unavailable=1;
+    trace_enabled=1;
     run_job(body,sc,1);
     CHECK(strstr(wire,"bench_unavailable")!=NULL);
     CHECK(engine_calls==0 && chat_begun==chat_ended);
     CHECK(eng.lora==NULL && lora_reg.gen==NULL);
+    CHECK(!logged_policy[0]);
+    trace_enabled=0;
     bench_unavailable=0;
     bench_mode=SPEC_BENCH_CONFIGURED;
+    trace_enabled=1;
+    memset(&policy_mock,0,sizeof(policy_mock));
+    policy_mock.warm_n=1; policy_mock.warm[0]=0.03125;
+    run_job(body,sc,1); // trace must survive even when no speculative cycle completed
+    CHECK(strstr(logged_policy,"\"warmup_seconds\":[0.03125]")!=NULL);
+    CHECK(strstr(logged_policy,"\"request_id\":\"chatcmpl-")!=NULL);
+    CHECK(policy_logged_after_reply);
+    trace_enabled=0;
+    run_job(body,sc,1);
+    CHECK(!logged_policy[0]); // fixed requests cannot inherit the previous trace
 }
 
 int main(void) {

@@ -19,11 +19,13 @@ BUILD = ROOT / "build"
 
 # one entry per test: the file, the sources it needs (as its header documents), and the C standard it wants
 TESTS = [
+    ("input_map_test.c", ["chat/input_map.c"], "c99"),
+    ("spec_trace_test.c", ["chat/spec_control.c", "chat/spec_trace.c", "chat/api_proto.c"], "c99"),
     ("spec_bench_test.c", ["chat/spec_bench.c"], "c99"),
     ("log_line_test.c", ["chat/log_line.c"], "c99"),
     ("spec_control_test.c", ["chat/spec_control.c"], "c99"),
     ("api_proto_test.c", ["chat/api_proto.c"], "c99"),
-    ("api_run_test.c", ["chat/api_proto.c", "chat/telemetry.c", "chat/lora.c", "chat/sha256.c"], "gnu99"),
+    ("api_run_test.c", ["chat/api_proto.c", "chat/telemetry.c", "chat/lora.c", "chat/sha256.c", "chat/spec_trace.c"], "gnu99"),
     ("telemetry_test.c", ["chat/telemetry.c", "chat/api_proto.c"], "c99"),
     ("firewall_test.c", ["chat/firewall.c", "chat/api_proto.c"], "c99"),
     ("lora_test.c", ["chat/lora.c", "chat/sha256.c", "chat/api_proto.c"], "c99"),
