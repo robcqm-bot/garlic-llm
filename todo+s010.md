@@ -37,7 +37,18 @@ decisión pendiente del propietario) y `..\usb-kbm-ps4` (HEAD `8c5ce99`).
 
 ## D. Evidencia y decisiones
 
-- Nada del despliegue remoto ni del puente ha corrido en la PS4. Orden
+- **Primer contacto hardware del despliegue (2026-11-18 noche)**: la
+  mitad FTP quedó validada en la consola real — `/data/garlic_deploy/`
+  creado, `request.bin` PROBE byte-perfecto (512, magic, paddings,
+  nonce) y `expected.json` coherentes, subidos con read-back. El push a
+  BinLoader falló: **9090 quedó abajo** tras un sondeo de alcanzabilidad
+  con connect+close vacío (abierto antes del sondeo, rechazando después).
+  Causalidad probable, NO reproducida — etiquetar como probable hasta una
+  confirmación; regla operativa ya escrita en ambos proyectos: jamás
+  sondear 9090 sin enviar un payload. Recuperación: reactivar BinLoader
+  en GoldHEN desde la consola; el request.bin ya está en su sitio, el
+  probe es un solo comando.
+- Nada del despliegue remoto ni del puente ha corrido entero en la PS4. Orden
   de validación en hardware (no cerrar por tests host):
   1) `python host/deploy_garlic.py probe` (primera corrida del payload;
      solo escribe result.json), 2) despliegue del eboot nuevo con
