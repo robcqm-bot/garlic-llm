@@ -1,0 +1,732 @@
+{
+  "application_version": "1.24",
+  "binary_source_commit": "49d24d7",
+  "client_source_commit": "1b642a6",
+  "request_count": 126,
+  "errors": 0,
+  "runs_per_mode_per_load": 3,
+  "thermal_measurements": false,
+  "protocol": "depth-calibration-1.24.md",
+  "profiles": {
+    "hold-k1": {
+      "requests": 36,
+      "config_sha256": "0c22887ebb11df1c47032e86e1beaf1581b94f64e2e302124e037098507a2ab9",
+      "scenarios": {
+        "short": {
+          "normal": {
+            "client_median_tokens_per_second": 20.34,
+            "median_client_inter_event_p95_ms": 54.0,
+            "fallbacks": 0,
+            "changes": {
+              "spec_k_up": 0,
+              "spec_k_down": 0,
+              "spec_k_revert": 0
+            },
+            "tokens": [
+              34,
+              34,
+              34
+            ]
+          },
+          "fixed": {
+            "client_median_tokens_per_second": 30.55,
+            "median_client_inter_event_p95_ms": 55.9,
+            "fallbacks": 0,
+            "changes": {
+              "spec_k_up": 0,
+              "spec_k_down": 0,
+              "spec_k_revert": 0
+            },
+            "tokens": [
+              30,
+              30,
+              30
+            ]
+          },
+          "adaptive": {
+            "client_median_tokens_per_second": 26.14,
+            "median_client_inter_event_p95_ms": 52.6,
+            "fallbacks": 0,
+            "changes": {
+              "spec_k_up": 0,
+              "spec_k_down": 0,
+              "spec_k_revert": 0
+            },
+            "tokens": [
+              36,
+              36,
+              36
+            ]
+          },
+          "adaptive_vs_fixed_percent": -14.435351882160397
+        },
+        "repetitive": {
+          "normal": {
+            "client_median_tokens_per_second": 24.21,
+            "median_client_inter_event_p95_ms": 54.9,
+            "fallbacks": 0,
+            "changes": {
+              "spec_k_up": 0,
+              "spec_k_down": 0,
+              "spec_k_revert": 0
+            },
+            "tokens": [
+              170,
+              170,
+              170
+            ]
+          },
+          "fixed": {
+            "client_median_tokens_per_second": 45.65,
+            "median_client_inter_event_p95_ms": 54.5,
+            "fallbacks": 0,
+            "changes": {
+              "spec_k_up": 0,
+              "spec_k_down": 0,
+              "spec_k_revert": 0
+            },
+            "tokens": [
+              170,
+              170,
+              170
+            ]
+          },
+          "adaptive": {
+            "client_median_tokens_per_second": 36.44,
+            "median_client_inter_event_p95_ms": 52.7,
+            "fallbacks": 0,
+            "changes": {
+              "spec_k_up": 0,
+              "spec_k_down": 0,
+              "spec_k_revert": 0
+            },
+            "tokens": [
+              170,
+              170,
+              170
+            ]
+          },
+          "adaptive_vs_fixed_percent": -20.175246440306683,
+          "all_greedy_texts_equal": true
+        },
+        "unpredictable": {
+          "normal": {
+            "client_median_tokens_per_second": 23.81,
+            "median_client_inter_event_p95_ms": 53.4,
+            "fallbacks": 0,
+            "changes": {
+              "spec_k_up": 0,
+              "spec_k_down": 0,
+              "spec_k_revert": 0
+            },
+            "tokens": [
+              123,
+              123,
+              123
+            ]
+          },
+          "fixed": {
+            "client_median_tokens_per_second": 28.11,
+            "median_client_inter_event_p95_ms": 54.9,
+            "fallbacks": 0,
+            "changes": {
+              "spec_k_up": 0,
+              "spec_k_down": 0,
+              "spec_k_revert": 0
+            },
+            "tokens": [
+              96,
+              96,
+              96
+            ]
+          },
+          "adaptive": {
+            "client_median_tokens_per_second": 23.73,
+            "median_client_inter_event_p95_ms": 54.9,
+            "fallbacks": 2,
+            "changes": {
+              "spec_k_up": 0,
+              "spec_k_down": 0,
+              "spec_k_revert": 0
+            },
+            "tokens": [
+              112,
+              112,
+              91
+            ]
+          },
+          "adaptive_vs_fixed_percent": -15.581643543223045
+        },
+        "code": {
+          "normal": {
+            "client_median_tokens_per_second": 20.47,
+            "median_client_inter_event_p95_ms": 54.5,
+            "fallbacks": 0,
+            "changes": {
+              "spec_k_up": 0,
+              "spec_k_down": 0,
+              "spec_k_revert": 0
+            },
+            "tokens": [
+              47,
+              47,
+              47
+            ]
+          },
+          "fixed": {
+            "client_median_tokens_per_second": 28.56,
+            "median_client_inter_event_p95_ms": 54.1,
+            "fallbacks": 0,
+            "changes": {
+              "spec_k_up": 0,
+              "spec_k_down": 0,
+              "spec_k_revert": 0
+            },
+            "tokens": [
+              47,
+              47,
+              47
+            ]
+          },
+          "adaptive": {
+            "client_median_tokens_per_second": 21.72,
+            "median_client_inter_event_p95_ms": 55.2,
+            "fallbacks": 0,
+            "changes": {
+              "spec_k_up": 0,
+              "spec_k_down": 0,
+              "spec_k_revert": 0
+            },
+            "tokens": [
+              31,
+              31,
+              31
+            ]
+          },
+          "adaptive_vs_fixed_percent": -23.949579831932777
+        }
+      }
+    },
+    "hold-k2": {
+      "requests": 36,
+      "config_sha256": "73d6ab76ceadf8909d96f08839f07395956f9ba9c9fb600e7abb12777934de45",
+      "scenarios": {
+        "short": {
+          "normal": {
+            "client_median_tokens_per_second": 20.3,
+            "median_client_inter_event_p95_ms": 55.1,
+            "fallbacks": 0,
+            "changes": {
+              "spec_k_up": 0,
+              "spec_k_down": 0,
+              "spec_k_revert": 0
+            },
+            "tokens": [
+              34,
+              34,
+              34
+            ]
+          },
+          "fixed": {
+            "client_median_tokens_per_second": 30.3,
+            "median_client_inter_event_p95_ms": 54.4,
+            "fallbacks": 0,
+            "changes": {
+              "spec_k_up": 0,
+              "spec_k_down": 0,
+              "spec_k_revert": 0
+            },
+            "tokens": [
+              30,
+              30,
+              30
+            ]
+          },
+          "adaptive": {
+            "client_median_tokens_per_second": 29.62,
+            "median_client_inter_event_p95_ms": 52.8,
+            "fallbacks": 0,
+            "changes": {
+              "spec_k_up": 0,
+              "spec_k_down": 0,
+              "spec_k_revert": 0
+            },
+            "tokens": [
+              31,
+              31,
+              31
+            ]
+          },
+          "adaptive_vs_fixed_percent": -2.2442244224422425
+        },
+        "repetitive": {
+          "normal": {
+            "client_median_tokens_per_second": 24.19,
+            "median_client_inter_event_p95_ms": 55.0,
+            "fallbacks": 0,
+            "changes": {
+              "spec_k_up": 0,
+              "spec_k_down": 0,
+              "spec_k_revert": 0
+            },
+            "tokens": [
+              170,
+              170,
+              170
+            ]
+          },
+          "fixed": {
+            "client_median_tokens_per_second": 45.77,
+            "median_client_inter_event_p95_ms": 54.7,
+            "fallbacks": 0,
+            "changes": {
+              "spec_k_up": 0,
+              "spec_k_down": 0,
+              "spec_k_revert": 0
+            },
+            "tokens": [
+              170,
+              170,
+              170
+            ]
+          },
+          "adaptive": {
+            "client_median_tokens_per_second": 45.64,
+            "median_client_inter_event_p95_ms": 55.0,
+            "fallbacks": 0,
+            "changes": {
+              "spec_k_up": 0,
+              "spec_k_down": 0,
+              "spec_k_revert": 0
+            },
+            "tokens": [
+              170,
+              170,
+              170
+            ]
+          },
+          "adaptive_vs_fixed_percent": -0.2840288398514357,
+          "all_greedy_texts_equal": true
+        },
+        "unpredictable": {
+          "normal": {
+            "client_median_tokens_per_second": 23.83,
+            "median_client_inter_event_p95_ms": 55.2,
+            "fallbacks": 0,
+            "changes": {
+              "spec_k_up": 0,
+              "spec_k_down": 0,
+              "spec_k_revert": 0
+            },
+            "tokens": [
+              123,
+              123,
+              123
+            ]
+          },
+          "fixed": {
+            "client_median_tokens_per_second": 28.36,
+            "median_client_inter_event_p95_ms": 55.7,
+            "fallbacks": 0,
+            "changes": {
+              "spec_k_up": 0,
+              "spec_k_down": 0,
+              "spec_k_revert": 0
+            },
+            "tokens": [
+              96,
+              96,
+              96
+            ]
+          },
+          "adaptive": {
+            "client_median_tokens_per_second": 23.71,
+            "median_client_inter_event_p95_ms": 54.3,
+            "fallbacks": 3,
+            "changes": {
+              "spec_k_up": 0,
+              "spec_k_down": 0,
+              "spec_k_revert": 0
+            },
+            "tokens": [
+              115,
+              115,
+              115
+            ]
+          },
+          "adaptive_vs_fixed_percent": -16.39633286318758
+        },
+        "code": {
+          "normal": {
+            "client_median_tokens_per_second": 20.42,
+            "median_client_inter_event_p95_ms": 58.7,
+            "fallbacks": 0,
+            "changes": {
+              "spec_k_up": 0,
+              "spec_k_down": 0,
+              "spec_k_revert": 0
+            },
+            "tokens": [
+              47,
+              47,
+              47
+            ]
+          },
+          "fixed": {
+            "client_median_tokens_per_second": 27.8,
+            "median_client_inter_event_p95_ms": 58.4,
+            "fallbacks": 0,
+            "changes": {
+              "spec_k_up": 0,
+              "spec_k_down": 0,
+              "spec_k_revert": 0
+            },
+            "tokens": [
+              47,
+              47,
+              47
+            ]
+          },
+          "adaptive": {
+            "client_median_tokens_per_second": 27.74,
+            "median_client_inter_event_p95_ms": 59.9,
+            "fallbacks": 0,
+            "changes": {
+              "spec_k_up": 0,
+              "spec_k_down": 0,
+              "spec_k_revert": 0
+            },
+            "tokens": [
+              47,
+              47,
+              47
+            ]
+          },
+          "adaptive_vs_fixed_percent": -0.21582733812950394
+        }
+      }
+    },
+    "hold-k3": {
+      "requests": 36,
+      "config_sha256": "aca011b5c0ce4a935148a772b6556d9e6b3310b6f2e857f96bd85b20d691fb83",
+      "scenarios": {
+        "short": {
+          "normal": {
+            "client_median_tokens_per_second": 20.3,
+            "median_client_inter_event_p95_ms": 56.2,
+            "fallbacks": 0,
+            "changes": {
+              "spec_k_up": 0,
+              "spec_k_down": 0,
+              "spec_k_revert": 0
+            },
+            "tokens": [
+              34,
+              34,
+              34
+            ]
+          },
+          "fixed": {
+            "client_median_tokens_per_second": 30.1,
+            "median_client_inter_event_p95_ms": 52.5,
+            "fallbacks": 0,
+            "changes": {
+              "spec_k_up": 0,
+              "spec_k_down": 0,
+              "spec_k_revert": 0
+            },
+            "tokens": [
+              30,
+              30,
+              30
+            ]
+          },
+          "adaptive": {
+            "client_median_tokens_per_second": 29.14,
+            "median_client_inter_event_p95_ms": 68.1,
+            "fallbacks": 0,
+            "changes": {
+              "spec_k_up": 0,
+              "spec_k_down": 0,
+              "spec_k_revert": 0
+            },
+            "tokens": [
+              30,
+              30,
+              30
+            ]
+          },
+          "adaptive_vs_fixed_percent": -3.1893687707641227
+        },
+        "repetitive": {
+          "normal": {
+            "client_median_tokens_per_second": 24.23,
+            "median_client_inter_event_p95_ms": 55.6,
+            "fallbacks": 0,
+            "changes": {
+              "spec_k_up": 0,
+              "spec_k_down": 0,
+              "spec_k_revert": 0
+            },
+            "tokens": [
+              170,
+              170,
+              170
+            ]
+          },
+          "fixed": {
+            "client_median_tokens_per_second": 45.9,
+            "median_client_inter_event_p95_ms": 54.5,
+            "fallbacks": 0,
+            "changes": {
+              "spec_k_up": 0,
+              "spec_k_down": 0,
+              "spec_k_revert": 0
+            },
+            "tokens": [
+              170,
+              170,
+              170
+            ]
+          },
+          "adaptive": {
+            "client_median_tokens_per_second": 47.01,
+            "median_client_inter_event_p95_ms": 60.5,
+            "fallbacks": 0,
+            "changes": {
+              "spec_k_up": 0,
+              "spec_k_down": 0,
+              "spec_k_revert": 0
+            },
+            "tokens": [
+              170,
+              170,
+              170
+            ]
+          },
+          "adaptive_vs_fixed_percent": 2.4183006535947627,
+          "all_greedy_texts_equal": true
+        },
+        "unpredictable": {
+          "normal": {
+            "client_median_tokens_per_second": 23.79,
+            "median_client_inter_event_p95_ms": 55.7,
+            "fallbacks": 0,
+            "changes": {
+              "spec_k_up": 0,
+              "spec_k_down": 0,
+              "spec_k_revert": 0
+            },
+            "tokens": [
+              123,
+              123,
+              123
+            ]
+          },
+          "fixed": {
+            "client_median_tokens_per_second": 28.24,
+            "median_client_inter_event_p95_ms": 56.2,
+            "fallbacks": 0,
+            "changes": {
+              "spec_k_up": 0,
+              "spec_k_down": 0,
+              "spec_k_revert": 0
+            },
+            "tokens": [
+              96,
+              96,
+              96
+            ]
+          },
+          "adaptive": {
+            "client_median_tokens_per_second": 23.52,
+            "median_client_inter_event_p95_ms": 58.3,
+            "fallbacks": 3,
+            "changes": {
+              "spec_k_up": 0,
+              "spec_k_down": 0,
+              "spec_k_revert": 0
+            },
+            "tokens": [
+              102,
+              115,
+              115
+            ]
+          },
+          "adaptive_vs_fixed_percent": -16.713881019830023
+        },
+        "code": {
+          "normal": {
+            "client_median_tokens_per_second": 20.32,
+            "median_client_inter_event_p95_ms": 56.4,
+            "fallbacks": 0,
+            "changes": {
+              "spec_k_up": 0,
+              "spec_k_down": 0,
+              "spec_k_revert": 0
+            },
+            "tokens": [
+              47,
+              47,
+              47
+            ]
+          },
+          "fixed": {
+            "client_median_tokens_per_second": 28.18,
+            "median_client_inter_event_p95_ms": 57.8,
+            "fallbacks": 0,
+            "changes": {
+              "spec_k_up": 0,
+              "spec_k_down": 0,
+              "spec_k_revert": 0
+            },
+            "tokens": [
+              47,
+              47,
+              47
+            ]
+          },
+          "adaptive": {
+            "client_median_tokens_per_second": 27.13,
+            "median_client_inter_event_p95_ms": 64.5,
+            "fallbacks": 0,
+            "changes": {
+              "spec_k_up": 0,
+              "spec_k_down": 0,
+              "spec_k_revert": 0
+            },
+            "tokens": [
+              47,
+              47,
+              47
+            ]
+          },
+          "adaptive_vs_fixed_percent": -3.7260468417317227
+        }
+      }
+    },
+    "hold-k2-warmup8": {
+      "requests": 9,
+      "config_sha256": "e73ab46384f94c2719342092f9c5c9c619c917f7f6627b083ec005b4f680d2f1",
+      "scenarios": {
+        "unpredictable": {
+          "normal": {
+            "client_median_tokens_per_second": 23.88,
+            "median_client_inter_event_p95_ms": 54.4,
+            "fallbacks": 0,
+            "changes": {
+              "spec_k_up": 0,
+              "spec_k_down": 0,
+              "spec_k_revert": 0
+            },
+            "tokens": [
+              123,
+              123,
+              123
+            ]
+          },
+          "fixed": {
+            "client_median_tokens_per_second": 28.21,
+            "median_client_inter_event_p95_ms": 55.1,
+            "fallbacks": 0,
+            "changes": {
+              "spec_k_up": 0,
+              "spec_k_down": 0,
+              "spec_k_revert": 0
+            },
+            "tokens": [
+              96,
+              96,
+              96
+            ]
+          },
+          "adaptive": {
+            "client_median_tokens_per_second": 26.88,
+            "median_client_inter_event_p95_ms": 54.6,
+            "fallbacks": 1,
+            "changes": {
+              "spec_k_up": 0,
+              "spec_k_down": 0,
+              "spec_k_revert": 0
+            },
+            "tokens": [
+              97,
+              99,
+              99
+            ]
+          },
+          "adaptive_vs_fixed_percent": -4.714640198511177
+        }
+      }
+    },
+    "hold-k2-margin99": {
+      "requests": 9,
+      "config_sha256": "84e2037aea59cc832178d713a0a88f4e0dcb2e753e7c807733124ea15ee8036b",
+      "scenarios": {
+        "unpredictable": {
+          "normal": {
+            "client_median_tokens_per_second": 23.89,
+            "median_client_inter_event_p95_ms": 54.6,
+            "fallbacks": 0,
+            "changes": {
+              "spec_k_up": 0,
+              "spec_k_down": 0,
+              "spec_k_revert": 0
+            },
+            "tokens": [
+              123,
+              123,
+              123
+            ]
+          },
+          "fixed": {
+            "client_median_tokens_per_second": 28.27,
+            "median_client_inter_event_p95_ms": 54.3,
+            "fallbacks": 0,
+            "changes": {
+              "spec_k_up": 0,
+              "spec_k_down": 0,
+              "spec_k_revert": 0
+            },
+            "tokens": [
+              96,
+              96,
+              96
+            ]
+          },
+          "adaptive": {
+            "client_median_tokens_per_second": 27.24,
+            "median_client_inter_event_p95_ms": 54.3,
+            "fallbacks": 0,
+            "changes": {
+              "spec_k_up": 0,
+              "spec_k_down": 0,
+              "spec_k_revert": 0
+            },
+            "tokens": [
+              119,
+              119,
+              119
+            ]
+          },
+          "adaptive_vs_fixed_percent": -3.6434382737884685
+        }
+      }
+    }
+  },
+  "production_candidate_selected": false,
+  "external_contractual_audit": "pending, quota exhausted",
+  "api_recovery_before_measurements": "HTTP timeout while UI screenshot injection remained responsive; API off/on via L3 restored health, without restarting app; root cause unconfirmed",
+  "fixtures_restored_absent": true,
+  "production_fixed_k": 2,
+  "health_after": {
+    "status": "ok"
+  },
+  "limitations": [
+    "Exploratory n=3 per mode per load, not a performance gate",
+    "Sequential profile blocks and no thermal telemetry",
+    "Stochastic outputs differ by mode; fixed seed does not make work identical",
+    "Fallback-cost association does not establish the reference error cause",
+    "No distributional equivalence proof"
+  ]
+}

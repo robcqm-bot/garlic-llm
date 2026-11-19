@@ -1,6 +1,7 @@
 # todo+s008.md — continuidad Garlic LLM
 
-Sesión2026-11-18, autoritativo. Predecesor: `todo+s007.md`.
+Sesión2026-11-18, histórico. Predecesor: `todo+s007.md`.
+Sucesor autoritativo: **`todo+s009.md`**.
 Repo: `G:\Dev\Projects\GarlicLLM\garlic-llm`. Ignorar CONTINUA_AQUI.md.
 
 ## C. Completado

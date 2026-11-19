@@ -128,6 +128,21 @@ no se promueve a predeterminado; PR-06 permanece parcial.
 
 ## Diagnóstico1.24 dentro de un mismo arranque
 
+### Calibración posterior de profundidades
+
+Protocolo `depth-calibration-1.24.md`;126 peticiones adicionales sin errores,
+resumen `2026-11-18-depth-calibration-1.24-summary.json`. HoldK1 pierde en todas
+las cargas; holdK3 sólo gana2.42% en repetitivo. HoldK2 pierde16.40% en
+impredecible, con fallback3/3. Con warmup8 baja a1/3 y pérdida4.71%; con margen
+worsen0.99 baja a0/3 y pérdida3.64%. Los textos estocásticos difieren: no prueba
+causa de la referencia ni coste aislado del fallback. Ningún perfil promovido.
+FijoK2 restaurado, fixtures ausentes, health200.3 muestras por modo/carga;
+bloques de perfiles secuenciales y sin térmica, sólo diagnóstico. Revisión
+suplementaria independiente confirmó cálculos y límites; auditoría contractual
+pendiente. No cambió el binario ni se necesita otra instalación.
+
+### Primera comparación de modos
+
 Tres reportes `2026-11-18-same-launch-*-1.24.json` y resumen
 `2026-11-18-same-launch-1.24-summary.json`:54 peticiones, cero errores,
 3 muestras por modo/carga y orden rotatorio, sin reiniciar Garlic.

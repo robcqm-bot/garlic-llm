@@ -1,0 +1,9358 @@
+{
+ "schema_version": 1,
+ "kind": "same_launch_modes",
+ "complete": true,
+ "prefill_only": false,
+ "runs": [
+  {
+   "scenario": "short",
+   "wall": 0.997,
+   "ttft": 0.367,
+   "tokens": 30,
+   "tokens_per_second": 30.1,
+   "inter_event_p50": 0.0,
+   "inter_event_p95": 52.5,
+   "event_offsets_seconds": [
+    0.0,
+    0.046873,
+    0.046907,
+    0.046928,
+    0.093752,
+    0.093786,
+    0.093808,
+    0.140532,
+    0.189663,
+    0.236611,
+    0.236644,
+    0.28336,
+    0.283394,
+    0.283416,
+    0.341063,
+    0.341097,
+    0.387059,
+    0.387095,
+    0.387116,
+    0.43962,
+    0.439654,
+    0.439675,
+    0.486501,
+    0.486532,
+    0.486555,
+    0.538667,
+    0.582798,
+    0.582829,
+    0.629703,
+    0.629735
+   ],
+   "text": "Hello! I'm doing well, thanks for asking. How about you? Is there anything you'd like to chat about or need help with today?",
+   "seed": 1,
+   "counter_deltas": {
+    "api_completion_tokens": 30,
+    "api_finish_length": 0,
+    "api_finish_stop": 1,
+    "api_prompt_tokens": 19,
+    "api_spec_kept": 19,
+    "bench_mode_adaptive": 0,
+    "bench_mode_fixed": 1,
+    "bench_mode_normal": 0,
+    "spec_cycles": 11,
+    "spec_fallback": 0,
+    "spec_gpu_draft_ms": 53,
+    "spec_gpu_verify_ms": 577,
+    "spec_k_down": 0,
+    "spec_k_revert": 0,
+    "spec_k_up": 0,
+    "spec_proposed": 21
+   },
+   "stats_after": {
+    "ts": 4178.927,
+    "metrics": {
+     "api_completion_tokens": {
+      "count": 9669
+     },
+     "api_decode_seconds": {
+      "count": 127,
+      "mean": 2.30835,
+      "min": 0.000111093,
+      "max": 6.65472,
+      "p50": 1.3726,
+      "p95": 6.62964
+     },
+     "api_finish_length": {
+      "count": 9
+     },
+     "api_finish_stop": {
+      "count": 118
+     },
+     "api_prompt_tokens": {
+      "count": 24688
+     },
+     "api_spec_kept": {
+      "count": 3198
+     },
+     "api_token_gap_seconds": {
+      "count": 9542,
+      "mean": 0.0304467,
+      "min": 8.7187e-06,
+      "max": 0.0779762,
+      "p50": 0.0390114,
+      "p95": 0.058979
+     },
+     "api_tokens_per_second": {
+      "count": 127,
+      "mean": 399.003,
+      "min": 21.3065,
+      "max": 9001.43,
+      "p50": 35.0271,
+      "p95": 2343.83
+     },
+     "bench_mode_adaptive": {
+      "count": 42
+     },
+     "bench_mode_fixed": {
+      "count": 43
+     },
+     "bench_mode_normal": {
+      "count": 42
+     },
+     "spec_acceptance_rate": {
+      "count": 79,
+      "mean": 0.787352,
+      "min": 0,
+      "max": 1,
+      "p50": 0.789474,
+      "p95": 1
+     },
+     "spec_accepted_prefix": {
+      "count": 2550,
+      "mean": 1.25412,
+      "min": 0,
+      "max": 3,
+      "p50": 2,
+      "p95": 2
+     },
+     "spec_cycles": {
+      "count": 2550
+     },
+     "spec_draft_seconds": {
+      "count": 2550,
+      "mean": 0.00422805,
+      "min": 0.00218034,
+      "max": 0.0265178,
+      "p50": 0.00461461,
+      "p95": 0.00523249
+     },
+     "spec_fallback": {
+      "count": 5
+     },
+     "spec_gpu_draft_ms": {
+      "count": 10045
+     },
+     "spec_gpu_verify_ms": {
+      "count": 125660
+     },
+     "spec_k_down": {
+      "count": 6
+     },
+     "spec_k_effective": {
+      "count": 2550,
+      "mean": 1.43294,
+      "min": 0,
+      "max": 3,
+      "p50": 2,
+      "p95": 2
+     },
+     "spec_k_requested": {
+      "count": 2550,
+      "mean": 1.83373,
+      "min": 1,
+      "max": 3,
+      "p50": 2,
+      "p95": 2
+     },
+     "spec_k_revert": {
+      "count": 10
+     },
+     "spec_k_up": {
+      "count": 21
+     },
+     "spec_proposed": {
+      "count": 3654
+     },
+     "spec_step_seconds": {
+      "count": 2550,
+      "mean": 0.0543569,
+      "min": 0.041,
+      "max": 0.078,
+      "p50": 0.058,
+      "p95": 0.06
+     },
+     "spec_verify_seconds": {
+      "count": 2550,
+      "mean": 0.0500754,
+      "min": 0.0401585,
+      "max": 0.0682689,
+      "p50": 0.0532194,
+      "p95": 0.0544238
+     }
+    }
+   },
+   "stats_window": "session totals and last 512 samples; may include prior runs",
+   "finish_reason": "stop",
+   "error": null,
+   "exact_tokens": true,
+   "mode": "fixed",
+   "round": 0
+  },
+  {
+   "scenario": "short",
+   "wall": 1.054,
+   "ttft": 0.385,
+   "tokens": 30,
+   "tokens_per_second": 28.46,
+   "inter_event_p50": 0.0,
+   "inter_event_p95": 61.1,
+   "event_offsets_seconds": [
+    0.0,
+    2.5e-05,
+    0.048515,
+    0.108321,
+    0.151135,
+    0.151167,
+    0.151189,
+    0.197909,
+    0.251988,
+    0.313107,
+    0.313139,
+    0.313161,
+    0.362283,
+    0.362315,
+    0.362336,
+    0.362356,
+    0.406264,
+    0.406296,
+    0.406317,
+    0.406337,
+    0.478029,
+    0.53123,
+    0.531263,
+    0.531284,
+    0.580461,
+    0.580498,
+    0.580519,
+    0.580542,
+    0.621614,
+    0.621647
+   ],
+   "text": "Hello! I'm doing well, thanks for asking. How about you? Is there anything you'd like to chat about or need help with today?",
+   "seed": 1,
+   "counter_deltas": {
+    "api_completion_tokens": 30,
+    "api_finish_length": 0,
+    "api_finish_stop": 1,
+    "api_prompt_tokens": 19,
+    "api_spec_kept": 20,
+    "bench_mode_adaptive": 1,
+    "bench_mode_fixed": 0,
+    "bench_mode_normal": 0,
+    "spec_cycles": 8,
+    "spec_fallback": 0,
+    "spec_gpu_draft_ms": 56,
+    "spec_gpu_verify_ms": 526,
+    "spec_k_down": 0,
+    "spec_k_revert": 0,
+    "spec_k_up": 0,
+    "spec_proposed": 24
+   },
+   "stats_after": {
+    "ts": 4180.345,
+    "metrics": {
+     "api_completion_tokens": {
+      "count": 9699
+     },
+     "api_decode_seconds": {
+      "count": 128,
+      "mean": 2.29559,
+      "min": 0.000111093,
+      "max": 6.65472,
+      "p50": 1.34368,
+      "p95": 6.62964
+     },
+     "api_finish_length": {
+      "count": 9
+     },
+     "api_finish_stop": {
+      "count": 119
+     },
+     "api_prompt_tokens": {
+      "count": 24707
+     },
+     "api_spec_kept": {
+      "count": 3218
+     },
+     "api_token_gap_seconds": {
+      "count": 9571,
+      "mean": 0.0304249,
+      "min": 8.7187e-06,
+      "max": 0.0814959,
+      "p50": 0.0390122,
+      "p95": 0.0593729
+     },
+     "api_tokens_per_second": {
+      "count": 128,
+      "mean": 396.234,
+      "min": 21.3065,
+      "max": 9001.43,
+      "p50": 35.0271,
+      "p95": 2343.83
+     },
+     "bench_mode_adaptive": {
+      "count": 43
+     },
+     "bench_mode_fixed": {
+      "count": 43
+     },
+     "bench_mode_normal": {
+      "count": 42
+     },
+     "spec_acceptance_rate": {
+      "count": 80,
+      "mean": 0.787926,
+      "min": 0,
+      "max": 1,
+      "p50": 0.789474,
+      "p95": 1
+     },
+     "spec_accepted_prefix": {
+      "count": 2558,
+      "mean": 1.25801,
+      "min": 0,
+      "max": 3,
+      "p50": 2,
+      "p95": 2
+     },
+     "spec_cycles": {
+      "count": 2558
+     },
+     "spec_draft_seconds": {
+      "count": 2558,
+      "mean": 0.00423714,
+      "min": 0.00218034,
+      "max": 0.0265178,
+      "p50": 0.00461539,
+      "p95": 0.00529023
+     },
+     "spec_fallback": {
+      "count": 5
+     },
+     "spec_gpu_draft_ms": {
+      "count": 10101
+     },
+     "spec_gpu_verify_ms": {
+      "count": 126186
+     },
+     "spec_k_down": {
+      "count": 6
+     },
+     "spec_k_effective": {
+      "count": 2558,
+      "mean": 1.43784,
+      "min": 0,
+      "max": 3,
+      "p50": 2,
+      "p95": 2
+     },
+     "spec_k_requested": {
+      "count": 2558,
+      "mean": 1.83737,
+      "min": 1,
+      "max": 3,
+      "p50": 2,
+      "p95": 2
+     },
+     "spec_k_revert": {
+      "count": 10
+     },
+     "spec_k_up": {
+      "count": 21
+     },
+     "spec_proposed": {
+      "count": 3678
+     },
+     "spec_step_seconds": {
+      "count": 2558,
+      "mean": 0.0544187,
+      "min": 0.041,
+      "max": 0.081,
+      "p50": 0.058,
+      "p95": 0.06
+     },
+     "spec_verify_seconds": {
+      "count": 2558,
+      "mean": 0.0501276,
+      "min": 0.0401585,
+      "max": 0.0686498,
+      "p50": 0.0532376,
+      "p95": 0.054561
+     }
+    }
+   },
+   "stats_window": "session totals and last 512 samples; may include prior runs",
+   "finish_reason": "stop",
+   "error": null,
+   "exact_tokens": true,
+   "mode": "adaptive",
+   "round": 0
+  },
+  {
+   "scenario": "short",
+   "wall": 1.689,
+   "ttft": 0.353,
+   "tokens": 34,
+   "tokens_per_second": 20.13,
+   "inter_event_p50": 46.8,
+   "inter_event_p95": 60.4,
+   "event_offsets_seconds": [
+    0.0,
+    2.4e-05,
+    0.046753,
+    0.089037,
+    0.135814,
+    0.182741,
+    0.229702,
+    0.229733,
+    0.27904,
+    0.339421,
+    0.385258,
+    0.426786,
+    0.426818,
+    0.473636,
+    0.517182,
+    0.564043,
+    0.610906,
+    0.657806,
+    0.657838,
+    0.719869,
+    0.766821,
+    0.817852,
+    0.817871,
+    0.866836,
+    0.913644,
+    0.953823,
+    1.006819,
+    1.06011,
+    1.060142,
+    1.106527,
+    1.153549,
+    1.197392,
+    1.24476,
+    1.244792
+   ],
+   "text": "Hello! I'm doing well, thank you for asking. How about you? Is there anything you'd like to chat about or any questions I can help you with?",
+   "seed": 1,
+   "counter_deltas": {
+    "api_completion_tokens": 34,
+    "api_finish_length": 0,
+    "api_finish_stop": 1,
+    "api_prompt_tokens": 19,
+    "api_spec_kept": 0,
+    "bench_mode_adaptive": 0,
+    "bench_mode_fixed": 0,
+    "bench_mode_normal": 1,
+    "spec_cycles": 0,
+    "spec_fallback": 0,
+    "spec_gpu_draft_ms": 0,
+    "spec_gpu_verify_ms": 0,
+    "spec_k_down": 0,
+    "spec_k_revert": 0,
+    "spec_k_up": 0,
+    "spec_proposed": 0
+   },
+   "stats_after": {
+    "ts": 4182.382,
+    "metrics": {
+     "api_completion_tokens": {
+      "count": 9733
+     },
+     "api_decode_seconds": {
+      "count": 129,
+      "mean": 2.28809,
+      "min": 0.000111093,
+      "max": 6.65472,
+      "p50": 1.34368,
+      "p95": 6.62964
+     },
+     "api_finish_length": {
+      "count": 9
+     },
+     "api_finish_stop": {
+      "count": 120
+     },
+     "api_prompt_tokens": {
+      "count": 24726
+     },
+     "api_spec_kept": {
+      "count": 3218
+     },
+     "api_token_gap_seconds": {
+      "count": 9604,
+      "mean": 0.0304546,
+      "min": 8.7187e-06,
+      "max": 0.0814959,
+      "p50": 0.0390114,
+      "p95": 0.0593729
+     },
+     "api_tokens_per_second": {
+      "count": 129,
+      "mean": 393.361,
+      "min": 21.3065,
+      "max": 9001.43,
+      "p50": 35.0271,
+      "p95": 2343.83
+     },
+     "bench_mode_adaptive": {
+      "count": 43
+     },
+     "bench_mode_fixed": {
+      "count": 43
+     },
+     "bench_mode_normal": {
+      "count": 43
+     },
+     "spec_acceptance_rate": {
+      "count": 80,
+      "mean": 0.787926,
+      "min": 0,
+      "max": 1,
+      "p50": 0.789474,
+      "p95": 1
+     },
+     "spec_accepted_prefix": {
+      "count": 2558,
+      "mean": 1.25801,
+      "min": 0,
+      "max": 3,
+      "p50": 2,
+      "p95": 2
+     },
+     "spec_cycles": {
+      "count": 2558
+     },
+     "spec_draft_seconds": {
+      "count": 2558,
+      "mean": 0.00423714,
+      "min": 0.00218034,
+      "max": 0.0265178,
+      "p50": 0.00461539,
+      "p95": 0.00529023
+     },
+     "spec_fallback": {
+      "count": 5
+     },
+     "spec_gpu_draft_ms": {
+      "count": 10101
+     },
+     "spec_gpu_verify_ms": {
+      "count": 126186
+     },
+     "spec_k_down": {
+      "count": 6
+     },
+     "spec_k_effective": {
+      "count": 2558,
+      "mean": 1.43784,
+      "min": 0,
+      "max": 3,
+      "p50": 2,
+      "p95": 2
+     },
+     "spec_k_requested": {
+      "count": 2558,
+      "mean": 1.83737,
+      "min": 1,
+      "max": 3,
+      "p50": 2,
+      "p95": 2
+     },
+     "spec_k_revert": {
+      "count": 10
+     },
+     "spec_k_up": {
+      "count": 21
+     },
+     "spec_proposed": {
+      "count": 3678
+     },
+     "spec_step_seconds": {
+      "count": 2558,
+      "mean": 0.0544187,
+      "min": 0.041,
+      "max": 0.081,
+      "p50": 0.058,
+      "p95": 0.06
+     },
+     "spec_verify_seconds": {
+      "count": 2558,
+      "mean": 0.0501276,
+      "min": 0.0401585,
+      "max": 0.0686498,
+      "p50": 0.0532376,
+      "p95": 0.054561
+     }
+    }
+   },
+   "stats_window": "session totals and last 512 samples; may include prior runs",
+   "finish_reason": "stop",
+   "error": null,
+   "exact_tokens": true,
+   "mode": "normal",
+   "round": 0
+  },
+  {
+   "scenario": "repetitive",
+   "wall": 3.708,
+   "ttft": 0.434,
+   "tokens": 170,
+   "tokens_per_second": 45.85,
+   "inter_event_p50": 0.0,
+   "inter_event_p95": 52.7,
+   "event_offsets_seconds": [
+    0.0,
+    0.04874,
+    0.048773,
+    0.048793,
+    0.095531,
+    0.095564,
+    0.095585,
+    0.14243,
+    0.142463,
+    0.142484,
+    0.189378,
+    0.189411,
+    0.189433,
+    0.241201,
+    0.284653,
+    0.284673,
+    0.325976,
+    0.326009,
+    0.326031,
+    0.373001,
+    0.373034,
+    0.373058,
+    0.419799,
+    0.419831,
+    0.419852,
+    0.474198,
+    0.519489,
+    0.519521,
+    0.566378,
+    0.566411,
+    0.566431,
+    0.613303,
+    0.613337,
+    0.613359,
+    0.672915,
+    0.672947,
+    0.672968,
+    0.719803,
+    0.719836,
+    0.719857,
+    0.766766,
+    0.766802,
+    0.766823,
+    0.817967,
+    0.860277,
+    0.86031,
+    0.907151,
+    0.907183,
+    0.907204,
+    0.954054,
+    0.954086,
+    0.954107,
+    1.000924,
+    1.000958,
+    1.000981,
+    1.048528,
+    1.094675,
+    1.094694,
+    1.141524,
+    1.141557,
+    1.141578,
+    1.188403,
+    1.188436,
+    1.188457,
+    1.235209,
+    1.235243,
+    1.235263,
+    1.282175,
+    1.282208,
+    1.282229,
+    1.338068,
+    1.390271,
+    1.390304,
+    1.437173,
+    1.437206,
+    1.437227,
+    1.484058,
+    1.484095,
+    1.484116,
+    1.530874,
+    1.530907,
+    1.530928,
+    1.577751,
+    1.577784,
+    1.577805,
+    1.630528,
+    1.671469,
+    1.671501,
+    1.718404,
+    1.718436,
+    1.718457,
+    1.765301,
+    1.765334,
+    1.765358,
+    1.812111,
+    1.812144,
+    1.812165,
+    1.862007,
+    1.910093,
+    1.910124,
+    1.958636,
+    1.958673,
+    1.958695,
+    2.005549,
+    2.005587,
+    2.005607,
+    2.054647,
+    2.054684,
+    2.054705,
+    2.101565,
+    2.101597,
+    2.101617,
+    2.154926,
+    2.198408,
+    2.19844,
+    2.245341,
+    2.245374,
+    2.245394,
+    2.295115,
+    2.295151,
+    2.295172,
+    2.341944,
+    2.341977,
+    2.341998,
+    2.395164,
+    2.395202,
+    2.395222,
+    2.446059,
+    2.490738,
+    2.490774,
+    2.537675,
+    2.537708,
+    2.537728,
+    2.584452,
+    2.584483,
+    2.584503,
+    2.631415,
+    2.631449,
+    2.631469,
+    2.67824,
+    2.678274,
+    2.678295,
+    2.734413,
+    2.787595,
+    2.787626,
+    2.834444,
+    2.834476,
+    2.834497,
+    2.88142,
+    2.881459,
+    2.881481,
+    2.928241,
+    2.928278,
+    2.928299,
+    2.976853,
+    2.976897,
+    2.976918,
+    3.028626,
+    3.028661,
+    3.028682,
+    3.079146,
+    3.12243,
+    3.122463,
+    3.169247,
+    3.169273,
+    3.169286,
+    3.218831,
+    3.218864,
+    3.218885,
+    3.273117
+   ],
+   "text": "1\n2\n3\n4\n5\n6\n7\n8\n9\n10\n11\n12\n13\n14\n15\n16\n17\n18\n19\n20\n21\n22\n23\n24\n25\n26\n27\n28\n29\n30\n31\n32\n33\n34\n35\n36\n37\n38\n39\n40\n41\n42\n43\n44\n45\n46\n47\n48\n49\n50\n51\n52\n53\n54\n55\n56\n57\n58\n59\n60",
+   "seed": 1,
+   "counter_deltas": {
+    "api_completion_tokens": 170,
+    "api_finish_length": 0,
+    "api_finish_stop": 1,
+    "api_prompt_tokens": 23,
+    "api_spec_kept": 113,
+    "bench_mode_adaptive": 0,
+    "bench_mode_fixed": 1,
+    "bench_mode_normal": 0,
+    "spec_cycles": 57,
+    "spec_fallback": 0,
+    "spec_gpu_draft_ms": 264,
+    "spec_gpu_verify_ms": 2984,
+    "spec_k_down": 0,
+    "spec_k_revert": 0,
+    "spec_k_up": 0,
+    "spec_proposed": 114
+   },
+   "stats_after": {
+    "ts": 4186.47,
+    "metrics": {
+     "api_completion_tokens": {
+      "count": 9903
+     },
+     "api_decode_seconds": {
+      "count": 130,
+      "mean": 2.29592,
+      "min": 0.000111093,
+      "max": 6.65472,
+      "p50": 1.34368,
+      "p95": 6.62964
+     },
+     "api_finish_length": {
+      "count": 9
+     },
+     "api_finish_stop": {
+      "count": 121
+     },
+     "api_prompt_tokens": {
+      "count": 24749
+     },
+     "api_spec_kept": {
+      "count": 3331
+     },
+     "api_token_gap_seconds": {
+      "count": 9773,
+      "mean": 0.0302662,
+      "min": 8.7187e-06,
+      "max": 0.0814959,
+      "p50": 0.0389821,
+      "p95": 0.0593729
+     },
+     "api_tokens_per_second": {
+      "count": 130,
+      "mean": 390.73,
+      "min": 21.3065,
+      "max": 9001.43,
+      "p50": 35.0271,
+      "p95": 2343.83
+     },
+     "bench_mode_adaptive": {
+      "count": 43
+     },
+     "bench_mode_fixed": {
+      "count": 44
+     },
+     "bench_mode_normal": {
+      "count": 43
+     },
+     "spec_acceptance_rate": {
+      "count": 81,
+      "mean": 0.790436,
+      "min": 0,
+      "max": 1,
+      "p50": 0.8,
+      "p95": 1
+     },
+     "spec_accepted_prefix": {
+      "count": 2615,
+      "mean": 1.2738,
+      "min": 0,
+      "max": 3,
+      "p50": 2,
+      "p95": 2
+     },
+     "spec_cycles": {
+      "count": 2615
+     },
+     "spec_draft_seconds": {
+      "count": 2615,
+      "mean": 0.00424827,
+      "min": 0.00218034,
+      "max": 0.0265178,
+      "p50": 0.00462348,
+      "p95": 0.00529023
+     },
+     "spec_fallback": {
+      "count": 5
+     },
+     "spec_gpu_draft_ms": {
+      "count": 10365
+     },
+     "spec_gpu_verify_ms": {
+      "count": 129170
+     },
+     "spec_k_down": {
+      "count": 6
+     },
+     "spec_k_effective": {
+      "count": 2615,
+      "mean": 1.4501,
+      "min": 0,
+      "max": 3,
+      "p50": 2,
+      "p95": 2
+     },
+     "spec_k_requested": {
+      "count": 2615,
+      "mean": 1.84092,
+      "min": 1,
+      "max": 3,
+      "p50": 2,
+      "p95": 2
+     },
+     "spec_k_revert": {
+      "count": 10
+     },
+     "spec_k_up": {
+      "count": 21
+     },
+     "spec_proposed": {
+      "count": 3792
+     },
+     "spec_step_seconds": {
+      "count": 2615,
+      "mean": 0.0544933,
+      "min": 0.041,
+      "max": 0.081,
+      "p50": 0.058,
+      "p95": 0.06
+     },
+     "spec_verify_seconds": {
+      "count": 2615,
+      "mean": 0.0501924,
+      "min": 0.0401585,
+      "max": 0.0686498,
+      "p50": 0.0531938,
+      "p95": 0.0545275
+     }
+    }
+   },
+   "stats_window": "session totals and last 512 samples; may include prior runs",
+   "finish_reason": "stop",
+   "error": null,
+   "exact_tokens": true,
+   "mode": "fixed",
+   "round": 0
+  },
+  {
+   "scenario": "repetitive",
+   "wall": 3.624,
+   "ttft": 0.422,
+   "tokens": 170,
+   "tokens_per_second": 46.91,
+   "inter_event_p50": 0.0,
+   "inter_event_p95": 57.1,
+   "event_offsets_seconds": [
+    0.0,
+    2.4e-05,
+    0.053242,
+    0.108522,
+    0.162697,
+    0.16273,
+    0.162751,
+    0.218133,
+    0.218165,
+    0.218187,
+    0.218206,
+    0.267981,
+    0.268013,
+    0.268034,
+    0.268053,
+    0.334013,
+    0.388097,
+    0.38813,
+    0.388151,
+    0.434592,
+    0.434628,
+    0.434649,
+    0.434668,
+    0.482728,
+    0.536895,
+    0.536927,
+    0.536949,
+    0.600654,
+    0.600686,
+    0.600708,
+    0.600728,
+    0.656234,
+    0.656266,
+    0.656288,
+    0.656307,
+    0.703441,
+    0.750061,
+    0.750094,
+    0.750116,
+    0.796342,
+    0.796373,
+    0.796396,
+    0.796415,
+    0.850454,
+    0.891236,
+    0.891267,
+    0.891288,
+    0.938046,
+    0.938077,
+    0.938098,
+    0.938117,
+    0.998631,
+    1.054069,
+    1.054105,
+    1.054126,
+    1.102982,
+    1.103002,
+    1.103013,
+    1.103023,
+    1.148779,
+    1.148797,
+    1.148808,
+    1.148819,
+    1.220217,
+    1.276665,
+    1.276691,
+    1.276702,
+    1.323613,
+    1.323632,
+    1.323642,
+    1.323653,
+    1.370042,
+    1.37006,
+    1.37007,
+    1.37008,
+    1.443496,
+    1.494866,
+    1.494887,
+    1.494897,
+    1.540804,
+    1.540824,
+    1.540835,
+    1.540844,
+    1.593332,
+    1.639185,
+    1.639205,
+    1.639216,
+    1.687367,
+    1.687387,
+    1.687398,
+    1.687408,
+    1.743422,
+    1.788097,
+    1.788132,
+    1.788153,
+    1.837924,
+    1.837955,
+    1.837976,
+    1.837995,
+    1.893411,
+    1.947341,
+    1.947373,
+    1.947393,
+    1.994163,
+    1.994197,
+    1.994218,
+    1.994237,
+    2.043556,
+    2.089442,
+    2.089478,
+    2.0895,
+    2.136275,
+    2.136307,
+    2.136328,
+    2.136348,
+    2.193416,
+    2.235047,
+    2.235078,
+    2.235099,
+    2.281964,
+    2.281995,
+    2.282016,
+    2.282035,
+    2.343475,
+    2.391057,
+    2.391089,
+    2.391111,
+    2.438027,
+    2.438063,
+    2.438099,
+    2.438182,
+    2.492465,
+    2.533072,
+    2.533106,
+    2.533128,
+    2.590762,
+    2.590798,
+    2.590821,
+    2.59084,
+    2.64255,
+    2.6909,
+    2.690932,
+    2.690953,
+    2.744323,
+    2.744358,
+    2.744381,
+    2.744402,
+    2.792498,
+    2.847417,
+    2.847453,
+    2.847474,
+    2.894214,
+    2.894246,
+    2.894267,
+    2.894286,
+    2.941104,
+    2.941135,
+    2.941155,
+    2.941175,
+    3.013499,
+    3.05402,
+    3.054054,
+    3.054075,
+    3.10491,
+    3.104947,
+    3.104967,
+    3.104987,
+    3.155104,
+    3.201917,
+    3.201948
+   ],
+   "text": "1\n2\n3\n4\n5\n6\n7\n8\n9\n10\n11\n12\n13\n14\n15\n16\n17\n18\n19\n20\n21\n22\n23\n24\n25\n26\n27\n28\n29\n30\n31\n32\n33\n34\n35\n36\n37\n38\n39\n40\n41\n42\n43\n44\n45\n46\n47\n48\n49\n50\n51\n52\n53\n54\n55\n56\n57\n58\n59\n60",
+   "seed": 1,
+   "counter_deltas": {
+    "api_completion_tokens": 170,
+    "api_finish_length": 0,
+    "api_finish_stop": 1,
+    "api_prompt_tokens": 23,
+    "api_spec_kept": 126,
+    "bench_mode_adaptive": 1,
+    "bench_mode_fixed": 0,
+    "bench_mode_normal": 0,
+    "spec_cycles": 42,
+    "spec_fallback": 0,
+    "spec_gpu_draft_ms": 301,
+    "spec_gpu_verify_ms": 2775,
+    "spec_k_down": 0,
+    "spec_k_revert": 0,
+    "spec_k_up": 0,
+    "spec_proposed": 126
+   },
+   "stats_after": {
+    "ts": 4190.442,
+    "metrics": {
+     "api_completion_tokens": {
+      "count": 10073
+     },
+     "api_decode_seconds": {
+      "count": 131,
+      "mean": 2.3029,
+      "min": 0.000111093,
+      "max": 6.65472,
+      "p50": 1.3726,
+      "p95": 6.62964
+     },
+     "api_finish_length": {
+      "count": 9
+     },
+     "api_finish_stop": {
+      "count": 122
+     },
+     "api_prompt_tokens": {
+      "count": 24772
+     },
+     "api_spec_kept": {
+      "count": 3457
+     },
+     "api_token_gap_seconds": {
+      "count": 9942,
+      "mean": 0.0300746,
+      "min": 8.70866e-06,
+      "max": 0.0814959,
+      "p50": 6.16977e-05,
+      "p95": 0.0744706
+     },
+     "api_tokens_per_second": {
+      "count": 131,
+      "mean": 388.152,
+      "min": 21.3065,
+      "max": 9001.43,
+      "p50": 35.0693,
+      "p95": 2343.83
+     },
+     "bench_mode_adaptive": {
+      "count": 44
+     },
+     "bench_mode_fixed": {
+      "count": 44
+     },
+     "bench_mode_normal": {
+      "count": 43
+     },
+     "spec_acceptance_rate": {
+      "count": 82,
+      "mean": 0.792992,
+      "min": 0,
+      "max": 1,
+      "p50": 0.8,
+      "p95": 1
+     },
+     "spec_accepted_prefix": {
+      "count": 2657,
+      "mean": 1.30109,
+      "min": 0,
+      "max": 3,
+      "p50": 2,
+      "p95": 3
+     },
+     "spec_cycles": {
+      "count": 2657
+     },
+     "spec_draft_seconds": {
+      "count": 2657,
+      "mean": 0.00429632,
+      "min": 0.00218034,
+      "max": 0.0265178,
+      "p50": 0.00462784,
+      "p95": 0.00718708
+     },
+     "spec_fallback": {
+      "count": 5
+     },
+     "spec_gpu_draft_ms": {
+      "count": 10666
+     },
+     "spec_gpu_verify_ms": {
+      "count": 131945
+     },
+     "spec_k_down": {
+      "count": 6
+     },
+     "spec_k_effective": {
+      "count": 2657,
+      "mean": 1.4746,
+      "min": 0,
+      "max": 3,
+      "p50": 2,
+      "p95": 3
+     },
+     "spec_k_requested": {
+      "count": 2657,
+      "mean": 1.85924,
+      "min": 1,
+      "max": 3,
+      "p50": 2,
+      "p95": 3
+     },
+     "spec_k_revert": {
+      "count": 10
+     },
+     "spec_k_up": {
+      "count": 21
+     },
+     "spec_proposed": {
+      "count": 3918
+     },
+     "spec_step_seconds": {
+      "count": 2657,
+      "mean": 0.0548058,
+      "min": 0.041,
+      "max": 0.081,
+      "p50": 0.058,
+      "p95": 0.074
+     },
+     "spec_verify_seconds": {
+      "count": 2657,
+      "mean": 0.0504584,
+      "min": 0.0401585,
+      "max": 0.0686498,
+      "p50": 0.0532858,
+      "p95": 0.0672276
+     }
+    }
+   },
+   "stats_window": "session totals and last 512 samples; may include prior runs",
+   "finish_reason": "stop",
+   "error": null,
+   "exact_tokens": true,
+   "mode": "adaptive",
+   "round": 0
+  },
+  {
+   "scenario": "repetitive",
+   "wall": 7.027,
+   "ttft": 0.403,
+   "tokens": 170,
+   "tokens_per_second": 24.19,
+   "inter_event_p50": 46.9,
+   "inter_event_p95": 57.6,
+   "event_offsets_seconds": [
+    0.0,
+    2.6e-05,
+    0.043671,
+    0.094412,
+    0.141297,
+    0.187947,
+    0.240048,
+    0.240081,
+    0.285416,
+    0.331295,
+    0.373802,
+    0.424454,
+    0.471448,
+    0.471481,
+    0.531255,
+    0.578088,
+    0.629681,
+    0.629719,
+    0.676402,
+    0.725058,
+    0.773038,
+    0.819895,
+    0.819927,
+    0.874955,
+    0.921769,
+    0.96865,
+    1.015637,
+    1.015672,
+    1.062382,
+    1.120992,
+    1.167267,
+    1.214036,
+    1.214068,
+    1.278187,
+    1.329419,
+    1.329452,
+    1.3895,
+    1.434913,
+    1.481816,
+    1.481848,
+    1.532534,
+    1.579339,
+    1.626273,
+    1.673265,
+    1.72006,
+    1.720091,
+    1.769202,
+    1.833544,
+    1.833577,
+    1.880411,
+    1.927241,
+    1.97414,
+    2.025274,
+    2.072164,
+    2.072196,
+    2.132838,
+    2.188541,
+    2.188574,
+    2.234756,
+    2.28332,
+    2.325245,
+    2.373591,
+    2.421862,
+    2.421894,
+    2.462911,
+    2.509796,
+    2.556704,
+    2.603487,
+    2.650428,
+    2.697268,
+    2.6973,
+    2.744127,
+    2.790953,
+    2.83783,
+    2.892222,
+    2.892254,
+    2.937028,
+    2.977879,
+    3.029781,
+    3.076545,
+    3.12876,
+    3.128793,
+    3.171493,
+    3.217664,
+    3.264661,
+    3.32039,
+    3.320424,
+    3.375686,
+    3.422437,
+    3.465368,
+    3.514753,
+    3.514785,
+    3.561577,
+    3.608436,
+    3.655408,
+    3.70216,
+    3.749056,
+    3.749088,
+    3.796011,
+    3.842786,
+    3.891119,
+    3.940917,
+    3.940949,
+    3.990782,
+    4.054355,
+    4.106264,
+    4.106297,
+    4.156459,
+    4.200358,
+    4.251612,
+    4.251646,
+    4.306283,
+    4.366785,
+    4.415411,
+    4.415446,
+    4.457655,
+    4.511823,
+    4.558599,
+    4.605585,
+    4.605607,
+    4.652465,
+    4.699295,
+    4.746189,
+    4.793026,
+    4.839919,
+    4.839953,
+    4.891396,
+    4.940364,
+    4.99345,
+    5.043608,
+    5.043643,
+    5.092976,
+    5.139806,
+    5.190621,
+    5.190655,
+    5.238503,
+    5.280855,
+    5.330862,
+    5.382564,
+    5.44017,
+    5.440204,
+    5.489261,
+    5.529531,
+    5.576365,
+    5.576398,
+    5.62326,
+    5.673697,
+    5.721068,
+    5.767817,
+    5.814779,
+    5.814812,
+    5.863083,
+    5.909976,
+    5.956893,
+    6.009094,
+    6.009131,
+    6.057213,
+    6.104119,
+    6.152136,
+    6.198918,
+    6.246824,
+    6.246857,
+    6.303918,
+    6.350826,
+    6.39192,
+    6.438839,
+    6.438872,
+    6.485698,
+    6.532043,
+    6.576447
+   ],
+   "text": "1\n2\n3\n4\n5\n6\n7\n8\n9\n10\n11\n12\n13\n14\n15\n16\n17\n18\n19\n20\n21\n22\n23\n24\n25\n26\n27\n28\n29\n30\n31\n32\n33\n34\n35\n36\n37\n38\n39\n40\n41\n42\n43\n44\n45\n46\n47\n48\n49\n50\n51\n52\n53\n54\n55\n56\n57\n58\n59\n60",
+   "seed": 1,
+   "counter_deltas": {
+    "api_completion_tokens": 170,
+    "api_finish_length": 0,
+    "api_finish_stop": 1,
+    "api_prompt_tokens": 23,
+    "api_spec_kept": 0,
+    "bench_mode_adaptive": 0,
+    "bench_mode_fixed": 0,
+    "bench_mode_normal": 1,
+    "spec_cycles": 0,
+    "spec_fallback": 0,
+    "spec_gpu_draft_ms": 0,
+    "spec_gpu_verify_ms": 0,
+    "spec_k_down": 0,
+    "spec_k_revert": 0,
+    "spec_k_up": 0,
+    "spec_proposed": 0
+   },
+   "stats_after": {
+    "ts": 4197.861,
+    "metrics": {
+     "api_completion_tokens": {
+      "count": 10243
+     },
+     "api_decode_seconds": {
+      "count": 132,
+      "mean": 2.33573,
+      "min": 0.000111093,
+      "max": 6.65472,
+      "p50": 1.3726,
+      "p95": 6.63082
+     },
+     "api_finish_length": {
+      "count": 9
+     },
+     "api_finish_stop": {
+      "count": 123
+     },
+     "api_prompt_tokens": {
+      "count": 24795
+     },
+     "api_spec_kept": {
+      "count": 3457
+     },
+     "api_token_gap_seconds": {
+      "count": 10111,
+      "mean": 0.0302245,
+      "min": 8.70866e-06,
+      "max": 0.0814959,
+      "p50": 0.0389506,
+      "p95": 0.0742093
+     },
+     "api_tokens_per_second": {
+      "count": 132,
+      "mean": 385.405,
+      "min": 21.3065,
+      "max": 9001.43,
+      "p50": 35.0271,
+      "p95": 2343.83
+     },
+     "bench_mode_adaptive": {
+      "count": 44
+     },
+     "bench_mode_fixed": {
+      "count": 44
+     },
+     "bench_mode_normal": {
+      "count": 44
+     },
+     "spec_acceptance_rate": {
+      "count": 82,
+      "mean": 0.792992,
+      "min": 0,
+      "max": 1,
+      "p50": 0.8,
+      "p95": 1
+     },
+     "spec_accepted_prefix": {
+      "count": 2657,
+      "mean": 1.30109,
+      "min": 0,
+      "max": 3,
+      "p50": 2,
+      "p95": 3
+     },
+     "spec_cycles": {
+      "count": 2657
+     },
+     "spec_draft_seconds": {
+      "count": 2657,
+      "mean": 0.00429632,
+      "min": 0.00218034,
+      "max": 0.0265178,
+      "p50": 0.00462784,
+      "p95": 0.00718708
+     },
+     "spec_fallback": {
+      "count": 5
+     },
+     "spec_gpu_draft_ms": {
+      "count": 10666
+     },
+     "spec_gpu_verify_ms": {
+      "count": 131945
+     },
+     "spec_k_down": {
+      "count": 6
+     },
+     "spec_k_effective": {
+      "count": 2657,
+      "mean": 1.4746,
+      "min": 0,
+      "max": 3,
+      "p50": 2,
+      "p95": 3
+     },
+     "spec_k_requested": {
+      "count": 2657,
+      "mean": 1.85924,
+      "min": 1,
+      "max": 3,
+      "p50": 2,
+      "p95": 3
+     },
+     "spec_k_revert": {
+      "count": 10
+     },
+     "spec_k_up": {
+      "count": 21
+     },
+     "spec_proposed": {
+      "count": 3918
+     },
+     "spec_step_seconds": {
+      "count": 2657,
+      "mean": 0.0548058,
+      "min": 0.041,
+      "max": 0.081,
+      "p50": 0.058,
+      "p95": 0.074
+     },
+     "spec_verify_seconds": {
+      "count": 2657,
+      "mean": 0.0504584,
+      "min": 0.0401585,
+      "max": 0.0686498,
+      "p50": 0.0532858,
+      "p95": 0.0672276
+     }
+    }
+   },
+   "stats_window": "session totals and last 512 samples; may include prior runs",
+   "finish_reason": "stop",
+   "error": null,
+   "exact_tokens": true,
+   "mode": "normal",
+   "round": 0
+  },
+  {
+   "scenario": "unpredictable",
+   "wall": 3.4,
+   "ttft": 0.375,
+   "tokens": 96,
+   "tokens_per_second": 28.24,
+   "inter_event_p50": 46.8,
+   "inter_event_p95": 56.2,
+   "event_offsets_seconds": [
+    0.0,
+    0.050617,
+    0.050649,
+    0.05067,
+    0.050689,
+    0.104863,
+    0.153644,
+    0.200541,
+    0.255402,
+    0.255438,
+    0.302295,
+    0.349085,
+    0.395999,
+    0.442892,
+    0.489306,
+    0.537492,
+    0.584459,
+    0.584493,
+    0.63123,
+    0.678102,
+    0.725008,
+    0.773295,
+    0.773332,
+    0.773352,
+    0.820125,
+    0.820157,
+    0.866936,
+    0.919006,
+    0.965857,
+    0.965888,
+    1.023465,
+    1.023496,
+    1.07725,
+    1.124173,
+    1.124204,
+    1.171002,
+    1.171033,
+    1.217857,
+    1.21789,
+    1.271875,
+    1.322237,
+    1.322273,
+    1.322294,
+    1.37798,
+    1.444434,
+    1.444467,
+    1.444488,
+    1.444507,
+    1.444526,
+    1.491169,
+    1.53805,
+    1.585003,
+    1.631824,
+    1.678806,
+    1.735052,
+    1.784309,
+    1.784344,
+    1.838974,
+    1.83901,
+    1.83903,
+    1.903905,
+    1.951217,
+    1.951249,
+    2.004341,
+    2.061853,
+    2.106344,
+    2.153232,
+    2.204233,
+    2.204266,
+    2.204289,
+    2.251157,
+    2.251189,
+    2.25121,
+    2.306774,
+    2.355001,
+    2.403867,
+    2.450737,
+    2.496183,
+    2.496215,
+    2.543085,
+    2.590011,
+    2.590042,
+    2.590064,
+    2.636877,
+    2.685738,
+    2.732666,
+    2.732686,
+    2.732696,
+    2.784725,
+    2.8346,
+    2.888286,
+    2.888323,
+    2.888343,
+    2.938699,
+    2.938731,
+    2.981066
+   ],
+   "text": "1. The ancient stone masonry of the cathedral's transept stands silent against the bustling modern traffic below.\n2. My cat is currently attempting to squeeze into a cardboard box that is far too small for its body.\n3. The algorithm recently recommended a documentary about the history of chocolate to someone who had only ever watched cooking shows.\n4. Raindrops tap a rhythmic drumbeat against the windowpane just as the streetlights flicker on in the dusk.",
+   "seed": 1,
+   "counter_deltas": {
+    "api_completion_tokens": 96,
+    "api_finish_length": 0,
+    "api_finish_stop": 1,
+    "api_prompt_tokens": 20,
+    "api_spec_kept": 35,
+    "bench_mode_adaptive": 0,
+    "bench_mode_fixed": 1,
+    "bench_mode_normal": 0,
+    "spec_cycles": 61,
+    "spec_fallback": 0,
+    "spec_gpu_draft_ms": 219,
+    "spec_gpu_verify_ms": 2754,
+    "spec_k_down": 0,
+    "spec_k_revert": 0,
+    "spec_k_up": 0,
+    "spec_proposed": 49
+   },
+   "stats_after": {
+    "ts": 4201.619,
+    "metrics": {
+     "api_completion_tokens": {
+      "count": 10339
+     },
+     "api_decode_seconds": {
+      "count": 133,
+      "mean": 2.34097,
+      "min": 0.000111093,
+      "max": 6.65472,
+      "p50": 1.83759,
+      "p95": 6.63082
+     },
+     "api_finish_length": {
+      "count": 9
+     },
+     "api_finish_stop": {
+      "count": 124
+     },
+     "api_prompt_tokens": {
+      "count": 24815
+     },
+     "api_spec_kept": {
+      "count": 3492
+     },
+     "api_token_gap_seconds": {
+      "count": 10206,
+      "mean": 0.0302402,
+      "min": 8.70866e-06,
+      "max": 0.0814959,
+      "p50": 0.0389743,
+      "p95": 0.0742093
+     },
+     "api_tokens_per_second": {
+      "count": 133,
+      "mean": 382.746,
+      "min": 21.3065,
+      "max": 9001.43,
+      "p50": 35.0271,
+      "p95": 2343.83
+     },
+     "bench_mode_adaptive": {
+      "count": 44
+     },
+     "bench_mode_fixed": {
+      "count": 45
+     },
+     "bench_mode_normal": {
+      "count": 44
+     },
+     "spec_acceptance_rate": {
+      "count": 83,
+      "mean": 0.792044,
+      "min": 0,
+      "max": 1,
+      "p50": 0.8,
+      "p95": 1
+     },
+     "spec_accepted_prefix": {
+      "count": 2718,
+      "mean": 1.28477,
+      "min": 0,
+      "max": 3,
+      "p50": 2,
+      "p95": 3
+     },
+     "spec_cycles": {
+      "count": 2718
+     },
+     "spec_draft_seconds": {
+      "count": 2718,
+      "mean": 0.00428287,
+      "min": 0.00218034,
+      "max": 0.0265178,
+      "p50": 0.00462198,
+      "p95": 0.00718708
+     },
+     "spec_fallback": {
+      "count": 5
+     },
+     "spec_gpu_draft_ms": {
+      "count": 10885
+     },
+     "spec_gpu_verify_ms": {
+      "count": 134699
+     },
+     "spec_k_down": {
+      "count": 6
+     },
+     "spec_k_effective": {
+      "count": 2718,
+      "mean": 1.45953,
+      "min": 0,
+      "max": 3,
+      "p50": 2,
+      "p95": 3
+     },
+     "spec_k_requested": {
+      "count": 2718,
+      "mean": 1.8624,
+      "min": 1,
+      "max": 3,
+      "p50": 2,
+      "p95": 3
+     },
+     "spec_k_revert": {
+      "count": 10
+     },
+     "spec_k_up": {
+      "count": 21
+     },
+     "spec_proposed": {
+      "count": 3967
+     },
+     "spec_step_seconds": {
+      "count": 2718,
+      "mean": 0.0546906,
+      "min": 0.041,
+      "max": 0.081,
+      "p50": 0.058,
+      "p95": 0.074
+     },
+     "spec_verify_seconds": {
+      "count": 2718,
+      "mean": 0.0503557,
+      "min": 0.0401585,
+      "max": 0.0686498,
+      "p50": 0.0532522,
+      "p95": 0.0672276
+     }
+    }
+   },
+   "stats_window": "session totals and last 512 samples; may include prior runs",
+   "finish_reason": "stop",
+   "error": null,
+   "exact_tokens": true,
+   "mode": "fixed",
+   "round": 0
+  },
+  {
+   "scenario": "unpredictable",
+   "wall": 4.485,
+   "ttft": 0.379,
+   "tokens": 102,
+   "tokens_per_second": 22.74,
+   "inter_event_p50": 46.9,
+   "inter_event_p95": 59.2,
+   "event_offsets_seconds": [
+    0.0,
+    2.4e-05,
+    0.048103,
+    0.094986,
+    0.154069,
+    0.212745,
+    0.260112,
+    0.321318,
+    0.321351,
+    0.373401,
+    0.373437,
+    0.37346,
+    0.414951,
+    0.461934,
+    0.461968,
+    0.508733,
+    0.55167,
+    0.598552,
+    0.645454,
+    0.68882,
+    0.752296,
+    0.801055,
+    0.847984,
+    0.904085,
+    0.951029,
+    0.951062,
+    0.951083,
+    0.951102,
+    0.997946,
+    1.044692,
+    1.103866,
+    1.150705,
+    1.150737,
+    1.197577,
+    1.258651,
+    1.305503,
+    1.305535,
+    1.354867,
+    1.39938,
+    1.453661,
+    1.500452,
+    1.547338,
+    1.595239,
+    1.642422,
+    1.689304,
+    1.736239,
+    1.736271,
+    1.805393,
+    1.864115,
+    1.864148,
+    1.911093,
+    1.957981,
+    2.004875,
+    2.051724,
+    2.05176,
+    2.098527,
+    2.145521,
+    2.204561,
+    2.251482,
+    2.251513,
+    2.301208,
+    2.356327,
+    2.403086,
+    2.450018,
+    2.496895,
+    2.543652,
+    2.599053,
+    2.599087,
+    2.645916,
+    2.692812,
+    2.739607,
+    2.788563,
+    2.842397,
+    2.89075,
+    2.890783,
+    2.937634,
+    2.989945,
+    3.03669,
+    3.083709,
+    3.1305,
+    3.177486,
+    3.177517,
+    3.228533,
+    3.27546,
+    3.322353,
+    3.375073,
+    3.417688,
+    3.464474,
+    3.511369,
+    3.558316,
+    3.606596,
+    3.653342,
+    3.700285,
+    3.70032,
+    3.749119,
+    3.800522,
+    3.847302,
+    3.908805,
+    3.955509,
+    4.002431,
+    4.05429,
+    4.105668
+   ],
+   "text": "1. The old lighthouse at the end of the cliff has been repainted bright blue to warn away the shipping traffic.\n2. My cat is currently stuck asleep on top of the microwave, ignoring the fact that dinner is about to pop.\n3. Ancient stone carvings in the desert temple tell stories of kings who vanished without leaving any clues behind.\n4. The recipe calls for exactly four spoons of cayenne pepper, which makes the spaghetti sauce taste slightly like a volcano eruption.",
+   "seed": 1,
+   "counter_deltas": {
+    "api_completion_tokens": 102,
+    "api_finish_length": 0,
+    "api_finish_stop": 1,
+    "api_prompt_tokens": 20,
+    "api_spec_kept": 8,
+    "bench_mode_adaptive": 1,
+    "bench_mode_fixed": 0,
+    "bench_mode_normal": 0,
+    "spec_cycles": 24,
+    "spec_fallback": 1,
+    "spec_gpu_draft_ms": 92,
+    "spec_gpu_verify_ms": 1075,
+    "spec_k_down": 0,
+    "spec_k_revert": 0,
+    "spec_k_up": 0,
+    "spec_proposed": 17
+   },
+   "stats_after": {
+    "ts": 4206.49,
+    "metrics": {
+     "api_completion_tokens": {
+      "count": 10441
+     },
+     "api_decode_seconds": {
+      "count": 134,
+      "mean": 2.35442,
+      "min": 0.000111093,
+      "max": 6.65472,
+      "p50": 1.83759,
+      "p95": 6.63082
+     },
+     "api_finish_length": {
+      "count": 9
+     },
+     "api_finish_stop": {
+      "count": 125
+     },
+     "api_prompt_tokens": {
+      "count": 24835
+     },
+     "api_spec_kept": {
+      "count": 3500
+     },
+     "api_token_gap_seconds": {
+      "count": 10307,
+      "mean": 0.0303421,
+      "min": 8.70866e-06,
+      "max": 0.0814959,
+      "p50": 0.0390033,
+      "p95": 0.0738431
+     },
+     "api_tokens_per_second": {
+      "count": 134,
+      "mean": 380.073,
+      "min": 21.3065,
+      "max": 9001.43,
+      "p50": 33.6229,
+      "p95": 2343.83
+     },
+     "bench_mode_adaptive": {
+      "count": 45
+     },
+     "bench_mode_fixed": {
+      "count": 45
+     },
+     "bench_mode_normal": {
+      "count": 44
+     },
+     "spec_acceptance_rate": {
+      "count": 84,
+      "mean": 0.788217,
+      "min": 0,
+      "max": 1,
+      "p50": 0.789474,
+      "p95": 1
+     },
+     "spec_accepted_prefix": {
+      "count": 2742,
+      "mean": 1.27644,
+      "min": 0,
+      "max": 3,
+      "p50": 2,
+      "p95": 3
+     },
+     "spec_cycles": {
+      "count": 2742
+     },
+     "spec_draft_seconds": {
+      "count": 2742,
+      "mean": 0.00428021,
+      "min": 0.00218034,
+      "max": 0.0265178,
+      "p50": 0.00462367,
+      "p95": 0.00718708
+     },
+     "spec_fallback": {
+      "count": 6
+     },
+     "spec_gpu_draft_ms": {
+      "count": 10977
+     },
+     "spec_gpu_verify_ms": {
+      "count": 135774
+     },
+     "spec_k_down": {
+      "count": 6
+     },
+     "spec_k_effective": {
+      "count": 2742,
+      "mean": 1.45295,
+      "min": 0,
+      "max": 3,
+      "p50": 2,
+      "p95": 3
+     },
+     "spec_k_requested": {
+      "count": 2742,
+      "mean": 1.87236,
+      "min": 1,
+      "max": 3,
+      "p50": 2,
+      "p95": 3
+     },
+     "spec_k_revert": {
+      "count": 10
+     },
+     "spec_k_up": {
+      "count": 21
+     },
+     "spec_proposed": {
+      "count": 3984
+     },
+     "spec_step_seconds": {
+      "count": 2742,
+      "mean": 0.0546455,
+      "min": 0.041,
+      "max": 0.081,
+      "p50": 0.058,
+      "p95": 0.074
+     },
+     "spec_verify_seconds": {
+      "count": 2742,
+      "mean": 0.050313,
+      "min": 0.0401585,
+      "max": 0.0686498,
+      "p50": 0.0532631,
+      "p95": 0.0672276
+     }
+    }
+   },
+   "stats_window": "session totals and last 512 samples; may include prior runs",
+   "finish_reason": "stop",
+   "error": null,
+   "exact_tokens": true,
+   "mode": "adaptive",
+   "round": 0
+  },
+  {
+   "scenario": "unpredictable",
+   "wall": 5.157,
+   "ttft": 0.359,
+   "tokens": 123,
+   "tokens_per_second": 23.85,
+   "inter_event_p50": 46.9,
+   "inter_event_p95": 55.7,
+   "event_offsets_seconds": [
+    0.0,
+    2.3e-05,
+    0.046761,
+    0.091978,
+    0.139857,
+    0.186796,
+    0.233497,
+    0.23353,
+    0.289393,
+    0.351509,
+    0.351543,
+    0.403861,
+    0.450687,
+    0.50208,
+    0.549628,
+    0.549647,
+    0.596512,
+    0.63884,
+    0.68702,
+    0.727589,
+    0.77452,
+    0.815596,
+    0.862539,
+    0.862571,
+    0.90941,
+    0.956222,
+    1.010539,
+    1.05754,
+    1.057571,
+    1.103815,
+    1.156063,
+    1.204978,
+    1.251864,
+    1.251896,
+    1.298762,
+    1.345541,
+    1.39511,
+    1.444784,
+    1.491664,
+    1.491695,
+    1.538567,
+    1.58547,
+    1.636369,
+    1.684808,
+    1.684831,
+    1.736865,
+    1.781266,
+    1.828176,
+    1.875023,
+    1.921988,
+    1.92202,
+    1.968782,
+    2.015652,
+    2.062592,
+    2.109387,
+    2.156311,
+    2.156342,
+    2.204861,
+    2.255476,
+    2.302225,
+    2.349068,
+    2.349099,
+    2.396022,
+    2.442791,
+    2.489683,
+    2.536647,
+    2.58358,
+    2.583612,
+    2.630333,
+    2.677228,
+    2.725712,
+    2.772278,
+    2.819213,
+    2.819247,
+    2.866044,
+    2.918279,
+    2.965066,
+    3.02123,
+    3.021264,
+    3.067948,
+    3.113706,
+    3.160636,
+    3.20448,
+    3.258803,
+    3.258821,
+    3.304255,
+    3.357283,
+    3.405175,
+    3.452239,
+    3.452273,
+    3.49917,
+    3.547913,
+    3.594818,
+    3.650022,
+    3.650054,
+    3.705752,
+    3.754675,
+    3.803737,
+    3.803773,
+    3.853681,
+    3.900451,
+    3.957768,
+    3.9578,
+    4.012055,
+    4.058865,
+    4.105763,
+    4.147251,
+    4.203907,
+    4.20394,
+    4.259582,
+    4.30365,
+    4.352762,
+    4.352797,
+    4.406489,
+    4.45202,
+    4.510656,
+    4.51069,
+    4.551612,
+    4.606207,
+    4.653128,
+    4.700002,
+    4.700034,
+    4.750714
+   ],
+   "text": "1. The old oak tree in the park has grown so wide that four people can stand in a circle underneath its branches without touching each other.\n2. A bakery in downtown Tokyo is famous for selling bento boxes that are painted with traditional koi fish patterns using edible soybean paste.\n3. During a recent solar eclipse, a polar bear was spotted on an Antarctic ice floe simply admiring the darkened sky with genuine curiosity.\n4. If you listen closely to the hum of an electric scooter at midnight, it sounds remarkably similar to the way a cello string is played very softly.",
+   "seed": 1,
+   "counter_deltas": {
+    "api_completion_tokens": 123,
+    "api_finish_length": 0,
+    "api_finish_stop": 1,
+    "api_prompt_tokens": 20,
+    "api_spec_kept": 0,
+    "bench_mode_adaptive": 0,
+    "bench_mode_fixed": 0,
+    "bench_mode_normal": 1,
+    "spec_cycles": 0,
+    "spec_fallback": 0,
+    "spec_gpu_draft_ms": 0,
+    "spec_gpu_verify_ms": 0,
+    "spec_k_down": 0,
+    "spec_k_revert": 0,
+    "spec_k_up": 0,
+    "spec_proposed": 0
+   },
+   "stats_after": {
+    "ts": 4212.029,
+    "metrics": {
+     "api_completion_tokens": {
+      "count": 10564
+     },
+     "api_decode_seconds": {
+      "count": 135,
+      "mean": 2.37263,
+      "min": 0.000111093,
+      "max": 6.65472,
+      "p50": 1.83848,
+      "p95": 6.63082
+     },
+     "api_finish_length": {
+      "count": 9
+     },
+     "api_finish_stop": {
+      "count": 126
+     },
+     "api_prompt_tokens": {
+      "count": 24855
+     },
+     "api_spec_kept": {
+      "count": 3500
+     },
+     "api_token_gap_seconds": {
+      "count": 10429,
+      "mean": 0.0304449,
+      "min": 8.70866e-06,
+      "max": 0.0814959,
+      "p50": 0.0390125,
+      "p95": 0.0553776
+     },
+     "api_tokens_per_second": {
+      "count": 135,
+      "mean": 377.447,
+      "min": 21.3065,
+      "max": 9001.43,
+      "p50": 33.6229,
+      "p95": 2343.83
+     },
+     "bench_mode_adaptive": {
+      "count": 45
+     },
+     "bench_mode_fixed": {
+      "count": 45
+     },
+     "bench_mode_normal": {
+      "count": 45
+     },
+     "spec_acceptance_rate": {
+      "count": 84,
+      "mean": 0.788217,
+      "min": 0,
+      "max": 1,
+      "p50": 0.789474,
+      "p95": 1
+     },
+     "spec_accepted_prefix": {
+      "count": 2742,
+      "mean": 1.27644,
+      "min": 0,
+      "max": 3,
+      "p50": 2,
+      "p95": 3
+     },
+     "spec_cycles": {
+      "count": 2742
+     },
+     "spec_draft_seconds": {
+      "count": 2742,
+      "mean": 0.00428021,
+      "min": 0.00218034,
+      "max": 0.0265178,
+      "p50": 0.00462367,
+      "p95": 0.00718708
+     },
+     "spec_fallback": {
+      "count": 6
+     },
+     "spec_gpu_draft_ms": {
+      "count": 10977
+     },
+     "spec_gpu_verify_ms": {
+      "count": 135774
+     },
+     "spec_k_down": {
+      "count": 6
+     },
+     "spec_k_effective": {
+      "count": 2742,
+      "mean": 1.45295,
+      "min": 0,
+      "max": 3,
+      "p50": 2,
+      "p95": 3
+     },
+     "spec_k_requested": {
+      "count": 2742,
+      "mean": 1.87236,
+      "min": 1,
+      "max": 3,
+      "p50": 2,
+      "p95": 3
+     },
+     "spec_k_revert": {
+      "count": 10
+     },
+     "spec_k_up": {
+      "count": 21
+     },
+     "spec_proposed": {
+      "count": 3984
+     },
+     "spec_step_seconds": {
+      "count": 2742,
+      "mean": 0.0546455,
+      "min": 0.041,
+      "max": 0.081,
+      "p50": 0.058,
+      "p95": 0.074
+     },
+     "spec_verify_seconds": {
+      "count": 2742,
+      "mean": 0.050313,
+      "min": 0.0401585,
+      "max": 0.0686498,
+      "p50": 0.0532631,
+      "p95": 0.0672276
+     }
+    }
+   },
+   "stats_window": "session totals and last 512 samples; may include prior runs",
+   "finish_reason": "stop",
+   "error": null,
+   "exact_tokens": true,
+   "mode": "normal",
+   "round": 0
+  },
+  {
+   "scenario": "code",
+   "wall": 1.676,
+   "ttft": 0.512,
+   "tokens": 47,
+   "tokens_per_second": 28.05,
+   "inter_event_p50": 0.0,
+   "inter_event_p95": 58.5,
+   "event_offsets_seconds": [
+    0.0,
+    0.048277,
+    0.04831,
+    0.048331,
+    0.095175,
+    0.095209,
+    0.142057,
+    0.194985,
+    0.195017,
+    0.195039,
+    0.246006,
+    0.246042,
+    0.246063,
+    0.304587,
+    0.349708,
+    0.34974,
+    0.396556,
+    0.396589,
+    0.455456,
+    0.455488,
+    0.45551,
+    0.513226,
+    0.513259,
+    0.57282,
+    0.613836,
+    0.613868,
+    0.613889,
+    0.669834,
+    0.717849,
+    0.717881,
+    0.717902,
+    0.766041,
+    0.76606,
+    0.766071,
+    0.82247,
+    0.872227,
+    0.872259,
+    0.919152,
+    0.919186,
+    0.966042,
+    0.966074,
+    0.966095,
+    1.012848,
+    1.012879,
+    1.059774,
+    1.059808,
+    1.059829
+   ],
+   "text": "```python\ndef reverse_words(sentence: str) -> str:\n    words = sentence.split()\n    reversed_words = [word[::-1] for word in words]\n    return ' '.join(reversed_words)\n```",
+   "seed": 1,
+   "counter_deltas": {
+    "api_completion_tokens": 47,
+    "api_finish_length": 0,
+    "api_finish_stop": 1,
+    "api_prompt_tokens": 29,
+    "api_spec_kept": 27,
+    "bench_mode_adaptive": 0,
+    "bench_mode_fixed": 1,
+    "bench_mode_normal": 0,
+    "spec_cycles": 20,
+    "spec_fallback": 0,
+    "spec_gpu_draft_ms": 95,
+    "spec_gpu_verify_ms": 1037,
+    "spec_k_down": 0,
+    "spec_k_revert": 0,
+    "spec_k_up": 0,
+    "spec_proposed": 40
+   },
+   "stats_after": {
+    "ts": 4214.049,
+    "metrics": {
+     "api_completion_tokens": {
+      "count": 10611
+     },
+     "api_decode_seconds": {
+      "count": 136,
+      "mean": 2.36366,
+      "min": 0.000111093,
+      "max": 6.65472,
+      "p50": 1.83759,
+      "p95": 6.63082
+     },
+     "api_finish_length": {
+      "count": 9
+     },
+     "api_finish_stop": {
+      "count": 127
+     },
+     "api_prompt_tokens": {
+      "count": 24884
+     },
+     "api_spec_kept": {
+      "count": 3527
+     },
+     "api_token_gap_seconds": {
+      "count": 10475,
+      "mean": 0.0304164,
+      "min": 8.70866e-06,
+      "max": 0.0814959,
+      "p50": 0.0390129,
+      "p95": 0.0575552
+     },
+     "api_tokens_per_second": {
+      "count": 136,
+      "mean": 374.972,
+      "min": 21.3065,
+      "max": 9001.43,
+      "p50": 33.6229,
+      "p95": 2343.83
+     },
+     "bench_mode_adaptive": {
+      "count": 45
+     },
+     "bench_mode_fixed": {
+      "count": 46
+     },
+     "bench_mode_normal": {
+      "count": 45
+     },
+     "spec_acceptance_rate": {
+      "count": 85,
+      "mean": 0.786885,
+      "min": 0,
+      "max": 1,
+      "p50": 0.789474,
+      "p95": 1
+     },
+     "spec_accepted_prefix": {
+      "count": 2762,
+      "mean": 1.27697,
+      "min": 0,
+      "max": 3,
+      "p50": 2,
+      "p95": 3
+     },
+     "spec_cycles": {
+      "count": 2762
+     },
+     "spec_draft_seconds": {
+      "count": 2762,
+      "mean": 0.00428434,
+      "min": 0.00218034,
+      "max": 0.0265178,
+      "p50": 0.00463492,
+      "p95": 0.00718708
+     },
+     "spec_fallback": {
+      "count": 6
+     },
+     "spec_gpu_draft_ms": {
+      "count": 11072
+     },
+     "spec_gpu_verify_ms": {
+      "count": 136811
+     },
+     "spec_k_down": {
+      "count": 6
+     },
+     "spec_k_effective": {
+      "count": 2762,
+      "mean": 1.45692,
+      "min": 0,
+      "max": 3,
+      "p50": 2,
+      "p95": 3
+     },
+     "spec_k_requested": {
+      "count": 2762,
+      "mean": 1.87328,
+      "min": 1,
+      "max": 3,
+      "p50": 2,
+      "p95": 3
+     },
+     "spec_k_revert": {
+      "count": 10
+     },
+     "spec_k_up": {
+      "count": 21
+     },
+     "spec_proposed": {
+      "count": 4024
+     },
+     "spec_step_seconds": {
+      "count": 2762,
+      "mean": 0.0546665,
+      "min": 0.041,
+      "max": 0.081,
+      "p50": 0.058,
+      "p95": 0.074
+     },
+     "spec_verify_seconds": {
+      "count": 2762,
+      "mean": 0.05033,
+      "min": 0.0401585,
+      "max": 0.0686498,
+      "p50": 0.0532556,
+      "p95": 0.0672276
+     }
+    }
+   },
+   "stats_window": "session totals and last 512 samples; may include prior runs",
+   "finish_reason": "stop",
+   "error": null,
+   "exact_tokens": true,
+   "mode": "fixed",
+   "round": 0
+  },
+  {
+   "scenario": "code",
+   "wall": 1.729,
+   "ttft": 0.507,
+   "tokens": 47,
+   "tokens_per_second": 27.19,
+   "inter_event_p50": 20.7,
+   "inter_event_p95": 69.5,
+   "event_offsets_seconds": [
+    0.0,
+    2.4e-05,
+    0.053745,
+    0.110949,
+    0.160055,
+    0.160088,
+    0.208541,
+    0.255801,
+    0.302172,
+    0.302204,
+    0.302282,
+    0.354919,
+    0.354954,
+    0.354977,
+    0.354996,
+    0.402549,
+    0.472268,
+    0.513659,
+    0.56892,
+    0.568958,
+    0.568985,
+    0.569005,
+    0.615677,
+    0.67687,
+    0.742882,
+    0.786207,
+    0.786238,
+    0.786259,
+    0.833089,
+    0.83312,
+    0.83314,
+    0.83316,
+    0.891599,
+    0.891635,
+    0.891657,
+    0.891678,
+    0.963519,
+    1.005978,
+    1.00601,
+    1.052882,
+    1.052914,
+    1.052936,
+    1.052956,
+    1.107053,
+    1.17655,
+    1.221291,
+    1.221326
+   ],
+   "text": "```python\ndef reverse_words(sentence: str) -> str:\n    words = sentence.split()\n    reversed_words = [word[::-1] for word in words]\n    return ' '.join(reversed_words)\n```",
+   "seed": 1,
+   "counter_deltas": {
+    "api_completion_tokens": 47,
+    "api_finish_length": 0,
+    "api_finish_stop": 1,
+    "api_prompt_tokens": 29,
+    "api_spec_kept": 29,
+    "bench_mode_adaptive": 1,
+    "bench_mode_fixed": 0,
+    "bench_mode_normal": 0,
+    "spec_cycles": 16,
+    "spec_fallback": 0,
+    "spec_gpu_draft_ms": 109,
+    "spec_gpu_verify_ms": 1019,
+    "spec_k_down": 0,
+    "spec_k_revert": 0,
+    "spec_k_up": 0,
+    "spec_proposed": 46
+   },
+   "stats_after": {
+    "ts": 4216.15,
+    "metrics": {
+     "api_completion_tokens": {
+      "count": 10658
+     },
+     "api_decode_seconds": {
+      "count": 137,
+      "mean": 2.35537,
+      "min": 0.000111093,
+      "max": 6.65472,
+      "p50": 1.83759,
+      "p95": 6.63082
+     },
+     "api_finish_length": {
+      "count": 9
+     },
+     "api_finish_stop": {
+      "count": 128
+     },
+     "api_prompt_tokens": {
+      "count": 24913
+     },
+     "api_spec_kept": {
+      "count": 3556
+     },
+     "api_token_gap_seconds": {
+      "count": 10521,
+      "mean": 0.0304002,
+      "min": 8.70866e-06,
+      "max": 0.0814971,
+      "p50": 0.0390134,
+      "p95": 0.0591036
+     },
+     "api_tokens_per_second": {
+      "count": 137,
+      "mean": 372.514,
+      "min": 21.3065,
+      "max": 9001.43,
+      "p50": 35.0271,
+      "p95": 2343.83
+     },
+     "bench_mode_adaptive": {
+      "count": 46
+     },
+     "bench_mode_fixed": {
+      "count": 46
+     },
+     "bench_mode_normal": {
+      "count": 45
+     },
+     "spec_acceptance_rate": {
+      "count": 86,
+      "mean": 0.785066,
+      "min": 0,
+      "max": 1,
+      "p50": 0.789474,
+      "p95": 1
+     },
+     "spec_accepted_prefix": {
+      "count": 2778,
+      "mean": 1.28006,
+      "min": 0,
+      "max": 3,
+      "p50": 2,
+      "p95": 3
+     },
+     "spec_cycles": {
+      "count": 2778
+     },
+     "spec_draft_seconds": {
+      "count": 2778,
+      "mean": 0.00429977,
+      "min": 0.00218034,
+      "max": 0.0265178,
+      "p50": 0.00464939,
+      "p95": 0.00726957
+     },
+     "spec_fallback": {
+      "count": 6
+     },
+     "spec_gpu_draft_ms": {
+      "count": 11181
+     },
+     "spec_gpu_verify_ms": {
+      "count": 137830
+     },
+     "spec_k_down": {
+      "count": 6
+     },
+     "spec_k_effective": {
+      "count": 2778,
+      "mean": 1.46508,
+      "min": 0,
+      "max": 3,
+      "p50": 2,
+      "p95": 3
+     },
+     "spec_k_requested": {
+      "count": 2778,
+      "mean": 1.87977,
+      "min": 1,
+      "max": 3,
+      "p50": 2,
+      "p95": 3
+     },
+     "spec_k_revert": {
+      "count": 10
+     },
+     "spec_k_up": {
+      "count": 21
+     },
+     "spec_proposed": {
+      "count": 4070
+     },
+     "spec_step_seconds": {
+      "count": 2778,
+      "mean": 0.0547642,
+      "min": 0.041,
+      "max": 0.081,
+      "p50": 0.058,
+      "p95": 0.075
+     },
+     "spec_verify_seconds": {
+      "count": 2778,
+      "mean": 0.0504116,
+      "min": 0.0401585,
+      "max": 0.0686498,
+      "p50": 0.0532777,
+      "p95": 0.0672918
+     }
+    }
+   },
+   "stats_window": "session totals and last 512 samples; may include prior runs",
+   "finish_reason": "stop",
+   "error": null,
+   "exact_tokens": true,
+   "mode": "adaptive",
+   "round": 0
+  },
+  {
+   "scenario": "code",
+   "wall": 2.344,
+   "ttft": 0.501,
+   "tokens": 47,
+   "tokens_per_second": 20.05,
+   "inter_event_p50": 46.9,
+   "inter_event_p95": 56.4,
+   "event_offsets_seconds": [
+    0.0,
+    1.5e-05,
+    0.041941,
+    0.094981,
+    0.159523,
+    0.159542,
+    0.207634,
+    0.255151,
+    0.308636,
+    0.352361,
+    0.352396,
+    0.408804,
+    0.459586,
+    0.509038,
+    0.509074,
+    0.550742,
+    0.591823,
+    0.636085,
+    0.677357,
+    0.726117,
+    0.779616,
+    0.779649,
+    0.826479,
+    0.873549,
+    0.925403,
+    0.973483,
+    0.973518,
+    1.022172,
+    1.073928,
+    1.125872,
+    1.174439,
+    1.174536,
+    1.22546,
+    1.278785,
+    1.324447,
+    1.324483,
+    1.366881,
+    1.408138,
+    1.4546,
+    1.508416,
+    1.551346,
+    1.608537,
+    1.608572,
+    1.655382,
+    1.702278,
+    1.749056,
+    1.795974
+   ],
+   "text": "```python\ndef reverse_words(sentence: str) -> str:\n    words = sentence.split()\n    reversed_words = [word[::-1] for word in words]\n    return ' '.join(reversed_words)\n```",
+   "seed": 1,
+   "counter_deltas": {
+    "api_completion_tokens": 47,
+    "api_finish_length": 0,
+    "api_finish_stop": 1,
+    "api_prompt_tokens": 29,
+    "api_spec_kept": 0,
+    "bench_mode_adaptive": 0,
+    "bench_mode_fixed": 0,
+    "bench_mode_normal": 1,
+    "spec_cycles": 0,
+    "spec_fallback": 0,
+    "spec_gpu_draft_ms": 0,
+    "spec_gpu_verify_ms": 0,
+    "spec_k_down": 0,
+    "spec_k_revert": 0,
+    "spec_k_up": 0,
+    "spec_proposed": 0
+   },
+   "stats_after": {
+    "ts": 4218.87,
+    "metrics": {
+     "api_completion_tokens": {
+      "count": 10705
+     },
+     "api_decode_seconds": {
+      "count": 138,
+      "mean": 2.35164,
+      "min": 0.000111093,
+      "max": 6.65472,
+      "p50": 1.83759,
+      "p95": 6.63082
+     },
+     "api_finish_length": {
+      "count": 9
+     },
+     "api_finish_stop": {
+      "count": 129
+     },
+     "api_prompt_tokens": {
+      "count": 24942
+     },
+     "api_spec_kept": {
+      "count": 3556
+     },
+     "api_token_gap_seconds": {
+      "count": 10567,
+      "mean": 0.0304383,
+      "min": 8.70866e-06,
+      "max": 0.0814971,
+      "p50": 0.0390163,
+      "p95": 0.0591036
+     },
+     "api_tokens_per_second": {
+      "count": 138,
+      "mean": 369.999,
+      "min": 21.3065,
+      "max": 9001.43,
+      "p50": 33.6229,
+      "p95": 2343.83
+     },
+     "bench_mode_adaptive": {
+      "count": 46
+     },
+     "bench_mode_fixed": {
+      "count": 46
+     },
+     "bench_mode_normal": {
+      "count": 46
+     },
+     "spec_acceptance_rate": {
+      "count": 86,
+      "mean": 0.785066,
+      "min": 0,
+      "max": 1,
+      "p50": 0.789474,
+      "p95": 1
+     },
+     "spec_accepted_prefix": {
+      "count": 2778,
+      "mean": 1.28006,
+      "min": 0,
+      "max": 3,
+      "p50": 2,
+      "p95": 3
+     },
+     "spec_cycles": {
+      "count": 2778
+     },
+     "spec_draft_seconds": {
+      "count": 2778,
+      "mean": 0.00429977,
+      "min": 0.00218034,
+      "max": 0.0265178,
+      "p50": 0.00464939,
+      "p95": 0.00726957
+     },
+     "spec_fallback": {
+      "count": 6
+     },
+     "spec_gpu_draft_ms": {
+      "count": 11181
+     },
+     "spec_gpu_verify_ms": {
+      "count": 137830
+     },
+     "spec_k_down": {
+      "count": 6
+     },
+     "spec_k_effective": {
+      "count": 2778,
+      "mean": 1.46508,
+      "min": 0,
+      "max": 3,
+      "p50": 2,
+      "p95": 3
+     },
+     "spec_k_requested": {
+      "count": 2778,
+      "mean": 1.87977,
+      "min": 1,
+      "max": 3,
+      "p50": 2,
+      "p95": 3
+     },
+     "spec_k_revert": {
+      "count": 10
+     },
+     "spec_k_up": {
+      "count": 21
+     },
+     "spec_proposed": {
+      "count": 4070
+     },
+     "spec_step_seconds": {
+      "count": 2778,
+      "mean": 0.0547642,
+      "min": 0.041,
+      "max": 0.081,
+      "p50": 0.058,
+      "p95": 0.075
+     },
+     "spec_verify_seconds": {
+      "count": 2778,
+      "mean": 0.0504116,
+      "min": 0.0401585,
+      "max": 0.0686498,
+      "p50": 0.0532777,
+      "p95": 0.0672918
+     }
+    }
+   },
+   "stats_window": "session totals and last 512 samples; may include prior runs",
+   "finish_reason": "stop",
+   "error": null,
+   "exact_tokens": true,
+   "mode": "normal",
+   "round": 0
+  },
+  {
+   "scenario": "short",
+   "wall": 1.03,
+   "ttft": 0.38,
+   "tokens": 30,
+   "tokens_per_second": 29.14,
+   "inter_event_p50": 0.0,
+   "inter_event_p95": 68.7,
+   "event_offsets_seconds": [
+    0.0,
+    2.3e-05,
+    0.046784,
+    0.119855,
+    0.162838,
+    0.162874,
+    0.162895,
+    0.217583,
+    0.270121,
+    0.270153,
+    0.270174,
+    0.270193,
+    0.338912,
+    0.390734,
+    0.390767,
+    0.390788,
+    0.443861,
+    0.443895,
+    0.443916,
+    0.443936,
+    0.498567,
+    0.4986,
+    0.49862,
+    0.49864,
+    0.562038,
+    0.602635,
+    0.602666,
+    0.602687,
+    0.649431,
+    0.649463
+   ],
+   "text": "Hello! I'm doing well, thanks for asking. How about you? Is there anything you'd like to chat about or need help with today?",
+   "seed": 1,
+   "counter_deltas": {
+    "api_completion_tokens": 30,
+    "api_finish_length": 0,
+    "api_finish_stop": 1,
+    "api_prompt_tokens": 19,
+    "api_spec_kept": 20,
+    "bench_mode_adaptive": 1,
+    "bench_mode_fixed": 0,
+    "bench_mode_normal": 0,
+    "spec_cycles": 8,
+    "spec_fallback": 0,
+    "spec_gpu_draft_ms": 57,
+    "spec_gpu_verify_ms": 523,
+    "spec_k_down": 0,
+    "spec_k_revert": 0,
+    "spec_k_up": 0,
+    "spec_proposed": 24
+   },
+   "stats_after": {
+    "ts": 4220.318,
+    "metrics": {
+     "api_completion_tokens": {
+      "count": 10735
+     },
+     "api_decode_seconds": {
+      "count": 139,
+      "mean": 2.33957,
+      "min": 0.000111093,
+      "max": 6.65472,
+      "p50": 1.83759,
+      "p95": 6.63082
+     },
+     "api_finish_length": {
+      "count": 9
+     },
+     "api_finish_stop": {
+      "count": 130
+     },
+     "api_prompt_tokens": {
+      "count": 24961
+     },
+     "api_spec_kept": {
+      "count": 3576
+     },
+     "api_token_gap_seconds": {
+      "count": 10596,
+      "mean": 0.0304185,
+      "min": 8.70866e-06,
+      "max": 0.0823326,
+      "p50": 0.0390163,
+      "p95": 0.0638745
+     },
+     "api_tokens_per_second": {
+      "count": 139,
+      "mean": 367.658,
+      "min": 21.3065,
+      "max": 9001.43,
+      "p50": 35.0271,
+      "p95": 2343.83
+     },
+     "bench_mode_adaptive": {
+      "count": 47
+     },
+     "bench_mode_fixed": {
+      "count": 46
+     },
+     "bench_mode_normal": {
+      "count": 46
+     },
+     "spec_acceptance_rate": {
+      "count": 87,
+      "mean": 0.78562,
+      "min": 0,
+      "max": 1,
+      "p50": 0.789474,
+      "p95": 1
+     },
+     "spec_accepted_prefix": {
+      "count": 2786,
+      "mean": 1.28356,
+      "min": 0,
+      "max": 3,
+      "p50": 2,
+      "p95": 3
+     },
+     "spec_cycles": {
+      "count": 2786
+     },
+     "spec_draft_seconds": {
+      "count": 2786,
+      "mean": 0.00430834,
+      "min": 0.00218034,
+      "max": 0.0265178,
+      "p50": 0.00465231,
+      "p95": 0.00732998
+     },
+     "spec_fallback": {
+      "count": 6
+     },
+     "spec_gpu_draft_ms": {
+      "count": 11238
+     },
+     "spec_gpu_verify_ms": {
+      "count": 138353
+     },
+     "spec_k_down": {
+      "count": 6
+     },
+     "spec_k_effective": {
+      "count": 2786,
+      "mean": 1.46949,
+      "min": 0,
+      "max": 3,
+      "p50": 2,
+      "p95": 3
+     },
+     "spec_k_requested": {
+      "count": 2786,
+      "mean": 1.88299,
+      "min": 1,
+      "max": 3,
+      "p50": 2,
+      "p95": 3
+     },
+     "spec_k_revert": {
+      "count": 10
+     },
+     "spec_k_up": {
+      "count": 21
+     },
+     "spec_proposed": {
+      "count": 4094
+     },
+     "spec_step_seconds": {
+      "count": 2786,
+      "mean": 0.0548187,
+      "min": 0.041,
+      "max": 0.082,
+      "p50": 0.058,
+      "p95": 0.075
+     },
+     "spec_verify_seconds": {
+      "count": 2786,
+      "mean": 0.050457,
+      "min": 0.0401585,
+      "max": 0.0686498,
+      "p50": 0.0532864,
+      "p95": 0.0673143
+     }
+    }
+   },
+   "stats_window": "session totals and last 512 samples; may include prior runs",
+   "finish_reason": "stop",
+   "error": null,
+   "exact_tokens": true,
+   "mode": "adaptive",
+   "round": 1
+  },
+  {
+   "scenario": "short",
+   "wall": 1.656,
+   "ttft": 0.353,
+   "tokens": 34,
+   "tokens_per_second": 20.53,
+   "inter_event_p50": 47.7,
+   "inter_event_p95": 56.2,
+   "event_offsets_seconds": [
+    0.0,
+    2.4e-05,
+    0.052556,
+    0.099431,
+    0.146191,
+    0.202261,
+    0.202294,
+    0.249038,
+    0.295865,
+    0.343798,
+    0.393031,
+    0.393065,
+    0.442946,
+    0.491548,
+    0.540724,
+    0.591297,
+    0.591334,
+    0.635669,
+    0.686699,
+    0.740736,
+    0.740772,
+    0.792024,
+    0.839085,
+    0.886804,
+    0.942988,
+    0.943026,
+    0.989899,
+    1.041788,
+    1.106133,
+    1.106165,
+    1.153099,
+    1.207288,
+    1.207323,
+    1.258799
+   ],
+   "text": "Hello! I'm doing well, thank you for asking. How about you? Is there anything you'd like to chat about or any questions I can help you with?",
+   "seed": 1,
+   "counter_deltas": {
+    "api_completion_tokens": 34,
+    "api_finish_length": 0,
+    "api_finish_stop": 1,
+    "api_prompt_tokens": 19,
+    "api_spec_kept": 0,
+    "bench_mode_adaptive": 0,
+    "bench_mode_fixed": 0,
+    "bench_mode_normal": 1,
+    "spec_cycles": 0,
+    "spec_fallback": 0,
+    "spec_gpu_draft_ms": 0,
+    "spec_gpu_verify_ms": 0,
+    "spec_k_down": 0,
+    "spec_k_revert": 0,
+    "spec_k_up": 0,
+    "spec_proposed": 0
+   },
+   "stats_after": {
+    "ts": 4222.368,
+    "metrics": {
+     "api_completion_tokens": {
+      "count": 10769
+     },
+     "api_decode_seconds": {
+      "count": 140,
+      "mean": 2.33235,
+      "min": 0.000111093,
+      "max": 6.65472,
+      "p50": 1.3726,
+      "p95": 6.62964
+     },
+     "api_finish_length": {
+      "count": 9
+     },
+     "api_finish_stop": {
+      "count": 131
+     },
+     "api_prompt_tokens": {
+      "count": 24980
+     },
+     "api_spec_kept": {
+      "count": 3576
+     },
+     "api_token_gap_seconds": {
+      "count": 10629,
+      "mean": 0.0304455,
+      "min": 8.70866e-06,
+      "max": 0.0823326,
+      "p50": 0.0390163,
+      "p95": 0.0638745
+     },
+     "api_tokens_per_second": {
+      "count": 140,
+      "mean": 365.215,
+      "min": 21.3065,
+      "max": 9001.43,
+      "p50": 33.6229,
+      "p95": 2300.49
+     },
+     "bench_mode_adaptive": {
+      "count": 47
+     },
+     "bench_mode_fixed": {
+      "count": 46
+     },
+     "bench_mode_normal": {
+      "count": 47
+     },
+     "spec_acceptance_rate": {
+      "count": 87,
+      "mean": 0.78562,
+      "min": 0,
+      "max": 1,
+      "p50": 0.789474,
+      "p95": 1
+     },
+     "spec_accepted_prefix": {
+      "count": 2786,
+      "mean": 1.28356,
+      "min": 0,
+      "max": 3,
+      "p50": 2,
+      "p95": 3
+     },
+     "spec_cycles": {
+      "count": 2786
+     },
+     "spec_draft_seconds": {
+      "count": 2786,
+      "mean": 0.00430834,
+      "min": 0.00218034,
+      "max": 0.0265178,
+      "p50": 0.00465231,
+      "p95": 0.00732998
+     },
+     "spec_fallback": {
+      "count": 6
+     },
+     "spec_gpu_draft_ms": {
+      "count": 11238
+     },
+     "spec_gpu_verify_ms": {
+      "count": 138353
+     },
+     "spec_k_down": {
+      "count": 6
+     },
+     "spec_k_effective": {
+      "count": 2786,
+      "mean": 1.46949,
+      "min": 0,
+      "max": 3,
+      "p50": 2,
+      "p95": 3
+     },
+     "spec_k_requested": {
+      "count": 2786,
+      "mean": 1.88299,
+      "min": 1,
+      "max": 3,
+      "p50": 2,
+      "p95": 3
+     },
+     "spec_k_revert": {
+      "count": 10
+     },
+     "spec_k_up": {
+      "count": 21
+     },
+     "spec_proposed": {
+      "count": 4094
+     },
+     "spec_step_seconds": {
+      "count": 2786,
+      "mean": 0.0548187,
+      "min": 0.041,
+      "max": 0.082,
+      "p50": 0.058,
+      "p95": 0.075
+     },
+     "spec_verify_seconds": {
+      "count": 2786,
+      "mean": 0.050457,
+      "min": 0.0401585,
+      "max": 0.0686498,
+      "p50": 0.0532864,
+      "p95": 0.0673143
+     }
+    }
+   },
+   "stats_window": "session totals and last 512 samples; may include prior runs",
+   "finish_reason": "stop",
+   "error": null,
+   "exact_tokens": true,
+   "mode": "normal",
+   "round": 1
+  },
+  {
+   "scenario": "short",
+   "wall": 0.969,
+   "ttft": 0.364,
+   "tokens": 30,
+   "tokens_per_second": 30.96,
+   "inter_event_p50": 0.0,
+   "inter_event_p95": 49.2,
+   "event_offsets_seconds": [
+    0.0,
+    0.047327,
+    0.047346,
+    0.047357,
+    0.093921,
+    0.093957,
+    0.093979,
+    0.13993,
+    0.18739,
+    0.233619,
+    0.23364,
+    0.279013,
+    0.279032,
+    0.279041,
+    0.325928,
+    0.32596,
+    0.368099,
+    0.36813,
+    0.368151,
+    0.418114,
+    0.460579,
+    0.4606,
+    0.509758,
+    0.509793,
+    0.509814,
+    0.557671,
+    0.557703,
+    0.557723,
+    0.604562,
+    0.604594
+   ],
+   "text": "Hello! I'm doing well, thanks for asking. How about you? Is there anything you'd like to chat about or need help with today?",
+   "seed": 1,
+   "counter_deltas": {
+    "api_completion_tokens": 30,
+    "api_finish_length": 0,
+    "api_finish_stop": 1,
+    "api_prompt_tokens": 19,
+    "api_spec_kept": 19,
+    "bench_mode_adaptive": 0,
+    "bench_mode_fixed": 1,
+    "bench_mode_normal": 0,
+    "spec_cycles": 11,
+    "spec_fallback": 0,
+    "spec_gpu_draft_ms": 54,
+    "spec_gpu_verify_ms": 578,
+    "spec_k_down": 0,
+    "spec_k_revert": 0,
+    "spec_k_up": 0,
+    "spec_proposed": 21
+   },
+   "stats_after": {
+    "ts": 4223.737,
+    "metrics": {
+     "api_completion_tokens": {
+      "count": 10799
+     },
+     "api_decode_seconds": {
+      "count": 141,
+      "mean": 2.32036,
+      "min": 0.000111093,
+      "max": 6.65472,
+      "p50": 1.3726,
+      "p95": 6.62964
+     },
+     "api_finish_length": {
+      "count": 9
+     },
+     "api_finish_stop": {
+      "count": 132
+     },
+     "api_prompt_tokens": {
+      "count": 24999
+     },
+     "api_spec_kept": {
+      "count": 3595
+     },
+     "api_token_gap_seconds": {
+      "count": 10658,
+      "mean": 0.0304229,
+      "min": 8.70866e-06,
+      "max": 0.0823326,
+      "p50": 0.0390111,
+      "p95": 0.0638745
+     },
+     "api_tokens_per_second": {
+      "count": 141,
+      "mean": 362.956,
+      "min": 21.3065,
+      "max": 9001.43,
+      "p50": 35.0271,
+      "p95": 2300.49
+     },
+     "bench_mode_adaptive": {
+      "count": 47
+     },
+     "bench_mode_fixed": {
+      "count": 47
+     },
+     "bench_mode_normal": {
+      "count": 47
+     },
+     "spec_acceptance_rate": {
+      "count": 88,
+      "mean": 0.786974,
+      "min": 0,
+      "max": 1,
+      "p50": 0.789474,
+      "p95": 1
+     },
+     "spec_accepted_prefix": {
+      "count": 2797,
+      "mean": 1.28531,
+      "min": 0,
+      "max": 3,
+      "p50": 2,
+      "p95": 3
+     },
+     "spec_cycles": {
+      "count": 2797
+     },
+     "spec_draft_seconds": {
+      "count": 2797,
+      "mean": 0.00431095,
+      "min": 0.00218034,
+      "max": 0.0265178,
+      "p50": 0.0046547,
+      "p95": 0.00732998
+     },
+     "spec_fallback": {
+      "count": 6
+     },
+     "spec_gpu_draft_ms": {
+      "count": 11292
+     },
+     "spec_gpu_verify_ms": {
+      "count": 138931
+     },
+     "spec_k_down": {
+      "count": 6
+     },
+     "spec_k_effective": {
+      "count": 2797,
+      "mean": 1.47122,
+      "min": 0,
+      "max": 3,
+      "p50": 2,
+      "p95": 3
+     },
+     "spec_k_requested": {
+      "count": 2797,
+      "mean": 1.88345,
+      "min": 1,
+      "max": 3,
+      "p50": 2,
+      "p95": 3
+     },
+     "spec_k_revert": {
+      "count": 10
+     },
+     "spec_k_up": {
+      "count": 21
+     },
+     "spec_proposed": {
+      "count": 4115
+     },
+     "spec_step_seconds": {
+      "count": 2797,
+      "mean": 0.054832,
+      "min": 0.041,
+      "max": 0.082,
+      "p50": 0.058,
+      "p95": 0.075
+     },
+     "spec_verify_seconds": {
+      "count": 2797,
+      "mean": 0.0504676,
+      "min": 0.0401585,
+      "max": 0.0686498,
+      "p50": 0.0532957,
+      "p95": 0.0673143
+     }
+    }
+   },
+   "stats_window": "session totals and last 512 samples; may include prior runs",
+   "finish_reason": "stop",
+   "error": null,
+   "exact_tokens": true,
+   "mode": "fixed",
+   "round": 1
+  },
+  {
+   "scenario": "repetitive",
+   "wall": 3.616,
+   "ttft": 0.418,
+   "tokens": 170,
+   "tokens_per_second": 47.01,
+   "inter_event_p50": 0.0,
+   "inter_event_p95": 60.5,
+   "event_offsets_seconds": [
+    0.0,
+    2.4e-05,
+    0.048973,
+    0.11003,
+    0.150285,
+    0.150321,
+    0.150342,
+    0.199882,
+    0.199913,
+    0.199935,
+    0.199954,
+    0.258251,
+    0.30738,
+    0.307413,
+    0.307434,
+    0.363474,
+    0.363505,
+    0.363527,
+    0.363546,
+    0.412794,
+    0.412826,
+    0.412847,
+    0.412867,
+    0.482792,
+    0.525573,
+    0.525607,
+    0.525629,
+    0.574637,
+    0.574657,
+    0.574667,
+    0.574677,
+    0.632948,
+    0.683626,
+    0.68366,
+    0.68368,
+    0.73043,
+    0.730462,
+    0.730483,
+    0.730502,
+    0.78273,
+    0.824966,
+    0.825,
+    0.825021,
+    0.873043,
+    0.873076,
+    0.873096,
+    0.873116,
+    0.932892,
+    0.979445,
+    0.979477,
+    0.979499,
+    1.030439,
+    1.030472,
+    1.030494,
+    1.030513,
+    1.082782,
+    1.125917,
+    1.125953,
+    1.125974,
+    1.170217,
+    1.170249,
+    1.17027,
+    1.17029,
+    1.2328,
+    1.275294,
+    1.275328,
+    1.275349,
+    1.322192,
+    1.322225,
+    1.322246,
+    1.322265,
+    1.382699,
+    1.423717,
+    1.423748,
+    1.42377,
+    1.479123,
+    1.479155,
+    1.479181,
+    1.4792,
+    1.532815,
+    1.581026,
+    1.581062,
+    1.581083,
+    1.627619,
+    1.627654,
+    1.627674,
+    1.627694,
+    1.682748,
+    1.725817,
+    1.72585,
+    1.725871,
+    1.766932,
+    1.766965,
+    1.766989,
+    1.767008,
+    1.83084,
+    1.871143,
+    1.871178,
+    1.8712,
+    1.91717,
+    1.917189,
+    1.9172,
+    1.91721,
+    1.977829,
+    2.038225,
+    2.038244,
+    2.038255,
+    2.079739,
+    2.079759,
+    2.079772,
+    2.079782,
+    2.131943,
+    2.131961,
+    2.131972,
+    2.131982,
+    2.19866,
+    2.240364,
+    2.240383,
+    2.240393,
+    2.293686,
+    2.293703,
+    2.293714,
+    2.293724,
+    2.345996,
+    2.386365,
+    2.386385,
+    2.386395,
+    2.43335,
+    2.43337,
+    2.433382,
+    2.433391,
+    2.495325,
+    2.544891,
+    2.544922,
+    2.544943,
+    2.591739,
+    2.591771,
+    2.591792,
+    2.591812,
+    2.645309,
+    2.690394,
+    2.690414,
+    2.690424,
+    2.74425,
+    2.744284,
+    2.744304,
+    2.744324,
+    2.795412,
+    2.837886,
+    2.837922,
+    2.837943,
+    2.884857,
+    2.884892,
+    2.884913,
+    2.884932,
+    2.945383,
+    2.986722,
+    2.986753,
+    2.986775,
+    3.033524,
+    3.033555,
+    3.033576,
+    3.033596,
+    3.095455,
+    3.150905,
+    3.15094,
+    3.150961,
+    3.198653,
+    3.198672,
+    3.198683
+   ],
+   "text": "1\n2\n3\n4\n5\n6\n7\n8\n9\n10\n11\n12\n13\n14\n15\n16\n17\n18\n19\n20\n21\n22\n23\n24\n25\n26\n27\n28\n29\n30\n31\n32\n33\n34\n35\n36\n37\n38\n39\n40\n41\n42\n43\n44\n45\n46\n47\n48\n49\n50\n51\n52\n53\n54\n55\n56\n57\n58\n59\n60",
+   "seed": 1,
+   "counter_deltas": {
+    "api_completion_tokens": 170,
+    "api_finish_length": 0,
+    "api_finish_stop": 1,
+    "api_prompt_tokens": 23,
+    "api_spec_kept": 126,
+    "bench_mode_adaptive": 1,
+    "bench_mode_fixed": 0,
+    "bench_mode_normal": 0,
+    "spec_cycles": 42,
+    "spec_fallback": 0,
+    "spec_gpu_draft_ms": 300,
+    "spec_gpu_verify_ms": 2785,
+    "spec_k_down": 0,
+    "spec_k_revert": 0,
+    "spec_k_up": 0,
+    "spec_proposed": 126
+   },
+   "stats_after": {
+    "ts": 4227.761,
+    "metrics": {
+     "api_completion_tokens": {
+      "count": 10969
+     },
+     "api_decode_seconds": {
+      "count": 142,
+      "mean": 2.32667,
+      "min": 0.000111093,
+      "max": 6.65472,
+      "p50": 1.3726,
+      "p95": 6.62964
+     },
+     "api_finish_length": {
+      "count": 9
+     },
+     "api_finish_stop": {
+      "count": 133
+     },
+     "api_prompt_tokens": {
+      "count": 25022
+     },
+     "api_spec_kept": {
+      "count": 3721
+     },
+     "api_token_gap_seconds": {
+      "count": 10827,
+      "mean": 0.030245,
+      "min": 8.70866e-06,
+      "max": 0.0823326,
+      "p50": 0.0389723,
+      "p95": 0.0745017
+     },
+     "api_tokens_per_second": {
+      "count": 142,
+      "mean": 360.772,
+      "min": 21.3065,
+      "max": 9001.43,
+      "p50": 35.0271,
+      "p95": 2300.49
+     },
+     "bench_mode_adaptive": {
+      "count": 48
+     },
+     "bench_mode_fixed": {
+      "count": 47
+     },
+     "bench_mode_normal": {
+      "count": 47
+     },
+     "spec_acceptance_rate": {
+      "count": 89,
+      "mean": 0.789368,
+      "min": 0,
+      "max": 1,
+      "p50": 0.8,
+      "p95": 1
+     },
+     "spec_accepted_prefix": {
+      "count": 2839,
+      "mean": 1.31067,
+      "min": 0,
+      "max": 3,
+      "p50": 2,
+      "p95": 3
+     },
+     "spec_cycles": {
+      "count": 2839
+     },
+     "spec_draft_seconds": {
+      "count": 2839,
+      "mean": 0.00435484,
+      "min": 0.00218034,
+      "max": 0.0265178,
+      "p50": 0.00470845,
+      "p95": 0.00751113
+     },
+     "spec_fallback": {
+      "count": 6
+     },
+     "spec_gpu_draft_ms": {
+      "count": 11592
+     },
+     "spec_gpu_verify_ms": {
+      "count": 141716
+     },
+     "spec_k_down": {
+      "count": 6
+     },
+     "spec_k_effective": {
+      "count": 2839,
+      "mean": 1.49384,
+      "min": 0,
+      "max": 3,
+      "p50": 2,
+      "p95": 3
+     },
+     "spec_k_requested": {
+      "count": 2839,
+      "mean": 1.89996,
+      "min": 1,
+      "max": 3,
+      "p50": 2,
+      "p95": 3
+     },
+     "spec_k_revert": {
+      "count": 10
+     },
+     "spec_k_up": {
+      "count": 21
+     },
+     "spec_proposed": {
+      "count": 4241
+     },
+     "spec_step_seconds": {
+      "count": 2839,
+      "mean": 0.0551205,
+      "min": 0.041,
+      "max": 0.082,
+      "p50": 0.058,
+      "p95": 0.075
+     },
+     "spec_verify_seconds": {
+      "count": 2839,
+      "mean": 0.0507149,
+      "min": 0.0401585,
+      "max": 0.0686498,
+      "p50": 0.05334,
+      "p95": 0.0676757
+     }
+    }
+   },
+   "stats_window": "session totals and last 512 samples; may include prior runs",
+   "finish_reason": "stop",
+   "error": null,
+   "exact_tokens": true,
+   "mode": "adaptive",
+   "round": 1
+  },
+  {
+   "scenario": "repetitive",
+   "wall": 7.002,
+   "ttft": 0.403,
+   "tokens": 170,
+   "tokens_per_second": 24.28,
+   "inter_event_p50": 46.9,
+   "inter_event_p95": 54.9,
+   "event_offsets_seconds": [
+    0.0,
+    2.4e-05,
+    0.052279,
+    0.103489,
+    0.150689,
+    0.150727,
+    0.199524,
+    0.248668,
+    0.295506,
+    0.34252,
+    0.342555,
+    0.389407,
+    0.436184,
+    0.483083,
+    0.530017,
+    0.576733,
+    0.576765,
+    0.62373,
+    0.670486,
+    0.71222,
+    0.759201,
+    0.806115,
+    0.852931,
+    0.852963,
+    0.899836,
+    0.946728,
+    1.000324,
+    1.047373,
+    1.047405,
+    1.094174,
+    1.141166,
+    1.18794,
+    1.23485,
+    1.281757,
+    1.281789,
+    1.328693,
+    1.379054,
+    1.433279,
+    1.480082,
+    1.480114,
+    1.52698,
+    1.573891,
+    1.631148,
+    1.672856,
+    1.71984,
+    1.719859,
+    1.762891,
+    1.809701,
+    1.856601,
+    1.903507,
+    1.950482,
+    1.950517,
+    1.997153,
+    2.04418,
+    2.094208,
+    2.14125,
+    2.141273,
+    2.188002,
+    2.235055,
+    2.281842,
+    2.328753,
+    2.375695,
+    2.375732,
+    2.422486,
+    2.46936,
+    2.516177,
+    2.563046,
+    2.609986,
+    2.610018,
+    2.656849,
+    2.703692,
+    2.749779,
+    2.796704,
+    2.843186,
+    2.843218,
+    2.893679,
+    2.940534,
+    2.987398,
+    3.029639,
+    3.076527,
+    3.07656,
+    3.137034,
+    3.179441,
+    3.23021,
+    3.273265,
+    3.273299,
+    3.320853,
+    3.371631,
+    3.421161,
+    3.476053,
+    3.476084,
+    3.532387,
+    3.57495,
+    3.621853,
+    3.670422,
+    3.670456,
+    3.713182,
+    3.754754,
+    3.801659,
+    3.864587,
+    3.864619,
+    3.910982,
+    3.957876,
+    4.001844,
+    4.049739,
+    4.103894,
+    4.103925,
+    4.146149,
+    4.200647,
+    4.249765,
+    4.249803,
+    4.300481,
+    4.350309,
+    4.39896,
+    4.448279,
+    4.448315,
+    4.495974,
+    4.550636,
+    4.601807,
+    4.601844,
+    4.650247,
+    4.697129,
+    4.7378,
+    4.788985,
+    4.836799,
+    4.836836,
+    4.900005,
+    4.953806,
+    4.95384,
+    5.000649,
+    5.047293,
+    5.094635,
+    5.145843,
+    5.145867,
+    5.197701,
+    5.249311,
+    5.299966,
+    5.300003,
+    5.344144,
+    5.39184,
+    5.450147,
+    5.498181,
+    5.498217,
+    5.549725,
+    5.602055,
+    5.649887,
+    5.649922,
+    5.700715,
+    5.747532,
+    5.801509,
+    5.856435,
+    5.856455,
+    5.916877,
+    5.98248,
+    5.982515,
+    6.029166,
+    6.077455,
+    6.124285,
+    6.124306,
+    6.17134,
+    6.21817,
+    6.265055,
+    6.313959,
+    6.313995,
+    6.366538,
+    6.410708,
+    6.457566,
+    6.504534,
+    6.551845,
+    6.551881
+   ],
+   "text": "1\n2\n3\n4\n5\n6\n7\n8\n9\n10\n11\n12\n13\n14\n15\n16\n17\n18\n19\n20\n21\n22\n23\n24\n25\n26\n27\n28\n29\n30\n31\n32\n33\n34\n35\n36\n37\n38\n39\n40\n41\n42\n43\n44\n45\n46\n47\n48\n49\n50\n51\n52\n53\n54\n55\n56\n57\n58\n59\n60",
+   "seed": 1,
+   "counter_deltas": {
+    "api_completion_tokens": 170,
+    "api_finish_length": 0,
+    "api_finish_stop": 1,
+    "api_prompt_tokens": 23,
+    "api_spec_kept": 0,
+    "bench_mode_adaptive": 0,
+    "bench_mode_fixed": 0,
+    "bench_mode_normal": 1,
+    "spec_cycles": 0,
+    "spec_fallback": 0,
+    "spec_gpu_draft_ms": 0,
+    "spec_gpu_verify_ms": 0,
+    "spec_k_down": 0,
+    "spec_k_revert": 0,
+    "spec_k_up": 0,
+    "spec_proposed": 0
+   },
+   "stats_after": {
+    "ts": 4235.165,
+    "metrics": {
+     "api_completion_tokens": {
+      "count": 11139
+     },
+     "api_decode_seconds": {
+      "count": 143,
+      "mean": 2.35677,
+      "min": 0.000111093,
+      "max": 6.65472,
+      "p50": 1.83759,
+      "p95": 6.63082
+     },
+     "api_finish_length": {
+      "count": 9
+     },
+     "api_finish_stop": {
+      "count": 134
+     },
+     "api_prompt_tokens": {
+      "count": 25045
+     },
+     "api_spec_kept": {
+      "count": 3721
+     },
+     "api_token_gap_seconds": {
+      "count": 10996,
+      "mean": 0.0303797,
+      "min": 8.70866e-06,
+      "max": 0.0823326,
+      "p50": 0.0389738,
+      "p95": 0.0744589
+     },
+     "api_tokens_per_second": {
+      "count": 143,
+      "mean": 358.428,
+      "min": 21.3065,
+      "max": 9001.43,
+      "p50": 35.0271,
+      "p95": 2300.49
+     },
+     "bench_mode_adaptive": {
+      "count": 48
+     },
+     "bench_mode_fixed": {
+      "count": 47
+     },
+     "bench_mode_normal": {
+      "count": 48
+     },
+     "spec_acceptance_rate": {
+      "count": 89,
+      "mean": 0.789368,
+      "min": 0,
+      "max": 1,
+      "p50": 0.8,
+      "p95": 1
+     },
+     "spec_accepted_prefix": {
+      "count": 2839,
+      "mean": 1.31067,
+      "min": 0,
+      "max": 3,
+      "p50": 2,
+      "p95": 3
+     },
+     "spec_cycles": {
+      "count": 2839
+     },
+     "spec_draft_seconds": {
+      "count": 2839,
+      "mean": 0.00435484,
+      "min": 0.00218034,
+      "max": 0.0265178,
+      "p50": 0.00470845,
+      "p95": 0.00751113
+     },
+     "spec_fallback": {
+      "count": 6
+     },
+     "spec_gpu_draft_ms": {
+      "count": 11592
+     },
+     "spec_gpu_verify_ms": {
+      "count": 141716
+     },
+     "spec_k_down": {
+      "count": 6
+     },
+     "spec_k_effective": {
+      "count": 2839,
+      "mean": 1.49384,
+      "min": 0,
+      "max": 3,
+      "p50": 2,
+      "p95": 3
+     },
+     "spec_k_requested": {
+      "count": 2839,
+      "mean": 1.89996,
+      "min": 1,
+      "max": 3,
+      "p50": 2,
+      "p95": 3
+     },
+     "spec_k_revert": {
+      "count": 10
+     },
+     "spec_k_up": {
+      "count": 21
+     },
+     "spec_proposed": {
+      "count": 4241
+     },
+     "spec_step_seconds": {
+      "count": 2839,
+      "mean": 0.0551205,
+      "min": 0.041,
+      "max": 0.082,
+      "p50": 0.058,
+      "p95": 0.075
+     },
+     "spec_verify_seconds": {
+      "count": 2839,
+      "mean": 0.0507149,
+      "min": 0.0401585,
+      "max": 0.0686498,
+      "p50": 0.05334,
+      "p95": 0.0676757
+     }
+    }
+   },
+   "stats_window": "session totals and last 512 samples; may include prior runs",
+   "finish_reason": "stop",
+   "error": null,
+   "exact_tokens": true,
+   "mode": "normal",
+   "round": 1
+  },
+  {
+   "scenario": "repetitive",
+   "wall": 3.703,
+   "ttft": 0.421,
+   "tokens": 170,
+   "tokens_per_second": 45.91,
+   "inter_event_p50": 0.0,
+   "inter_event_p95": 54.5,
+   "event_offsets_seconds": [
+    0.0,
+    0.047606,
+    0.047639,
+    0.04766,
+    0.094506,
+    0.094539,
+    0.09456,
+    0.141275,
+    0.141306,
+    0.141328,
+    0.192584,
+    0.244914,
+    0.244938,
+    0.296842,
+    0.296876,
+    0.296897,
+    0.343463,
+    0.3435,
+    0.343521,
+    0.396764,
+    0.3968,
+    0.396821,
+    0.441911,
+    0.441948,
+    0.441969,
+    0.495048,
+    0.495068,
+    0.495078,
+    0.544463,
+    0.589366,
+    0.589401,
+    0.630653,
+    0.630686,
+    0.630708,
+    0.689695,
+    0.689715,
+    0.689734,
+    0.736696,
+    0.73673,
+    0.736751,
+    0.791973,
+    0.792011,
+    0.792032,
+    0.854368,
+    0.854403,
+    0.854424,
+    0.901266,
+    0.901299,
+    0.90132,
+    0.955765,
+    0.955799,
+    0.95582,
+    1.015043,
+    1.01508,
+    1.015101,
+    1.068518,
+    1.114708,
+    1.114741,
+    1.156084,
+    1.156119,
+    1.15614,
+    1.19974,
+    1.199764,
+    1.199776,
+    1.247883,
+    1.247921,
+    1.247941,
+    1.298474,
+    1.298511,
+    1.298532,
+    1.354603,
+    1.408638,
+    1.408674,
+    1.449649,
+    1.449686,
+    1.449707,
+    1.497076,
+    1.497112,
+    1.497133,
+    1.544044,
+    1.544079,
+    1.5441,
+    1.591568,
+    1.591604,
+    1.591625,
+    1.64755,
+    1.647585,
+    1.647606,
+    1.701516,
+    1.74619,
+    1.746209,
+    1.793121,
+    1.793142,
+    1.793155,
+    1.836831,
+    1.836868,
+    1.836888,
+    1.880021,
+    1.880053,
+    1.880074,
+    1.934594,
+    1.982924,
+    1.982956,
+    2.029736,
+    2.029768,
+    2.029789,
+    2.072656,
+    2.072688,
+    2.072709,
+    2.119442,
+    2.119474,
+    2.119495,
+    2.168658,
+    2.218318,
+    2.218337,
+    2.26377,
+    2.26379,
+    2.263801,
+    2.309172,
+    2.309193,
+    2.309203,
+    2.354581,
+    2.354602,
+    2.354613,
+    2.402468,
+    2.448269,
+    2.448289,
+    2.497572,
+    2.497592,
+    2.497605,
+    2.556444,
+    2.556464,
+    2.556474,
+    2.607037,
+    2.607055,
+    2.607066,
+    2.657463,
+    2.657483,
+    2.657493,
+    2.704286,
+    2.704306,
+    2.704317,
+    2.75357,
+    2.797407,
+    2.797426,
+    2.844343,
+    2.844376,
+    2.844397,
+    2.891359,
+    2.891384,
+    2.891395,
+    2.938066,
+    2.938098,
+    2.938118,
+    2.987614,
+    3.031839,
+    3.03187,
+    3.088795,
+    3.08883,
+    3.088851,
+    3.142545,
+    3.142577,
+    3.142598,
+    3.189518,
+    3.189551,
+    3.189572,
+    3.236395,
+    3.236431,
+    3.236452,
+    3.282096
+   ],
+   "text": "1\n2\n3\n4\n5\n6\n7\n8\n9\n10\n11\n12\n13\n14\n15\n16\n17\n18\n19\n20\n21\n22\n23\n24\n25\n26\n27\n28\n29\n30\n31\n32\n33\n34\n35\n36\n37\n38\n39\n40\n41\n42\n43\n44\n45\n46\n47\n48\n49\n50\n51\n52\n53\n54\n55\n56\n57\n58\n59\n60",
+   "seed": 1,
+   "counter_deltas": {
+    "api_completion_tokens": 170,
+    "api_finish_length": 0,
+    "api_finish_stop": 1,
+    "api_prompt_tokens": 23,
+    "api_spec_kept": 113,
+    "bench_mode_adaptive": 0,
+    "bench_mode_fixed": 1,
+    "bench_mode_normal": 0,
+    "spec_cycles": 57,
+    "spec_fallback": 0,
+    "spec_gpu_draft_ms": 257,
+    "spec_gpu_verify_ms": 3007,
+    "spec_k_down": 0,
+    "spec_k_revert": 0,
+    "spec_k_up": 0,
+    "spec_proposed": 114
+   },
+   "stats_after": {
+    "ts": 4239.273,
+    "metrics": {
+     "api_completion_tokens": {
+      "count": 11309
+     },
+     "api_decode_seconds": {
+      "count": 144,
+      "mean": 2.36346,
+      "min": 0.000111093,
+      "max": 6.65472,
+      "p50": 1.83759,
+      "p95": 6.63082
+     },
+     "api_finish_length": {
+      "count": 9
+     },
+     "api_finish_stop": {
+      "count": 135
+     },
+     "api_prompt_tokens": {
+      "count": 25068
+     },
+     "api_spec_kept": {
+      "count": 3834
+     },
+     "api_token_gap_seconds": {
+      "count": 11165,
+      "mean": 0.0302173,
+      "min": 8.70866e-06,
+      "max": 0.0823326,
+      "p50": 0.0389429,
+      "p95": 0.0744235
+     },
+     "api_tokens_per_second": {
+      "count": 144,
+      "mean": 356.295,
+      "min": 21.3065,
+      "max": 9001.43,
+      "p50": 35.0271,
+      "p95": 2300.49
+     },
+     "bench_mode_adaptive": {
+      "count": 48
+     },
+     "bench_mode_fixed": {
+      "count": 48
+     },
+     "bench_mode_normal": {
+      "count": 48
+     },
+     "spec_acceptance_rate": {
+      "count": 90,
+      "mean": 0.791611,
+      "min": 0,
+      "max": 1,
+      "p50": 0.8,
+      "p95": 1
+     },
+     "spec_accepted_prefix": {
+      "count": 2896,
+      "mean": 1.3239,
+      "min": 0,
+      "max": 3,
+      "p50": 2,
+      "p95": 3
+     },
+     "spec_cycles": {
+      "count": 2896
+     },
+     "spec_draft_seconds": {
+      "count": 2896,
+      "mean": 0.00436025,
+      "min": 0.00218034,
+      "max": 0.0265178,
+      "p50": 0.00471026,
+      "p95": 0.00751113
+     },
+     "spec_fallback": {
+      "count": 6
+     },
+     "spec_gpu_draft_ms": {
+      "count": 11849
+     },
+     "spec_gpu_verify_ms": {
+      "count": 144723
+     },
+     "spec_k_down": {
+      "count": 6
+     },
+     "spec_k_effective": {
+      "count": 2896,
+      "mean": 1.5038,
+      "min": 0,
+      "max": 3,
+      "p50": 2,
+      "p95": 3
+     },
+     "spec_k_requested": {
+      "count": 2896,
+      "mean": 1.90193,
+      "min": 1,
+      "max": 3,
+      "p50": 2,
+      "p95": 3
+     },
+     "spec_k_revert": {
+      "count": 10
+     },
+     "spec_k_up": {
+      "count": 21
+     },
+     "spec_proposed": {
+      "count": 4355
+     },
+     "spec_step_seconds": {
+      "count": 2896,
+      "mean": 0.055182,
+      "min": 0.041,
+      "max": 0.082,
+      "p50": 0.058,
+      "p95": 0.075
+     },
+     "spec_verify_seconds": {
+      "count": 2896,
+      "mean": 0.0507696,
+      "min": 0.0401585,
+      "max": 0.0686498,
+      "p50": 0.0533278,
+      "p95": 0.0676757
+     }
+    }
+   },
+   "stats_window": "session totals and last 512 samples; may include prior runs",
+   "finish_reason": "stop",
+   "error": null,
+   "exact_tokens": true,
+   "mode": "fixed",
+   "round": 1
+  },
+  {
+   "scenario": "unpredictable",
+   "wall": 4.848,
+   "ttft": 0.378,
+   "tokens": 115,
+   "tokens_per_second": 23.72,
+   "inter_event_p50": 46.9,
+   "inter_event_p95": 56.5,
+   "event_offsets_seconds": [
+    0.0,
+    2.3e-05,
+    0.047113,
+    0.094004,
+    0.135613,
+    0.182548,
+    0.233867,
+    0.28207,
+    0.282106,
+    0.330901,
+    0.330934,
+    0.330955,
+    0.381116,
+    0.431212,
+    0.486987,
+    0.533902,
+    0.580596,
+    0.6371,
+    0.637132,
+    0.68414,
+    0.7309,
+    0.777758,
+    0.832542,
+    0.879298,
+    0.926112,
+    0.926149,
+    0.97306,
+    1.018611,
+    1.070202,
+    1.117102,
+    1.167781,
+    1.167812,
+    1.216087,
+    1.263461,
+    1.31043,
+    1.365531,
+    1.365566,
+    1.412979,
+    1.471252,
+    1.471283,
+    1.526342,
+    1.573106,
+    1.621449,
+    1.668381,
+    1.668413,
+    1.725808,
+    1.76744,
+    1.821426,
+    1.82146,
+    1.869951,
+    1.928651,
+    1.976118,
+    1.976152,
+    2.022992,
+    2.075711,
+    2.126894,
+    2.17377,
+    2.173802,
+    2.22072,
+    2.26951,
+    2.319303,
+    2.372135,
+    2.372167,
+    2.428801,
+    2.479043,
+    2.534743,
+    2.534775,
+    2.581628,
+    2.628384,
+    2.675349,
+    2.718448,
+    2.765345,
+    2.765377,
+    2.812279,
+    2.855929,
+    2.896721,
+    2.946342,
+    2.993773,
+    3.039182,
+    3.039213,
+    3.086074,
+    3.139255,
+    3.186199,
+    3.233125,
+    3.233157,
+    3.274117,
+    3.3211,
+    3.367985,
+    3.423209,
+    3.465056,
+    3.513073,
+    3.513105,
+    3.55733,
+    3.610548,
+    3.657427,
+    3.699955,
+    3.699986,
+    3.74676,
+    3.793546,
+    3.848984,
+    3.895756,
+    3.895787,
+    3.942619,
+    3.982911,
+    4.031195,
+    4.078122,
+    4.124882,
+    4.189305,
+    4.189338,
+    4.236222,
+    4.280621,
+    4.327407,
+    4.327439,
+    4.374274,
+    4.416813
+   ],
+   "text": "1. The old lighthouse at the end of the cliff has been repainted bright blue to warn away the shipping vessels.\n2. My neighbor's prize-winning geranium has suddenly wilted after a week of scorching heat, requiring a gentle bath in cool water to recover.\n3. In a bustling metropolis, a solitary pigeon gracefully balanced on a park bench while the rain began to fall against the backdrop of towering glass skyscrapers.\n4. Ancient stone tablets hidden deep in the desert sand record the star charts of civilizations that no longer exist.",
+   "seed": 1,
+   "counter_deltas": {
+    "api_completion_tokens": 115,
+    "api_finish_length": 0,
+    "api_finish_stop": 1,
+    "api_prompt_tokens": 20,
+    "api_spec_kept": 4,
+    "bench_mode_adaptive": 1,
+    "bench_mode_fixed": 0,
+    "bench_mode_normal": 0,
+    "spec_cycles": 16,
+    "spec_fallback": 1,
+    "spec_gpu_draft_ms": 61,
+    "spec_gpu_verify_ms": 699,
+    "spec_k_down": 0,
+    "spec_k_revert": 0,
+    "spec_k_up": 0,
+    "spec_proposed": 9
+   },
+   "stats_after": {
+    "ts": 4244.49,
+    "metrics": {
+     "api_completion_tokens": {
+      "count": 11424
+     },
+     "api_decode_seconds": {
+      "count": 145,
+      "mean": 2.37816,
+      "min": 0.000111093,
+      "max": 6.65472,
+      "p50": 1.83848,
+      "p95": 6.63082
+     },
+     "api_finish_length": {
+      "count": 9
+     },
+     "api_finish_stop": {
+      "count": 136
+     },
+     "api_prompt_tokens": {
+      "count": 25088
+     },
+     "api_spec_kept": {
+      "count": 3838
+     },
+     "api_token_gap_seconds": {
+      "count": 11279,
+      "mean": 0.0303069,
+      "min": 8.70866e-06,
+      "max": 0.0823326,
+      "p50": 0.0389853,
+      "p95": 0.0588983
+     },
+     "api_tokens_per_second": {
+      "count": 145,
+      "mean": 354.014,
+      "min": 21.3065,
+      "max": 9001.43,
+      "p50": 35.0271,
+      "p95": 2300.49
+     },
+     "bench_mode_adaptive": {
+      "count": 49
+     },
+     "bench_mode_fixed": {
+      "count": 48
+     },
+     "bench_mode_normal": {
+      "count": 48
+     },
+     "spec_acceptance_rate": {
+      "count": 91,
+      "mean": 0.787796,
+      "min": 0,
+      "max": 1,
+      "p50": 0.8,
+      "p95": 1
+     },
+     "spec_accepted_prefix": {
+      "count": 2912,
+      "mean": 1.31799,
+      "min": 0,
+      "max": 3,
+      "p50": 2,
+      "p95": 3
+     },
+     "spec_cycles": {
+      "count": 2912
+     },
+     "spec_draft_seconds": {
+      "count": 2912,
+      "mean": 0.00435798,
+      "min": 0.00218034,
+      "max": 0.0265178,
+      "p50": 0.004716,
+      "p95": 0.00751113
+     },
+     "spec_fallback": {
+      "count": 7
+     },
+     "spec_gpu_draft_ms": {
+      "count": 11910
+     },
+     "spec_gpu_verify_ms": {
+      "count": 145422
+     },
+     "spec_k_down": {
+      "count": 6
+     },
+     "spec_k_effective": {
+      "count": 2912,
+      "mean": 1.49863,
+      "min": 0,
+      "max": 3,
+      "p50": 2,
+      "p95": 3
+     },
+     "spec_k_requested": {
+      "count": 2912,
+      "mean": 1.90797,
+      "min": 1,
+      "max": 3,
+      "p50": 2,
+      "p95": 3
+     },
+     "spec_k_revert": {
+      "count": 10
+     },
+     "spec_k_up": {
+      "count": 21
+     },
+     "spec_proposed": {
+      "count": 4364
+     },
+     "spec_step_seconds": {
+      "count": 2912,
+      "mean": 0.0551453,
+      "min": 0.041,
+      "max": 0.082,
+      "p50": 0.058,
+      "p95": 0.075
+     },
+     "spec_verify_seconds": {
+      "count": 2912,
+      "mean": 0.0507353,
+      "min": 0.0401585,
+      "max": 0.0686498,
+      "p50": 0.053305,
+      "p95": 0.0676757
+     }
+    }
+   },
+   "stats_window": "session totals and last 512 samples; may include prior runs",
+   "finish_reason": "stop",
+   "error": null,
+   "exact_tokens": true,
+   "mode": "adaptive",
+   "round": 1
+  },
+  {
+   "scenario": "unpredictable",
+   "wall": 5.177,
+   "ttft": 0.367,
+   "tokens": 123,
+   "tokens_per_second": 23.76,
+   "inter_event_p50": 46.9,
+   "inter_event_p95": 58.4,
+   "event_offsets_seconds": [
+    0.0,
+    2.4e-05,
+    0.048812,
+    0.095701,
+    0.142512,
+    0.189409,
+    0.236328,
+    0.23636,
+    0.28273,
+    0.329612,
+    0.380349,
+    0.424064,
+    0.472401,
+    0.472433,
+    0.51915,
+    0.566058,
+    0.612956,
+    0.658194,
+    0.658227,
+    0.705051,
+    0.751959,
+    0.798766,
+    0.84567,
+    0.898862,
+    0.898898,
+    0.941776,
+    0.99663,
+    1.043503,
+    1.094325,
+    1.094359,
+    1.137808,
+    1.189487,
+    1.240828,
+    1.298422,
+    1.298454,
+    1.349054,
+    1.39593,
+    1.458337,
+    1.458372,
+    1.508537,
+    1.555339,
+    1.602249,
+    1.602281,
+    1.643679,
+    1.690563,
+    1.737444,
+    1.784253,
+    1.831151,
+    1.878128,
+    1.878162,
+    1.924815,
+    1.971951,
+    2.02435,
+    2.071024,
+    2.071055,
+    2.118014,
+    2.164897,
+    2.213599,
+    2.260492,
+    2.32083,
+    2.320862,
+    2.374139,
+    2.424566,
+    2.424598,
+    2.473169,
+    2.517117,
+    2.564656,
+    2.611615,
+    2.656362,
+    2.656396,
+    2.703078,
+    2.750033,
+    2.800295,
+    2.856863,
+    2.856895,
+    2.906033,
+    2.952904,
+    2.999707,
+    3.058542,
+    3.058576,
+    3.10539,
+    3.15227,
+    3.199145,
+    3.199181,
+    3.245991,
+    3.305485,
+    3.346886,
+    3.39563,
+    3.395648,
+    3.442627,
+    3.49758,
+    3.548071,
+    3.605619,
+    3.60564,
+    3.653009,
+    3.699913,
+    3.762356,
+    3.762374,
+    3.820445,
+    3.867266,
+    3.867285,
+    3.925705,
+    3.972552,
+    4.023454,
+    4.023473,
+    4.072635,
+    4.12157,
+    4.174909,
+    4.225413,
+    4.225449,
+    4.272674,
+    4.325761,
+    4.391034,
+    4.391066,
+    4.441564,
+    4.490827,
+    4.537616,
+    4.537634,
+    4.58059,
+    4.623417,
+    4.674485,
+    4.721398,
+    4.763449
+   ],
+   "text": "1. The old oak tree in the park has grown so wide that four people can stand in a circle underneath its branches without touching each other.\n2. A bakery in downtown Tokyo is famous for selling bento boxes that are painted with traditional koi fish patterns using edible soybean paste.\n3. During a recent solar eclipse, a polar bear was spotted on an Antarctic ice floe simply admiring the darkened sky with genuine curiosity.\n4. If you listen closely to the hum of an electric scooter at midnight, it sounds remarkably similar to the way a cello string is played very softly.",
+   "seed": 1,
+   "counter_deltas": {
+    "api_completion_tokens": 123,
+    "api_finish_length": 0,
+    "api_finish_stop": 1,
+    "api_prompt_tokens": 20,
+    "api_spec_kept": 0,
+    "bench_mode_adaptive": 0,
+    "bench_mode_fixed": 0,
+    "bench_mode_normal": 1,
+    "spec_cycles": 0,
+    "spec_fallback": 0,
+    "spec_gpu_draft_ms": 0,
+    "spec_gpu_verify_ms": 0,
+    "spec_k_down": 0,
+    "spec_k_revert": 0,
+    "spec_k_up": 0,
+    "spec_proposed": 0
+   },
+   "stats_after": {
+    "ts": 4250.032,
+    "metrics": {
+     "api_completion_tokens": {
+      "count": 11547
+     },
+     "api_decode_seconds": {
+      "count": 146,
+      "mean": 2.39484,
+      "min": 0.000111093,
+      "max": 6.65472,
+      "p50": 1.83848,
+      "p95": 6.63082
+     },
+     "api_finish_length": {
+      "count": 9
+     },
+     "api_finish_stop": {
+      "count": 137
+     },
+     "api_prompt_tokens": {
+      "count": 25108
+     },
+     "api_spec_kept": {
+      "count": 3838
+     },
+     "api_token_gap_seconds": {
+      "count": 11401,
+      "mean": 0.0304013,
+      "min": 8.70866e-06,
+      "max": 0.0823326,
+      "p50": 0.0389975,
+      "p95": 0.0580666
+     },
+     "api_tokens_per_second": {
+      "count": 146,
+      "mean": 351.764,
+      "min": 21.3065,
+      "max": 9001.43,
+      "p50": 33.6229,
+      "p95": 2300.49
+     },
+     "bench_mode_adaptive": {
+      "count": 49
+     },
+     "bench_mode_fixed": {
+      "count": 48
+     },
+     "bench_mode_normal": {
+      "count": 49
+     },
+     "spec_acceptance_rate": {
+      "count": 91,
+      "mean": 0.787796,
+      "min": 0,
+      "max": 1,
+      "p50": 0.8,
+      "p95": 1
+     },
+     "spec_accepted_prefix": {
+      "count": 2912,
+      "mean": 1.31799,
+      "min": 0,
+      "max": 3,
+      "p50": 2,
+      "p95": 3
+     },
+     "spec_cycles": {
+      "count": 2912
+     },
+     "spec_draft_seconds": {
+      "count": 2912,
+      "mean": 0.00435798,
+      "min": 0.00218034,
+      "max": 0.0265178,
+      "p50": 0.004716,
+      "p95": 0.00751113
+     },
+     "spec_fallback": {
+      "count": 7
+     },
+     "spec_gpu_draft_ms": {
+      "count": 11910
+     },
+     "spec_gpu_verify_ms": {
+      "count": 145422
+     },
+     "spec_k_down": {
+      "count": 6
+     },
+     "spec_k_effective": {
+      "count": 2912,
+      "mean": 1.49863,
+      "min": 0,
+      "max": 3,
+      "p50": 2,
+      "p95": 3
+     },
+     "spec_k_requested": {
+      "count": 2912,
+      "mean": 1.90797,
+      "min": 1,
+      "max": 3,
+      "p50": 2,
+      "p95": 3
+     },
+     "spec_k_revert": {
+      "count": 10
+     },
+     "spec_k_up": {
+      "count": 21
+     },
+     "spec_proposed": {
+      "count": 4364
+     },
+     "spec_step_seconds": {
+      "count": 2912,
+      "mean": 0.0551453,
+      "min": 0.041,
+      "max": 0.082,
+      "p50": 0.058,
+      "p95": 0.075
+     },
+     "spec_verify_seconds": {
+      "count": 2912,
+      "mean": 0.0507353,
+      "min": 0.0401585,
+      "max": 0.0686498,
+      "p50": 0.053305,
+      "p95": 0.0676757
+     }
+    }
+   },
+   "stats_window": "session totals and last 512 samples; may include prior runs",
+   "finish_reason": "stop",
+   "error": null,
+   "exact_tokens": true,
+   "mode": "normal",
+   "round": 1
+  },
+  {
+   "scenario": "unpredictable",
+   "wall": 3.433,
+   "ttft": 0.379,
+   "tokens": 96,
+   "tokens_per_second": 27.96,
+   "inter_event_p50": 46.8,
+   "inter_event_p95": 56.1,
+   "event_offsets_seconds": [
+    0.0,
+    0.046851,
+    0.046882,
+    0.046903,
+    0.093748,
+    0.143808,
+    0.192643,
+    0.239547,
+    0.290658,
+    0.290677,
+    0.34372,
+    0.390591,
+    0.437449,
+    0.491173,
+    0.491194,
+    0.544803,
+    0.595215,
+    0.595251,
+    0.646777,
+    0.692772,
+    0.739393,
+    0.781151,
+    0.781188,
+    0.781209,
+    0.835427,
+    0.891604,
+    0.89164,
+    0.946385,
+    1.001338,
+    1.001372,
+    1.048221,
+    1.048254,
+    1.097417,
+    1.139721,
+    1.139756,
+    1.195843,
+    1.195862,
+    1.244304,
+    1.244322,
+    1.295564,
+    1.295583,
+    1.295594,
+    1.342632,
+    1.394474,
+    1.394506,
+    1.394528,
+    1.448834,
+    1.5007,
+    1.500734,
+    1.500756,
+    1.547552,
+    1.594357,
+    1.635147,
+    1.687091,
+    1.745555,
+    1.74559,
+    1.745611,
+    1.801908,
+    1.801944,
+    1.848686,
+    1.892499,
+    1.942739,
+    1.999189,
+    1.999221,
+    2.045938,
+    2.089204,
+    2.136235,
+    2.183032,
+    2.183064,
+    2.183086,
+    2.238922,
+    2.282695,
+    2.282729,
+    2.282751,
+    2.329663,
+    2.38505,
+    2.439012,
+    2.491701,
+    2.53271,
+    2.579649,
+    2.626479,
+    2.626511,
+    2.626532,
+    2.673363,
+    2.720172,
+    2.763331,
+    2.763367,
+    2.763389,
+    2.803901,
+    2.850743,
+    2.897706,
+    2.897738,
+    2.897758,
+    2.944634,
+    2.944671,
+    2.998517
+   ],
+   "text": "1. The ancient stone masonry of the cathedral's transept stands silent against the bustling modern traffic below.\n2. My cat is currently attempting to squeeze into a cardboard box that is far too small for its body.\n3. The algorithm recently recommended a documentary about the history of chocolate to someone who had only ever watched cooking shows.\n4. Raindrops tap a rhythmic drumbeat against the windowpane just as the streetlights flicker on in the dusk.",
+   "seed": 1,
+   "counter_deltas": {
+    "api_completion_tokens": 96,
+    "api_finish_length": 0,
+    "api_finish_stop": 1,
+    "api_prompt_tokens": 20,
+    "api_spec_kept": 35,
+    "bench_mode_adaptive": 0,
+    "bench_mode_fixed": 1,
+    "bench_mode_normal": 0,
+    "spec_cycles": 61,
+    "spec_fallback": 0,
+    "spec_gpu_draft_ms": 219,
+    "spec_gpu_verify_ms": 2762,
+    "spec_k_down": 0,
+    "spec_k_revert": 0,
+    "spec_k_up": 0,
+    "spec_proposed": 49
+   },
+   "stats_after": {
+    "ts": 4253.836,
+    "metrics": {
+     "api_completion_tokens": {
+      "count": 11643
+     },
+     "api_decode_seconds": {
+      "count": 147,
+      "mean": 2.39924,
+      "min": 0.000111093,
+      "max": 6.65472,
+      "p50": 1.83852,
+      "p95": 6.63082
+     },
+     "api_finish_length": {
+      "count": 9
+     },
+     "api_finish_stop": {
+      "count": 138
+     },
+     "api_prompt_tokens": {
+      "count": 25128
+     },
+     "api_spec_kept": {
+      "count": 3873
+     },
+     "api_token_gap_seconds": {
+      "count": 11496,
+      "mean": 0.0304147,
+      "min": 8.70866e-06,
+      "max": 0.0823326,
+      "p50": 0.0390024,
+      "p95": 0.0583378
+     },
+     "api_tokens_per_second": {
+      "count": 147,
+      "mean": 349.586,
+      "min": 21.3065,
+      "max": 9001.43,
+      "p50": 33.6229,
+      "p95": 2300.49
+     },
+     "bench_mode_adaptive": {
+      "count": 49
+     },
+     "bench_mode_fixed": {
+      "count": 49
+     },
+     "bench_mode_normal": {
+      "count": 49
+     },
+     "spec_acceptance_rate": {
+      "count": 92,
+      "mean": 0.786997,
+      "min": 0,
+      "max": 1,
+      "p50": 0.789474,
+      "p95": 1
+     },
+     "spec_accepted_prefix": {
+      "count": 2973,
+      "mean": 1.30272,
+      "min": 0,
+      "max": 3,
+      "p50": 2,
+      "p95": 3
+     },
+     "spec_cycles": {
+      "count": 2973
+     },
+     "spec_draft_seconds": {
+      "count": 2973,
+      "mean": 0.00434458,
+      "min": 0.00218034,
+      "max": 0.0265178,
+      "p50": 0.00472869,
+      "p95": 0.00751113
+     },
+     "spec_fallback": {
+      "count": 7
+     },
+     "spec_gpu_draft_ms": {
+      "count": 12129
+     },
+     "spec_gpu_verify_ms": {
+      "count": 148184
+     },
+     "spec_k_down": {
+      "count": 6
+     },
+     "spec_k_effective": {
+      "count": 2973,
+      "mean": 1.48436,
+      "min": 0,
+      "max": 3,
+      "p50": 2,
+      "p95": 3
+     },
+     "spec_k_requested": {
+      "count": 2973,
+      "mean": 1.90986,
+      "min": 1,
+      "max": 3,
+      "p50": 2,
+      "p95": 3
+     },
+     "spec_k_revert": {
+      "count": 10
+     },
+     "spec_k_up": {
+      "count": 21
+     },
+     "spec_proposed": {
+      "count": 4413
+     },
+     "spec_step_seconds": {
+      "count": 2973,
+      "mean": 0.0550357,
+      "min": 0.041,
+      "max": 0.082,
+      "p50": 0.058,
+      "p95": 0.075
+     },
+     "spec_verify_seconds": {
+      "count": 2973,
+      "mean": 0.0506391,
+      "min": 0.0401585,
+      "max": 0.0686498,
+      "p50": 0.0532326,
+      "p95": 0.0676757
+     }
+    }
+   },
+   "stats_window": "session totals and last 512 samples; may include prior runs",
+   "finish_reason": "stop",
+   "error": null,
+   "exact_tokens": true,
+   "mode": "fixed",
+   "round": 1
+  },
+  {
+   "scenario": "code",
+   "wall": 1.757,
+   "ttft": 0.521,
+   "tokens": 47,
+   "tokens_per_second": 26.75,
+   "inter_event_p50": 20.8,
+   "inter_event_p95": 60.0,
+   "event_offsets_seconds": [
+    0.0,
+    2.3e-05,
+    0.05256,
+    0.107738,
+    0.158996,
+    0.159033,
+    0.202778,
+    0.253028,
+    0.294495,
+    0.29452,
+    0.294532,
+    0.341046,
+    0.341066,
+    0.341076,
+    0.341085,
+    0.398658,
+    0.470554,
+    0.512177,
+    0.558914,
+    0.55894,
+    0.558951,
+    0.55896,
+    0.610575,
+    0.66766,
+    0.743034,
+    0.786242,
+    0.786276,
+    0.786297,
+    0.833059,
+    0.833095,
+    0.833116,
+    0.833136,
+    0.893158,
+    0.938786,
+    0.938818,
+    0.938841,
+    0.985528,
+    0.98556,
+    0.98558,
+    1.042998,
+    1.095014,
+    1.095051,
+    1.095072,
+    1.141859,
+    1.188586,
+    1.18862,
+    1.188641
+   ],
+   "text": "```python\ndef reverse_words(sentence: str) -> str:\n    words = sentence.split()\n    reversed_words = [word[::-1] for word in words]\n    return ' '.join(reversed_words)\n```",
+   "seed": 1,
+   "counter_deltas": {
+    "api_completion_tokens": 47,
+    "api_finish_length": 0,
+    "api_finish_stop": 1,
+    "api_prompt_tokens": 29,
+    "api_spec_kept": 29,
+    "bench_mode_adaptive": 1,
+    "bench_mode_fixed": 0,
+    "bench_mode_normal": 0,
+    "spec_cycles": 16,
+    "spec_fallback": 0,
+    "spec_gpu_draft_ms": 110,
+    "spec_gpu_verify_ms": 1027,
+    "spec_k_down": 0,
+    "spec_k_revert": 0,
+    "spec_k_up": 0,
+    "spec_proposed": 46
+   },
+   "stats_after": {
+    "ts": 4255.951,
+    "metrics": {
+     "api_completion_tokens": {
+      "count": 11690
+     },
+     "api_decode_seconds": {
+      "count": 148,
+      "mean": 2.3914,
+      "min": 0.000111093,
+      "max": 6.65472,
+      "p50": 1.83848,
+      "p95": 6.63082
+     },
+     "api_finish_length": {
+      "count": 9
+     },
+     "api_finish_stop": {
+      "count": 139
+     },
+     "api_prompt_tokens": {
+      "count": 25157
+     },
+     "api_spec_kept": {
+      "count": 3902
+     },
+     "api_token_gap_seconds": {
+      "count": 11542,
+      "mean": 0.0304008,
+      "min": 8.70866e-06,
+      "max": 0.0823326,
+      "p50": 0.0390035,
+      "p95": 0.0588832
+     },
+     "api_tokens_per_second": {
+      "count": 148,
+      "mean": 347.481,
+      "min": 21.3065,
+      "max": 9001.43,
+      "p50": 33.6229,
+      "p95": 2300.49
+     },
+     "bench_mode_adaptive": {
+      "count": 50
+     },
+     "bench_mode_fixed": {
+      "count": 49
+     },
+     "bench_mode_normal": {
+      "count": 49
+     },
+     "spec_acceptance_rate": {
+      "count": 93,
+      "mean": 0.785313,
+      "min": 0,
+      "max": 1,
+      "p50": 0.789474,
+      "p95": 1
+     },
+     "spec_accepted_prefix": {
+      "count": 2989,
+      "mean": 1.30545,
+      "min": 0,
+      "max": 3,
+      "p50": 2,
+      "p95": 3
+     },
+     "spec_cycles": {
+      "count": 2989
+     },
+     "spec_draft_seconds": {
+      "count": 2989,
+      "mean": 0.00435887,
+      "min": 0.00218034,
+      "max": 0.0265178,
+      "p50": 0.00476121,
+      "p95": 0.0075312
+     },
+     "spec_fallback": {
+      "count": 7
+     },
+     "spec_gpu_draft_ms": {
+      "count": 12239
+     },
+     "spec_gpu_verify_ms": {
+      "count": 149211
+     },
+     "spec_k_down": {
+      "count": 6
+     },
+     "spec_k_effective": {
+      "count": 2989,
+      "mean": 1.4918,
+      "min": 0,
+      "max": 3,
+      "p50": 2,
+      "p95": 3
+     },
+     "spec_k_requested": {
+      "count": 2989,
+      "mean": 1.91569,
+      "min": 1,
+      "max": 3,
+      "p50": 2,
+      "p95": 3
+     },
+     "spec_k_revert": {
+      "count": 10
+     },
+     "spec_k_up": {
+      "count": 21
+     },
+     "spec_proposed": {
+      "count": 4459
+     },
+     "spec_step_seconds": {
+      "count": 2989,
+      "mean": 0.0551271,
+      "min": 0.041,
+      "max": 0.082,
+      "p50": 0.058,
+      "p95": 0.075
+     },
+     "spec_verify_seconds": {
+      "count": 2989,
+      "mean": 0.050716,
+      "min": 0.0401585,
+      "max": 0.0686498,
+      "p50": 0.0533081,
+      "p95": 0.0677025
+     }
+    }
+   },
+   "stats_window": "session totals and last 512 samples; may include prior runs",
+   "finish_reason": "stop",
+   "error": null,
+   "exact_tokens": true,
+   "mode": "adaptive",
+   "round": 1
+  },
+  {
+   "scenario": "code",
+   "wall": 2.313,
+   "ttft": 0.488,
+   "tokens": 47,
+   "tokens_per_second": 20.32,
+   "inter_event_p50": 46.0,
+   "inter_event_p95": 52.5,
+   "event_offsets_seconds": [
+    0.0,
+    2.4e-05,
+    0.046846,
+    0.090607,
+    0.137496,
+    0.184332,
+    0.232587,
+    0.232607,
+    0.274051,
+    0.317061,
+    0.362686,
+    0.404328,
+    0.45192,
+    0.496582,
+    0.542505,
+    0.588199,
+    0.588217,
+    0.634877,
+    0.67851,
+    0.725397,
+    0.777906,
+    0.824836,
+    0.824856,
+    0.872643,
+    0.913503,
+    0.960989,
+    1.007152,
+    1.054078,
+    1.102936,
+    1.102955,
+    1.153146,
+    1.202526,
+    1.254974,
+    1.254994,
+    1.303628,
+    1.348032,
+    1.402646,
+    1.447476,
+    1.495677,
+    1.495697,
+    1.542061,
+    1.584665,
+    1.632899,
+    1.678705,
+    1.722184,
+    1.777085,
+    1.777104
+   ],
+   "text": "```python\ndef reverse_words(sentence: str) -> str:\n    words = sentence.split()\n    reversed_words = [word[::-1] for word in words]\n    return ' '.join(reversed_words)\n```",
+   "seed": 1,
+   "counter_deltas": {
+    "api_completion_tokens": 47,
+    "api_finish_length": 0,
+    "api_finish_stop": 1,
+    "api_prompt_tokens": 29,
+    "api_spec_kept": 0,
+    "bench_mode_adaptive": 0,
+    "bench_mode_fixed": 0,
+    "bench_mode_normal": 1,
+    "spec_cycles": 0,
+    "spec_fallback": 0,
+    "spec_gpu_draft_ms": 0,
+    "spec_gpu_verify_ms": 0,
+    "spec_k_down": 0,
+    "spec_k_revert": 0,
+    "spec_k_up": 0,
+    "spec_proposed": 0
+   },
+   "stats_after": {
+    "ts": 4258.675,
+    "metrics": {
+     "api_completion_tokens": {
+      "count": 11737
+     },
+     "api_decode_seconds": {
+      "count": 149,
+      "mean": 2.38771,
+      "min": 0.000111093,
+      "max": 6.65472,
+      "p50": 1.83852,
+      "p95": 6.63082
+     },
+     "api_finish_length": {
+      "count": 9
+     },
+     "api_finish_stop": {
+      "count": 140
+     },
+     "api_prompt_tokens": {
+      "count": 25186
+     },
+     "api_spec_kept": {
+      "count": 3902
+     },
+     "api_token_gap_seconds": {
+      "count": 11588,
+      "mean": 0.0304357,
+      "min": 8.70866e-06,
+      "max": 0.0823326,
+      "p50": 0.0390088,
+      "p95": 0.0588721
+     },
+     "api_tokens_per_second": {
+      "count": 149,
+      "mean": 345.32,
+      "min": 21.3065,
+      "max": 9001.43,
+      "p50": 33.6229,
+      "p95": 2300.49
+     },
+     "bench_mode_adaptive": {
+      "count": 50
+     },
+     "bench_mode_fixed": {
+      "count": 49
+     },
+     "bench_mode_normal": {
+      "count": 50
+     },
+     "spec_acceptance_rate": {
+      "count": 93,
+      "mean": 0.785313,
+      "min": 0,
+      "max": 1,
+      "p50": 0.789474,
+      "p95": 1
+     },
+     "spec_accepted_prefix": {
+      "count": 2989,
+      "mean": 1.30545,
+      "min": 0,
+      "max": 3,
+      "p50": 2,
+      "p95": 3
+     },
+     "spec_cycles": {
+      "count": 2989
+     },
+     "spec_draft_seconds": {
+      "count": 2989,
+      "mean": 0.00435887,
+      "min": 0.00218034,
+      "max": 0.0265178,
+      "p50": 0.00476121,
+      "p95": 0.0075312
+     },
+     "spec_fallback": {
+      "count": 7
+     },
+     "spec_gpu_draft_ms": {
+      "count": 12239
+     },
+     "spec_gpu_verify_ms": {
+      "count": 149211
+     },
+     "spec_k_down": {
+      "count": 6
+     },
+     "spec_k_effective": {
+      "count": 2989,
+      "mean": 1.4918,
+      "min": 0,
+      "max": 3,
+      "p50": 2,
+      "p95": 3
+     },
+     "spec_k_requested": {
+      "count": 2989,
+      "mean": 1.91569,
+      "min": 1,
+      "max": 3,
+      "p50": 2,
+      "p95": 3
+     },
+     "spec_k_revert": {
+      "count": 10
+     },
+     "spec_k_up": {
+      "count": 21
+     },
+     "spec_proposed": {
+      "count": 4459
+     },
+     "spec_step_seconds": {
+      "count": 2989,
+      "mean": 0.0551271,
+      "min": 0.041,
+      "max": 0.082,
+      "p50": 0.058,
+      "p95": 0.075
+     },
+     "spec_verify_seconds": {
+      "count": 2989,
+      "mean": 0.050716,
+      "min": 0.0401585,
+      "max": 0.0686498,
+      "p50": 0.0533081,
+      "p95": 0.0677025
+     }
+    }
+   },
+   "stats_window": "session totals and last 512 samples; may include prior runs",
+   "finish_reason": "stop",
+   "error": null,
+   "exact_tokens": true,
+   "mode": "normal",
+   "round": 1
+  },
+  {
+   "scenario": "code",
+   "wall": 1.668,
+   "ttft": 0.506,
+   "tokens": 47,
+   "tokens_per_second": 28.18,
+   "inter_event_p50": 0.0,
+   "inter_event_p95": 55.0,
+   "event_offsets_seconds": [
+    0.0,
+    0.050001,
+    0.050025,
+    0.050035,
+    0.096011,
+    0.09603,
+    0.147786,
+    0.197264,
+    0.197284,
+    0.197294,
+    0.247859,
+    0.247879,
+    0.247889,
+    0.305601,
+    0.358076,
+    0.358096,
+    0.410719,
+    0.41074,
+    0.464744,
+    0.464764,
+    0.464775,
+    0.51075,
+    0.510769,
+    0.566218,
+    0.612457,
+    0.612476,
+    0.612486,
+    0.660125,
+    0.710372,
+    0.758754,
+    0.758774,
+    0.808582,
+    0.808601,
+    0.808612,
+    0.863655,
+    0.863675,
+    0.863685,
+    0.9141,
+    0.91412,
+    0.966039,
+    0.966058,
+    0.966069,
+    1.012946,
+    1.012966,
+    1.065977,
+    1.065997,
+    1.066007
+   ],
+   "text": "```python\ndef reverse_words(sentence: str) -> str:\n    words = sentence.split()\n    reversed_words = [word[::-1] for word in words]\n    return ' '.join(reversed_words)\n```",
+   "seed": 1,
+   "counter_deltas": {
+    "api_completion_tokens": 47,
+    "api_finish_length": 0,
+    "api_finish_stop": 1,
+    "api_prompt_tokens": 29,
+    "api_spec_kept": 27,
+    "bench_mode_adaptive": 0,
+    "bench_mode_fixed": 1,
+    "bench_mode_normal": 0,
+    "spec_cycles": 20,
+    "spec_fallback": 0,
+    "spec_gpu_draft_ms": 95,
+    "spec_gpu_verify_ms": 1044,
+    "spec_k_down": 0,
+    "spec_k_revert": 0,
+    "spec_k_up": 0,
+    "spec_proposed": 40
+   },
+   "stats_after": {
+    "ts": 4260.644,
+    "metrics": {
+     "api_completion_tokens": {
+      "count": 11784
+     },
+     "api_decode_seconds": {
+      "count": 150,
+      "mean": 2.37953,
+      "min": 0.000111093,
+      "max": 6.65472,
+      "p50": 1.83848,
+      "p95": 6.63082
+     },
+     "api_finish_length": {
+      "count": 9
+     },
+     "api_finish_stop": {
+      "count": 141
+     },
+     "api_prompt_tokens": {
+      "count": 25215
+     },
+     "api_spec_kept": {
+      "count": 3929
+     },
+     "api_token_gap_seconds": {
+      "count": 11634,
+      "mean": 0.0304109,
+      "min": 8.70866e-06,
+      "max": 0.0823326,
+      "p50": 0.0390101,
+      "p95": 0.0592858
+     },
+     "api_tokens_per_second": {
+      "count": 150,
+      "mean": 343.288,
+      "min": 21.3065,
+      "max": 9001.43,
+      "p50": 33.6229,
+      "p95": 2300.49
+     },
+     "bench_mode_adaptive": {
+      "count": 50
+     },
+     "bench_mode_fixed": {
+      "count": 50
+     },
+     "bench_mode_normal": {
+      "count": 50
+     },
+     "spec_acceptance_rate": {
+      "count": 94,
+      "mean": 0.78414,
+      "min": 0,
+      "max": 1,
+      "p50": 0.789474,
+      "p95": 1
+     },
+     "spec_accepted_prefix": {
+      "count": 3009,
+      "mean": 1.30575,
+      "min": 0,
+      "max": 3,
+      "p50": 2,
+      "p95": 3
+     },
+     "spec_cycles": {
+      "count": 3009
+     },
+     "spec_draft_seconds": {
+      "count": 3009,
+      "mean": 0.00436231,
+      "min": 0.00218034,
+      "max": 0.0265178,
+      "p50": 0.00480023,
+      "p95": 0.0075312
+     },
+     "spec_fallback": {
+      "count": 7
+     },
+     "spec_gpu_draft_ms": {
+      "count": 12334
+     },
+     "spec_gpu_verify_ms": {
+      "count": 150255
+     },
+     "spec_k_down": {
+      "count": 6
+     },
+     "spec_k_effective": {
+      "count": 3009,
+      "mean": 1.49518,
+      "min": 0,
+      "max": 3,
+      "p50": 2,
+      "p95": 3
+     },
+     "spec_k_requested": {
+      "count": 3009,
+      "mean": 1.91625,
+      "min": 1,
+      "max": 3,
+      "p50": 2,
+      "p95": 3
+     },
+     "spec_k_revert": {
+      "count": 10
+     },
+     "spec_k_up": {
+      "count": 21
+     },
+     "spec_proposed": {
+      "count": 4499
+     },
+     "spec_step_seconds": {
+      "count": 3009,
+      "mean": 0.0551452,
+      "min": 0.041,
+      "max": 0.082,
+      "p50": 0.058,
+      "p95": 0.075
+     },
+     "spec_verify_seconds": {
+      "count": 3009,
+      "mean": 0.0507314,
+      "min": 0.0401585,
+      "max": 0.0686498,
+      "p50": 0.05334,
+      "p95": 0.0677025
+     }
+    }
+   },
+   "stats_window": "session totals and last 512 samples; may include prior runs",
+   "finish_reason": "stop",
+   "error": null,
+   "exact_tokens": true,
+   "mode": "fixed",
+   "round": 1
+  },
+  {
+   "scenario": "short",
+   "wall": 1.675,
+   "ttft": 0.344,
+   "tokens": 34,
+   "tokens_per_second": 20.3,
+   "inter_event_p50": 46.9,
+   "inter_event_p95": 53.0,
+   "event_offsets_seconds": [
+    0.0,
+    1.2e-05,
+    0.053919,
+    0.102733,
+    0.149147,
+    0.196589,
+    0.196608,
+    0.23706,
+    0.288231,
+    0.334974,
+    0.386525,
+    0.386544,
+    0.436553,
+    0.481221,
+    0.529436,
+    0.569459,
+    0.616438,
+    0.669401,
+    0.66942,
+    0.720287,
+    0.770618,
+    0.822028,
+    0.822047,
+    0.868206,
+    0.915092,
+    0.962632,
+    1.003619,
+    1.053158,
+    1.099878,
+    1.099897,
+    1.147099,
+    1.195722,
+    1.237073,
+    1.283578
+   ],
+   "text": "Hello! I'm doing well, thank you for asking. How about you? Is there anything you'd like to chat about or any questions I can help you with?",
+   "seed": 1,
+   "counter_deltas": {
+    "api_completion_tokens": 34,
+    "api_finish_length": 0,
+    "api_finish_stop": 1,
+    "api_prompt_tokens": 19,
+    "api_spec_kept": 0,
+    "bench_mode_adaptive": 0,
+    "bench_mode_fixed": 0,
+    "bench_mode_normal": 1,
+    "spec_cycles": 0,
+    "spec_fallback": 0,
+    "spec_gpu_draft_ms": 0,
+    "spec_gpu_verify_ms": 0,
+    "spec_k_down": 0,
+    "spec_k_revert": 0,
+    "spec_k_up": 0,
+    "spec_proposed": 0
+   },
+   "stats_after": {
+    "ts": 4262.677,
+    "metrics": {
+     "api_completion_tokens": {
+      "count": 11818
+     },
+     "api_decode_seconds": {
+      "count": 151,
+      "mean": 2.3726,
+      "min": 0.000111093,
+      "max": 6.65472,
+      "p50": 1.83848,
+      "p95": 6.63082
+     },
+     "api_finish_length": {
+      "count": 9
+     },
+     "api_finish_stop": {
+      "count": 142
+     },
+     "api_prompt_tokens": {
+      "count": 25234
+     },
+     "api_spec_kept": {
+      "count": 3929
+     },
+     "api_token_gap_seconds": {
+      "count": 11667,
+      "mean": 0.0304358,
+      "min": 8.70866e-06,
+      "max": 0.0823326,
+      "p50": 0.0390126,
+      "p95": 0.0592858
+     },
+     "api_tokens_per_second": {
+      "count": 151,
+      "mean": 341.183,
+      "min": 21.3065,
+      "max": 9001.43,
+      "p50": 33.6229,
+      "p95": 2300.49
+     },
+     "bench_mode_adaptive": {
+      "count": 50
+     },
+     "bench_mode_fixed": {
+      "count": 50
+     },
+     "bench_mode_normal": {
+      "count": 51
+     },
+     "spec_acceptance_rate": {
+      "count": 94,
+      "mean": 0.78414,
+      "min": 0,
+      "max": 1,
+      "p50": 0.789474,
+      "p95": 1
+     },
+     "spec_accepted_prefix": {
+      "count": 3009,
+      "mean": 1.30575,
+      "min": 0,
+      "max": 3,
+      "p50": 2,
+      "p95": 3
+     },
+     "spec_cycles": {
+      "count": 3009
+     },
+     "spec_draft_seconds": {
+      "count": 3009,
+      "mean": 0.00436231,
+      "min": 0.00218034,
+      "max": 0.0265178,
+      "p50": 0.00480023,
+      "p95": 0.0075312
+     },
+     "spec_fallback": {
+      "count": 7
+     },
+     "spec_gpu_draft_ms": {
+      "count": 12334
+     },
+     "spec_gpu_verify_ms": {
+      "count": 150255
+     },
+     "spec_k_down": {
+      "count": 6
+     },
+     "spec_k_effective": {
+      "count": 3009,
+      "mean": 1.49518,
+      "min": 0,
+      "max": 3,
+      "p50": 2,
+      "p95": 3
+     },
+     "spec_k_requested": {
+      "count": 3009,
+      "mean": 1.91625,
+      "min": 1,
+      "max": 3,
+      "p50": 2,
+      "p95": 3
+     },
+     "spec_k_revert": {
+      "count": 10
+     },
+     "spec_k_up": {
+      "count": 21
+     },
+     "spec_proposed": {
+      "count": 4499
+     },
+     "spec_step_seconds": {
+      "count": 3009,
+      "mean": 0.0551452,
+      "min": 0.041,
+      "max": 0.082,
+      "p50": 0.058,
+      "p95": 0.075
+     },
+     "spec_verify_seconds": {
+      "count": 3009,
+      "mean": 0.0507314,
+      "min": 0.0401585,
+      "max": 0.0686498,
+      "p50": 0.05334,
+      "p95": 0.0677025
+     }
+    }
+   },
+   "stats_window": "session totals and last 512 samples; may include prior runs",
+   "finish_reason": "stop",
+   "error": null,
+   "exact_tokens": true,
+   "mode": "normal",
+   "round": 2
+  },
+  {
+   "scenario": "short",
+   "wall": 1.022,
+   "ttft": 0.37,
+   "tokens": 30,
+   "tokens_per_second": 29.35,
+   "inter_event_p50": 0.0,
+   "inter_event_p95": 52.9,
+   "event_offsets_seconds": [
+    0.0,
+    0.046991,
+    0.04701,
+    0.047021,
+    0.097815,
+    0.097835,
+    0.097846,
+    0.145412,
+    0.197624,
+    0.197644,
+    0.197654,
+    0.244969,
+    0.244988,
+    0.244998,
+    0.295948,
+    0.352074,
+    0.399436,
+    0.399456,
+    0.399466,
+    0.444322,
+    0.444341,
+    0.444351,
+    0.4973,
+    0.497319,
+    0.49733,
+    0.545435,
+    0.545454,
+    0.545464,
+    0.595907,
+    0.595926
+   ],
+   "text": "Hello! I'm doing well, thanks for asking. How about you? Is there anything you'd like to chat about or need help with today?",
+   "seed": 1,
+   "counter_deltas": {
+    "api_completion_tokens": 30,
+    "api_finish_length": 0,
+    "api_finish_stop": 1,
+    "api_prompt_tokens": 19,
+    "api_spec_kept": 19,
+    "bench_mode_adaptive": 0,
+    "bench_mode_fixed": 1,
+    "bench_mode_normal": 0,
+    "spec_cycles": 11,
+    "spec_fallback": 0,
+    "spec_gpu_draft_ms": 53,
+    "spec_gpu_verify_ms": 579,
+    "spec_k_down": 0,
+    "spec_k_revert": 0,
+    "spec_k_up": 0,
+    "spec_proposed": 21
+   },
+   "stats_after": {
+    "ts": 4264.063,
+    "metrics": {
+     "api_completion_tokens": {
+      "count": 11848
+     },
+     "api_decode_seconds": {
+      "count": 152,
+      "mean": 2.36123,
+      "min": 0.000111093,
+      "max": 6.65472,
+      "p50": 1.83759,
+      "p95": 6.63082
+     },
+     "api_finish_length": {
+      "count": 9
+     },
+     "api_finish_stop": {
+      "count": 143
+     },
+     "api_prompt_tokens": {
+      "count": 25253
+     },
+     "api_spec_kept": {
+      "count": 3948
+     },
+     "api_token_gap_seconds": {
+      "count": 11696,
+      "mean": 0.0304154,
+      "min": 8.70866e-06,
+      "max": 0.0823326,
+      "p50": 0.0390101,
+      "p95": 0.0593925
+     },
+     "api_tokens_per_second": {
+      "count": 152,
+      "mean": 339.245,
+      "min": 21.3065,
+      "max": 9001.43,
+      "p50": 33.6229,
+      "p95": 2300.49
+     },
+     "bench_mode_adaptive": {
+      "count": 50
+     },
+     "bench_mode_fixed": {
+      "count": 51
+     },
+     "bench_mode_normal": {
+      "count": 51
+     },
+     "spec_acceptance_rate": {
+      "count": 95,
+      "mean": 0.785409,
+      "min": 0,
+      "max": 1,
+      "p50": 0.789474,
+      "p95": 1
+     },
+     "spec_accepted_prefix": {
+      "count": 3020,
+      "mean": 1.30728,
+      "min": 0,
+      "max": 3,
+      "p50": 2,
+      "p95": 3
+     },
+     "spec_cycles": {
+      "count": 3020
+     },
+     "spec_draft_seconds": {
+      "count": 3020,
+      "mean": 0.00436432,
+      "min": 0.00218034,
+      "max": 0.0265178,
+      "p50": 0.00480204,
+      "p95": 0.0075312
+     },
+     "spec_fallback": {
+      "count": 7
+     },
+     "spec_gpu_draft_ms": {
+      "count": 12387
+     },
+     "spec_gpu_verify_ms": {
+      "count": 150834
+     },
+     "spec_k_down": {
+      "count": 6
+     },
+     "spec_k_effective": {
+      "count": 3020,
+      "mean": 1.49669,
+      "min": 0,
+      "max": 3,
+      "p50": 2,
+      "p95": 3
+     },
+     "spec_k_requested": {
+      "count": 3020,
+      "mean": 1.91656,
+      "min": 1,
+      "max": 3,
+      "p50": 2,
+      "p95": 3
+     },
+     "spec_k_revert": {
+      "count": 10
+     },
+     "spec_k_up": {
+      "count": 21
+     },
+     "spec_proposed": {
+      "count": 4520
+     },
+     "spec_step_seconds": {
+      "count": 3020,
+      "mean": 0.055157,
+      "min": 0.041,
+      "max": 0.082,
+      "p50": 0.058,
+      "p95": 0.075
+     },
+     "spec_verify_seconds": {
+      "count": 3020,
+      "mean": 0.0507411,
+      "min": 0.0401585,
+      "max": 0.0686498,
+      "p50": 0.0533532,
+      "p95": 0.0677025
+     }
+    }
+   },
+   "stats_window": "session totals and last 512 samples; may include prior runs",
+   "finish_reason": "stop",
+   "error": null,
+   "exact_tokens": true,
+   "mode": "fixed",
+   "round": 2
+  },
+  {
+   "scenario": "short",
+   "wall": 1.012,
+   "ttft": 0.355,
+   "tokens": 30,
+   "tokens_per_second": 29.64,
+   "inter_event_p50": 0.0,
+   "inter_event_p95": 68.1,
+   "event_offsets_seconds": [
+    0.0,
+    1.2e-05,
+    0.049248,
+    0.117327,
+    0.117349,
+    0.11736,
+    0.11737,
+    0.18477,
+    0.258403,
+    0.299935,
+    0.299954,
+    0.299965,
+    0.341569,
+    0.341589,
+    0.341599,
+    0.341609,
+    0.406463,
+    0.454987,
+    0.455007,
+    0.455017,
+    0.498263,
+    0.498283,
+    0.498293,
+    0.498303,
+    0.55539,
+    0.60643,
+    0.606448,
+    0.606459,
+    0.656951,
+    0.656971
+   ],
+   "text": "Hello! I'm doing well, thanks for asking. How about you? Is there anything you'd like to chat about or need help with today?",
+   "seed": 1,
+   "counter_deltas": {
+    "api_completion_tokens": 30,
+    "api_finish_length": 0,
+    "api_finish_stop": 1,
+    "api_prompt_tokens": 19,
+    "api_spec_kept": 20,
+    "bench_mode_adaptive": 1,
+    "bench_mode_fixed": 0,
+    "bench_mode_normal": 0,
+    "spec_cycles": 8,
+    "spec_fallback": 0,
+    "spec_gpu_draft_ms": 56,
+    "spec_gpu_verify_ms": 521,
+    "spec_k_down": 0,
+    "spec_k_revert": 0,
+    "spec_k_up": 0,
+    "spec_proposed": 24
+   },
+   "stats_after": {
+    "ts": 4265.412,
+    "metrics": {
+     "api_completion_tokens": {
+      "count": 11878
+     },
+     "api_decode_seconds": {
+      "count": 153,
+      "mean": 2.35016,
+      "min": 0.000111093,
+      "max": 6.65472,
+      "p50": 1.83759,
+      "p95": 6.63082
+     },
+     "api_finish_length": {
+      "count": 9
+     },
+     "api_finish_stop": {
+      "count": 144
+     },
+     "api_prompt_tokens": {
+      "count": 25272
+     },
+     "api_spec_kept": {
+      "count": 3968
+     },
+     "api_token_gap_seconds": {
+      "count": 11725,
+      "mean": 0.0303971,
+      "min": 8.70866e-06,
+      "max": 0.0823326,
+      "p50": 0.0390091,
+      "p95": 0.0617649
+     },
+     "api_tokens_per_second": {
+      "count": 153,
+      "mean": 337.321,
+      "min": 21.3065,
+      "max": 9001.43,
+      "p50": 35.0271,
+      "p95": 2300.49
+     },
+     "bench_mode_adaptive": {
+      "count": 51
+     },
+     "bench_mode_fixed": {
+      "count": 51
+     },
+     "bench_mode_normal": {
+      "count": 51
+     },
+     "spec_acceptance_rate": {
+      "count": 96,
+      "mean": 0.785909,
+      "min": 0,
+      "max": 1,
+      "p50": 0.789474,
+      "p95": 1
+     },
+     "spec_accepted_prefix": {
+      "count": 3028,
+      "mean": 1.31044,
+      "min": 0,
+      "max": 3,
+      "p50": 2,
+      "p95": 3
+     },
+     "spec_cycles": {
+      "count": 3028
+     },
+     "spec_draft_seconds": {
+      "count": 3028,
+      "mean": 0.00437164,
+      "min": 0.00218034,
+      "max": 0.0265178,
+      "p50": 0.00480917,
+      "p95": 0.0075312
+     },
+     "spec_fallback": {
+      "count": 7
+     },
+     "spec_gpu_draft_ms": {
+      "count": 12443
+     },
+     "spec_gpu_verify_ms": {
+      "count": 151355
+     },
+     "spec_k_down": {
+      "count": 6
+     },
+     "spec_k_effective": {
+      "count": 3028,
+      "mean": 1.50066,
+      "min": 0,
+      "max": 3,
+      "p50": 2,
+      "p95": 3
+     },
+     "spec_k_requested": {
+      "count": 3028,
+      "mean": 1.91942,
+      "min": 1,
+      "max": 3,
+      "p50": 2,
+      "p95": 3
+     },
+     "spec_k_revert": {
+      "count": 10
+     },
+     "spec_k_up": {
+      "count": 21
+     },
+     "spec_proposed": {
+      "count": 4544
+     },
+     "spec_step_seconds": {
+      "count": 3028,
+      "mean": 0.0552044,
+      "min": 0.041,
+      "max": 0.082,
+      "p50": 0.058,
+      "p95": 0.075
+     },
+     "spec_verify_seconds": {
+      "count": 3028,
+      "mean": 0.0507811,
+      "min": 0.0401585,
+      "max": 0.0686498,
+      "p50": 0.0533657,
+      "p95": 0.0677025
+     }
+    }
+   },
+   "stats_window": "session totals and last 512 samples; may include prior runs",
+   "finish_reason": "stop",
+   "error": null,
+   "exact_tokens": true,
+   "mode": "adaptive",
+   "round": 2
+  },
+  {
+   "scenario": "repetitive",
+   "wall": 7.016,
+   "ttft": 0.412,
+   "tokens": 170,
+   "tokens_per_second": 24.23,
+   "inter_event_p50": 47.0,
+   "inter_event_p95": 55.6,
+   "event_offsets_seconds": [
+    0.0,
+    1.3e-05,
+    0.047986,
+    0.099461,
+    0.149465,
+    0.149484,
+    0.192271,
+    0.237234,
+    0.285174,
+    0.331375,
+    0.38062,
+    0.380649,
+    0.431436,
+    0.480514,
+    0.535449,
+    0.535471,
+    0.586144,
+    0.632061,
+    0.675223,
+    0.728292,
+    0.77875,
+    0.778769,
+    0.821142,
+    0.868358,
+    0.921646,
+    0.96976,
+    0.96978,
+    1.015123,
+    1.070321,
+    1.115844,
+    1.162881,
+    1.162908,
+    1.209345,
+    1.251134,
+    1.298389,
+    1.35078,
+    1.399297,
+    1.399317,
+    1.453575,
+    1.498906,
+    1.552815,
+    1.552836,
+    1.598885,
+    1.647974,
+    1.698783,
+    1.753231,
+    1.753252,
+    1.802829,
+    1.849735,
+    1.897447,
+    1.897467,
+    1.94493,
+    2.000569,
+    2.050953,
+    2.097424,
+    2.097444,
+    2.153004,
+    2.197426,
+    2.254055,
+    2.254076,
+    2.297521,
+    2.352308,
+    2.395593,
+    2.451299,
+    2.451317,
+    2.497774,
+    2.546502,
+    2.587525,
+    2.634509,
+    2.680169,
+    2.720861,
+    2.72088,
+    2.764897,
+    2.82268,
+    2.87095,
+    2.920433,
+    2.920453,
+    2.97045,
+    3.019622,
+    3.07012,
+    3.07014,
+    3.114639,
+    3.169732,
+    3.220397,
+    3.267401,
+    3.267429,
+    3.319719,
+    3.362657,
+    3.404689,
+    3.453061,
+    3.500259,
+    3.500278,
+    3.553095,
+    3.599459,
+    3.647083,
+    3.696812,
+    3.696831,
+    3.737687,
+    3.786884,
+    3.832774,
+    3.886367,
+    3.930829,
+    3.930848,
+    3.978361,
+    4.02787,
+    4.083452,
+    4.135724,
+    4.135744,
+    4.18494,
+    4.231267,
+    4.279095,
+    4.318928,
+    4.361366,
+    4.36139,
+    4.413744,
+    4.464759,
+    4.514793,
+    4.564801,
+    4.564821,
+    4.615747,
+    4.670634,
+    4.719557,
+    4.71958,
+    4.778755,
+    4.833753,
+    4.833772,
+    4.880086,
+    4.936037,
+    4.986523,
+    4.986547,
+    5.032497,
+    5.079738,
+    5.133598,
+    5.178824,
+    5.178895,
+    5.219905,
+    5.266231,
+    5.313239,
+    5.354134,
+    5.400721,
+    5.447747,
+    5.447766,
+    5.495248,
+    5.542124,
+    5.595986,
+    5.646275,
+    5.646295,
+    5.700738,
+    5.747744,
+    5.795765,
+    5.845641,
+    5.845659,
+    5.886475,
+    5.933478,
+    5.982057,
+    6.023166,
+    6.068989,
+    6.115003,
+    6.115023,
+    6.162213,
+    6.212478,
+    6.262575,
+    6.311366,
+    6.311386,
+    6.367504,
+    6.418827,
+    6.470442,
+    6.470463,
+    6.519414,
+    6.560145
+   ],
+   "text": "1\n2\n3\n4\n5\n6\n7\n8\n9\n10\n11\n12\n13\n14\n15\n16\n17\n18\n19\n20\n21\n22\n23\n24\n25\n26\n27\n28\n29\n30\n31\n32\n33\n34\n35\n36\n37\n38\n39\n40\n41\n42\n43\n44\n45\n46\n47\n48\n49\n50\n51\n52\n53\n54\n55\n56\n57\n58\n59\n60",
+   "seed": 1,
+   "counter_deltas": {
+    "api_completion_tokens": 170,
+    "api_finish_length": 0,
+    "api_finish_stop": 1,
+    "api_prompt_tokens": 23,
+    "api_spec_kept": 0,
+    "bench_mode_adaptive": 0,
+    "bench_mode_fixed": 0,
+    "bench_mode_normal": 1,
+    "spec_cycles": 0,
+    "spec_fallback": 0,
+    "spec_gpu_draft_ms": 0,
+    "spec_gpu_verify_ms": 0,
+    "spec_k_down": 0,
+    "spec_k_revert": 0,
+    "spec_k_up": 0,
+    "spec_proposed": 0
+   },
+   "stats_after": {
+    "ts": 4272.82,
+    "metrics": {
+     "api_completion_tokens": {
+      "count": 12048
+     },
+     "api_decode_seconds": {
+      "count": 154,
+      "mean": 2.37798,
+      "min": 0.000111093,
+      "max": 6.65472,
+      "p50": 1.83759,
+      "p95": 6.63178
+     },
+     "api_finish_length": {
+      "count": 9
+     },
+     "api_finish_stop": {
+      "count": 145
+     },
+     "api_prompt_tokens": {
+      "count": 25295
+     },
+     "api_spec_kept": {
+      "count": 3968
+     },
+     "api_token_gap_seconds": {
+      "count": 11894,
+      "mean": 0.0305198,
+      "min": 8.70866e-06,
+      "max": 0.0823326,
+      "p50": 0.0390055,
+      "p95": 0.0617649
+     },
+     "api_tokens_per_second": {
+      "count": 154,
+      "mean": 335.297,
+      "min": 21.3065,
+      "max": 9001.43,
+      "p50": 33.6229,
+      "p95": 2300.49
+     },
+     "bench_mode_adaptive": {
+      "count": 51
+     },
+     "bench_mode_fixed": {
+      "count": 51
+     },
+     "bench_mode_normal": {
+      "count": 52
+     },
+     "spec_acceptance_rate": {
+      "count": 96,
+      "mean": 0.785909,
+      "min": 0,
+      "max": 1,
+      "p50": 0.789474,
+      "p95": 1
+     },
+     "spec_accepted_prefix": {
+      "count": 3028,
+      "mean": 1.31044,
+      "min": 0,
+      "max": 3,
+      "p50": 2,
+      "p95": 3
+     },
+     "spec_cycles": {
+      "count": 3028
+     },
+     "spec_draft_seconds": {
+      "count": 3028,
+      "mean": 0.00437164,
+      "min": 0.00218034,
+      "max": 0.0265178,
+      "p50": 0.00480917,
+      "p95": 0.0075312
+     },
+     "spec_fallback": {
+      "count": 7
+     },
+     "spec_gpu_draft_ms": {
+      "count": 12443
+     },
+     "spec_gpu_verify_ms": {
+      "count": 151355
+     },
+     "spec_k_down": {
+      "count": 6
+     },
+     "spec_k_effective": {
+      "count": 3028,
+      "mean": 1.50066,
+      "min": 0,
+      "max": 3,
+      "p50": 2,
+      "p95": 3
+     },
+     "spec_k_requested": {
+      "count": 3028,
+      "mean": 1.91942,
+      "min": 1,
+      "max": 3,
+      "p50": 2,
+      "p95": 3
+     },
+     "spec_k_revert": {
+      "count": 10
+     },
+     "spec_k_up": {
+      "count": 21
+     },
+     "spec_proposed": {
+      "count": 4544
+     },
+     "spec_step_seconds": {
+      "count": 3028,
+      "mean": 0.0552044,
+      "min": 0.041,
+      "max": 0.082,
+      "p50": 0.058,
+      "p95": 0.075
+     },
+     "spec_verify_seconds": {
+      "count": 3028,
+      "mean": 0.0507811,
+      "min": 0.0401585,
+      "max": 0.0686498,
+      "p50": 0.0533657,
+      "p95": 0.0677025
+     }
+    }
+   },
+   "stats_window": "session totals and last 512 samples; may include prior runs",
+   "finish_reason": "stop",
+   "error": null,
+   "exact_tokens": true,
+   "mode": "normal",
+   "round": 2
+  },
+  {
+   "scenario": "repetitive",
+   "wall": 3.703,
+   "ttft": 0.407,
+   "tokens": 170,
+   "tokens_per_second": 45.9,
+   "inter_event_p50": 0.0,
+   "inter_event_p95": 55.5,
+   "event_offsets_seconds": [
+    0.0,
+    0.041559,
+    0.04158,
+    0.041591,
+    0.094834,
+    0.094854,
+    0.094865,
+    0.135769,
+    0.135788,
+    0.135799,
+    0.190935,
+    0.238831,
+    0.238849,
+    0.296395,
+    0.296414,
+    0.296425,
+    0.351601,
+    0.351628,
+    0.351638,
+    0.403385,
+    0.403405,
+    0.403415,
+    0.449971,
+    0.449991,
+    0.45,
+    0.496328,
+    0.496348,
+    0.496358,
+    0.544413,
+    0.544434,
+    0.544444,
+    0.603497,
+    0.603517,
+    0.603531,
+    0.65467,
+    0.703627,
+    0.703647,
+    0.749613,
+    0.749636,
+    0.749646,
+    0.795481,
+    0.795502,
+    0.795512,
+    0.853711,
+    0.853731,
+    0.853742,
+    0.895119,
+    0.895137,
+    0.895147,
+    0.949705,
+    0.949724,
+    0.949734,
+    1.004756,
+    1.053017,
+    1.053088,
+    1.099249,
+    1.099268,
+    1.099279,
+    1.147262,
+    1.147282,
+    1.147292,
+    1.201819,
+    1.201838,
+    1.201849,
+    1.249485,
+    1.249506,
+    1.249516,
+    1.296496,
+    1.296517,
+    1.296527,
+    1.354818,
+    1.409266,
+    1.409285,
+    1.452109,
+    1.452128,
+    1.452138,
+    1.498756,
+    1.498788,
+    1.498798,
+    1.545966,
+    1.545984,
+    1.545994,
+    1.588801,
+    1.632804,
+    1.632821,
+    1.679279,
+    1.679297,
+    1.679307,
+    1.728994,
+    1.729012,
+    1.729023,
+    1.778966,
+    1.778985,
+    1.778997,
+    1.825495,
+    1.825514,
+    1.825525,
+    1.882181,
+    1.8822,
+    1.88221,
+    1.937815,
+    1.9825,
+    1.982519,
+    2.031513,
+    2.031531,
+    2.031542,
+    2.084826,
+    2.084847,
+    2.084858,
+    2.136927,
+    2.136947,
+    2.136958,
+    2.179824,
+    2.179844,
+    2.179854,
+    2.229724,
+    2.229742,
+    2.229752,
+    2.282041,
+    2.33697,
+    2.33699,
+    2.388262,
+    2.388283,
+    2.388293,
+    2.434488,
+    2.434507,
+    2.434517,
+    2.480813,
+    2.480834,
+    2.480846,
+    2.53008,
+    2.5301,
+    2.53011,
+    2.580123,
+    2.580143,
+    2.580153,
+    2.634569,
+    2.634589,
+    2.6346,
+    2.68981,
+    2.733583,
+    2.733609,
+    2.782556,
+    2.782575,
+    2.782585,
+    2.832284,
+    2.832302,
+    2.832313,
+    2.89431,
+    2.894331,
+    2.894341,
+    2.938899,
+    2.938919,
+    2.938929,
+    2.984314,
+    2.984334,
+    2.984345,
+    3.039864,
+    3.095384,
+    3.095401,
+    3.146669,
+    3.146688,
+    3.146698,
+    3.200992,
+    3.201012,
+    3.201022,
+    3.247043,
+    3.247063,
+    3.247073,
+    3.295964
+   ],
+   "text": "1\n2\n3\n4\n5\n6\n7\n8\n9\n10\n11\n12\n13\n14\n15\n16\n17\n18\n19\n20\n21\n22\n23\n24\n25\n26\n27\n28\n29\n30\n31\n32\n33\n34\n35\n36\n37\n38\n39\n40\n41\n42\n43\n44\n45\n46\n47\n48\n49\n50\n51\n52\n53\n54\n55\n56\n57\n58\n59\n60",
+   "seed": 1,
+   "counter_deltas": {
+    "api_completion_tokens": 170,
+    "api_finish_length": 0,
+    "api_finish_stop": 1,
+    "api_prompt_tokens": 23,
+    "api_spec_kept": 113,
+    "bench_mode_adaptive": 0,
+    "bench_mode_fixed": 1,
+    "bench_mode_normal": 0,
+    "spec_cycles": 57,
+    "spec_fallback": 0,
+    "spec_gpu_draft_ms": 258,
+    "spec_gpu_verify_ms": 2996,
+    "spec_k_down": 0,
+    "spec_k_revert": 0,
+    "spec_k_up": 0,
+    "spec_proposed": 114
+   },
+   "stats_after": {
+    "ts": 4276.875,
+    "metrics": {
+     "api_completion_tokens": {
+      "count": 12218
+     },
+     "api_decode_seconds": {
+      "count": 155,
+      "mean": 2.384,
+      "min": 0.000111093,
+      "max": 6.65472,
+      "p50": 1.83848,
+      "p95": 6.63178
+     },
+     "api_finish_length": {
+      "count": 9
+     },
+     "api_finish_stop": {
+      "count": 146
+     },
+     "api_prompt_tokens": {
+      "count": 25318
+     },
+     "api_spec_kept": {
+      "count": 4081
+     },
+     "api_token_gap_seconds": {
+      "count": 12063,
+      "mean": 0.0303667,
+      "min": 8.70866e-06,
+      "max": 0.0823326,
+      "p50": 0.0389776,
+      "p95": 0.0591448
+     },
+     "api_tokens_per_second": {
+      "count": 155,
+      "mean": 333.465,
+      "min": 21.3065,
+      "max": 9001.43,
+      "p50": 35.0271,
+      "p95": 2300.49
+     },
+     "bench_mode_adaptive": {
+      "count": 51
+     },
+     "bench_mode_fixed": {
+      "count": 52
+     },
+     "bench_mode_normal": {
+      "count": 52
+     },
+     "spec_acceptance_rate": {
+      "count": 97,
+      "mean": 0.788025,
+      "min": 0,
+      "max": 1,
+      "p50": 0.8,
+      "p95": 1
+     },
+     "spec_accepted_prefix": {
+      "count": 3085,
+      "mean": 1.32285,
+      "min": 0,
+      "max": 3,
+      "p50": 2,
+      "p95": 3
+     },
+     "spec_cycles": {
+      "count": 3085
+     },
+     "spec_draft_seconds": {
+      "count": 3085,
+      "mean": 0.0043766,
+      "min": 0.00218034,
+      "max": 0.0265178,
+      "p50": 0.00472515,
+      "p95": 0.00753011
+     },
+     "spec_fallback": {
+      "count": 7
+     },
+     "spec_gpu_draft_ms": {
+      "count": 12701
+     },
+     "spec_gpu_verify_ms": {
+      "count": 154351
+     },
+     "spec_k_down": {
+      "count": 6
+     },
+     "spec_k_effective": {
+      "count": 3085,
+      "mean": 1.50989,
+      "min": 0,
+      "max": 3,
+      "p50": 2,
+      "p95": 3
+     },
+     "spec_k_requested": {
+      "count": 3085,
+      "mean": 1.92091,
+      "min": 1,
+      "max": 3,
+      "p50": 2,
+      "p95": 3
+     },
+     "spec_k_revert": {
+      "count": 10
+     },
+     "spec_k_up": {
+      "count": 21
+     },
+     "spec_proposed": {
+      "count": 4658
+     },
+     "spec_step_seconds": {
+      "count": 3085,
+      "mean": 0.0552564,
+      "min": 0.041,
+      "max": 0.082,
+      "p50": 0.058,
+      "p95": 0.075
+     },
+     "spec_verify_seconds": {
+      "count": 3085,
+      "mean": 0.050828,
+      "min": 0.0401585,
+      "max": 0.0686498,
+      "p50": 0.0533451,
+      "p95": 0.0676903
+     }
+    }
+   },
+   "stats_window": "session totals and last 512 samples; may include prior runs",
+   "finish_reason": "stop",
+   "error": null,
+   "exact_tokens": true,
+   "mode": "fixed",
+   "round": 2
+  },
+  {
+   "scenario": "repetitive",
+   "wall": 3.593,
+   "ttft": 0.415,
+   "tokens": 170,
+   "tokens_per_second": 47.32,
+   "inter_event_p50": 0.0,
+   "inter_event_p95": 61.1,
+   "event_offsets_seconds": [
+    0.0,
+    1.4e-05,
+    0.047592,
+    0.10498,
+    0.147368,
+    0.147388,
+    0.147399,
+    0.19558,
+    0.195599,
+    0.19561,
+    0.19562,
+    0.251216,
+    0.294358,
+    0.294377,
+    0.294387,
+    0.349164,
+    0.349182,
+    0.349192,
+    0.349202,
+    0.400956,
+    0.400976,
+    0.400986,
+    0.400996,
+    0.472987,
+    0.524986,
+    0.525004,
+    0.525015,
+    0.569376,
+    0.569396,
+    0.569407,
+    0.569416,
+    0.621426,
+    0.67741,
+    0.67743,
+    0.677441,
+    0.727028,
+    0.727047,
+    0.727057,
+    0.727067,
+    0.777324,
+    0.777342,
+    0.777354,
+    0.777363,
+    0.846018,
+    0.899633,
+    0.899652,
+    0.899663,
+    0.945274,
+    0.945295,
+    0.945306,
+    0.945316,
+    1.00113,
+    1.001149,
+    1.001161,
+    1.001171,
+    1.071544,
+    1.112779,
+    1.112802,
+    1.112812,
+    1.166714,
+    1.166733,
+    1.166743,
+    1.166753,
+    1.221441,
+    1.267598,
+    1.267621,
+    1.267632,
+    1.310316,
+    1.310337,
+    1.310347,
+    1.310357,
+    1.371434,
+    1.425398,
+    1.425419,
+    1.42543,
+    1.475662,
+    1.475682,
+    1.475695,
+    1.475705,
+    1.526716,
+    1.526743,
+    1.526754,
+    1.526763,
+    1.596042,
+    1.643835,
+    1.643855,
+    1.643866,
+    1.692888,
+    1.692907,
+    1.692918,
+    1.692927,
+    1.746083,
+    1.794763,
+    1.794785,
+    1.794804,
+    1.844943,
+    1.844962,
+    1.844972,
+    1.844981,
+    1.894991,
+    1.951458,
+    1.951479,
+    1.95149,
+    1.993961,
+    1.993981,
+    1.99399,
+    1.993999,
+    2.044971,
+    2.044989,
+    2.045002,
+    2.045011,
+    2.118388,
+    2.176977,
+    2.176997,
+    2.177007,
+    2.226499,
+    2.226519,
+    2.226529,
+    2.226538,
+    2.277597,
+    2.277616,
+    2.277625,
+    2.277635,
+    2.338199,
+    2.379478,
+    2.379499,
+    2.379509,
+    2.42357,
+    2.42359,
+    2.423603,
+    2.423613,
+    2.486314,
+    2.543099,
+    2.543124,
+    2.543135,
+    2.589435,
+    2.589455,
+    2.589466,
+    2.589475,
+    2.648301,
+    2.648329,
+    2.648339,
+    2.648349,
+    2.708951,
+    2.770099,
+    2.770119,
+    2.77013,
+    2.816395,
+    2.816413,
+    2.816427,
+    2.816437,
+    2.863238,
+    2.863259,
+    2.863269,
+    2.863278,
+    2.931937,
+    2.985085,
+    2.985105,
+    2.985116,
+    3.032091,
+    3.032111,
+    3.032121,
+    3.03213,
+    3.082093,
+    3.131469,
+    3.131489,
+    3.131499,
+    3.177663,
+    3.177683,
+    3.177693
+   ],
+   "text": "1\n2\n3\n4\n5\n6\n7\n8\n9\n10\n11\n12\n13\n14\n15\n16\n17\n18\n19\n20\n21\n22\n23\n24\n25\n26\n27\n28\n29\n30\n31\n32\n33\n34\n35\n36\n37\n38\n39\n40\n41\n42\n43\n44\n45\n46\n47\n48\n49\n50\n51\n52\n53\n54\n55\n56\n57\n58\n59\n60",
+   "seed": 1,
+   "counter_deltas": {
+    "api_completion_tokens": 170,
+    "api_finish_length": 0,
+    "api_finish_stop": 1,
+    "api_prompt_tokens": 23,
+    "api_spec_kept": 126,
+    "bench_mode_adaptive": 1,
+    "bench_mode_fixed": 0,
+    "bench_mode_normal": 0,
+    "spec_cycles": 42,
+    "spec_fallback": 0,
+    "spec_gpu_draft_ms": 299,
+    "spec_gpu_verify_ms": 2775,
+    "spec_k_down": 0,
+    "spec_k_revert": 0,
+    "spec_k_up": 0,
+    "spec_proposed": 126
+   },
+   "stats_after": {
+    "ts": 4280.859,
+    "metrics": {
+     "api_completion_tokens": {
+      "count": 12388
+     },
+     "api_decode_seconds": {
+      "count": 156,
+      "mean": 2.38928,
+      "min": 0.000111093,
+      "max": 6.65472,
+      "p50": 1.83848,
+      "p95": 6.63178
+     },
+     "api_finish_length": {
+      "count": 9
+     },
+     "api_finish_stop": {
+      "count": 147
+     },
+     "api_prompt_tokens": {
+      "count": 25341
+     },
+     "api_spec_kept": {
+      "count": 4207
+     },
+     "api_token_gap_seconds": {
+      "count": 12232,
+      "mean": 0.0302093,
+      "min": 8.70866e-06,
+      "max": 0.0823326,
+      "p50": 0.0389407,
+      "p95": 0.0740773
+     },
+     "api_tokens_per_second": {
+      "count": 156,
+      "mean": 331.667,
+      "min": 21.3065,
+      "max": 9001.43,
+      "p50": 35.0271,
+      "p95": 2300.49
+     },
+     "bench_mode_adaptive": {
+      "count": 52
+     },
+     "bench_mode_fixed": {
+      "count": 52
+     },
+     "bench_mode_normal": {
+      "count": 52
+     },
+     "spec_acceptance_rate": {
+      "count": 98,
+      "mean": 0.790188,
+      "min": 0,
+      "max": 1,
+      "p50": 0.8,
+      "p95": 1
+     },
+     "spec_accepted_prefix": {
+      "count": 3127,
+      "mean": 1.34538,
+      "min": 0,
+      "max": 3,
+      "p50": 2,
+      "p95": 3
+     },
+     "spec_cycles": {
+      "count": 3127
+     },
+     "spec_draft_seconds": {
+      "count": 3127,
+      "mean": 0.0044151,
+      "min": 0.00218034,
+      "max": 0.0265178,
+      "p50": 0.00483502,
+      "p95": 0.00756603
+     },
+     "spec_fallback": {
+      "count": 7
+     },
+     "spec_gpu_draft_ms": {
+      "count": 13000
+     },
+     "spec_gpu_verify_ms": {
+      "count": 157126
+     },
+     "spec_k_down": {
+      "count": 6
+     },
+     "spec_k_effective": {
+      "count": 3127,
+      "mean": 1.5299,
+      "min": 0,
+      "max": 3,
+      "p50": 2,
+      "p95": 3
+     },
+     "spec_k_requested": {
+      "count": 3127,
+      "mean": 1.9354,
+      "min": 1,
+      "max": 3,
+      "p50": 2,
+      "p95": 3
+     },
+     "spec_k_revert": {
+      "count": 10
+     },
+     "spec_k_up": {
+      "count": 21
+     },
+     "spec_proposed": {
+      "count": 4784
+     },
+     "spec_step_seconds": {
+      "count": 3127,
+      "mean": 0.0555107,
+      "min": 0.041,
+      "max": 0.082,
+      "p50": 0.058,
+      "p95": 0.075
+     },
+     "spec_verify_seconds": {
+      "count": 3127,
+      "mean": 0.0510454,
+      "min": 0.0401585,
+      "max": 0.0686498,
+      "p50": 0.0534556,
+      "p95": 0.0677402
+     }
+    }
+   },
+   "stats_window": "session totals and last 512 samples; may include prior runs",
+   "finish_reason": "stop",
+   "error": null,
+   "exact_tokens": true,
+   "mode": "adaptive",
+   "round": 2
+  },
+  {
+   "scenario": "unpredictable",
+   "wall": 5.171,
+   "ttft": 0.363,
+   "tokens": 123,
+   "tokens_per_second": 23.79,
+   "inter_event_p50": 46.6,
+   "inter_event_p95": 54.6,
+   "event_offsets_seconds": [
+    0.0,
+    1.2e-05,
+    0.041081,
+    0.086876,
+    0.140924,
+    0.18985,
+    0.241077,
+    0.241101,
+    0.284887,
+    0.33796,
+    0.381563,
+    0.431678,
+    0.431697,
+    0.483002,
+    0.526192,
+    0.573222,
+    0.616397,
+    0.667121,
+    0.667141,
+    0.706789,
+    0.753401,
+    0.799694,
+    0.849716,
+    0.900316,
+    0.900335,
+    0.95014,
+    0.990439,
+    1.040927,
+    1.083418,
+    1.133655,
+    1.133673,
+    1.191481,
+    1.232448,
+    1.28291,
+    1.332664,
+    1.332684,
+    1.383541,
+    1.432763,
+    1.486685,
+    1.486704,
+    1.531965,
+    1.583247,
+    1.632388,
+    1.6818,
+    1.681819,
+    1.724897,
+    1.78341,
+    1.825603,
+    1.880227,
+    1.880247,
+    1.923883,
+    1.971822,
+    2.022247,
+    2.068864,
+    2.124101,
+    2.124131,
+    2.173843,
+    2.217648,
+    2.258005,
+    2.308766,
+    2.308785,
+    2.355201,
+    2.406616,
+    2.452406,
+    2.507657,
+    2.507678,
+    2.557576,
+    2.603684,
+    2.650075,
+    2.698822,
+    2.698842,
+    2.742021,
+    2.791653,
+    2.840855,
+    2.887424,
+    2.938322,
+    2.938341,
+    2.98816,
+    3.034145,
+    3.074445,
+    3.120498,
+    3.166938,
+    3.166958,
+    3.21562,
+    3.266744,
+    3.325668,
+    3.325689,
+    3.382305,
+    3.432048,
+    3.483757,
+    3.483778,
+    3.531731,
+    3.574277,
+    3.620873,
+    3.673786,
+    3.673808,
+    3.723315,
+    3.770244,
+    3.816866,
+    3.868261,
+    3.908844,
+    3.908862,
+    3.955715,
+    4.002605,
+    4.054592,
+    4.100884,
+    4.154403,
+    4.154422,
+    4.206685,
+    4.25628,
+    4.306143,
+    4.306162,
+    4.354953,
+    4.399157,
+    4.44057,
+    4.486993,
+    4.533428,
+    4.582561,
+    4.582581,
+    4.624395,
+    4.672853,
+    4.718798,
+    4.766148
+   ],
+   "text": "1. The old oak tree in the park has grown so wide that four people can stand in a circle underneath its branches without touching each other.\n2. A bakery in downtown Tokyo is famous for selling bento boxes that are painted with traditional koi fish patterns using edible soybean paste.\n3. During a recent solar eclipse, a polar bear was spotted on an Antarctic ice floe simply admiring the darkened sky with genuine curiosity.\n4. If you listen closely to the hum of an electric scooter at midnight, it sounds remarkably similar to the way a cello string is played very softly.",
+   "seed": 1,
+   "counter_deltas": {
+    "api_completion_tokens": 123,
+    "api_finish_length": 0,
+    "api_finish_stop": 1,
+    "api_prompt_tokens": 20,
+    "api_spec_kept": 0,
+    "bench_mode_adaptive": 0,
+    "bench_mode_fixed": 0,
+    "bench_mode_normal": 1,
+    "spec_cycles": 0,
+    "spec_fallback": 0,
+    "spec_gpu_draft_ms": 0,
+    "spec_gpu_verify_ms": 0,
+    "spec_k_down": 0,
+    "spec_k_revert": 0,
+    "spec_k_up": 0,
+    "spec_proposed": 0
+   },
+   "stats_after": {
+    "ts": 4286.419,
+    "metrics": {
+     "api_completion_tokens": {
+      "count": 12511
+     },
+     "api_decode_seconds": {
+      "count": 157,
+      "mean": 2.40471,
+      "min": 0.000111093,
+      "max": 6.65472,
+      "p50": 1.83852,
+      "p95": 6.63178
+     },
+     "api_finish_length": {
+      "count": 9
+     },
+     "api_finish_stop": {
+      "count": 148
+     },
+     "api_prompt_tokens": {
+      "count": 25361
+     },
+     "api_spec_kept": {
+      "count": 4207
+     },
+     "api_token_gap_seconds": {
+      "count": 12354,
+      "mean": 0.0302973,
+      "min": 8.70866e-06,
+      "max": 0.0823326,
+      "p50": 0.0389563,
+      "p95": 0.0740773
+     },
+     "api_tokens_per_second": {
+      "count": 157,
+      "mean": 329.718,
+      "min": 21.3065,
+      "max": 9001.43,
+      "p50": 35.0271,
+      "p95": 2300.49
+     },
+     "bench_mode_adaptive": {
+      "count": 52
+     },
+     "bench_mode_fixed": {
+      "count": 52
+     },
+     "bench_mode_normal": {
+      "count": 53
+     },
+     "spec_acceptance_rate": {
+      "count": 98,
+      "mean": 0.790188,
+      "min": 0,
+      "max": 1,
+      "p50": 0.8,
+      "p95": 1
+     },
+     "spec_accepted_prefix": {
+      "count": 3127,
+      "mean": 1.34538,
+      "min": 0,
+      "max": 3,
+      "p50": 2,
+      "p95": 3
+     },
+     "spec_cycles": {
+      "count": 3127
+     },
+     "spec_draft_seconds": {
+      "count": 3127,
+      "mean": 0.0044151,
+      "min": 0.00218034,
+      "max": 0.0265178,
+      "p50": 0.00483502,
+      "p95": 0.00756603
+     },
+     "spec_fallback": {
+      "count": 7
+     },
+     "spec_gpu_draft_ms": {
+      "count": 13000
+     },
+     "spec_gpu_verify_ms": {
+      "count": 157126
+     },
+     "spec_k_down": {
+      "count": 6
+     },
+     "spec_k_effective": {
+      "count": 3127,
+      "mean": 1.5299,
+      "min": 0,
+      "max": 3,
+      "p50": 2,
+      "p95": 3
+     },
+     "spec_k_requested": {
+      "count": 3127,
+      "mean": 1.9354,
+      "min": 1,
+      "max": 3,
+      "p50": 2,
+      "p95": 3
+     },
+     "spec_k_revert": {
+      "count": 10
+     },
+     "spec_k_up": {
+      "count": 21
+     },
+     "spec_proposed": {
+      "count": 4784
+     },
+     "spec_step_seconds": {
+      "count": 3127,
+      "mean": 0.0555107,
+      "min": 0.041,
+      "max": 0.082,
+      "p50": 0.058,
+      "p95": 0.075
+     },
+     "spec_verify_seconds": {
+      "count": 3127,
+      "mean": 0.0510454,
+      "min": 0.0401585,
+      "max": 0.0686498,
+      "p50": 0.0534556,
+      "p95": 0.0677402
+     }
+    }
+   },
+   "stats_window": "session totals and last 512 samples; may include prior runs",
+   "finish_reason": "stop",
+   "error": null,
+   "exact_tokens": true,
+   "mode": "normal",
+   "round": 2
+  },
+  {
+   "scenario": "unpredictable",
+   "wall": 3.392,
+   "ttft": 0.368,
+   "tokens": 96,
+   "tokens_per_second": 28.31,
+   "inter_event_p50": 45.9,
+   "inter_event_p95": 56.5,
+   "event_offsets_seconds": [
+    0.0,
+    0.043045,
+    0.043064,
+    0.043076,
+    0.090306,
+    0.138922,
+    0.183418,
+    0.232584,
+    0.276814,
+    0.276834,
+    0.316787,
+    0.364989,
+    0.409399,
+    0.455593,
+    0.508215,
+    0.555217,
+    0.601415,
+    0.601435,
+    0.645809,
+    0.686709,
+    0.734486,
+    0.792428,
+    0.792464,
+    0.792485,
+    0.838395,
+    0.838431,
+    0.88566,
+    0.932171,
+    0.978217,
+    0.978251,
+    1.024181,
+    1.024221,
+    1.077078,
+    1.123353,
+    1.123387,
+    1.17888,
+    1.1789,
+    1.233322,
+    1.233343,
+    1.27995,
+    1.279985,
+    1.280007,
+    1.326678,
+    1.382669,
+    1.444251,
+    1.44427,
+    1.44428,
+    1.44429,
+    1.444299,
+    1.4912,
+    1.534509,
+    1.581272,
+    1.628179,
+    1.67694,
+    1.735816,
+    1.782646,
+    1.782666,
+    1.829443,
+    1.829475,
+    1.876348,
+    1.923231,
+    1.969969,
+    1.970001,
+    2.016926,
+    2.073469,
+    2.073505,
+    2.12033,
+    2.169717,
+    2.212983,
+    2.213011,
+    2.254018,
+    2.254037,
+    2.254048,
+    2.302558,
+    2.349955,
+    2.396063,
+    2.441253,
+    2.483332,
+    2.483353,
+    2.5313,
+    2.582651,
+    2.63207,
+    2.632106,
+    2.632128,
+    2.673163,
+    2.730655,
+    2.780495,
+    2.780527,
+    2.780549,
+    2.83634,
+    2.883246,
+    2.883277,
+    2.883298,
+    2.932502,
+    2.976947,
+    3.02375
+   ],
+   "text": "1. The ancient stone masonry of the cathedral's transept stands silent against the bustling modern traffic below.\n2. My cat is currently attempting to squeeze into a cardboard box that is far too small for its body.\n3. The algorithm recently recommended a documentary about the history of chocolate to someone who had only ever watched cooking shows.\n4. Raindrops tap a rhythmic drumbeat against the windowpane just as the streetlights flicker on in the dusk.",
+   "seed": 1,
+   "counter_deltas": {
+    "api_completion_tokens": 96,
+    "api_finish_length": 0,
+    "api_finish_stop": 1,
+    "api_prompt_tokens": 20,
+    "api_spec_kept": 35,
+    "bench_mode_adaptive": 0,
+    "bench_mode_fixed": 1,
+    "bench_mode_normal": 0,
+    "spec_cycles": 61,
+    "spec_fallback": 0,
+    "spec_gpu_draft_ms": 219,
+    "spec_gpu_verify_ms": 2762,
+    "spec_k_down": 0,
+    "spec_k_revert": 0,
+    "spec_k_up": 0,
+    "spec_proposed": 49
+   },
+   "stats_after": {
+    "ts": 4290.151,
+    "metrics": {
+     "api_completion_tokens": {
+      "count": 12607
+     },
+     "api_decode_seconds": {
+      "count": 158,
+      "mean": 2.40874,
+      "min": 0.000111093,
+      "max": 6.65472,
+      "p50": 1.83852,
+      "p95": 6.63178
+     },
+     "api_finish_length": {
+      "count": 9
+     },
+     "api_finish_stop": {
+      "count": 149
+     },
+     "api_prompt_tokens": {
+      "count": 25381
+     },
+     "api_spec_kept": {
+      "count": 4242
+     },
+     "api_token_gap_seconds": {
+      "count": 12449,
+      "mean": 0.0303104,
+      "min": 8.70866e-06,
+      "max": 0.0823326,
+      "p50": 0.0389564,
+      "p95": 0.0740773
+     },
+     "api_tokens_per_second": {
+      "count": 158,
+      "mean": 327.831,
+      "min": 21.3065,
+      "max": 9001.43,
+      "p50": 33.6229,
+      "p95": 2300.49
+     },
+     "bench_mode_adaptive": {
+      "count": 52
+     },
+     "bench_mode_fixed": {
+      "count": 53
+     },
+     "bench_mode_normal": {
+      "count": 53
+     },
+     "spec_acceptance_rate": {
+      "count": 99,
+      "mean": 0.789422,
+      "min": 0,
+      "max": 1,
+      "p50": 0.8,
+      "p95": 1
+     },
+     "spec_accepted_prefix": {
+      "count": 3188,
+      "mean": 1.33061,
+      "min": 0,
+      "max": 3,
+      "p50": 2,
+      "p95": 3
+     },
+     "spec_cycles": {
+      "count": 3188
+     },
+     "spec_draft_seconds": {
+      "count": 3188,
+      "mean": 0.00440167,
+      "min": 0.00218034,
+      "max": 0.0265178,
+      "p50": 0.00470696,
+      "p95": 0.00752392
+     },
+     "spec_fallback": {
+      "count": 7
+     },
+     "spec_gpu_draft_ms": {
+      "count": 13219
+     },
+     "spec_gpu_verify_ms": {
+      "count": 159888
+     },
+     "spec_k_down": {
+      "count": 6
+     },
+     "spec_k_effective": {
+      "count": 3188,
+      "mean": 1.516,
+      "min": 0,
+      "max": 3,
+      "p50": 2,
+      "p95": 3
+     },
+     "spec_k_requested": {
+      "count": 3188,
+      "mean": 1.93664,
+      "min": 1,
+      "max": 3,
+      "p50": 2,
+      "p95": 3
+     },
+     "spec_k_revert": {
+      "count": 10
+     },
+     "spec_k_up": {
+      "count": 21
+     },
+     "spec_proposed": {
+      "count": 4833
+     },
+     "spec_step_seconds": {
+      "count": 3188,
+      "mean": 0.0554003,
+      "min": 0.041,
+      "max": 0.082,
+      "p50": 0.058,
+      "p95": 0.075
+     },
+     "spec_verify_seconds": {
+      "count": 3188,
+      "mean": 0.0509494,
+      "min": 0.0401366,
+      "max": 0.0686498,
+      "p50": 0.0533242,
+      "p95": 0.067715
+     }
+    }
+   },
+   "stats_window": "session totals and last 512 samples; may include prior runs",
+   "finish_reason": "stop",
+   "error": null,
+   "exact_tokens": true,
+   "mode": "fixed",
+   "round": 2
+  },
+  {
+   "scenario": "unpredictable",
+   "wall": 4.889,
+   "ttft": 0.389,
+   "tokens": 115,
+   "tokens_per_second": 23.52,
+   "inter_event_p50": 46.8,
+   "inter_event_p95": 58.3,
+   "event_offsets_seconds": [
+    0.0,
+    1.2e-05,
+    0.042282,
+    0.097018,
+    0.151739,
+    0.21241,
+    0.259225,
+    0.311495,
+    0.311519,
+    0.358456,
+    0.358489,
+    0.35851,
+    0.406141,
+    0.454457,
+    0.454493,
+    0.502958,
+    0.546398,
+    0.590891,
+    0.637179,
+    0.6906,
+    0.738798,
+    0.780473,
+    0.838724,
+    0.892956,
+    0.892992,
+    0.935314,
+    0.988882,
+    1.038187,
+    1.080652,
+    1.121655,
+    1.167705,
+    1.167741,
+    1.213117,
+    1.271809,
+    1.322059,
+    1.322094,
+    1.368567,
+    1.414101,
+    1.461466,
+    1.504236,
+    1.558874,
+    1.558899,
+    1.610572,
+    1.653739,
+    1.700641,
+    1.744667,
+    1.791634,
+    1.791666,
+    1.842566,
+    1.889561,
+    1.944929,
+    1.944961,
+    1.991864,
+    2.044592,
+    2.088551,
+    2.138216,
+    2.138249,
+    2.191478,
+    2.238337,
+    2.282882,
+    2.337217,
+    2.337237,
+    2.392384,
+    2.45499,
+    2.455025,
+    2.507146,
+    2.555524,
+    2.602465,
+    2.661932,
+    2.661951,
+    2.703224,
+    2.755877,
+    2.80992,
+    2.809944,
+    2.856163,
+    2.903121,
+    2.94998,
+    2.996895,
+    3.039418,
+    3.088884,
+    3.088916,
+    3.135684,
+    3.188371,
+    3.244428,
+    3.244465,
+    3.288899,
+    3.339774,
+    3.388205,
+    3.434997,
+    3.479649,
+    3.479685,
+    3.521823,
+    3.568441,
+    3.616197,
+    3.670431,
+    3.722133,
+    3.722168,
+    3.767784,
+    3.814438,
+    3.869854,
+    3.869889,
+    3.919906,
+    3.967788,
+    4.020959,
+    4.020994,
+    4.07126,
+    4.113528,
+    4.15881,
+    4.209181,
+    4.25487,
+    4.254906,
+    4.301394,
+    4.344363,
+    4.392157,
+    4.454537
+   ],
+   "text": "1. The old lighthouse at the end of the cliff has been repainted bright blue to warn away the shipping vessels.\n2. My neighbor's prize-winning geranium has suddenly wilted after a week of scorching heat, requiring a gentle bath in cool water to recover.\n3. In a bustling metropolis, a solitary pigeon gracefully balanced on a park bench while the rain began to fall against the backdrop of towering glass skyscrapers.\n4. Ancient stone tablets hidden deep in the desert sand record the star charts of civilizations that no longer exist.",
+   "seed": 1,
+   "counter_deltas": {
+    "api_completion_tokens": 115,
+    "api_finish_length": 0,
+    "api_finish_stop": 1,
+    "api_prompt_tokens": 20,
+    "api_spec_kept": 4,
+    "bench_mode_adaptive": 1,
+    "bench_mode_fixed": 0,
+    "bench_mode_normal": 0,
+    "spec_cycles": 16,
+    "spec_fallback": 1,
+    "spec_gpu_draft_ms": 60,
+    "spec_gpu_verify_ms": 698,
+    "spec_k_down": 0,
+    "spec_k_revert": 0,
+    "spec_k_up": 0,
+    "spec_proposed": 9
+   },
+   "stats_after": {
+    "ts": 4295.393,
+    "metrics": {
+     "api_completion_tokens": {
+      "count": 12722
+     },
+     "api_decode_seconds": {
+      "count": 159,
+      "mean": 2.42187,
+      "min": 0.000111093,
+      "max": 6.65472,
+      "p50": 1.83952,
+      "p95": 6.63178
+     },
+     "api_finish_length": {
+      "count": 9
+     },
+     "api_finish_stop": {
+      "count": 150
+     },
+     "api_prompt_tokens": {
+      "count": 25401
+     },
+     "api_spec_kept": {
+      "count": 4246
+     },
+     "api_token_gap_seconds": {
+      "count": 12563,
+      "mean": 0.0303902,
+      "min": 8.70866e-06,
+      "max": 0.0823326,
+      "p50": 0.0389971,
+      "p95": 0.0740773
+     },
+     "api_tokens_per_second": {
+      "count": 159,
+      "mean": 325.93,
+      "min": 21.3065,
+      "max": 9001.43,
+      "p50": 33.6229,
+      "p95": 2300.49
+     },
+     "bench_mode_adaptive": {
+      "count": 53
+     },
+     "bench_mode_fixed": {
+      "count": 53
+     },
+     "bench_mode_normal": {
+      "count": 53
+     },
+     "spec_acceptance_rate": {
+      "count": 100,
+      "mean": 0.785972,
+      "min": 0,
+      "max": 1,
+      "p50": 0.789474,
+      "p95": 1
+     },
+     "spec_accepted_prefix": {
+      "count": 3204,
+      "mean": 1.32522,
+      "min": 0,
+      "max": 3,
+      "p50": 2,
+      "p95": 3
+     },
+     "spec_cycles": {
+      "count": 3204
+     },
+     "spec_draft_seconds": {
+      "count": 3204,
+      "mean": 0.00439898,
+      "min": 0.00218034,
+      "max": 0.0265178,
+      "p50": 0.00470696,
+      "p95": 0.00752392
+     },
+     "spec_fallback": {
+      "count": 8
+     },
+     "spec_gpu_draft_ms": {
+      "count": 13279
+     },
+     "spec_gpu_verify_ms": {
+      "count": 160586
+     },
+     "spec_k_down": {
+      "count": 6
+     },
+     "spec_k_effective": {
+      "count": 3204,
+      "mean": 1.51124,
+      "min": 0,
+      "max": 3,
+      "p50": 2,
+      "p95": 3
+     },
+     "spec_k_requested": {
+      "count": 3204,
+      "mean": 1.94195,
+      "min": 1,
+      "max": 3,
+      "p50": 2,
+      "p95": 3
+     },
+     "spec_k_revert": {
+      "count": 10
+     },
+     "spec_k_up": {
+      "count": 21
+     },
+     "spec_proposed": {
+      "count": 4842
+     },
+     "spec_step_seconds": {
+      "count": 3204,
+      "mean": 0.0553652,
+      "min": 0.041,
+      "max": 0.082,
+      "p50": 0.058,
+      "p95": 0.075
+     },
+     "spec_verify_seconds": {
+      "count": 3204,
+      "mean": 0.0509168,
+      "min": 0.0401366,
+      "max": 0.0686498,
+      "p50": 0.0533138,
+      "p95": 0.067715
+     }
+    }
+   },
+   "stats_window": "session totals and last 512 samples; may include prior runs",
+   "finish_reason": "stop",
+   "error": null,
+   "exact_tokens": true,
+   "mode": "adaptive",
+   "round": 2
+  },
+  {
+   "scenario": "code",
+   "wall": 2.293,
+   "ttft": 0.485,
+   "tokens": 47,
+   "tokens_per_second": 20.5,
+   "inter_event_p50": 46.8,
+   "inter_event_p95": 59.8,
+   "event_offsets_seconds": [
+    0.0,
+    2.4e-05,
+    0.046716,
+    0.093577,
+    0.14496,
+    0.190321,
+    0.190353,
+    0.231772,
+    0.298603,
+    0.345216,
+    0.345247,
+    0.397013,
+    0.441209,
+    0.501033,
+    0.501067,
+    0.551263,
+    0.607505,
+    0.654324,
+    0.701196,
+    0.701228,
+    0.749963,
+    0.796785,
+    0.842693,
+    0.892631,
+    0.892663,
+    0.941679,
+    0.987871,
+    1.034821,
+    1.075707,
+    1.122571,
+    1.122603,
+    1.16946,
+    1.216387,
+    1.263222,
+    1.310114,
+    1.357011,
+    1.416574,
+    1.416645,
+    1.457283,
+    1.505328,
+    1.552223,
+    1.604696,
+    1.60473,
+    1.651552,
+    1.69838,
+    1.76072,
+    1.760752
+   ],
+   "text": "```python\ndef reverse_words(sentence: str) -> str:\n    words = sentence.split()\n    reversed_words = [word[::-1] for word in words]\n    return ' '.join(reversed_words)\n```",
+   "seed": 1,
+   "counter_deltas": {
+    "api_completion_tokens": 47,
+    "api_finish_length": 0,
+    "api_finish_stop": 1,
+    "api_prompt_tokens": 29,
+    "api_spec_kept": 0,
+    "bench_mode_adaptive": 0,
+    "bench_mode_fixed": 0,
+    "bench_mode_normal": 1,
+    "spec_cycles": 0,
+    "spec_fallback": 0,
+    "spec_gpu_draft_ms": 0,
+    "spec_gpu_verify_ms": 0,
+    "spec_k_down": 0,
+    "spec_k_revert": 0,
+    "spec_k_up": 0,
+    "spec_proposed": 0
+   },
+   "stats_after": {
+    "ts": 4298.058,
+    "metrics": {
+     "api_completion_tokens": {
+      "count": 12769
+     },
+     "api_decode_seconds": {
+      "count": 160,
+      "mean": 2.41823,
+      "min": 0.000111093,
+      "max": 6.65472,
+      "p50": 1.83852,
+      "p95": 6.63082
+     },
+     "api_finish_length": {
+      "count": 9
+     },
+     "api_finish_stop": {
+      "count": 151
+     },
+     "api_prompt_tokens": {
+      "count": 25430
+     },
+     "api_spec_kept": {
+      "count": 4246
+     },
+     "api_token_gap_seconds": {
+      "count": 12609,
+      "mean": 0.030422,
+      "min": 8.70866e-06,
+      "max": 0.0823326,
+      "p50": 0.0390033,
+      "p95": 0.0739279
+     },
+     "api_tokens_per_second": {
+      "count": 160,
+      "mean": 324.052,
+      "min": 21.3065,
+      "max": 9001.43,
+      "p50": 33.4041,
+      "p95": 2110.46
+     },
+     "bench_mode_adaptive": {
+      "count": 53
+     },
+     "bench_mode_fixed": {
+      "count": 53
+     },
+     "bench_mode_normal": {
+      "count": 54
+     },
+     "spec_acceptance_rate": {
+      "count": 100,
+      "mean": 0.785972,
+      "min": 0,
+      "max": 1,
+      "p50": 0.789474,
+      "p95": 1
+     },
+     "spec_accepted_prefix": {
+      "count": 3204,
+      "mean": 1.32522,
+      "min": 0,
+      "max": 3,
+      "p50": 2,
+      "p95": 3
+     },
+     "spec_cycles": {
+      "count": 3204
+     },
+     "spec_draft_seconds": {
+      "count": 3204,
+      "mean": 0.00439898,
+      "min": 0.00218034,
+      "max": 0.0265178,
+      "p50": 0.00470696,
+      "p95": 0.00752392
+     },
+     "spec_fallback": {
+      "count": 8
+     },
+     "spec_gpu_draft_ms": {
+      "count": 13279
+     },
+     "spec_gpu_verify_ms": {
+      "count": 160586
+     },
+     "spec_k_down": {
+      "count": 6
+     },
+     "spec_k_effective": {
+      "count": 3204,
+      "mean": 1.51124,
+      "min": 0,
+      "max": 3,
+      "p50": 2,
+      "p95": 3
+     },
+     "spec_k_requested": {
+      "count": 3204,
+      "mean": 1.94195,
+      "min": 1,
+      "max": 3,
+      "p50": 2,
+      "p95": 3
+     },
+     "spec_k_revert": {
+      "count": 10
+     },
+     "spec_k_up": {
+      "count": 21
+     },
+     "spec_proposed": {
+      "count": 4842
+     },
+     "spec_step_seconds": {
+      "count": 3204,
+      "mean": 0.0553652,
+      "min": 0.041,
+      "max": 0.082,
+      "p50": 0.058,
+      "p95": 0.075
+     },
+     "spec_verify_seconds": {
+      "count": 3204,
+      "mean": 0.0509168,
+      "min": 0.0401366,
+      "max": 0.0686498,
+      "p50": 0.0533138,
+      "p95": 0.067715
+     }
+    }
+   },
+   "stats_window": "session totals and last 512 samples; may include prior runs",
+   "finish_reason": "stop",
+   "error": null,
+   "exact_tokens": true,
+   "mode": "normal",
+   "round": 2
+  },
+  {
+   "scenario": "code",
+   "wall": 1.659,
+   "ttft": 0.519,
+   "tokens": 47,
+   "tokens_per_second": 28.33,
+   "inter_event_p50": 0.0,
+   "inter_event_p95": 57.8,
+   "event_offsets_seconds": [
+    0.0,
+    0.04742,
+    0.047457,
+    0.047478,
+    0.094293,
+    0.094327,
+    0.153528,
+    0.200442,
+    0.200473,
+    0.200495,
+    0.247206,
+    0.247238,
+    0.247259,
+    0.295248,
+    0.354949,
+    0.354983,
+    0.355005,
+    0.355025,
+    0.410602,
+    0.464923,
+    0.464956,
+    0.511735,
+    0.511766,
+    0.558642,
+    0.605555,
+    0.605588,
+    0.605609,
+    0.652335,
+    0.697407,
+    0.697439,
+    0.69746,
+    0.755305,
+    0.806738,
+    0.806771,
+    0.855396,
+    0.855419,
+    0.85543,
+    0.904128,
+    0.904164,
+    0.952284,
+    0.952317,
+    0.952339,
+    0.999165,
+    0.999196,
+    1.049123,
+    1.092882,
+    1.092913
+   ],
+   "text": "```python\ndef reverse_words(sentence: str) -> str:\n    words = sentence.split()\n    reversed_words = [word[::-1] for word in words]\n    return ' '.join(reversed_words)\n```",
+   "seed": 1,
+   "counter_deltas": {
+    "api_completion_tokens": 47,
+    "api_finish_length": 0,
+    "api_finish_stop": 1,
+    "api_prompt_tokens": 29,
+    "api_spec_kept": 27,
+    "bench_mode_adaptive": 0,
+    "bench_mode_fixed": 1,
+    "bench_mode_normal": 0,
+    "spec_cycles": 20,
+    "spec_fallback": 0,
+    "spec_gpu_draft_ms": 93,
+    "spec_gpu_verify_ms": 1041,
+    "spec_k_down": 0,
+    "spec_k_revert": 0,
+    "spec_k_up": 0,
+    "spec_proposed": 40
+   },
+   "stats_after": {
+    "ts": 4300.116,
+    "metrics": {
+     "api_completion_tokens": {
+      "count": 12816
+     },
+     "api_decode_seconds": {
+      "count": 161,
+      "mean": 2.41037,
+      "min": 0.000111093,
+      "max": 6.65472,
+      "p50": 1.83852,
+      "p95": 6.63082
+     },
+     "api_finish_length": {
+      "count": 9
+     },
+     "api_finish_stop": {
+      "count": 152
+     },
+     "api_prompt_tokens": {
+      "count": 25459
+     },
+     "api_spec_kept": {
+      "count": 4273
+     },
+     "api_token_gap_seconds": {
+      "count": 12655,
+      "mean": 0.0303986,
+      "min": 8.70866e-06,
+      "max": 0.0823326,
+      "p50": 0.0390057,
+      "p95": 0.0595235
+     },
+     "api_tokens_per_second": {
+      "count": 161,
+      "mean": 322.293,
+      "min": 21.3065,
+      "max": 9001.43,
+      "p50": 33.6229,
+      "p95": 2110.46
+     },
+     "bench_mode_adaptive": {
+      "count": 53
+     },
+     "bench_mode_fixed": {
+      "count": 54
+     },
+     "bench_mode_normal": {
+      "count": 54
+     },
+     "spec_acceptance_rate": {
+      "count": 101,
+      "mean": 0.784873,
+      "min": 0,
+      "max": 1,
+      "p50": 0.789474,
+      "p95": 1
+     },
+     "spec_accepted_prefix": {
+      "count": 3224,
+      "mean": 1.32537,
+      "min": 0,
+      "max": 3,
+      "p50": 2,
+      "p95": 3
+     },
+     "spec_cycles": {
+      "count": 3224
+     },
+     "spec_draft_seconds": {
+      "count": 3224,
+      "mean": 0.0044012,
+      "min": 0.00218034,
+      "max": 0.0265178,
+      "p50": 0.00472903,
+      "p95": 0.00752392
+     },
+     "spec_fallback": {
+      "count": 8
+     },
+     "spec_gpu_draft_ms": {
+      "count": 13372
+     },
+     "spec_gpu_verify_ms": {
+      "count": 161627
+     },
+     "spec_k_down": {
+      "count": 6
+     },
+     "spec_k_effective": {
+      "count": 3224,
+      "mean": 1.51427,
+      "min": 0,
+      "max": 3,
+      "p50": 2,
+      "p95": 3
+     },
+     "spec_k_requested": {
+      "count": 3224,
+      "mean": 1.94231,
+      "min": 1,
+      "max": 3,
+      "p50": 2,
+      "p95": 3
+     },
+     "spec_k_revert": {
+      "count": 10
+     },
+     "spec_k_up": {
+      "count": 21
+     },
+     "spec_proposed": {
+      "count": 4882
+     },
+     "spec_step_seconds": {
+      "count": 3224,
+      "mean": 0.0553787,
+      "min": 0.041,
+      "max": 0.082,
+      "p50": 0.058,
+      "p95": 0.075
+     },
+     "spec_verify_seconds": {
+      "count": 3224,
+      "mean": 0.0509285,
+      "min": 0.0401366,
+      "max": 0.0686498,
+      "p50": 0.0533447,
+      "p95": 0.067715
+     }
+    }
+   },
+   "stats_window": "session totals and last 512 samples; may include prior runs",
+   "finish_reason": "stop",
+   "error": null,
+   "exact_tokens": true,
+   "mode": "fixed",
+   "round": 2
+  },
+  {
+   "scenario": "code",
+   "wall": 1.733,
+   "ttft": 0.509,
+   "tokens": 47,
+   "tokens_per_second": 27.13,
+   "inter_event_p50": 42.5,
+   "inter_event_p95": 64.5,
+   "event_offsets_seconds": [
+    0.0,
+    2.3e-05,
+    0.046679,
+    0.111179,
+    0.156154,
+    0.156186,
+    0.203037,
+    0.254462,
+    0.306386,
+    0.306418,
+    0.30644,
+    0.353234,
+    0.353266,
+    0.353289,
+    0.353308,
+    0.396823,
+    0.46793,
+    0.522413,
+    0.569427,
+    0.569458,
+    0.56948,
+    0.5695,
+    0.623613,
+    0.67038,
+    0.738375,
+    0.789255,
+    0.789285,
+    0.789306,
+    0.839929,
+    0.839963,
+    0.839984,
+    0.840003,
+    0.889511,
+    0.936128,
+    0.936148,
+    0.936159,
+    0.981121,
+    0.981153,
+    0.981174,
+    1.039298,
+    1.081127,
+    1.08116,
+    1.081181,
+    1.129304,
+    1.180024,
+    1.223134,
+    1.223166
+   ],
+   "text": "```python\ndef reverse_words(sentence: str) -> str:\n    words = sentence.split()\n    reversed_words = [word[::-1] for word in words]\n    return ' '.join(reversed_words)\n```",
+   "seed": 1,
+   "counter_deltas": {
+    "api_completion_tokens": 47,
+    "api_finish_length": 0,
+    "api_finish_stop": 1,
+    "api_prompt_tokens": 29,
+    "api_spec_kept": 29,
+    "bench_mode_adaptive": 1,
+    "bench_mode_fixed": 0,
+    "bench_mode_normal": 0,
+    "spec_cycles": 16,
+    "spec_fallback": 0,
+    "spec_gpu_draft_ms": 110,
+    "spec_gpu_verify_ms": 1020,
+    "spec_k_down": 0,
+    "spec_k_revert": 0,
+    "spec_k_up": 0,
+    "spec_proposed": 46
+   },
+   "stats_after": {
+    "ts": 4302.233,
+    "metrics": {
+     "api_completion_tokens": {
+      "count": 12863
+     },
+     "api_decode_seconds": {
+      "count": 162,
+      "mean": 2.40309,
+      "min": 0.000111093,
+      "max": 6.65472,
+      "p50": 1.83848,
+      "p95": 6.63082
+     },
+     "api_finish_length": {
+      "count": 9
+     },
+     "api_finish_stop": {
+      "count": 153
+     },
+     "api_prompt_tokens": {
+      "count": 25488
+     },
+     "api_spec_kept": {
+      "count": 4302
+     },
+     "api_token_gap_seconds": {
+      "count": 12701,
+      "mean": 0.0303854,
+      "min": 8.70866e-06,
+      "max": 0.0823326,
+      "p50": 0.0390092,
+      "p95": 0.0683286
+     },
+     "api_tokens_per_second": {
+      "count": 162,
+      "mean": 320.539,
+      "min": 21.3065,
+      "max": 9001.43,
+      "p50": 33.6229,
+      "p95": 2110.46
+     },
+     "bench_mode_adaptive": {
+      "count": 54
+     },
+     "bench_mode_fixed": {
+      "count": 54
+     },
+     "bench_mode_normal": {
+      "count": 54
+     },
+     "spec_acceptance_rate": {
+      "count": 102,
+      "mean": 0.783359,
+      "min": 0,
+      "max": 1,
+      "p50": 0.789474,
+      "p95": 1
+     },
+     "spec_accepted_prefix": {
+      "count": 3240,
+      "mean": 1.32778,
+      "min": 0,
+      "max": 3,
+      "p50": 2,
+      "p95": 3
+     },
+     "spec_cycles": {
+      "count": 3240
+     },
+     "spec_draft_seconds": {
+      "count": 3240,
+      "mean": 0.00441399,
+      "min": 0.00218034,
+      "max": 0.0265178,
+      "p50": 0.00474303,
+      "p95": 0.00752745
+     },
+     "spec_fallback": {
+      "count": 8
+     },
+     "spec_gpu_draft_ms": {
+      "count": 13482
+     },
+     "spec_gpu_verify_ms": {
+      "count": 162647
+     },
+     "spec_k_down": {
+      "count": 6
+     },
+     "spec_k_effective": {
+      "count": 3240,
+      "mean": 1.52099,
+      "min": 0,
+      "max": 3,
+      "p50": 2,
+      "p95": 3
+     },
+     "spec_k_requested": {
+      "count": 3240,
+      "mean": 1.94753,
+      "min": 1,
+      "max": 3,
+      "p50": 2,
+      "p95": 3
+     },
+     "spec_k_revert": {
+      "count": 10
+     },
+     "spec_k_up": {
+      "count": 21
+     },
+     "spec_proposed": {
+      "count": 4928
+     },
+     "spec_step_seconds": {
+      "count": 3240,
+      "mean": 0.055459,
+      "min": 0.041,
+      "max": 0.082,
+      "p50": 0.058,
+      "p95": 0.075
+     },
+     "spec_verify_seconds": {
+      "count": 3240,
+      "mean": 0.0509959,
+      "min": 0.0401366,
+      "max": 0.0686498,
+      "p50": 0.0533707,
+      "p95": 0.067755
+     }
+    }
+   },
+   "stats_window": "session totals and last 512 samples; may include prior runs",
+   "finish_reason": "stop",
+   "error": null,
+   "exact_tokens": true,
+   "mode": "adaptive",
+   "round": 2
+  }
+ ],
+ "restoration": "verified",
+ "adaptive_config": "k_min=3\r\nk_start=3\r\nk_max=3\r\nwindow=4\r\ndwell=8\r\nwarmup=2\r\nlow=0.3\r\nhigh=0.75\r\nimprove=0.05\r\nworsen=0.05\r\ndraft_ratio=0.5\r\n",
+ "original_fixtures_hex": {
+  "/data/garlic_bench_mode.txt": null,
+  "/data/garlic_bench_adaptive.txt": null
+ }
+}
