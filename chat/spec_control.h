@@ -48,6 +48,7 @@ typedef struct {
     double warm_seq[SC_WINDOW];
     SpecDecision trace[SC_TRACE_MAX];
     uint64_t trace_total;
+    int trace_disabled;                    // owner benchmark only; reset by sc_init
 } SpecControl;
 // complete named configuration, up to 4096 bytes; failure leaves output untouched.
 int sc_parse(SpecConfig* out, const char* text, size_t len);

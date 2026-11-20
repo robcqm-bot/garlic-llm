@@ -280,7 +280,9 @@ int spec_bench_apply(Engine* e, const SpecBenchConfig* config) {
         s->kmax = s->fixed_k;
         return 0;
     }
-    if(config->mode == SPEC_BENCH_ADAPTIVE && !sc_init(&s->control, &config->adaptive)) {
+    if((config->mode == SPEC_BENCH_ADAPTIVE || config->mode == SPEC_BENCH_ADAPTIVE_UNTRACED) &&
+       !sc_init(&s->control, &config->adaptive)) {
+        s->control.trace_disabled = config->mode == SPEC_BENCH_ADAPTIVE_UNTRACED;
         s->adaptive = 1;
         s->kmax = s->control.k;
         return 0;
@@ -704,7 +706,7 @@ void spec_figures(SpecFigures* f) {
 }
 
 int spec_policy_trace(SpecTrace* out) {
-    if (!g_spec.adaptive) return 0;
+    if (!g_spec.adaptive || g_spec.control.trace_disabled) return 0;
     sc_trace_copy(&g_spec.control, out);
     return 1;
 }

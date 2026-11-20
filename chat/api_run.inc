@@ -172,9 +172,13 @@ static void api_job(ApiJob* job) {
     policy_trace_allowed = 1;
 #endif
     if(bench_config.mode >= SPEC_BENCH_NORMAL) {
-        const char* metric = bench_config.mode == SPEC_BENCH_NORMAL ? "bench_mode_normal" :
-                             bench_config.mode == SPEC_BENCH_FIXED ? "bench_mode_fixed" : "bench_mode_adaptive";
-        telemetry_add(&api_tel, metric, 1);
+        static const char* const metrics[] = {
+            [SPEC_BENCH_NORMAL] = "bench_mode_normal",
+            [SPEC_BENCH_FIXED] = "bench_mode_fixed",
+            [SPEC_BENCH_ADAPTIVE] = "bench_mode_adaptive",
+            [SPEC_BENCH_ADAPTIVE_UNTRACED] = "bench_mode_adaptive_untraced",
+        };
+        telemetry_add(&api_tel, metrics[bench_config.mode], 1);
     }
     if (engine_run(&eng, api_ids, n, 0, (float)cr.temperature, seed++, &next_token)) {
         api_error(job->fd, "HTTP/1.1 500 Internal Server Error", eng.error, "server_error", NULL);

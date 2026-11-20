@@ -14,6 +14,7 @@ import bench
 MODE = "/data/garlic_bench_mode.txt"
 CONFIG = "/data/garlic_bench_adaptive.txt"
 MODES = ("fixed", "adaptive", "normal")
+TRACE_MODES = ("adaptive", "adaptive_untraced")
 
 
 def fetch(ftp, path):
@@ -51,18 +52,20 @@ def restore(ftp, path, data):
 
 
 def run(ftp, base_url, config, out, runs=3, names=("long_context",), prefill_only=False,
-        key=None, request_timeout=90, request=bench.run_once):
+        key=None, request_timeout=90, request=bench.run_once, trace_ab=False):
+    modes = TRACE_MODES if trace_ab else MODES
     original = {path: fetch(ftp, path) for path in (MODE, CONFIG)}
     report = dict(schema_version=1, kind="same_launch_modes", complete=False,
                   prefill_only=prefill_only, runs=[], restoration="pending",
-                  adaptive_config=config.decode("ascii"))
+                  adaptive_config=config.decode("ascii"), modes=modes)
     report["original_fixtures_hex"] = {path: data.hex() if data is not None else None
                                        for path, data in original.items()}
     bench.save_report(report, out)
     try:
         write(ftp, CONFIG, config)
         for round_index in range(runs):
-            order = MODES[round_index % 3:] + MODES[:round_index % 3]
+            offset = round_index % len(modes)
+            order = modes[offset:] + modes[:offset]
             for name in names:
                 for mode in order:
                     write(ftp, MODE, (mode + "\n").encode("ascii"))
@@ -77,7 +80,7 @@ def run(ftp, base_url, config, out, runs=3, names=("long_context",), prefill_onl
                         raise RuntimeError(str(result["error"]))
                     deltas = result.get("counter_deltas", {})
                     if any(deltas.get("bench_mode_" + other, 0) != (1 if other == mode else 0)
-                           for other in MODES):
+                           for other in (*MODES, "adaptive_untraced")):
                         raise RuntimeError("mode application unconfirmed: requires new Garlic binary and exclusive API use")
                     print(f"{round_index+1}/{runs} {name} {mode}: {result['text']!r}", flush=True)
         report["complete"] = True
@@ -123,6 +126,10 @@ def selftest():
         report = run(ftp,"unused",b"test",path,runs=3,prefill_only=True,request=request)
         assert report["complete"] and ftp.files == original
         assert calls == ["fixed","adaptive","normal","adaptive","normal","fixed","normal","fixed","adaptive"]
+        calls.clear()
+        report = run(ftp,"unused",b"test",path,runs=2,prefill_only=True,request=request,trace_ab=True)
+        assert report["complete"] and ftp.files == original
+        assert calls == ["adaptive", "adaptive_untraced", "adaptive_untraced", "adaptive"]
         ftp.files.clear()
         def stale(*args, **kwargs): return dict(text="3",error=None,counter_deltas={})
         try: run(ftp,"unused",b"test",path,request=stale)
@@ -169,6 +176,7 @@ def main():
     parser.add_argument("--runs", type=int, default=3)
     parser.add_argument("--scenarios", default="long_context")
     parser.add_argument("--prefill-only", action="store_true")
+    parser.add_argument("--trace-ab", action="store_true", help="alternate adaptive tracing on and off")
     parser.add_argument("--key")
     args = parser.parse_args()
     if args.selftest: return selftest()
@@ -180,7 +188,7 @@ def main():
     ftp = ftplib.FTP(timeout=30)
     try:
         ftp.connect(args.host,args.ftp_port); ftp.login()
-        run(ftp,args.base_url,config,args.out,args.runs,names,args.prefill_only,args.key)
+        run(ftp,args.base_url,config,args.out,args.runs,names,args.prefill_only,args.key,trace_ab=args.trace_ab)
     finally:
         ftp.close()
 

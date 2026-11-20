@@ -33,3 +33,28 @@ No añade campos HTTP ni métricas acumuladas que mezclen la referencia de
 peticiones distintas. El log permite unir la decisión con su petición y
 reconstruir los umbrales de su configuración. No demuestra causa de una
 regresión por sí solo; tampoco cierra Gate de rendimiento o distribución.
+
+## Comparación de la instrumentación en un mismo arranque
+
+Garlic 9B 1.30 admite `adaptive_untraced` en el selector local
+`/data/garlic_bench_mode.txt`. Usa el mismo archivo adaptativo que
+`adaptive`. Omite guardar muestras y decisiones en el anillo, copiar el
+snapshot y emitir el JSON. Conserva la memoria preasignada, el cálculo
+del controlador y la telemetría ordinaria. El siguiente reset restaura
+la política de arranque.
+
+```powershell
+python pc/bench_modes.py --trace-ab --runs 30 --scenarios repetitive,long_context --adaptive-config docs/bench/2026-11-18-adaptive-v1-config.txt --out build/trace-ab.json
+```
+
+El cliente alterna el orden de cada par y verifica el contador de modo
+aplicado. Usar la API en exclusiva. Comparar por par texto, razón de
+término y conteo exacto de tokens antes de atribuir diferencias de tiempo
+a la traza. Registrar divergencias, errores y temperatura por separado.
+Verificar que haya traza para los IDs del brazo activo y que falte para
+el brazo sin traza.
+
+El cliente conserva `wall` hasta `[DONE]` y espera al cierre de la respuesta
+antes de leer los contadores finales. `post_done_seconds` mide el tramo
+posterior a `[DONE]`, que incluye la emisión del JSON cuando está activa,
+la limpieza restante y el cierre de la conexión.

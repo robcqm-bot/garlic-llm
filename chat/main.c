@@ -1886,7 +1886,7 @@ static int api_bench_config(SpecBenchConfig* out) {
     int status = api_bench_read("/data/garlic_bench_mode.txt", text, 32, &n);
     if(status == 1) return 0;
     if(status || spec_bench_parse_mode(text, n, &out->mode)) return -1;
-    if(out->mode == SPEC_BENCH_ADAPTIVE) {
+    if(out->mode == SPEC_BENCH_ADAPTIVE || out->mode == SPEC_BENCH_ADAPTIVE_UNTRACED) {
         if(api_bench_read("/data/garlic_bench_adaptive.txt", text, 4096, &n) ||
            sc_parse(&out->adaptive, text, n)) return -1;
     }

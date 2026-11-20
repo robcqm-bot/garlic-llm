@@ -5,8 +5,8 @@
 static int checks, fails;
 #define CHECK(x) do { checks++; if (!(x)) { fails++; printf("failed line %d\n", __LINE__); } } while (0)
 int main(void) {
-    const char* good[] = {"normal", "fixed\n", " \tadaptive\r\n"};
-    for (int i=0;i<3;i++) {
+    const char* good[] = {"normal", "fixed\n", " \tadaptive\r\n", "adaptive_untraced"};
+    for (size_t i=0;i<sizeof(good)/sizeof(*good);i++) {
         SpecBenchMode mode=SPEC_BENCH_CONFIGURED;
         CHECK(!spec_bench_parse_mode(good[i],strlen(good[i]),&mode));
         CHECK(mode==(SpecBenchMode)i);

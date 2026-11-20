@@ -83,12 +83,13 @@ int sc_init(SpecControl* s, const SpecConfig* c) {
 void sc_normal(SpecControl* s, double seconds) {
     if (s->warm_n >= s->cfg.warmup || !isfinite(seconds) || seconds <= 0 || seconds > 3600) return;
     s->warm_cost += seconds;
-    s->warm_seq[s->warm_n] = seconds;
+    if (!s->trace_disabled) s->warm_seq[s->warm_n] = seconds;
     if (++s->warm_n == s->cfg.warmup) s->normal = s->warm_cost / s->warm_n;
 }
 static void window_clear(SpecControl* s) { s->n = s->at = s->age = 0; }
 
 static int decision(SpecControl* s, SpecDecision* d, SpecReason reason) {
+    if (s->trace_disabled) return s->k;
     d->sequence = ++s->trace_total;
     d->reason = reason;
     d->k_after = s->k;

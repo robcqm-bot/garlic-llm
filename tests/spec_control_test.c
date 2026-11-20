@@ -76,6 +76,17 @@ int main(void) {
     CHECK(observe(&s, 2, 2, 4) == 1 && s.down == 1);
     CHECK(observe(&s, 1, 2, 4) == 1);
     CHECK(observe(&s, 1, 2, 4) == 0 && s.fallback == 1);
+    SpecControl untraced;
+    CHECK(!sc_init(&untraced, &saved));
+    untraced.trace_disabled = 1;
+    sc_normal(&untraced, 1); sc_normal(&untraced, 1);
+    CHECK(observe(&untraced, 2, 2, 4) == 2);
+    CHECK(observe(&untraced, 2, 2, 4) == 1);
+    CHECK(observe(&untraced, 1, 2, 4) == 1);
+    CHECK(observe(&untraced, 1, 2, 4) == 0);
+    CHECK(untraced.normal == s.normal && untraced.down == s.down && untraced.fallback == s.fallback);
+    CHECK(untraced.trace_total == 0 && untraced.warm_seq[0] == 0);
+    CHECK(!sc_init(&untraced, &saved) && !untraced.trace_disabled);
     // dwell exceeds the ring: only the latest observations decide, with no early oscillation
     c = saved; c.dwell = 4; CHECK(!sc_init(&s, &c));
     CHECK(observe(&s, 0, 1, 3) == 2);

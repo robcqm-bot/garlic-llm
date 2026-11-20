@@ -86,13 +86,19 @@ def stream_chat(base_url, body, key=None, timeout=600, metadata=None):
         metadata.clear()
     with urllib.request.urlopen(req, timeout=timeout) as r:
         for raw in r:
+            if done:
+                continue
             line = raw.decode("utf-8").strip()
             if not line.startswith("data: "):
                 continue
             payload = line[6:]
             if payload == "[DONE]":
                 done = True
-                break
+                if metadata is None:
+                    break
+                # Garlic publishes final counters before closing this response.
+                metadata["done_at"] = time.perf_counter()
+                continue
             chunk = json.loads(payload)
             if "id" in chunk:
                 identifier = chunk["id"]
@@ -129,7 +135,8 @@ def run_once(base_url, name, sc, key=None, request_timeout=90):
     t0 = time.perf_counter()
     metadata = {}
     events, ttft, finish, error = stream_chat(base_url, body, key, timeout=request_timeout, metadata=metadata)
-    wall = time.perf_counter() - t0
+    closed_at = time.perf_counter()
+    wall = metadata.get("done_at", closed_at) - t0
     after = read_stats(base_url, key)
     after_tokens = stats_counter(after, "api_completion_tokens")
     before_tokens = stats_counter(before, "api_completion_tokens", missing_zero=True)
@@ -138,6 +145,7 @@ def run_once(base_url, name, sc, key=None, request_timeout=90):
     # SSE text events need not correspond to token IDs (UTF-8 pieces may be joined).
     gaps = [events[i][0] - events[i - 1][0] for i in range(1, len(events))]
     return dict(scenario=name, wall=round(wall, 3), ttft=round(ttft, 3) if ttft is not None else None,
+                post_done_seconds=round(closed_at - metadata["done_at"], 6) if "done_at" in metadata else None,
                 tokens=tokens, tokens_per_second=round(tokens / wall, 2) if wall > 0 and tokens else None,
                 inter_event_p50=round(statistics.median(gaps) * 1000, 1) if len(gaps) > 2 else None,
                 inter_event_p95=round(percentile([g * 1000 for g in gaps], 95), 1) if len(gaps) > 2 else None,
@@ -290,10 +298,12 @@ class Stub(BaseHTTPRequestHandler):
                                                                             finish_reason=None)])
                                                     ).encode() + b"\n\n")
                 self.wfile.flush()
-                Stub.tokens_served += 1
                 time.sleep(0.002)
             self.wfile.write(b'data: {"id":"c","object":"chat.completion.chunk","created":1,"model":"Stub-9B",'
                              b'"choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n')
+            self.wfile.flush()
+            time.sleep(0.02)  # exercise counters published after [DONE], before close
+            Stub.tokens_served += len(words)
         else:
             Stub.tokens_served += len(words)
             text = " ".join(words)
@@ -343,6 +353,7 @@ def selftest():
     ok &= all(r["inter_event_p50"] is not None for rs in report["scenarios"].values() for r in rs["runs"])
     ok &= all(len(r["event_offsets_seconds"]) == r["tokens"] and r["event_offsets_seconds"][0] == 0
               and r["counter_deltas"]["api_completion_tokens"] == r["tokens"] and r["seed"] == 1
+              and r["post_done_seconds"] > 0
               for rs in report["scenarios"].values() for r in rs["runs"])
     ok &= counter_deltas({"metrics": {"a": {"count": 4}}},
                          {"metrics": {"a": {"count": 7}, "s": {"count": 8, "mean": 1}}}) == {"a": 3}
@@ -379,7 +390,7 @@ def selftest():
     with patch("urllib.request.urlopen", return_value=io.BytesIO(
             b'data: {"choices":[{"delta":{},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n')):
         _, _, _, error = stream_chat("http://selftest.invalid", {}, metadata=metadata)
-        ok &= error is None and metadata == {}
+        ok &= error is None and set(metadata) == {"done_at"}
     with tempfile.TemporaryDirectory(prefix="garlic_bench_interrupt_") as directory:
         path = os.path.join(directory, "report.json")
         save_report({"meta": {"complete": True}}, path)
