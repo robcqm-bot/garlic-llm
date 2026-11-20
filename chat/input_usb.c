@@ -7,6 +7,7 @@
 #include <unistd.h>
 #include <orbis/Keyboard.h>
 #include <orbis/libkernel.h>
+#include <orbis/Sysmodule.h>
 
 // Mouse.h in OpenOrbis has untyped placeholders. Keep the independently checked ABI here.
 // shadPS4 src/core/libraries/mouse/mouse.h: data40, OpenParam8, merged flag1.
@@ -48,7 +49,7 @@ static int bridge_active(double seconds) {
     if(seconds >= usb.bridge_retry) {
         usb.bridge_retry = seconds + 1;
         int fd = open("/data/usb_kbm.running", O_RDONLY);
-        int active = fd >= 0;
+        int active = fd >= 0 || errno != ENOENT;
         if(active) close(fd);
         if(active != usb.bridge_active) {
             usb.bridge_active = active;
@@ -67,17 +68,37 @@ static int symbol(int module,const char* name,void* destination) {
     if(module<0 || sceKernelDlsym(module,name,&address) || !address) return -1;
     memcpy(destination,&address,sizeof(address));return 0;
 }
+// Sysmodule loads privileged libraries through its broker. Absolute /system paths
+// are not visible in the app sandbox, so resolve an already loaded module by export.
+static int loaded_module(const char* export_name) {
+    OrbisKernelModule handles[256];size_t count=0;
+    int rc=sceKernelGetModuleList(handles,sizeof(handles)/sizeof(handles[0]),&count);
+    if(rc || count>sizeof(handles)/sizeof(handles[0])) {
+        say("native input: module list failed 0x%x count %u",rc,(unsigned)count);
+        return -1;
+    }
+    for(size_t i=0;i<count;i++) {
+        void* address=NULL;
+        if(!sceKernelDlsym((int)handles[i],export_name,&address) && address)return (int)handles[i];
+    }
+    return -1;
+}
 void input_usb_init(int user_id) {
     memset(&usb,0,sizeof(usb));usb.user=user_id;usb.keyboard=usb.mouse=-1;
     input_map_init(&usb.map,1920,1080);
-    int module=(int)sceKernelLoadStartModule("/system/common/lib/libSceKeyboard.sprx",0,NULL,0,NULL,NULL);
+    int load_key=sceSysmoduleLoadModule(ORBIS_SYSMODULE_KEYBOARD);
+    int load_mouse=sceSysmoduleLoadModule(ORBIS_SYSMODULE_MOUSE);
+    say("native input: module load keyboard 0x%x, mouse 0x%x",load_key,load_mouse);
+    int module=loaded_module("sceKeyboardInit");
+    say("native input: keyboard module 0x%x",module);
     Init init=NULL;
     if(!symbol(module,"sceKeyboardInit",&init) && !symbol(module,"sceKeyboardOpen",&usb.key_open) &&
        !symbol(module,"sceKeyboardClose",&usb.key_close) && !symbol(module,"sceKeyboardReadState",&usb.key_read) &&
        init()>=0) {
         symbol(module,"sceKeyboardGetKey2Char",&usb.key_char);
     } else {usb.key_open=NULL;usb.key_read=NULL;}
-    module=(int)sceKernelLoadStartModule("/system/common/lib/libSceMouse.sprx",0,NULL,0,NULL,NULL);
+    module=loaded_module("sceMouseInit");
+    say("native input: mouse module 0x%x",module);
     init=NULL;
     if(symbol(module,"sceMouseInit",&init) || symbol(module,"sceMouseOpen",&usb.mouse_open) ||
        symbol(module,"sceMouseClose",&usb.mouse_close) || symbol(module,"sceMouseRead",&usb.mouse_read) || init()<0) {
@@ -94,6 +115,12 @@ void input_usb_close(void) {
     usb.map.mouse_buttons=0;usb.map.mouse_present=0;
 }
 void input_usb_poll(InputFrame* f,double seconds,int width,int height) {
+    // Check ownership even when handles are already open; release before the bridge claims.
+    if(bridge_active(seconds)) {
+        input_usb_close();
+        input_frame_begin(&usb.map,f);
+        return;
+    }
     input_frame_begin(&usb.map,f);
     if(usb.keyboard<0 && usb.key_open && seconds>=usb.key_retry && !bridge_active(seconds)) {
         usb.key_retry=seconds+1;
@@ -135,3 +162,6 @@ int input_usb_text(const InputKey* k,char out[5]) {
     }
     return input_key_text(k->key,k->mods,k->locks,out);
 }
+
+uint32_t input_usb_buttons(int editing) {return input_pad_buttons(&usb.map,editing);}
+int input_usb_keyboard_ready(void) {return usb.keyboard>=0;}

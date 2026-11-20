@@ -52,5 +52,18 @@ int main(void) {
     input_frame_begin(&s,&f);input_map_mouse(&s,&f,1,1,0,0,0,0,0);
     CHECK(f.x==0 && f.y==0 && f.left_pressed);
     for(unsigned key=0;key<256;key++) {input_key_text(key,0,0,out);CHECK(strlen(out)<=4);}
+    input_map_init(&s,1920,1080);input_frame_begin(&s,&f);
+    keys[0]=59;input_map_keys(&s,&f,keys,1,0,0,10);
+    CHECK(input_pad_buttons(&s,0)==INPUT_PAD_SQUARE);
+    input_frame_begin(&s,&f);input_map_keys(&s,&f,keys,1,0,0,10.1);
+    CHECK(f.n==0 && input_pad_buttons(&s,0)==INPUT_PAD_SQUARE); // held dictation survives frames without edges
+    input_map_keys(&s,&f,NULL,0,0,0,10.2);CHECK(input_pad_buttons(&s,0)==0);
+    keys[0]=40;input_map_keys(&s,&f,keys,1,0,0,11);
+    CHECK(input_pad_buttons(&s,0)==INPUT_PAD_CROSS);CHECK(input_pad_buttons(&s,1)==INPUT_PAD_R2);
+    keys[0]=42;input_map_keys(&s,&f,keys,1,0,0,12);
+    CHECK(input_pad_buttons(&s,0)==0);CHECK(input_pad_buttons(&s,1)==INPUT_PAD_SQUARE);
+    keys[0]=61;keys[1]=68;input_map_keys(&s,&f,keys,2,0,0,13);
+    CHECK(input_pad_buttons(&s,0)==(INPUT_PAD_OPTIONS|INPUT_PAD_HELP));
+    CHECK(input_map_keys(&s,&f,keys,33,0,0,14)<0 && input_pad_buttons(&s,0)==0);
     printf("%d checks, %d failed\n",checks,fails);return fails!=0;
 }

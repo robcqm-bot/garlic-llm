@@ -27,7 +27,7 @@ typedef enum {
     S_SYSTEM_PROMPT, S_LOCAL_GPU, S_PY_RUN, S_PY_EXIT, S_PY_CLICK, S_PY_RCLICK, S_PY_MOVE, S_PY_KEYS, S_PY_BACK,
     S_PY_AGAIN, S_PY_FIX, S_PY_DONE, S_PY_ERROR, S_PY_STOPPED, S_PY_STARTING, S_PY_FIX_MSG, S_PY_FIX_ASK, S_PY_INPUT, S_VOICE_MODE, S_THINKING, S_LISTENING_SHORT, S_VOICE_LOADING, S_VOICE_NO_TTS,
     S_THINK_OFF_HINT, S_THINK_ON_HINT, S_THINK_ON_TOAST, S_THINK_OFF_TOAST, S_THOUGHT, S_THINK_CUT, S_THINK_CHIP,
-    S_API_ON, S_API_OFF, S_API_FAILED, S_API_BUSY, S_API_DONE, N_STRINGS
+    S_API_ON, S_API_OFF, S_API_FAILED, S_API_BUSY, S_API_DONE, S_KB_CONTROLS, S_KB_SYSTEM, S_KB_API, S_KB_HELP_CLOSE, S_KB_HELP_SHORT, S_KB_EDIT_HINT, S_KB_THINK, S_KB_CANCEL, N_STRINGS
 } StrId;
 const char* tr(StrId id);
 
@@ -65,6 +65,7 @@ typedef struct {
     double time;            // seconds, for animations
     const char* toast;      // short message at the bottom, NULL = none
     float toast_alpha;
+    int keyboard_controls;  // native keyboard shortcuts are available
     int can_run;            // the conversation has Python code: R1 runs it
     // "Think" (think_avail: the model can do it): R3 turns thinking on (think_on, up to think_cap tokens); while
     // the newest reply is still reasoning (thinking), its last lines (think_text, think_len bytes), think_n tokens
@@ -99,6 +100,7 @@ typedef struct {
     StrId label;
 } Hint;
 void draw_footer(const Hint* hints, int n, const char* right);
+void draw_keyboard_controls(int editing);
 int ui_footer_hit(int x, int y);   // latest footer; call only when main owns drawing (not during worker rendering)
 
 // ---- the on-screen keyboard (drawn by the app, driven by the controller) ----

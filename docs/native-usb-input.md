@@ -68,10 +68,10 @@ verification; running both claim paths is not a supported configuration.
 
 `tests/input_map_test.c` checks HID mapping, modifier suppression, UTF-8 bounds,
 key press edges, release/repeat, invalid snapshot lengths, pointer clamping,
-wheel bounds and mouse press edges. All 10 host suites passed (958 checks),
+wheel bounds and mouse press edges. All 11 host suites passed (980 checks),
 including 291 input-mapping checks. The changed `main.c`, `ui.c`, `input_map.c`
 and `input_usb.c` compiled to PS4-target objects with the bundled toolchain.
-No deployment or USB action was performed on the PS4 in this implementation.
+Version1.27 is installed and SHA256-verified. Both modules resolve, both handles open, and the owner confirmed keyboard text and mouse input work. RAW inventory independently confirmed a boot keyboard and Lenovo boot mouse. Version1.28 adds shortcuts/help and is compiled but not installed.
 
 Before claiming native hardware support, test: boot without devices; keyboard
 and mouse plugged at boot and after boot; text/Enter/Escape/Backspace/repeat;
@@ -84,7 +84,38 @@ while generating/API; and a session with the external raw bridge stopped.
 While `/data/usb_kbm.running` exists (the opt-in raw bridge in `usb-kbm-ps4` owns
 the HID boot interfaces), `input_usb_poll` defers all native opens: the bridge
 forbids a double claim of the same devices. The marker is re-checked at most once
-per second next to the open retries, and the first deferral is logged once.
-Handles opened before the bridge started follow the normal read-failure path.
+per second independently of open retries, and the first deferral is logged once.
+Previously opened handles are explicitly closed and held events cleared. Errors
+other than ENOENT defer opens too. The real adapter is exercised with module/file
+and device doubles (13 checks), including denied marker access and module lookup.
 With the bridge stopped and its marker removed, the next retry opens natively.
 Unvalidated on hardware: the bridge itself has never run on this console.
+
+The marker is not a handoff acknowledgement. Keep the raw bridge stopped until
+exclusive ownership and restoration have been validated on hardware.
+
+## Keyboard controller shortcuts (1.28, built; hardware validation pending)
+
+| Key | Chat action / controller equivalent |
+|---|---|
+| F1 or Enter | Write / Cross |
+| F2 (hold) | Dictation / Square |
+| F3 | New chat / Triangle |
+| F4 | PS4 IME / OPTIONS |
+| F5 | Voice / L1 |
+| F6 | Run Python / R1 |
+| F7 / F8 | Temperature down/up / L2/R2 |
+| F9 | Toggle API / L3 |
+| F10 | Toggle thinking / R3 |
+| F11 | Controls help (idle/editor) |
+| Esc or F12 | Cancel/stop / Circle |
+
+Inside the editor, these follow its controller actions: F1 selects the grid key,
+F2 deletes, F3 inserts a space, F5 shifts, F6 toggles emoji, F7 holds dictation,
+F8 or Enter sends. Backspace deletes and arrows navigate. Help shows the actual
+context and returns without reusing the close key as a new action. Held actions
+are derived from snapshots, not repeated key events, so dictation stays held.
+
+The help was rendered through the real software UI in all four languages and
+both contexts, with Spanish and Russian layouts visually checked. These checks
+are not console navigation/focus tests. The installed1.27 remains untouched.

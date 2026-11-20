@@ -53,6 +53,14 @@ static const char* strings[N_STRINGS][N_LANGS] = {
     [S_TAGLINE] = {"%s en la GPU de tu PS4.", "%s on your PS4's GPU.", "%s na GPU do seu PS4.", "%s на GPU вашей PS4."},   // the model's name
     [S_EMPTY_HINT] = {"100% local y sin internet.", "100% local, no internet.", "100% local e sem internet.",
                       "100% локально, без интернета."},
+    [S_KB_THINK] = {"Activar / desactivar pensamiento", "Toggle thinking", "Ativar / desativar pensamento", "Включить / выключить размышление"},
+    [S_KB_CANCEL] = {"Cancelar / detener", "Cancel / stop", "Cancelar / parar", "Отменить / остановить"},
+    [S_KB_HELP_SHORT] = {"ayuda", "help", "ajuda", "помощь"},
+    [S_KB_EDIT_HINT] = {"Al editar: Enter envía, Backspace borra y las flechas navegan", "While editing: Enter sends, Backspace deletes, arrows move", "Ao editar: Enter envia, Backspace apaga e as setas navegam", "При вводе: Enter отправляет, Backspace удаляет, стрелки перемещают"},
+    [S_KB_CONTROLS] = {"Controles del teclado", "Keyboard controls", "Controles do teclado", "Управление клавиатурой"},
+    [S_KB_SYSTEM] = {"Teclado de PS4 (OPTIONS)", "PS4 keyboard (OPTIONS)", "Teclado do PS4 (OPTIONS)", "Клавиатура PS4 (OPTIONS)"},
+    [S_KB_API] = {"Activar / desactivar API", "Toggle API", "Ativar / desativar API", "Включить / выключить API"},
+    [S_KB_HELP_CLOSE] = {"Esc o F11 para volver", "Esc or F11 to return", "Esc ou F11 para voltar", "Esc или F11 для возврата"},
     [S_WRITE] = {"Escribir", "Type", "Escrever", "Написать"},
     [S_TALK_HOLD] = {"Mantén para hablar", "Hold to talk", "Segure para falar", "Голос (удерживать)"},
     [S_STOP] = {"Detener", "Stop", "Parar", "Остановить"},
@@ -1768,7 +1776,8 @@ void draw_chat(ChatView* v) {
     if (!v->generating) h[n++] = (Hint){BTN_L1, S_VOICE_MODE};
     if (v->can_run && !v->generating) h[n++] = (Hint){BTN_R1, S_PY_RUN};
     char right[64];
-    snprintf(right, sizeof(right), "%s %.1f", tr(S_TEMPERATURE), v->temperature);
+    if(v->keyboard_controls&&!v->generating)snprintf(right,sizeof(right),"%s %.1f | F11 %s",tr(S_TEMPERATURE),v->temperature,tr(S_KB_HELP_SHORT));
+    else snprintf(right,sizeof(right),"%s %.1f",tr(S_TEMPERATURE),v->temperature);
     if (v->think_avail) {   // R3: thinking. The footer leaves room for L2 / R2; without enough (Portuguese and
         footer_extra = 140;   // Russian with R1 shown) the scroll hint goes, then this one
         if (!v->generating) h[n++] = (Hint){BTN_R3, v->think_on ? S_THINK_ON_HINT : S_THINK_OFF_HINT};
@@ -2172,3 +2181,27 @@ void draw_confirm(const char* text) {
 
 #include "ui_run.inc"
 #include "ui_voice.inc"
+
+void draw_keyboard_controls(int editing) {
+    memcpy(back,bg,SCREEN_W*SCREEN_H*4);
+    const int x=360,y=120,w=1200,h=840;
+    int radii[4]={24,24,24,24};
+    rrect4(x,y,w,h,radii,0,0x101D35,255);
+    draw_center(&font_bold,SCREEN_W/2,y+26,tr(S_KB_CONTROLS),0xF2F6FF);
+    static const char* keys[]={"F1 / Enter  (X)","F2","F3","F4  (OPTIONS)",
+        "F5  (L1)","F6  (R1)","F7  (L2)","F8  (R2)","F9  (L3)","F10  (R3)","Esc / F12  (O)"};
+    static const StrId chat_labels[]={S_WRITE,S_TALK_HOLD,S_NEW_CHAT,S_KB_SYSTEM,S_VOICE_MODE,
+        S_PY_RUN,S_TEMPERATURE,S_TEMPERATURE,S_KB_API,S_KB_THINK,S_KB_CANCEL};
+    static const StrId edit_labels[]={S_KB_TYPE,S_KB_DELETE,S_KB_SPACE,N_STRINGS,S_KB_SHIFT,
+        S_KB_EMOJI,S_KB_DICTATE,S_KB_SEND,N_STRINGS,N_STRINGS,S_KB_CLOSE};
+    int row=0;
+    for(unsigned i=0;i<sizeof(chat_labels)/sizeof(chat_labels[0]);i++) {
+        StrId label=editing?edit_labels[i]:chat_labels[i];
+        if(label==N_STRINGS)continue;
+        char text[160];snprintf(text,sizeof(text),"%s%s",!editing&&i==6?"- ":!editing&&i==7?"+ ":"",tr(label));
+        draw_str(&font_small,x+64,y+110+row*50,editing&&i==0?"F1 (X)":keys[i],0x9EB9E8);
+        draw_str(&font_small,x+440,y+110+row*50,text,0xF2F6FF);row++;
+    }
+    draw_center(&font_small,SCREEN_W/2,y+h-86,tr(S_KB_EDIT_HINT),0x9EB9E8);
+    draw_center(&font_small,SCREEN_W/2,y+h-42,tr(S_KB_HELP_CLOSE),0xF2F6FF);
+}

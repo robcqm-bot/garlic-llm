@@ -80,3 +80,21 @@ void input_map_mouse(InputMap* s, InputFrame* f, int connected, uint32_t buttons
     s->x=f->x=clamp_axis((int64_t)s->x+dx,width);s->y=f->y=clamp_axis((int64_t)s->y+dy,height);
     int64_t w=(int64_t)f->wheel+wheel; f->wheel=w>32?32:w< -32?-32:(int)w;
 }
+
+uint32_t input_pad_buttons(const InputMap* s, int editing) {
+    static const uint32_t function_keys[12]={
+        INPUT_PAD_CROSS, INPUT_PAD_SQUARE, INPUT_PAD_TRIANGLE, INPUT_PAD_OPTIONS,
+        INPUT_PAD_L1, INPUT_PAD_R1, INPUT_PAD_L2, INPUT_PAD_R2,
+        INPUT_PAD_L3, INPUT_PAD_R3, INPUT_PAD_HELP, INPUT_PAD_CIRCLE
+    };
+    uint32_t b=0;
+    for(unsigned i=0;i<12;i++)if(s->held[58+i])b|=function_keys[i];
+    if(s->held[40]||s->held[88])b|=editing?INPUT_PAD_R2:INPUT_PAD_CROSS;
+    if(s->held[41])b|=INPUT_PAD_CIRCLE;
+    if(editing&&s->held[42])b|=INPUT_PAD_SQUARE;
+    if(s->held[79])b|=INPUT_PAD_RIGHT;
+    if(s->held[80])b|=INPUT_PAD_LEFT;
+    if(s->held[81])b|=INPUT_PAD_DOWN;
+    if(s->held[82])b|=INPUT_PAD_UP;
+    return b;
+}

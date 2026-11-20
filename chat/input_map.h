@@ -7,6 +7,13 @@
 #define INPUT_EVENTS 40
 enum { INPUT_ENTER=1, INPUT_ESCAPE=2, INPUT_BACKSPACE=4, INPUT_UP=8,
        INPUT_DOWN=16, INPUT_LEFT=32, INPUT_RIGHT=64, INPUT_DELETE=128 };
+// Abstract pad actions keep shortcut holds testable without platform button values.
+enum { INPUT_PAD_CROSS=1u, INPUT_PAD_CIRCLE=2u, INPUT_PAD_SQUARE=4u,
+       INPUT_PAD_TRIANGLE=8u, INPUT_PAD_OPTIONS=16u, INPUT_PAD_L1=32u,
+       INPUT_PAD_R1=64u, INPUT_PAD_L2=128u, INPUT_PAD_R2=256u,
+       INPUT_PAD_L3=512u, INPUT_PAD_R3=1024u, INPUT_PAD_HELP=2048u,
+       INPUT_PAD_UP=4096u, INPUT_PAD_DOWN=8192u, INPUT_PAD_LEFT=16384u,
+       INPUT_PAD_RIGHT=32768u };
 typedef struct { uint16_t key; uint32_t mods, locks; } InputKey;
 typedef struct {
     uint8_t held[256];
@@ -20,6 +27,7 @@ typedef struct {
     unsigned n;
     int x, y, mouse_present, wheel, left_pressed, right_pressed;
 } InputFrame;
+uint32_t input_pad_buttons(const InputMap* state, int editing);
 void input_map_init(InputMap* s, int width, int height);
 void input_frame_begin(const InputMap* s, InputFrame* f);
 // Invalid snapshots release all keys; return -1, otherwise emit new presses and one timed repeat.

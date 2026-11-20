@@ -287,22 +287,26 @@ static uint32_t inj_buttons(void) {
     return 0;
 }
 
+#define PAD_KEYBOARD_HELP (1u<<31)
+static void keyboard_controls(void);
 static InputFrame native_frame;
 static int native_ready, native_editing;
 static uint32_t native_buttons(void) {
     if(!native_ready) return 0;
     input_usb_poll(&native_frame,(double)sceKernelReadTsc()/sceKernelGetTscFrequency(),SCREEN_W,SCREEN_H);
     uint32_t b=native_frame.right_pressed?ORBIS_PAD_BUTTON_CIRCLE:0;
-    for(unsigned i=0;i<native_frame.n;i++) {
-        int a=input_key_action(native_frame.keys[i].key);
-        if(a==INPUT_ESCAPE) b|=ORBIS_PAD_BUTTON_CIRCLE;
-        if(a==INPUT_ENTER) b|=native_editing?ORBIS_PAD_BUTTON_R2:ORBIS_PAD_BUTTON_CROSS;
-        if(a==INPUT_BACKSPACE && native_editing) b|=ORBIS_PAD_BUTTON_SQUARE;
-        if(a==INPUT_UP) b|=ORBIS_PAD_BUTTON_UP;
-        if(a==INPUT_DOWN) b|=ORBIS_PAD_BUTTON_DOWN;
-        if(a==INPUT_LEFT) b|=ORBIS_PAD_BUTTON_LEFT;
-        if(a==INPUT_RIGHT) b|=ORBIS_PAD_BUTTON_RIGHT;
-    }
+    uint32_t shortcuts=input_usb_buttons(native_editing);
+    static const struct {uint32_t input,pad;} buttons[]={
+        {INPUT_PAD_CROSS,ORBIS_PAD_BUTTON_CROSS},{INPUT_PAD_CIRCLE,ORBIS_PAD_BUTTON_CIRCLE},
+        {INPUT_PAD_SQUARE,ORBIS_PAD_BUTTON_SQUARE},{INPUT_PAD_TRIANGLE,ORBIS_PAD_BUTTON_TRIANGLE},
+        {INPUT_PAD_OPTIONS,ORBIS_PAD_BUTTON_OPTIONS},{INPUT_PAD_L1,ORBIS_PAD_BUTTON_L1},
+        {INPUT_PAD_R1,ORBIS_PAD_BUTTON_R1},{INPUT_PAD_L2,ORBIS_PAD_BUTTON_L2},
+        {INPUT_PAD_R2,ORBIS_PAD_BUTTON_R2},{INPUT_PAD_L3,ORBIS_PAD_BUTTON_L3},
+        {INPUT_PAD_R3,ORBIS_PAD_BUTTON_R3},{INPUT_PAD_HELP,PAD_KEYBOARD_HELP},
+        {INPUT_PAD_UP,ORBIS_PAD_BUTTON_UP},{INPUT_PAD_DOWN,ORBIS_PAD_BUTTON_DOWN},
+        {INPUT_PAD_LEFT,ORBIS_PAD_BUTTON_LEFT},{INPUT_PAD_RIGHT,ORBIS_PAD_BUTTON_RIGHT}
+    };
+    for(unsigned i=0;i<sizeof(buttons)/sizeof(buttons[0]);i++)if(shortcuts&buttons[i].input)b|=buttons[i].pad;
     return b;
 }
 static uint32_t read_buttons(void) {
@@ -369,6 +373,7 @@ static int code_msg(void) {
 }
 
 static void view_update(void) {
+    view.keyboard_controls=input_usb_keyboard_ready();
     view.model = MODEL_NAME;
     view.pos = pos;
     view.max_seq = (int)eng.max_seq;
@@ -1259,6 +1264,16 @@ static const char* kb_text;
 static void draw_kb_under(void) { draw_keyboard(&kb, kb_text, now()); }
 static int native_kb_result(int result) {native_editing=0;return result;}
 
+// Help owns drawing only on idle/editor paths; it leaves the keyboard backdrop intact.
+static void keyboard_controls(void) {
+    uint32_t prev=read_buttons();
+    for(;;) {
+        uint32_t buttons=read_buttons(),pressed=buttons&~prev;prev=buttons;
+        if(pressed&(ORBIS_PAD_BUTTON_CIRCLE|PAD_KEYBOARD_HELP))return;
+        draw_keyboard_controls(native_editing);present();
+    }
+}
+
 // The app's own keyboard. Returns 1 with the text in out when the user sends, 0 if they close it. With keep,
 // out already holds text to edit.
 static int keyboard_ex(char* out, int max, int keep, int over_current) {
@@ -1293,6 +1308,7 @@ static int keyboard_ex(char* out, int max, int keep, int over_current) {
     for (;;) {
         uint32_t b = read_buttons(), pressed = b & ~prev;
         double t = now();
+        if(pressed&PAD_KEYBOARD_HELP) {keyboard_controls();prev=read_buttons();continue;}
         for(unsigned i=0;i<native_frame.n;i++) {
             char text[5];
             if(input_usb_text(&native_frame.keys[i],text)) kb_append(out,max,text);
@@ -2263,8 +2279,32 @@ int main(void) {
     fw_config();
     sceSysmoduleLoadModule(ORBIS_SYSMODULE_IME_DIALOG);
     sceCommonDialogInitialize();
-    sceUserServiceInitialize(NULL);
-    sceUserServiceGetInitialUser(&user_id);
+    int user_init_rc=sceUserServiceInitialize(NULL);
+    user_id=-1;
+    int user_initial_rc=sceUserServiceGetInitialUser(&user_id);
+    int user_foreground_rc=0, user_list_rc=0;
+    if(user_initial_rc || user_id<=0 || user_id==255) {
+        user_id=-1;
+        user_foreground_rc=sceUserServiceGetForegroundUser(&user_id);
+        if(user_foreground_rc || user_id<=0 || user_id==255) {
+            OrbisUserServiceLoginUserIdList users={{-1,-1,-1,-1}};
+            user_list_rc=sceUserServiceGetLoginUserIdList(&users);
+            int unique=-1, count=0;
+            if(!user_list_rc) for(int i=0;i<4;i++) {
+                int candidate=users.userId[i];
+                if(candidate>0 && candidate!=255 && candidate!=unique) {unique=candidate;count++;}
+            }
+            user_id=count==1?unique:-1;
+        }
+    }
+    say("user service: init 0x%x initial 0x%x foreground 0x%x list 0x%x selected %d",
+        user_init_rc,user_initial_rc,user_foreground_rc,user_list_rc,user_id);
+    if(user_id<=0 || user_id==255) {
+        // A remotely launched app can lack a user context. Do not trap the owner
+        // in a fatal screen with no usable controller or initialize devices as -1.
+        say("fatal: no valid active user; returning before device/GPU initialization");
+        return 1;
+    }
     input_usb_init(user_id);
     native_ready=1;
     scePadInit();
@@ -2358,6 +2398,8 @@ int main(void) {
         if (generating) {
             if (pressed & ORBIS_PAD_BUTTON_CIRCLE) finish_turn(0);
             else generate_one();
+        } else if (pressed&PAD_KEYBOARD_HELP) {
+            keyboard_controls();prev=read_buttons();
         } else if (native_text[0] || (pressed & (ORBIS_PAD_BUTTON_CROSS | ORBIS_PAD_BUTTON_OPTIONS))) {
             static char text[2048];
             int cross = (pressed & ORBIS_PAD_BUTTON_CROSS) != 0;

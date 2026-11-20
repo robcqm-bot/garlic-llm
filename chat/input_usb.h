@@ -5,5 +5,7 @@
 void input_usb_init(int user_id);
 void input_usb_poll(InputFrame* frame, double seconds, int width, int height);
 int input_usb_text(const InputKey* key, char out[5]);
+uint32_t input_usb_buttons(int editing);
+int input_usb_keyboard_ready(void);
 void input_usb_close(void);
 #endif

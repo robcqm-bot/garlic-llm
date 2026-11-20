@@ -19,6 +19,7 @@ BUILD = ROOT / "build"
 
 # one entry per test: the file, the sources it needs (as its header documents), and the C standard it wants
 TESTS = [
+    ("input_usb_test.c", ["chat/input_map.c"], "c99"),
     ("input_map_test.c", ["chat/input_map.c"], "c99"),
     ("spec_trace_test.c", ["chat/spec_control.c", "chat/spec_trace.c", "chat/api_proto.c"], "c99"),
     ("spec_bench_test.c", ["chat/spec_bench.c"], "c99"),
@@ -53,8 +54,9 @@ def run_one(compiler, test, sources, std, san):
     """Compiles and runs one test; returns (ok, note). Sanitizers are dropped if the compiler rejects them."""
     exe = BUILD / (Path(test).stem + (".exe" if os.name == "nt" else ""))
     base = [compiler] if not is_zig(compiler) else [compiler, "cc"]
+    includes=["-I",str(ROOT/"tests/mock_orbis")] if test=="input_usb_test.c" else []
     for flags in (["-fsanitize=address,undefined"], []) if san else ([],):
-        cmd = [*base, f"-std={std}", "-Wall", "-Wextra", "-g", "-I", str(ROOT / "chat"), *flags,
+        cmd = [*base, f"-std={std}", "-Wall", "-Wextra", "-g", "-I", str(ROOT / "chat"), *includes, *flags,
                str(ROOT / "tests" / test), *[str(ROOT / s) for s in sources], "-o", str(exe)]
         try:
             r = subprocess.run(cmd, capture_output=True, text=True, timeout=300)
