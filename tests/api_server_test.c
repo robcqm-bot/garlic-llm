@@ -1,0 +1,373 @@
+// Build: zig cc -std=gnu99 -I chat tests/api_server_test.c chat/api_transport.c chat/api_proto.c -lws2_32 -o build/api_server_test
+// Exercises api.c itself through real loopback sockets and concurrent persistent workers.
+#define _POSIX_C_SOURCE 200809L
+#define API_HOST_TEST 1
+#define API_PORT 0
+#define API_RECEIVE_US UINT64_C(600000)
+#define API_SEND_US UINT64_C(150000)
+#define API_LISTENER_RETRY_US UINT64_C(30000)
+#include "api_test_orbis.h"
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <errno.h>
+#include <signal.h>
+#ifndef _WIN32
+#include <fcntl.h>
+#include <sys/socket.h>
+#include <netinet/in.h>
+#include <arpa/inet.h>
+#include <sys/time.h>
+#include <time.h>
+#include <unistd.h>
+#endif
+#include "api.h"
+#ifdef _WIN32
+typedef SOCKET Socket;
+#define BAD_SOCKET INVALID_SOCKET
+#define close_socket closesocket
+#else
+typedef int Socket;
+#define BAD_SOCKET (-1)
+#define close_socket close
+#endif
+static Socket sockets[64];
+static OrbisPthreadMutex net_mu;
+static int network_ready, fail_nbio, bad_nbio_readback, fail_accept, rejected, messages, bound_port, bind_generation;
+static int nonblock_state[64];
+static _Thread_local int network_error;
+static int checks, fails;
+#define CHECK(c) do { checks++; if(!(c)) { fails++; printf("FAIL line %d: %s\n",__LINE__,#c); } } while(0)
+int scePthreadMutexInit(OrbisPthreadMutex* m,void* attr,const char* name) {
+    (void)attr; (void)name;
+#ifdef _WIN32
+    InitializeCriticalSection(m); return 0;
+#else
+    return pthread_mutex_init(m,NULL);
+#endif
+}
+int scePthreadMutexLock(OrbisPthreadMutex* m) {
+#ifdef _WIN32
+    EnterCriticalSection(m); return 0;
+#else
+    return pthread_mutex_lock(m);
+#endif
+}
+int scePthreadMutexUnlock(OrbisPthreadMutex* m) {
+#ifdef _WIN32
+    LeaveCriticalSection(m); return 0;
+#else
+    return pthread_mutex_unlock(m);
+#endif
+}
+int scePthreadAttrInit(OrbisPthreadAttr* a) { a->stack=0; return 0; }
+int scePthreadAttrSetstacksize(OrbisPthreadAttr* a,size_t n) { a->stack=n; return 0; }
+int scePthreadAttrDestroy(OrbisPthreadAttr* a) { (void)a; return 0; }
+#ifdef _WIN32
+typedef struct { void*(*fn)(void*); void* arg; } ThreadStart;
+static unsigned __stdcall start_thread(void* data) {
+    ThreadStart start=*(ThreadStart*)data; free(data); start.fn(start.arg); return 0;
+}
+#endif
+int scePthreadCreate(OrbisPthread* t,OrbisPthreadAttr* a,void*(*fn)(void*),void* arg,const char* name) {
+    (void)name;
+#ifdef _WIN32
+    ThreadStart* start=malloc(sizeof(*start)); if(!start) return -1;
+    start->fn=fn; start->arg=arg;
+    *t=(HANDLE)_beginthreadex(NULL,a?(unsigned)a->stack:0,start_thread,start,0,NULL);
+    if(!*t) { free(start); return -1; } return 0;
+#else
+    pthread_attr_t attr; pthread_attr_init(&attr);
+    if(a && a->stack) pthread_attr_setstacksize(&attr,a->stack);
+    int rc=pthread_create(t,&attr,fn,arg); pthread_attr_destroy(&attr); return rc;
+#endif
+}
+uint64_t sceKernelGetProcessTime(void) {
+#ifdef _WIN32
+    return GetTickCount64()*1000;
+#else
+    struct timespec t; clock_gettime(CLOCK_MONOTONIC,&t);
+    return (uint64_t)t.tv_sec*1000000+(uint64_t)t.tv_nsec/1000;
+#endif
+}
+void sceKernelUsleep(unsigned us) {
+#ifdef _WIN32
+    Sleep((us+999)/1000);
+#else
+    struct timespec t={us/1000000,(long)(us%1000000)*1000}; nanosleep(&t,NULL);
+#endif
+}
+static int result(int n) {
+    if(n>=0) return n;
+#ifdef _WIN32
+    int error=WSAGetLastError(); network_error=error==WSAEWOULDBLOCK?35:error;
+#else
+    network_error=errno==EAGAIN || errno==EWOULDBLOCK?35:errno;
+#endif
+    return -1;
+}
+int* sceNetErrnoLoc(void) { return &network_error; }
+int sceSysmoduleLoadModuleInternal(int module) { (void)module; return 0; }
+int sceNetInit(void) {
+    if(network_ready) return 0;
+#ifdef _WIN32
+    WSADATA data; if(WSAStartup(MAKEWORD(2,2),&data)) return -1;
+#endif
+    scePthreadMutexInit(&net_mu,NULL,"test sockets");
+    for(unsigned i=0;i<64;i++) sockets[i]=BAD_SOCKET;
+    network_ready=1; return 0;
+}
+static int adopt(Socket socket_fd) {
+    if(socket_fd==BAD_SOCKET) return result(-1);
+    scePthreadMutexLock(&net_mu);
+    for(int i=3;i<64;i++) if(sockets[i]==BAD_SOCKET) {
+        sockets[i]=socket_fd; nonblock_state[i]=0; scePthreadMutexUnlock(&net_mu); return i;
+    }
+    scePthreadMutexUnlock(&net_mu); close_socket(socket_fd); return -1;
+}
+static Socket native(int fd) {
+    scePthreadMutexLock(&net_mu);
+    Socket out=fd>=0 && fd<64?sockets[fd]:BAD_SOCKET;
+    scePthreadMutexUnlock(&net_mu); return out;
+}
+int sceNetSocket(const char* name,int domain,int type,int protocol) {
+    (void)name; (void)domain; (void)protocol;
+    return adopt(socket(AF_INET,type==1?SOCK_STREAM:SOCK_DGRAM,0));
+}
+int sceNetSetsockopt(int fd,int level,int option,const void* value,OrbisNetSocklen_t size) {
+    (void)level; (void)size;
+    if(option==0x1200) {
+        if(__atomic_exchange_n(&fail_nbio,0,__ATOMIC_SEQ_CST)) return -1;
+#ifdef _WIN32
+        u_long on=(u_long)*(const int*)value; int rc=result(ioctlsocket(native(fd),FIONBIO,&on));
+#else
+        int flags=fcntl(native(fd),F_GETFL,0);
+        int rc=result(fcntl(native(fd),F_SETFL,flags|O_NONBLOCK));
+#endif
+        if(!rc) __atomic_store_n(&nonblock_state[fd],1,__ATOMIC_SEQ_CST);
+        return rc;
+    }
+    if(option==4) return result(setsockopt(native(fd),SOL_SOCKET,SO_REUSEADDR,(const char*)value,sizeof(int)));
+    return -1;
+}
+int sceNetGetsockopt(int fd,int level,int option,void* value,OrbisNetSocklen_t* size) {
+    (void)level;
+    if(option!=0x1200 || *size!=sizeof(int)) return -1;
+    *(int*)value=__atomic_exchange_n(&bad_nbio_readback,0,__ATOMIC_SEQ_CST)?0:
+                 __atomic_load_n(&nonblock_state[fd],__ATOMIC_SEQ_CST);
+    return 0;
+}
+static void native_address(const OrbisNetSockaddr* input,struct sockaddr_in* out) {
+    memset(out,0,sizeof(*out)); out->sin_family=AF_INET;
+    memcpy(&out->sin_port,(const char*)input+2,2); memcpy(&out->sin_addr,(const char*)input+4,4);
+}
+int sceNetBind(int fd,const OrbisNetSockaddr* input,OrbisNetSocklen_t size) {
+    (void)size; struct sockaddr_in a; native_address(input,&a);
+    int rc=bind(native(fd),(const struct sockaddr*)&a,sizeof(a));
+    if(!rc) {
+#ifdef _WIN32
+        int n=sizeof(a);
+#else
+        socklen_t n=sizeof(a);
+#endif
+        getsockname(native(fd),(struct sockaddr*)&a,&n);
+        __atomic_store_n(&bound_port,ntohs(a.sin_port),__ATOMIC_SEQ_CST);
+        __atomic_add_fetch(&bind_generation,1,__ATOMIC_SEQ_CST);
+    }
+    return result(rc);
+}
+int sceNetListen(int fd,int backlog) { return result(listen(native(fd),backlog)); }
+int sceNetAccept(int fd,OrbisNetSockaddr* peer,OrbisNetSocklen_t* size) {
+    (void)peer; (void)size;
+    int injected=__atomic_exchange_n(&fail_accept,0,__ATOMIC_SEQ_CST);
+    if(injected==1) { network_error=9; return -1; }
+    if(injected==2) { network_error=35; return (int32_t)UINT32_C(0x80410109); } // stale errno must not mask a fatal code
+    if(injected==3) { network_error=9; return (int32_t)UINT32_C(0x80410123); }
+    return adopt(accept(native(fd),NULL,NULL));
+}
+int sceNetRecv(int fd,void* data,size_t n,int flags) { return result((int)recv(native(fd),data,(int)n,flags)); }
+int sceNetSend(int fd,const void* data,size_t n,int flags) {
+#ifdef MSG_NOSIGNAL
+    flags|=MSG_NOSIGNAL;
+#endif
+    return result((int)send(native(fd),data,(int)n,flags));
+}
+int sceNetSocketClose(int fd) {
+    scePthreadMutexLock(&net_mu);
+    Socket s=fd>=0 && fd<64?sockets[fd]:BAD_SOCKET;
+    if(s!=BAD_SOCKET) sockets[fd]=BAD_SOCKET;
+    scePthreadMutexUnlock(&net_mu);
+    return s==BAD_SOCKET?-1:close_socket(s);
+}
+int sceNetConnect(int fd,const OrbisNetSockaddr* input,OrbisNetSocklen_t size) {
+    (void)fd; (void)input; (void)size; return -1; // no non-loopback traffic from the address-display probe
+}
+int sceNetGetsockname(int fd,OrbisNetSockaddr* out,OrbisNetSocklen_t* size) { (void)fd;(void)out;(void)size;return -1; }
+uint16_t sceNetHtons(uint16_t value) { return htons(value); }
+uint8_t* read_all(const char* path,size_t* size) {
+    if(strcmp(path,"/data/garlic_api_key.txt")) return NULL;
+    uint8_t* data=malloc(10); memcpy(data,"unit-key\n",9); *size=9; return data;
+}
+void say(const char* format,...) { (void)format; __atomic_add_fetch(&messages,1,__ATOMIC_SEQ_CST); }
+void api_stats_json(Sb* out) { sb_str(out,"{\"metrics\":{}}"); }
+void api_lora_json(Sb* out) { sb_str(out,"{\"active\":null}"); }
+void api_note_reject(void) { __atomic_add_fetch(&rejected,1,__ATOMIC_SEQ_CST); }
+#ifdef far
+#undef far
+#endif
+#include "../chat/api.c"
+
+static Socket connect_client(void) {
+    Socket c=socket(AF_INET,SOCK_STREAM,0);
+    struct sockaddr_in a; memset(&a,0,sizeof(a)); a.sin_family=AF_INET;
+    a.sin_addr.s_addr=htonl(INADDR_LOOPBACK);
+    a.sin_port=htons((uint16_t)__atomic_load_n(&bound_port,__ATOMIC_SEQ_CST));
+    if(connect(c,(const struct sockaddr*)&a,sizeof(a))) { close_socket(c); return BAD_SOCKET; }
+#ifdef _WIN32
+    DWORD timeout=2000; setsockopt(c,SOL_SOCKET,SO_RCVTIMEO,(const char*)&timeout,sizeof(timeout));
+#else
+    struct timeval timeout={2,0}; setsockopt(c,SOL_SOCKET,SO_RCVTIMEO,&timeout,sizeof(timeout));
+#endif
+    return c;
+}
+static void transmit(Socket c,const char* request) { CHECK(send(c,request,(int)strlen(request),0)==(int)strlen(request)); }
+static void response(Socket c,char* out,size_t cap) {
+    size_t n=0;
+    while(n+1<cap) {
+        int got=(int)recv(c,out+n,(int)(cap-n-1),0);
+        if(got<=0) break;
+        n+=(size_t)got;
+    }
+    out[n]=0;
+}
+static int health(void) {
+    Socket c=connect_client(); if(c==BAD_SOCKET) return 0;
+    const char* request="GET /health HTTP/1.1\r\nAuthorization: Bearer unit-key\r\n\r\n";
+    send(c,request,(int)strlen(request),0);
+    char out[512]; response(c,out,sizeof(out)); close_socket(c);
+    return strstr(out,"200 OK") && strstr(out,"\"status\":\"ok\"");
+}
+static int receiving(void) {
+    int count=0; scePthreadMutexLock(&api_mu);
+    for(unsigned i=0;i<API_WORKERS;i++) count+=peers.peer[i].phase==API_PEER_READING;
+    scePthreadMutexUnlock(&api_mu); return count;
+}
+static int wait_readers(int count) {
+    uint64_t end=sceKernelGetProcessTime()+1000000;
+    while(receiving()<count && sceKernelGetProcessTime()<end) sceKernelUsleep(1000);
+    return receiving()>=count;
+}
+static int wait_queued(void) {
+    uint64_t end=sceKernelGetProcessTime()+1000000;
+    while(sceKernelGetProcessTime()<end) {
+        scePthreadMutexLock(&api_mu); int has=queued!=NULL; scePthreadMutexUnlock(&api_mu);
+        if(has) return 1;
+        sceKernelUsleep(1000);
+    }
+    return 0;
+}
+static int wait_empty(void) {
+    uint64_t end=sceKernelGetProcessTime()+2000000;
+    while(sceKernelGetProcessTime()<end) {
+        int active=0; scePthreadMutexLock(&api_mu);
+        for(unsigned i=0;i<API_WORKERS;i++) active+=peers.peer[i].phase!=API_PEER_FREE;
+        scePthreadMutexUnlock(&api_mu);
+        if(!active) return 1;
+        sceKernelUsleep(1000);
+    }
+    return 0;
+}
+typedef struct { Socket socket; int stop; } Drip;
+static void* drip(void* user) {
+    Drip* d=user;
+    while(!__atomic_load_n(&d->stop,__ATOMIC_SEQ_CST)) {
+        if(send(d->socket,"x",1,0)!=1) break;
+        sceKernelUsleep(40000);
+    }
+    return NULL;
+}
+static void join_thread(OrbisPthread thread) {
+#ifdef _WIN32
+    CHECK(WaitForSingleObject(thread,1000)==WAIT_OBJECT_0); CloseHandle(thread);
+#else
+    CHECK(!pthread_join(thread,NULL));
+#endif
+}
+int main(void) {
+#ifndef _WIN32
+    signal(SIGPIPE,SIG_IGN);
+#endif
+    CHECK(!api_enable(1)); CHECK(worker_count==3); CHECK(health());
+    Socket incomplete=connect_client(); CHECK(incomplete!=BAD_SOCKET);
+    transmit(incomplete,"GET /health HTTP/1.1\r\nHost: incomplete\r\n"); CHECK(wait_readers(1));
+    Socket chat=connect_client(); CHECK(chat!=BAD_SOCKET);
+    const char* body="{\"messages\":[{\"role\":\"user\",\"content\":\"test\"}],\"max_tokens\":1}";
+    char request[1024]; snprintf(request,sizeof(request),"POST /v1/chat/completions HTTP/1.1\r\nAuthorization: Bearer unit-key\r\nContent-Length: %zu\r\n\r\n%s",strlen(body),body);
+    transmit(chat,request); CHECK(wait_queued());
+    CHECK(health()); // queued behind a UI: the model has not even taken its job yet
+    Socket second=connect_client(); CHECK(second!=BAD_SOCKET); transmit(second,request);
+    char out[1024]; response(second,out,sizeof(out)); CHECK(strstr(out,"503 Service Unavailable")!=NULL);
+    close_socket(second); CHECK(wait_queued()); // a concurrent request cannot replace the first job
+    ApiJob* job=api_take(); CHECK(job!=NULL);
+    if(!job) return 1;
+    CHECK(!__atomic_load_n(&job->done,__ATOMIC_SEQ_CST)); CHECK(health());
+    int old_listener=listen_fd;
+    CHECK(!api_enable(0)); CHECK(!api_enabled());
+    CHECK(!api_enable(1)); CHECK(listen_fd==old_listener); // deliberately reuse the descriptor number
+    CHECK(health()); // old receive is cancelled, old job still owns its socket
+    const char* complete="HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}";
+    CHECK(!api_send(job->fd,complete,strlen(complete)));
+    api_done(job); job=NULL;
+    response(chat,out,sizeof(out)); CHECK(strstr(out,"200 OK")!=NULL);
+    close_socket(chat); close_socket(incomplete); CHECK(wait_empty());
+    Socket slow=connect_client(); CHECK(slow!=BAD_SOCKET);
+    transmit(slow,"GET /health HTTP/1.1\r\nX: "); CHECK(wait_readers(1));
+    Drip d={slow,0}; OrbisPthread thread;
+    CHECK(!scePthreadCreate(&thread,NULL,drip,&d,"drip"));
+    uint64_t start=sceKernelGetProcessTime();
+    response(slow,out,sizeof(out));
+    __atomic_store_n(&d.stop,1,__ATOMIC_SEQ_CST); join_thread(thread);
+    CHECK(strstr(out,"408 Request Timeout")!=NULL);
+    CHECK(sceKernelGetProcessTime()-start<1500000); // bytes do not renew the 600ms absolute deadline
+    close_socket(slow); CHECK(wait_empty()); CHECK(health());
+    Socket full[API_WORKERS];
+    for(unsigned i=0;i<API_WORKERS;i++) {
+        full[i]=connect_client(); CHECK(full[i]!=BAD_SOCKET); transmit(full[i],"G");
+    }
+    CHECK(wait_readers(API_WORKERS)); start=sceKernelGetProcessTime();
+    CHECK(health()); // saturation releases slots at the absolute deadline, not after each new byte
+    CHECK(sceKernelGetProcessTime()-start<1500000);
+    for(unsigned i=0;i<API_WORKERS;i++) { response(full[i],out,sizeof(out)); close_socket(full[i]); }
+    CHECK(wait_empty());
+    int generation=__atomic_load_n(&bind_generation,__ATOMIC_SEQ_CST);
+    __atomic_store_n(&fail_accept,1,__ATOMIC_SEQ_CST);
+    uint64_t recovered_before=sceKernelGetProcessTime()+1500000;
+    while(__atomic_load_n(&bind_generation,__ATOMIC_SEQ_CST)==generation && sceKernelGetProcessTime()<recovered_before)
+        sceKernelUsleep(1000);
+    CHECK(__atomic_load_n(&bind_generation,__ATOMIC_SEQ_CST)>generation); CHECK(health());
+    generation=__atomic_load_n(&bind_generation,__ATOMIC_SEQ_CST);
+    __atomic_store_n(&fail_accept,2,__ATOMIC_SEQ_CST);
+    recovered_before=sceKernelGetProcessTime()+1500000;
+    while(__atomic_load_n(&bind_generation,__ATOMIC_SEQ_CST)==generation && sceKernelGetProcessTime()<recovered_before)
+        sceKernelUsleep(1000);
+    CHECK(__atomic_load_n(&bind_generation,__ATOMIC_SEQ_CST)>generation); CHECK(health());
+    generation=__atomic_load_n(&bind_generation,__ATOMIC_SEQ_CST);
+    __atomic_store_n(&fail_accept,3,__ATOMIC_SEQ_CST);
+    CHECK(health()); CHECK(__atomic_load_n(&bind_generation,__ATOMIC_SEQ_CST)==generation);
+    CHECK(!api_enable(0)); CHECK(wait_empty());
+    __atomic_store_n(&fail_nbio,1,__ATOMIC_SEQ_CST);
+    CHECK(api_enable(1)==-1 && !api_enabled() && listen_fd==-1);
+    __atomic_store_n(&bad_nbio_readback,1,__ATOMIC_SEQ_CST);
+    CHECK(api_enable(1)==-1 && !api_enabled() && listen_fd==-1);
+    CHECK(!api_enable(1)); CHECK(health());
+    __atomic_store_n(&fail_nbio,1,__ATOMIC_SEQ_CST);
+    Socket rejected_client=connect_client(); CHECK(rejected_client!=BAD_SOCKET);
+    response(rejected_client,out,sizeof(out)); CHECK(out[0]==0); close_socket(rejected_client);
+    CHECK(health()); CHECK(wait_empty()); CHECK(!api_enable(0));
+    int open=0; scePthreadMutexLock(&net_mu);
+    for(int i=3;i<64;i++) open+=sockets[i]!=BAD_SOCKET;
+    scePthreadMutexUnlock(&net_mu);
+    CHECK(open==0); CHECK(messages>0 && rejected>0);
+    printf("%d checks, %d failed\n",checks,fails);
+    return fails!=0;
+}

@@ -19,6 +19,8 @@ BUILD = ROOT / "build"
 
 # one entry per test: the file, the sources it needs (as its header documents), and the C standard it wants
 TESTS = [
+    ("api_server_test.c", ["chat/api_transport.c", "chat/api_proto.c"], "gnu99"),
+    ("api_transport_test.c", ["chat/api_transport.c", "chat/api_proto.c"], "c99"),
     ("input_usb_test.c", ["chat/input_map.c"], "c99"),
     ("input_map_test.c", ["chat/input_map.c"], "c99"),
     ("spec_trace_test.c", ["chat/spec_control.c", "chat/spec_trace.c", "chat/api_proto.c"], "c99"),
@@ -55,9 +57,11 @@ def run_one(compiler, test, sources, std, san):
     exe = BUILD / (Path(test).stem + (".exe" if os.name == "nt" else ""))
     base = [compiler] if not is_zig(compiler) else [compiler, "cc"]
     includes=["-I",str(ROOT/"tests/mock_orbis")] if test=="input_usb_test.c" else []
+    if test=="api_server_test.c": includes += ["-I",str(ROOT/"tests")]
+    libraries = (["-lws2_32"] if os.name == "nt" else ["-lpthread"]) if test == "api_server_test.c" else []
     for flags in (["-fsanitize=address,undefined"], []) if san else ([],):
         cmd = [*base, f"-std={std}", "-Wall", "-Wextra", "-g", "-I", str(ROOT / "chat"), *includes, *flags,
-               str(ROOT / "tests" / test), *[str(ROOT / s) for s in sources], "-o", str(exe)]
+               str(ROOT / "tests" / test), *[str(ROOT / s) for s in sources], *libraries, "-o", str(exe)]
         try:
             r = subprocess.run(cmd, capture_output=True, text=True, timeout=300)
         except subprocess.TimeoutExpired:

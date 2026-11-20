@@ -1,5 +1,5 @@
-// OpenAI-compatible HTTP API on the console (port API_PORT, on the LAN). The server thread (api.c) reads the
-// requests and queues one chat job at a time; the main loop (api_run.inc) runs it on the model between turns
+// OpenAI-compatible HTTP API on the console (port API_PORT, on the LAN). Bounded workers read independent
+// requests and queue one chat job at a time; the main loop (api_run.inc) runs it on the model between turns
 // and writes the reply to the socket. Protocol and JSON: api_proto.h.
 // The API is off until api_enable turns it on (L3 on the chat screen, main.c): nothing listens before that.
 #ifndef CHAT_API_H
@@ -9,7 +9,9 @@
 
 #include "api_proto.h"   // Sb (api_stats_json writes the figures with it)
 
+#ifndef API_PORT
 #define API_PORT 8080
+#endif
 
 typedef struct ApiJob {
     int fd;                     // the connection: the main thread writes the whole reply to it
@@ -23,7 +25,8 @@ typedef struct ApiJob {
 } ApiJob;
 
 // Turns the API on (the server listens on API_PORT; the network library is loaded the first time) or off (it stops
-// listening; a request already read is still answered). Returns 0, or -1 if it could not be turned on (logged).
+// listening and cancels incomplete reception; requests already admitted to routing may finish).
+// Returns 0, or -1 if it could not be turned on (logged). Call from the main thread only.
 int api_enable(int on);
 int api_enabled(void);
 // Where the API listens while it is on: "192.168.1.5:8080", or ":8080" if the console's address is not known.
@@ -33,14 +36,14 @@ ApiJob* api_take(void);
 void api_done(ApiJob* job);
 // Writes all n bytes to fd. Returns 0, or -1 if the client went away.
 int api_send(int fd, const char* p, size_t n);
-// The model's name as the API reports it.
+// The model's name as the API reports it. Set it before the first api_enable; it is immutable afterwards.
 void api_set_model(const char* name);
 const char* api_model(void);
 // GET /v1/stats: the session's figures so far (telemetry.h: counters and recent samples of the API's requests)
-// as one JSON object. main.c provides it; the server thread reads it between requests.
+// as one JSON object. main.c protects this snapshot with the telemetry instance's mutex.
 void api_stats_json(Sb* out);
 // GET /v1/lora: the adapter registry's state (the staged adapters, which one is active, the refcounts) as one
-// JSON object. main.c provides it; the server thread reads it between requests (PR-04).
+// JSON object. main.c protects this snapshot with lora_mu, including during a generation (PR-04).
 void api_lora_json(Sb* out);
 // A request was refused before the model saw it (bad request, wrong key, busy, engine error): the figures count
 // it as api_rejected. main.c provides it; api.c calls it from its error replies.

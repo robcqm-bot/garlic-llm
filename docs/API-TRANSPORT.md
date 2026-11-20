@@ -1,0 +1,100 @@
+# Bounded HTTP service
+
+Host verified and built with OpenOrbis for 9B (1.29). Console installation and hardware behavior
+remain unverified. This does not establish the cause of the observed idle failure.
+
+The old single thread read an entire connection and then waited for the main
+loop's model job. A partial request or a job behind a UI could consequently stop
+`/health` and every other route. Socket timeout options alone did not isolate work
+and a progress-based timeout would still permit an indefinitely slow request.
+
+The replacement has one nonblocking acceptor and three persistent workers.
+Workers do not spawn per connection. There is still exactly one model/LoRA job
+queued or running, protected by `api_mu`; concurrent model requests return503.
+Health, model metadata, stats and LoRA snapshots can use the remaining workers.
+The API remains off by default; authentication and HTTP parsing are unchanged.
+
+## Deadlines and bounds
+
+- The listener and every accepted socket must successfully set `SO_NBIO`, then
+  read back integer1 with the expected four-byte length. A failed/mismatched
+  option is fail-closed; no potentially blocking socket reaches an accept/read.
+- Reception expires20 seconds after acceptance. Header/body progress does not
+  extend the absolute deadline. A timed-out receiver returns408 when it can send.
+  The buffer never exceeds1 MiB body plus16 KiB header; a header over16 KiB is
+  rejected even if its terminator arrived in the same read.
+- Each `api_send` call has an absolute20-second deadline, including partial
+  writes. This is not a limit on an entire streamed generation: each bounded
+  emission has its own budget. A disconnected/stalled client causes send failure.
+- Requests waiting behind all three workers remain in the kernel backlog.
+  **There is no guarantee of immediate health under full saturation.** Three
+  incomplete clients expire by their reception deadlines (plus bounded reply
+  sending), allowing progress. One pending job plus one incomplete client leave
+  another worker available for health.
+- The three worker stacks and acceptor stack are256 KiB each, allocated once.
+  Per-request parsing/copy buffers are bounded; there is no unbounded thread or
+  request queue. A queued/running model job can retain one worker until the main
+  loop calls `api_done`; this change does not cancel model work or invent a
+  generation timeout.
+
+## Socket and job ownership
+
+The acceptor uses `api_mu` while calling nonblocking accept. Listener close also
+uses that mutex; there is no asynchronous `SocketAbort` aimed at a numeric FD
+which might already have been recycled. A fatal accept error retires only that
+listener, then retries opening it after a1-second backoff while API is enabled.
+Retry/configuration errors and recovery transitions are logged outside the network
+mutex. Idle worker and acceptor polling slows to 100 ms with the API disabled.
+
+Each worker owns its accepted FD until handling has finished. A monotonically
+increasing ticket distinguishes reuse of a slot or a descriptor number. The
+worker returns the slot and closes its socket under the same mutex. Disabling
+API closes only the listener and flags pending/receiving peers for cancellation;
+workers observe cancellation without blocking and close their own descriptors.
+Requests already admitted to routing may finish, including admission to the
+model queue after the toggle if the request was still being decoded.
+
+Once a model/LoRA job has been admitted, its worker waits for the atomic `done`
+publication. The main loop owns reply writing in that interval. Off/on and
+listener recovery never close that job FD, free the job, or retry its model work.
+The worker frees the job/body and closes the FD only after `api_done` published
+that the main loop finished using it. New requests cannot replace an occupied
+model slot.
+
+## Concurrency audit
+
+`api_stats_json` delegates to the telemetry instance, which guards reads, writes
+and percentile scratch with `tel_mu`. `api_lora_json` guards registry traversal
+with `lora_mu`. Both build replies in caller-local `Sb` buffers. Their static
+name tables are immutable. Model and API-key strings are initialized before
+workers start and remain immutable. Main/worker queue ownership remains under
+`api_mu`; no new mutex is taken in the token send loop.
+
+The network adapter consults the thread-local value from `sceNetErrnoLoc`, not
+host/global `errno`. It accepts either -1 plus BSD EAGAIN/EINTR or the encoded
+SCE statuses `0x80410123`/`0x80410104`. For a different encoded failure it does
+not consult an old EAGAIN value, which could otherwise hide a permanently broken
+listener. Numeric constants are protocol facts from the primary
+[shadPS4 net definitions](https://github.com/shadps4-emu/shadPS4/blob/main/src/core/libraries/net/net_error.h)
+and [socket types](https://github.com/shadps4-emu/shadPS4/blob/main/src/core/libraries/net/net_types.h).
+No emulator implementation was copied. The actual console option/error behavior
+still requires a hardware run; the host socket facade is not that evidence.
+
+## Host validation
+
+`tests/api_transport_test.c` checks deadline expiry despite goteo/partial
+progress, incomplete bodies, exact buffer boundaries, strict header limit,
+send expiry, cancellation, saturation, slot tickets, stale-owner rejection and
+BSD/encoded SCE error classification.
+
+`tests/api_server_test.c` includes the actual `api.c` with an Orbis facade backed
+by real loopback TCP and native host threads. It checks health while a connection
+is incomplete and a job is queued/running, busy503, off/on with a live job and
+deliberately reused listener descriptor, real slow header delivery, three-client
+saturation/recovery, fatal accept recovery, encoded retry versus fatal status,
+setsockopt/read-back failure, and descriptor cleanup. Test deadlines are shortened;
+no console or non-loopback network service is contacted.
+
+These tests are evidence for source behavior under the facade. A hardware run
+with an available recovery path is still required to verify the socket options,
+deadlines and concurrent health behavior on PS4.

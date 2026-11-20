@@ -1,5 +1,4 @@
-// OpenAI-compatible HTTP API, server part on the console (see api.h). One thread accepts the connections and
-// reads their requests; the chat requests go to the main loop one at a time (api_run.inc), which owns the model.
+// OpenAI-compatible HTTP API: bounded workers keep health available while a request waits for the model.
 // The sockets are the console's sceNet calls, declared here as the OpenOrbis headers do not have them all.
 // Nothing here runs until api_enable(1): no network library, no socket, no thread.
 #include "api.h"
@@ -10,12 +9,17 @@
 #include <string.h>
 #include <sys/stat.h>
 #include <unistd.h>
+#ifdef API_HOST_TEST
+#include "api_test_orbis.h"
+#else
 #include <orbis/Net.h>
 #include <orbis/Sysmodule.h>
 #include <orbis/libkernel.h>
+#include "ui.h"
+#endif
 
 #include "api_proto.h"
-#include "ui.h"
+#include "api_transport.h"
 
 #define API_ASSETS "/app0/assets"
 #define API_KEY_FILE "/data/garlic_api_key.txt"   // optional: if it holds a key, requests need "Authorization: Bearer <key>"
@@ -24,10 +28,21 @@
 // Socket constants that the SDK's headers do not name (the BSD values the console's libSceNet uses)
 #define API_SOL_SOCKET 0xffff
 #define API_SO_REUSEADDR 0x0004
-#define API_SO_RCVTIMEO 0x1006
-#define API_SO_SNDTIMEO 0x1005
+#define API_SO_NBIO 0x1200
 #define API_IPPROTO_TCP 6
 #define API_IPPROTO_UDP 17
+#ifndef API_RECEIVE_US
+#define API_RECEIVE_US UINT64_C(20000000)
+#endif
+#ifndef API_SEND_US
+#define API_SEND_US UINT64_C(20000000)
+#endif
+#ifndef API_LISTENER_RETRY_US
+#define API_LISTENER_RETRY_US UINT64_C(1000000)
+#endif
+
+// OpenOrbis names the symbol but omits its return type. libSceNet uses BSD errno values.
+extern int* api_net_errno_loc(void) __asm__("sceNetErrnoLoc");
 
 typedef struct {                // the BSD sockaddr_in: 16 bytes, the same size as OrbisNetSockaddr
     uint8_t len, family;
@@ -43,11 +58,38 @@ static int busy;                // a chat job is queued or running (api_done cle
 static char model_name[64] = "Garlic";
 static char* key;               // the API key, or NULL
 static OrbisPthread api_th;
-static int ready, have_thread;  // the network library, the mutex and the key are set up (once); the thread exists
-static volatile int on;         // the API is on: connections are served
+static OrbisPthread worker_th[API_WORKERS];
+static int ready, net_ready, mutex_ready, have_thread, worker_count;
+static int on;                 // published atomically for the main-thread status label
 static OrbisNetId listen_fd = -1;   // the listening socket (changes under api_mu)
-static volatile int accepting;  // the server thread is waiting for a connection on it (in sceNetAccept)
+static ApiPeers peers;
+static uint64_t listener_retry_us;
 static char address[32];        // api_address()
+
+static int is_on(void) { return __atomic_load_n(&on, __ATOMIC_ACQUIRE); }
+static void set_on(int value) { __atomic_store_n(&on,value,__ATOMIC_RELEASE); }
+static uint64_t io_now(void* user) { (void)user; return sceKernelGetProcessTime(); }
+static void io_pause(void* user, unsigned us) { (void)user; sceKernelUsleep(us); }
+static int net_result(int result) {
+    if(result>=0) return result;
+    return api_socket_retryable(result,*api_net_errno_loc()) ? API_IO_AGAIN : -1;
+}
+static int nonblocking(int fd) {
+    int one=1, actual=0;
+    OrbisNetSocklen_t size=sizeof(actual);
+    if(sceNetSetsockopt(fd,API_SOL_SOCKET,API_SO_NBIO,&one,sizeof(one))) return -1;
+    if(sceNetGetsockopt(fd,API_SOL_SOCKET,API_SO_NBIO,&actual,&size) || size!=sizeof(actual) || actual!=1) return -1;
+    return 0;
+}
+static int io_recv(void* user, int fd, void* data, size_t size) {
+    (void)user;
+    return net_result(sceNetRecv(fd,data,size,0));
+}
+static int io_send(void* user, int fd, const void* data, size_t size) {
+    (void)user;
+    return net_result(sceNetSend(fd,data,size,0));
+}
+static const ApiIo send_io={NULL,NULL,io_send,io_now,io_pause,NULL};
 
 void api_set_model(const char* name) {
     snprintf(model_name, sizeof(model_name), "%s", name);
@@ -56,13 +98,7 @@ void api_set_model(const char* name) {
 const char* api_model(void) { return model_name; }
 
 int api_send(int fd, const char* p, size_t n) {
-    while (n) {
-        int w = sceNetSend(fd, p, n, 0);
-        if (w <= 0) return -1;
-        p += w;
-        n -= (size_t)w;
-    }
-    return 0;
+    return api_transport_send(&send_io,fd,p,n,api_deadline(io_now(NULL),API_SEND_US));
 }
 
 static void reply(int fd, int status, const char* reason, const char* ctype, const char* body, size_t n) {
@@ -101,34 +137,6 @@ void api_done(ApiJob* job) {
 }
 
 // the key check is api_proto.c's api_auth_ok (tested in the host, constant-time: P0-02); this file only holds it
-
-static int read_request(int fd, char** buf_out, size_t* len_out, HttpRequest* req) {
-    size_t cap = 16384, len = 0;
-    char* buf = malloc(cap);
-    if (!buf) return -1;
-    int r = 0;
-    for (;;) {
-        if (len == cap) {
-            if (cap >= API_MAX_BODY + 16384) break;
-            char* nb = realloc(buf, cap * 2);
-            if (!nb) break;
-            buf = nb;
-            cap *= 2;
-        }
-        int n = sceNetRecv(fd, buf + len, cap - len, 0);
-        if (n <= 0) break;
-        len += (size_t)n;
-        r = api_http_parse(buf, len, req);
-        if (r != 0) break;
-    }
-    if (r == 1) {   // the body points into buf: keep the buffer until the reply is written
-        *buf_out = buf;
-        *len_out = len;
-        return 1;
-    }
-    free(buf);
-    return r == 0 ? 0 : -1;
-}
 
 static void serve_chat(int fd, HttpRequest* req) {
     JNode* pool = malloc(sizeof(JNode) * API_MAX_NODES);
@@ -233,20 +241,35 @@ static void serve_lora(int fd, HttpRequest* req, int kind) {
     free(job);
 }
 
-static void handle(int fd) {
-    struct {
-        long sec, usec;
-    } tmo = {20, 0};
-    sceNetSetsockopt(fd, API_SOL_SOCKET, API_SO_RCVTIMEO, &tmo, sizeof(tmo));
-    sceNetSetsockopt(fd, API_SOL_SOCKET, API_SO_SNDTIMEO, &tmo, sizeof(tmo));
+typedef struct { unsigned slot; uint64_t ticket; } WorkerContext;
+static int io_cancelled(void* user) {
+    const WorkerContext* context=user;
+    scePthreadMutexLock(&api_mu);
+    int cancelled=api_peer_cancelled(&peers,context->slot,context->ticket);
+    scePthreadMutexUnlock(&api_mu);
+    return cancelled;
+}
+static void handle(int fd, const ApiPeer* peer, WorkerContext* context) {
     char* buf = NULL;
     size_t len = 0;
     HttpRequest req;
-    int r = read_request(fd, &buf, &len, &req);
-    if (r != 1) {   // malformed, too big, or cut off before the end
+    ApiIo io={context,io_recv,NULL,io_now,io_pause,io_cancelled};
+    int r=api_transport_read(&io,fd,api_deadline(peer->accepted_us,API_RECEIVE_US),
+                             API_MAX_BODY+16384,&buf,&len,&req);
+    if(r==API_READ_CANCELLED) return;
+    if(r==API_READ_TIMEOUT) {
+        say("api: receive deadline expired");
+        reply_json_error(fd,408,"Request Timeout","The request exceeded its receive deadline.","invalid_request_error","request_timeout");
+        return;
+    }
+    if (r != API_READ_OK) {   // malformed, too big, or cut off before the end
         reply_json_error(fd, 400, "Bad Request", "Malformed or incomplete request.", "invalid_request_error", NULL);
         return;
     }
+    scePthreadMutexLock(&api_mu);
+    int serving=api_peer_serving(&peers,context->slot,context->ticket);
+    scePthreadMutexUnlock(&api_mu);
+    if(!serving) { free(buf); return; }
     if (!strcmp(req.method, "OPTIONS")) {
         const char* h = "HTTP/1.1 204 No Content\r\nAccess-Control-Allow-Origin: *\r\n"
                         "Access-Control-Allow-Headers: Authorization, Content-Type\r\n"
@@ -301,38 +324,69 @@ static void handle(int fd) {
     free(buf);
 }
 
-// The API is off: its port is closed, unless the server thread is waiting on the socket (then the thread closes it
-// when its wait ends). The socket is never closed under a thread that is using it.
-static void close_if_off(void) {
-    scePthreadMutexLock(&api_mu);
-    if (!on && !accepting && listen_fd >= 0) {
-        sceNetSocketClose(listen_fd);
-        listen_fd = -1;
-    }
-    scePthreadMutexUnlock(&api_mu);
-}
-
+// Nonblocking accept and listener close run under one mutex. No delayed Abort can target a reused descriptor.
+static OrbisNetId api_listen(const char** failure);
 static void* api_main(void* arg) {
     (void)arg;
     for (;;) {
+        int client_failed=0, accept_failed=0, accept_error=0, recovered=0;
+        const char* listen_failure=NULL;
         scePthreadMutexLock(&api_mu);
-        OrbisNetId l = on ? listen_fd : -1;
-        accepting = l >= 0;
+        if(is_on() && listen_fd<0 && io_now(NULL)>=listener_retry_us) {
+            listen_fd=api_listen(&listen_failure);
+            listener_retry_us=api_deadline(io_now(NULL),API_LISTENER_RETRY_US);
+            recovered=listen_fd>=0;
+        }
+        if(is_on() && listen_fd>=0) {
+            int free_slot=0;
+            for(unsigned i=0;i<API_WORKERS;i++) free_slot|=peers.peer[i].phase==API_PEER_FREE;
+            if(free_slot) {
+                ApiSockaddrIn peer;
+                OrbisNetSocklen_t plen=sizeof(peer);
+                int fd=sceNetAccept(listen_fd,(OrbisNetSockaddr*)&peer,&plen);
+                if(fd>=0) {
+                    // Accepted sockets need their own checked mode; inheritance varies between stacks.
+                    if(nonblocking(fd) ||
+                       api_peer_assign(&peers,fd,io_now(NULL))<0) {
+                        sceNetSocketClose(fd);
+                        client_failed=1;
+                    }
+                } else {
+                    int error=*api_net_errno_loc();
+                    if(!api_socket_retryable(fd,error)) {
+                        accept_failed=1;
+                        accept_error=fd==-1?error:fd;
+                        sceNetSocketClose(listen_fd); listen_fd=-1;
+                        listener_retry_us=api_deadline(io_now(NULL),API_LISTENER_RETRY_US);
+                    }
+                }
+            }
+        }
         scePthreadMutexUnlock(&api_mu);
-        if (l < 0) {   // the API is off: nothing to wait for
-            sceKernelUsleep(100000);
-            continue;
-        }
-        ApiSockaddrIn peer;
-        OrbisNetSocklen_t plen = sizeof(peer);
-        int fd = sceNetAccept(l, (OrbisNetSockaddr*)&peer, &plen);
-        accepting = 0;
-        if (fd >= 0) {
-            if (on) handle(fd);   // (a connection that came in after the API was turned off gets no answer)
-            sceNetSocketClose(fd);
-        }
-        close_if_off();
-        if (fd < 0) sceKernelUsleep(100000);   // (an error, or api_enable ended the wait to turn the API off)
+        if(listen_failure) say("api: listener retry failed on port %d: %s",API_PORT,listen_failure);
+        if(client_failed) say("api: client nonblocking setup or capacity failed; connection closed");
+        if(accept_failed) say("api: accept failed (0x%08x); listener retired for bounded retry",(unsigned)accept_error);
+        if(recovered) say("api: listener recovered; existing job sockets retained");
+        sceKernelUsleep(is_on() ? 5000 : 100000);
+    }
+    return NULL;
+}
+
+static void* api_worker(void* arg) {
+    unsigned slot=(unsigned)(uintptr_t)arg;
+    for(;;) {
+        ApiPeer peer;
+        scePthreadMutexLock(&api_mu);
+        int taken=api_peer_take(&peers,slot,&peer);
+        scePthreadMutexUnlock(&api_mu);
+        if(!taken) { sceKernelUsleep(is_on() ? 5000 : 100000); continue; }
+        WorkerContext context={slot,peer.ticket};
+        handle(peer.fd,&peer,&context);
+        // This worker alone closes its socket, and only after any ApiJob writer published done.
+        scePthreadMutexLock(&api_mu);
+        int fd=api_peer_finish(&peers,slot,peer.ticket);
+        if(fd>=0) sceNetSocketClose(fd);
+        scePthreadMutexUnlock(&api_mu);
     }
     return NULL;
 }
@@ -341,17 +395,18 @@ static void* api_main(void* arg) {
 // time the API is turned on.
 static int api_setup(void) {
     if (ready) return 0;
-    int r = sceSysmoduleLoadModuleInternal(ORBIS_SYSMODULE_INTERNAL_NET);
-    if (r < 0) {
-        say("api: network module 0x%08X; the API stays off", r);
-        return -1;
+    if(!net_ready) {
+        int r=sceSysmoduleLoadModuleInternal(ORBIS_SYSMODULE_INTERNAL_NET);
+        if(r<0) { say("api: network module 0x%08X; the API stays off",r); return -1; }
+        r=sceNetInit();
+        if(r<0) { say("api: sceNetInit 0x%08X; the API stays off",r); return -1; }
+        net_ready=1;
     }
-    r = sceNetInit();
-    if (r < 0) {
-        say("api: sceNetInit 0x%08X; the API stays off", r);
-        return -1;
+    if(!mutex_ready) {
+        if(scePthreadMutexInit(&api_mu,NULL,"garlic_api")) { say("api: mutex setup failed"); return -1; }
+        api_peers_init(&peers);
+        mutex_ready=1;
     }
-    scePthreadMutexInit(&api_mu, NULL, "garlic_api");
     // the key decides fail-closed: a key file that exists but cannot be loaded (unreadable, empty after the
     // trim, out of memory) is NOT the unauthenticated "no file" mode -- it is a misconfiguration, and turning
     // on an open listener for it would be the audit's first risk. The API refuses to start instead.
@@ -382,15 +437,20 @@ static int api_setup(void) {
     return 0;
 }
 
-// A socket listening on API_PORT, on any of the console's addresses; -1 if it cannot (logged).
-static OrbisNetId api_listen(void) {
+// Leave logging to the caller after releasing api_mu: say() can wait on disk I/O.
+static OrbisNetId api_listen(const char** failure) {
     OrbisNetId s = sceNetSocket("garlic_api", ORBIS_NET_AF_INET, ORBIS_NET_SOCK_STREAM, API_IPPROTO_TCP);
     if (s < 0) {
-        say("api: no socket (%d); the API stays off", s);
+        *failure="socket creation failed";
         return -1;
     }
     int one = 1;
-    sceNetSetsockopt(s, API_SOL_SOCKET, API_SO_REUSEADDR, &one, sizeof(one));
+    if(sceNetSetsockopt(s,API_SOL_SOCKET,API_SO_REUSEADDR,&one,sizeof(one)) ||
+       nonblocking(s)) {
+        *failure="nonblocking/reuse setup failed";
+        sceNetSocketClose(s);
+        return -1;
+    }
     ApiSockaddrIn a;
     memset(&a, 0, sizeof(a));
     a.len = sizeof(a);
@@ -398,7 +458,7 @@ static OrbisNetId api_listen(void) {
     a.port = sceNetHtons(API_PORT);
     a.addr = 0;   // any address
     if (sceNetBind(s, (const OrbisNetSockaddr*)&a, sizeof(a)) || sceNetListen(s, 4)) {
-        say("api: cannot listen on port %d; the API stays off", API_PORT);
+        *failure="bind/listen failed";
         sceNetSocketClose(s);
         return -1;
     }
@@ -428,45 +488,53 @@ static void find_address(void) {
     sceNetSocketClose(s);
 }
 
-int api_enabled(void) { return on; }
+int api_enabled(void) { return is_on(); }
 
 const char* api_address(void) { return address; }
 
 int api_enable(int want) {
     if (!want) {
-        if (!on) return 0;
+        if(!mutex_ready) return 0;
         scePthreadMutexLock(&api_mu);
-        OrbisNetId l = listen_fd;
-        on = 0;
+        set_on(0);
+        listener_retry_us=0;
+        unsigned cancelled=api_peers_stop(&peers);
+        if(listen_fd>=0) { sceNetSocketClose(listen_fd); listen_fd=-1; }
         scePthreadMutexUnlock(&api_mu);
-        // the server thread leaves its wait for a connection, and the port is closed (close_if_off)
-        if (l >= 0) sceNetSocketAbort(l, 0);
-        for (int i = 0; i < 40 && accepting; i++) sceKernelUsleep(5000);
-        close_if_off();
-        say("api: off");
+        say("api: off; %u receiving connections cancelled (queued/running jobs retain their sockets)",cancelled);
         return 0;
     }
-    if (on) return 0;
+    if(is_on()) return 0;
     if (api_setup()) return -1;
-    scePthreadMutexLock(&api_mu);
-    int l = listen_fd;   // (still open only if the server thread has been waiting on it since the API went off)
-    if (l < 0) l = listen_fd = api_listen();
-    if (l >= 0) on = 1;
-    scePthreadMutexUnlock(&api_mu);
-    if (l < 0) return -1;
-    if (!have_thread) {
+    if(worker_count<API_WORKERS || !have_thread) {
         OrbisPthreadAttr attr;
-        scePthreadAttrInit(&attr);
-        scePthreadAttrSetstacksize(&attr, 256 << 10);
-        if (scePthreadCreate(&api_th, &attr, api_main, NULL, "garlic_api")) {
-            say("api: no thread; the API stays off");
-            on = 0;
-            close_if_off();
+        if(scePthreadAttrInit(&attr)) { say("api: thread attribute setup failed"); return -1; }
+        if(scePthreadAttrSetstacksize(&attr,256<<10)) {
+            scePthreadAttrDestroy(&attr); say("api: worker stack setup failed"); return -1;
+        }
+        while(worker_count<API_WORKERS) {
+            if(scePthreadCreate(&worker_th[worker_count],&attr,api_worker,(void*)(uintptr_t)worker_count,"garlic_http")) {
+                scePthreadAttrDestroy(&attr); say("api: worker creation failed; the API stays off"); return -1;
+            }
+            worker_count++;
+        }
+        if(!have_thread && scePthreadCreate(&api_th,&attr,api_main,NULL,"garlic_api")) {
+            scePthreadAttrDestroy(&attr); say("api: acceptor creation failed; the API stays off");
             return -1;
         }
         have_thread = 1;
+        scePthreadAttrDestroy(&attr);
+    }
+    const char* listen_failure=NULL;
+    scePthreadMutexLock(&api_mu);
+    int l=api_listen(&listen_failure);
+    if(l>=0) { listen_fd=l; set_on(1); }
+    scePthreadMutexUnlock(&api_mu);
+    if(l<0) {
+        say("api: the API stays off on port %d: %s",API_PORT,listen_failure);
+        return -1;
     }
     find_address();
-    say("api: OpenAI-compatible API on %s%s", address, key ? " (API key required)" : "");
+    say("api: OpenAI-compatible API on %s%s; %d bounded workers, 20s receive/send deadlines",address,key?" (API key required)":"",API_WORKERS);
     return 0;
 }
