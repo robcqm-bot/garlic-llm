@@ -1,5 +1,7 @@
 # todo+s010.md — continuidad Garlic LLM
 
+**Sucesor autoritativo: todo+s011.md (2026-11-19).**
+
 2026-11-18 (noche), autoritativo. Predecesor s009. Repo:
 `G:\Dev\Projects\GarlicLLM\garlic-llm`, HEAD `8dfc535`. Ignorar
 CONTINUA_AQUI.md. Proyectos hermanos: `..\ps4-remote-update` (sin git,
