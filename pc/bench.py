@@ -89,43 +89,96 @@ def health_probe(base_url, key=None, timeout=2):
     return snapshot
 
 
-def read_health(base_url, key=None, timeout=2):
-    """Kill and reap the isolated observer when its shared time budget expires."""
+def read_health(base_url, key=None, timeout=2, startup_timeout=None):
+    """Two bounded phases: interpreter startup (its own allowance) and the health exchange.
+
+    Process creation on Windows costs hundreds of milliseconds (seconds under CPU contention); charging that
+    to the exchange made healthy loopback probes expire during Python startup. The parent still kills and
+    reaps the isolated observer on either deadline, so no background request outlives its budget.
+    """
     snapshot = dict(observed_at=time.time(), status=None, api_job_state=None, error=None)
     if not math.isfinite(timeout) or timeout <= 0:
         raise ValueError("health timeout must be positive and finite")
-    deadline = time.monotonic() + timeout
-    # stdin keeps the API key out of the command line; no worker can outlive this call.
+    if startup_timeout is None:
+        startup_timeout = max(15.0, timeout)
+    if not math.isfinite(startup_timeout) or startup_timeout <= 0:
+        raise ValueError("health startup timeout must be positive and finite")
+    started = time.monotonic()
+    startup_deadline = started + startup_timeout
+    # stdin keeps the API key out of the command line. Process creation itself is an OS call, not interruptible.
     try:
         process = subprocess.Popen([sys.executable, "-E", os.path.abspath(__file__), "--health-probe"],
-                                   stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                   stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                                    text=True, encoding="utf-8",
                                    creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0)
     except OSError as e:
         snapshot["error"] = type(e).__name__
         return snapshot
+    state = {}
+    ready_event = threading.Event()
+
+    def exchange():
+        try:
+            process.stdin.write(json.dumps(dict(base_url=base_url, key=key, timeout=timeout)))
+            process.stdin.close()
+            line = process.stdout.readline(128)
+            if not line:
+                state["error"] = "health_worker_failed" if process.poll() is not None else "health_startup_exceeded"
+                return
+            ack = json.loads(line)
+            if not isinstance(ack, dict) or ack.get("ready") is not True:
+                raise ValueError("invalid observer handshake")
+            state["ready_at"] = time.monotonic()
+            state["deadline"] = state["ready_at"] + timeout
+            ready_event.set()
+            state["body"] = process.stdout.read(8193)
+            state["returncode"] = process.wait()
+            state["finished_at"] = time.monotonic()
+        except Exception as e:
+            state["error"] = type(e).__name__
+        finally:
+            ready_event.set()
+
+    reader = None
+    reader_started = False
     try:
-        remaining = deadline - time.monotonic()
-        if remaining <= 0:
-            raise subprocess.TimeoutExpired(process.args, timeout)
-        output, _ = process.communicate(json.dumps(dict(base_url=base_url, key=key, timeout=timeout)),
-                                        timeout=remaining)
-        if process.returncode:
-            snapshot["error"] = "health_worker_failed"
+        reader = threading.Thread(target=exchange, name="health-observer", daemon=True)
+        reader.start()
+        reader_started = True
+        ready_event.wait(max(0.0, startup_deadline-time.monotonic()))
+        if "error" in state:
+            snapshot["error"] = state["error"]
+        elif "ready_at" not in state or state["ready_at"] > startup_deadline:
+            snapshot["error"] = "health_startup_exceeded"
         else:
-            snapshot_start = snapshot["observed_at"]
-            snapshot.update(json.loads(output))
-            snapshot["observed_at"] = snapshot_start
-    except subprocess.TimeoutExpired:
-        snapshot["error"] = "health_deadline_exceeded"
-    except OSError as e:
+            snapshot["observer_startup_seconds"] = state["ready_at"]-started
+            reader.join(max(0.0, state["deadline"]-time.monotonic()))
+            snapshot["observer_exchange_seconds"] = state.get("finished_at",time.monotonic())-state["ready_at"]
+            if reader.is_alive() or state.get("finished_at",0)>state["deadline"]:
+                snapshot["error"] = "health_deadline_exceeded"
+            elif "error" in state:
+                snapshot["error"] = state["error"]
+            elif state.get("returncode") != 0:
+                snapshot["error"] = "health_worker_failed"
+            else:
+                try:
+                    raw = state.get("body", "")
+                    if len(raw)>8192: raise ValueError("oversized observer response")
+                    body = json.loads(raw)
+                    if not isinstance(body,dict): raise ValueError("invalid observer response")
+                    snapshot_start = snapshot["observed_at"]
+                    snapshot.update(body)
+                    snapshot["observed_at"] = snapshot_start
+                except (ValueError,TypeError):
+                    snapshot["error"] = "invalid_health_worker_response"
+    except Exception as e:
         snapshot["error"] = type(e).__name__
-    except (ValueError, TypeError):
-        snapshot["error"] = "invalid_health_worker_response"
     finally:
-        if process.poll() is None:
-            process.kill()
-        process.communicate()
+        if process.poll() is None: process.kill()
+        process.wait()   # after kill, reap before joining pipe readers or returning
+        if reader_started: reader.join()
+        for pipe in (process.stdin, process.stdout, getattr(process,"stderr",None)):
+            if pipe is not None: pipe.close()
     return snapshot
 
 
@@ -277,7 +330,9 @@ def bench(base_url, runs, names, key=None, out=None, label=None, request_timeout
                             latency_granularity="SSE text event at client; server token-ID gaps in stats_after",
                             report_version=3, requested_runs=runs, request_timeout=request_timeout,
                             health_timeout_seconds=min(2, request_timeout),
-                            health_timeout_scope="observer_process_budget", health_response_max_bytes=4096,
+                            health_timeout_scope="exchange_budget_after_observer_ready",
+                            health_startup_allowance_seconds=max(15.0, min(2, request_timeout)),
+                            health_response_max_bytes=4096,
                             max_consecutive_errors=max_errors, complete=False), scenarios={})
     save_report(report, out)   # invalidate an older completed report even if the first network call is interrupted
     stats = read_stats(base_url, key)
@@ -295,14 +350,16 @@ def bench(base_url, runs, names, key=None, out=None, label=None, request_timeout
         runs_r = []
         report["scenarios"][name] = dict(configuration=sc, runs=runs_r, summary=summarize(runs_r))
         for _ in range(runs):
-            health_before = read_health(base_url, key, timeout=report["meta"]["health_timeout_seconds"])
+            health_before = read_health(base_url, key, timeout=report["meta"]["health_timeout_seconds"],
+                                        startup_timeout=report["meta"]["health_startup_allowance_seconds"])
             try:
                 runs_r.append(run_once(base_url, name, sc, key, request_timeout))
             except Exception as e:   # (a refused or broken request is a row, not the end of the benchmark:
                                      #  the runs before it stay in the report)
                 runs_r.append(dict(scenario=name, error=f"{type(e).__name__}: {e}"))
             runs_r[-1]["health_before"] = health_before
-            runs_r[-1]["health_after"] = read_health(base_url, key, timeout=report["meta"]["health_timeout_seconds"])
+            runs_r[-1]["health_after"] = read_health(base_url, key, timeout=report["meta"]["health_timeout_seconds"],
+                                                     startup_timeout=report["meta"]["health_startup_allowance_seconds"])
             consecutive_errors = consecutive_errors + 1 if runs_r[-1]["error"] else 0
             report["scenarios"][name]["summary"] = summarize(runs_r)
             if consecutive_errors >= max_errors:
@@ -496,9 +553,9 @@ def health_selftest():
             start = time.monotonic()
             snapshot = read_health(f"http://127.0.0.1:{dripping.server_address[1]}", timeout=1.5)
             elapsed = time.monotonic() - start
-            closed = dripping.closed.wait(2)
+            closed = dripping.closed.wait(10)
             drip_ok = (snapshot["error"] == "health_deadline_exceeded" and snapshot["status"] is None
-                       and dripping.started.is_set() and 1.3 <= elapsed < 3 and closed)
+                       and dripping.started.is_set() and 1.3 <= snapshot.get("observer_exchange_seconds",0) < 5 and closed)
             print("health drip", mode, "PASS" if drip_ok else "FAIL", snapshot["error"],
                   round(elapsed, 3), "socket closed:", closed)
             ok &= drip_ok
@@ -508,6 +565,29 @@ def health_selftest():
     with patch("subprocess.Popen", side_effect=OSError("private-key")):
         snap = read_health("http://selftest.invalid", "private-key")
         ok &= snap["error"] == "OSError" and "private-key" not in json.dumps(snap)
+
+    class FakeProcess:
+        def __init__(self, output, running):
+            self.stdin = io.StringIO()
+            self.stdout = io.StringIO(output)
+            self.stderr = io.StringIO()
+            self.running = running
+
+        def poll(self):
+            return None if self.running else 1
+
+        def kill(self):
+            self.running = False
+
+        def wait(self, timeout=None):
+            return 0
+
+    with patch("subprocess.Popen", return_value=FakeProcess("", False)):
+        snap = read_health("http://selftest.invalid", "private-key")
+        ok &= snap["error"] == "health_worker_failed"
+    with patch("subprocess.Popen", return_value=FakeProcess("", True)):
+        snap = read_health("http://selftest.invalid", "private-key")
+        ok &= snap["error"] == "health_startup_exceeded"
     with patch("urllib.request.urlopen", return_value=io.BytesIO(b" " * 4097)):
         ok &= health_probe("http://selftest.invalid")["error"] == "ValueError"
     return ok
@@ -632,6 +712,7 @@ def selftest():
 
 def main():
     if sys.argv[1:] == ["--health-probe"]:
+        print(json.dumps({"ready": True}), flush=True)   # interpreter up: the exchange budget starts now
         print(json.dumps(health_probe(**json.load(sys.stdin))))
         return
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])

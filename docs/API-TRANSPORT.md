@@ -262,19 +262,28 @@ request failures. These observations happen outside the generation timer and
 stats window. Legacy responses retain an unknown queue state (`null`); missing,
 invalid or timed-out health responses carry a diagnostic without replacing the
 generation result. No queue observation authorizes or retries model work.
-Each health query runs in an isolated process. One monotonic budget covers worker
-startup, DNS, connection, headers and body, including peers that keep delivering
-bytes. The parent kills/reaps the observer on expiry; no background request is
-left running. OS process creation/cleanup can add scheduling overhead. Credentials
-travel over stdin, not command-line arguments. Health JSON is capped at 4096 bytes;
-stats/models keep their existing timeouts. Loopback cases in `pc/bench.py --selftest`
-cover compatibility, diagnostics, persistence and exactly one POST per run;
-the selftest is registered in `tests/run.py`. Real header/body drip tests verify
-deadline expiry and socket closure, separately from mocked socket timeout errors.
-Healthy compatibility cases use the normal 2-second budget; short socket-only
-test budgets can expire during Python startup on Windows. Cancellation tests
-have their own budget and require the server to observe the actual request and
-EOF, rather than treating successful writes into TCP buffers as evidence.
+Each health query runs in an isolated process. Interpreter startup has its own
+bounded allowance (15 s by default; Windows process creation can take seconds
+under CPU contention) and, once the observer prints its ready line, the exchange
+keeps one monotonic budget covering DNS, connection, headers and body, including peers
+that keep delivering bytes. The parent kills/reaps the observer on either
+expiry; no background request is left running. Credentials travel over stdin,
+not command-line arguments. Health JSON is capped at 4096 bytes; stats/models
+keep their existing timeouts. Loopback cases in `pc/bench.py --selftest` cover
+compatibility, diagnostics, persistence and exactly one POST per run; the
+selftest is registered in `tests/run.py`. Real header/body drip tests verify
+deadline expiry and socket closure, separately from mocked socket timeout
+errors. Healthy compatibility cases keep the normal 2-second exchange budget;
+the startup allowance is separate (`health_startup_exceeded` versus
+`health_deadline_exceeded`), so interpreter startup no longer consumes it.
+Cancellation tests have their own budget and require the server to observe the
+actual request and EOF, rather than treating successful writes into TCP
+buffers as evidence. The startup deadline is accounted from before process
+creation; that OS call and termination/reaping can add non-interruptible latency.
+The pipe reader records the ready deadline, so waking the parent later cannot
+renew the exchange budget. A failed read, failed worker exit or failed reader
+startup is a diagnostic; all started readers are joined and pipes closed after
+reaping. Reports include observer startup and exchange durations separately.
 
 `tests/api_transport_test.c` checks deadline expiry despite goteo/partial
 progress, incomplete bodies, exact buffer boundaries, strict header limit,
