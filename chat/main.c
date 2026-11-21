@@ -32,6 +32,7 @@
 
 #include "api.h"
 #include "api_proto.h"
+#include "api_memory.h"
 #include "input_usb.h"
 #include "spec_bench.h"
 #include "spec_trace.h"
@@ -2021,7 +2022,24 @@ static void tel_unlock(void* user) {
     scePthreadMutexUnlock(&tel_mu);
 }
 
-void api_stats_json(Sb* out) { telemetry_json(&api_tel, out); }
+static int32_t api_direct_total(void* user, uint64_t* bytes) {
+    (void)user;
+    *bytes = sceKernelGetDirectMemorySize();
+    return 0;
+}
+static int32_t api_flexible_available(void* user, uint64_t* bytes) {
+    (void)user;
+    size_t available = 0;
+    // the SDK declares a size_t instead of size_t*: use the same ABI adapter as
+    // the existing startup/voice memory queries, without editing SDK headers.
+    int32_t rc = ((int32_t(*)(size_t*))sceKernelAvailableFlexibleMemorySize)(&available);
+    if (!rc) *bytes = available;
+    return rc;
+}
+void api_stats_json(Sb* out) {
+    static const ApiMemoryIo memory_io = {NULL, api_direct_total, api_flexible_available};
+    api_memory_stats_json(out, &api_tel, &memory_io);
+}
 
 // Refused requests (api.c's error replies) also count: the figures of P0-01 cover them, not only the generations.
 void api_note_reject(void) { telemetry_add(&api_tel, "api_rejected", 1); }

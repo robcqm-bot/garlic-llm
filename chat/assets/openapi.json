@@ -178,6 +178,20 @@
         "schema": {
          "type": "object",
          "properties": {
+          "memory": {
+           "type": "object",
+           "description": "Fresh sequential SDK pool queries per stats request, outside the telemetry lock. Not system RAM usage, GPU free bytes or an atomic cross-pool measurement.",
+           "properties": {
+            "direct_pool_total": {
+             "$ref": "#/components/schemas/MemoryPoolReading",
+             "description": "Total direct-memory pool size reported by sceKernelGetDirectMemorySize, not currently free memory."
+            },
+            "flexible_pool_available": {
+             "$ref": "#/components/schemas/MemoryPoolReading",
+             "description": "Available flexible-memory pool bytes reported by sceKernelAvailableFlexibleMemorySize, not total system RAM."
+            }
+           }
+          },
           "ts": {
            "type": "number",
            "description": "Seconds since the counters started."
@@ -404,6 +418,19 @@
    }
   },
   "schemas": {
+   "MemoryPoolReading": {
+    "type": "object",
+    "required": ["source", "status", "bytes", "error_code"],
+    "properties": {
+     "source": {"type": "string"},
+     "status": {"type": "string", "enum": ["ok", "error", "unavailable", "invalid_value"]},
+     "bytes": {"type": ["integer", "null"], "minimum": 0, "maximum": 9223372036854775807},
+     "error_code": {
+      "type": ["integer", "null"],
+      "description": "Signed SDK result; zero on success or invalid output, null if no query was available. Failure bytes are null, not zero."
+     }
+    }
+   },
    "Role": {
     "type": "string",
     "enum": [

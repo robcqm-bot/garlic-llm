@@ -157,6 +157,37 @@ still requires a hardware run; the host socket facade is not that evidence.
 
 ## Host validation
 
+Since 1.40, `/v1/stats` adds a `memory` object beside `ts` and `metrics`, with
+`direct_pool_total` (`sceKernelGetDirectMemorySize`) and
+`flexible_pool_available` (`sceKernelAvailableFlexibleMemorySize`). Each reading
+contains source, status, bytes and error_code. SDK failures publish null bytes
+with the signed result; missing providers publish unavailable/null. Invalid
+outputs (above signed 64-bit range, or zero direct capacity) publish
+invalid_value/null with the SDK result zero. Flexible available zero is valid.
+Neither reading is global RAM usage or GPU free memory. Direct total is a pool
+capacity, not remaining capacity. There is no allocation/reservation probe.
+
+SDK queries occur on each stats request outside the telemetry mutex. Both
+results are request-local; queries are sequential and not an atomic cross-pool
+snapshot, nor synchronized to the metric timestamp. No engine allocation fields
+are read concurrently, no session metric slots are consumed, and no peak or
+history is inferred. Existing benchmark stats snapshots preserve this new field.
+Failure of one reading does not invalidate the other or fail the stats endpoint.
+
+Local SDK evidence: `include/orbis/libkernel.h` declares the direct-total query;
+its flexible-available declaration incorrectly takes size_t instead of size_t*.
+The main.c adapter follows existing startup/voice/engine call sites' typed cast,
+checks the return code and uses the output only on success. The ambiguous
+`sceKernelAvailableDirectMemorySize` declaration is not used to invent a free
+direct-memory reading. SDK headers are unchanged. Host tests validate injected
+query results and composition; actual ABI/pool behavior on PS4 is not newly
+verified. Build/link against the local SDK passes only the compilation gate.
+
+`api_memory_test.c` checks errors, independent outcomes, zeros, invalid ranges,
+missing queries, preservation of ts/metrics and query execution outside the
+telemetry lock. The real loopback server test exercises the same memory writer
+with simulated SDK values over an authenticated `/v1/stats` response.
+
 Since 1.35, `/health` retains `status: "ok"` and reports `api_job_state`.
 `idle` means no admitted API job, `queued` means waiting for `api_take`, and
 `running` spans `api_take` through `api_done`, including preparation and response.

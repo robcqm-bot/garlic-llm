@@ -1,4 +1,4 @@
-// Build: zig cc -std=gnu99 -I chat tests/api_server_test.c chat/api_transport.c chat/api_proto.c -lws2_32 -o build/api_server_test
+// Build: use tests/run.py (links transport, protocol, memory and telemetry; ws2_32 on Windows).
 // Exercises api.c itself through real loopback sockets and concurrent persistent workers.
 #define _POSIX_C_SOURCE 200809L
 #define API_HOST_TEST 1
@@ -23,6 +23,7 @@
 #include <unistd.h>
 #endif
 #include "api.h"
+#include "api_memory.h"
 #ifdef _WIN32
 typedef SOCKET Socket;
 #define BAD_SOCKET INVALID_SOCKET
@@ -217,7 +218,13 @@ uint8_t* read_all(const char* path,size_t* size) {
     (void)path; (void)size; return NULL;
 }
 void say(const char* format,...) { (void)format; __atomic_add_fetch(&messages,1,__ATOMIC_SEQ_CST); }
-void api_stats_json(Sb* out) { sb_str(out,"{\"metrics\":{}}"); }
+static Telemetry stats_fixture;
+static int32_t memory_direct(void* user,uint64_t* bytes) { (void)user; *bytes=UINT64_C(6)<<30; return 0; }
+static int32_t memory_flex(void* user,uint64_t* bytes) { (void)user; *bytes=UINT64_C(64)<<20; return 0; }
+void api_stats_json(Sb* out) {
+    const ApiMemoryIo io={NULL,memory_direct,memory_flex};
+    api_memory_stats_json(out,&stats_fixture,&io);
+}
 void api_lora_json(Sb* out) { sb_str(out,"{\"active\":null}"); }
 void api_note_reject(void) { __atomic_add_fetch(&rejected,1,__ATOMIC_SEQ_CST); }
 #ifdef far
@@ -309,6 +316,7 @@ static void reset_client(Socket socket_fd) {
     close_socket(socket_fd);
 }
 int main(void) {
+    telemetry_init(&stats_fixture);
 #ifndef _WIN32
     signal(SIGPIPE,SIG_IGN);
 #endif
@@ -328,6 +336,12 @@ int main(void) {
     CHECK(fwrite("unit-key\r\n",1,10,f)==10); CHECK(!fclose(f));
     CHECK(!api_enable(1)); CHECK(worker_count==3); CHECK(health_state("idle"));
     CHECK(!remove(API_KEY_FILE)); // a successfully loaded key stays immutable until process restart
+    Socket stats=connect_client(); CHECK(stats!=BAD_SOCKET);
+    transmit(stats,"GET /v1/stats HTTP/1.1\r\nAuthorization: Bearer unit-key\r\n\r\n");
+    char memory_reply[2048]; response(stats,memory_reply,sizeof(memory_reply)); close_socket(stats);
+    CHECK(strstr(memory_reply,"200 OK")!=NULL);
+    CHECK(strstr(memory_reply,"\"direct_pool_total\"")!=NULL && strstr(memory_reply,"\"bytes\":6442450944")!=NULL);
+    CHECK(strstr(memory_reply,"\"flexible_pool_available\"")!=NULL && strstr(memory_reply,"\"bytes\":67108864")!=NULL);
     const char* protected_paths[]={"/v1/models","/openapi.json","/v1/stats"};
     for(unsigned i=0;i<sizeof(protected_paths)/sizeof(protected_paths[0]);i++) {
         Socket unauthorized=connect_client(); CHECK(unauthorized!=BAD_SOCKET);

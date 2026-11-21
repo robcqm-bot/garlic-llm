@@ -47,8 +47,9 @@ int api_client_gone(int fd);
 // The model's name as the API reports it. Set it before the first api_enable; it is immutable afterwards.
 void api_set_model(const char* name);
 const char* api_model(void);
-// GET /v1/stats: the session's figures so far (telemetry.h: counters and recent samples of the API's requests)
-// as one JSON object. main.c protects this snapshot with the telemetry instance's mutex.
+// GET /v1/stats: session figures and fresh SDK memory-pool readings (api_memory.h).
+// as one JSON object. Only session metrics use the telemetry mutex; SDK pool
+// queries are sequential outside it and are not an atomic cross-pool snapshot.
 void api_stats_json(Sb* out);
 // GET /v1/lora: the adapter registry's state (the staged adapters, which one is active, the refcounts) as one
 // JSON object. main.c protects this snapshot with lora_mu, including during a generation (PR-04).
