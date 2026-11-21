@@ -246,7 +246,28 @@ void api_note_reject(void) { __atomic_add_fetch(&rejected,1,__ATOMIC_SEQ_CST); }
 #ifdef far
 #undef far
 #endif
+static int response_oom, response_oom_hits;
+static void inject_response_oom(Sb* out,int null_buffer) {
+    __atomic_add_fetch(&response_oom_hits,1,__ATOMIC_SEQ_CST);
+    if(null_buffer) sb_free(out);
+    else if(out->p) { out->n=1; out->p[1]=0; }
+    out->oom=1;
+}
+static void error_builder_oom(Sb* out,const char* message,const char* type,const char* code) {
+    api_json_error(out,message,type,code);
+    int mode=__atomic_load_n(&response_oom,__ATOMIC_SEQ_CST);
+    if(mode==1 || mode==2 || mode>=5) inject_response_oom(out,!(mode&1));
+}
+static void models_builder_oom(Sb* out,const char* model,long long created) {
+    api_json_models(out,model,created);
+    int mode=__atomic_load_n(&response_oom,__ATOMIC_SEQ_CST);
+    if(mode>=3) inject_response_oom(out,!(mode&1));
+}
+#define api_json_error error_builder_oom
+#define api_json_models models_builder_oom
 #include "../chat/api.c"
+#undef api_json_error
+#undef api_json_models
 
 static Socket connect_client(void) {
     Socket c=socket(AF_INET,SOCK_STREAM,0);
@@ -332,6 +353,33 @@ static void reset_client(Socket socket_fd) {
     close_socket(socket_fd);
 }
 #include "api_soak.inc"
+static void check_http_oom(const char* request,int expected,int first,int last) {
+    for(int mode=first;mode<=last;mode++) {
+        int prior=__atomic_load_n(&rejected,__ATOMIC_SEQ_CST);
+        __atomic_store_n(&response_oom_hits,0,__ATOMIC_SEQ_CST);
+        __atomic_store_n(&response_oom,mode,__ATOMIC_SEQ_CST);
+        Socket c=connect_client(); CHECK(c!=BAD_SOCKET);
+        transmit(c,request); char out[2048]; response(c,out,sizeof(out)); close_socket(c);
+        __atomic_store_n(&response_oom,0,__ATOMIC_SEQ_CST);
+        CHECK(soak_validate(out,expected,0,0));
+        CHECK(strstr(out,"out_of_memory")!=NULL);
+        CHECK(strstr(out,"unit-key")==NULL);
+        CHECK(__atomic_load_n(&response_oom_hits,__ATOMIC_SEQ_CST)==1);
+        CHECK(__atomic_load_n(&rejected,__ATOMIC_SEQ_CST)==prior+1);
+    }
+}
+static void check_models_recovery(const char* path) {
+    char request[256],out[2048];
+    snprintf(request,sizeof(request),"GET %s HTTP/1.1\r\nAuthorization: Bearer unit-key\r\n\r\n",path);
+    Socket c=connect_client(); CHECK(c!=BAD_SOCKET);
+    transmit(c,request); response(c,out,sizeof(out)); close_socket(c);
+    CHECK(strstr(out,"200 OK")!=NULL && strstr(out,"out_of_memory")==NULL);
+    const char* body=strstr(out,"\r\n\r\n"); CHECK(body!=NULL);
+    if(body) {
+        JNode nodes[128]; int root=json_parse(body+4,strlen(body+4),nodes,128);
+        CHECK(root>=0 && json_get(nodes,root,"data")>=0);
+    }
+}
 int main(int argc,char** argv) {
     unsigned soak_seconds=2;
     const char* soak_report=NULL;
@@ -368,6 +416,12 @@ int main(int argc,char** argv) {
     CHECK(fwrite("unit-key\r\n",1,10,f)==10); CHECK(!fclose(f));
     CHECK(!api_enable(1)); CHECK(worker_count==3); CHECK(health_state("idle"));
     CHECK(!remove(API_KEY_FILE)); // a successfully loaded key stays immutable until process restart
+    check_http_oom("GET /v1/models HTTP/1.1\r\n\r\n",401,1,2);
+    check_http_oom("GET /absent HTTP/1.1\r\nAuthorization: Bearer unit-key\r\n\r\n",404,1,2);
+    check_http_oom("GET /v1/models HTTP/1.1\r\nTransfer-Encoding: chunked\r\n\r\n",400,1,2);
+    check_http_oom("GET /v1/models HTTP/1.1\r\nAuthorization: Bearer unit-key\r\n\r\n",500,3,6);
+    check_http_oom("GET /models HTTP/1.1\r\nAuthorization: Bearer unit-key\r\n\r\n",500,3,6);
+    check_models_recovery("/v1/models"); check_models_recovery("/models");
     Socket stats=connect_client(); CHECK(stats!=BAD_SOCKET);
     transmit(stats,"GET /v1/stats HTTP/1.1\r\nAuthorization: Bearer unit-key\r\n\r\n");
     char memory_reply[2048]; response(stats,memory_reply,sizeof(memory_reply)); close_socket(stats);
@@ -388,6 +442,7 @@ int main(int argc,char** argv) {
     const char* body="{\"messages\":[{\"role\":\"user\",\"content\":\"test\"}],\"max_tokens\":1}";
     char request[1024]; snprintf(request,sizeof(request),"POST /v1/chat/completions HTTP/1.1\r\nAuthorization: Bearer unit-key\r\nContent-Length: %zu\r\n\r\n%s",strlen(body),body);
     transmit(chat,request); CHECK(wait_queued());
+    check_http_oom(request,503,1,2);
     CHECK(health_state("queued")); // queued behind a UI: the model has not even taken its job yet
     Socket second=connect_client(); CHECK(second!=BAD_SOCKET); transmit(second,request);
     char out[1024]; response(second,out,sizeof(out)); CHECK(strstr(out,"503 Service Unavailable")!=NULL);

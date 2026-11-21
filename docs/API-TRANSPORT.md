@@ -182,6 +182,17 @@ Host cases include partial/null event buffers, accumulation on a split UTF-8
 code point, stop before another model step, final-error send failure and a good
 Unicode stream after recovery. This does not simulate physical GPU/heap exhaustion.
 
+Since 1.43, worker-side HTTP error builders also reject partial/null `Sb`
+buffers. Their allocation-free `out_of_memory` fallback preserves the original
+HTTP status (for example 400, 401, 404 or 503), so an authentication failure
+still refuses access. It counts exactly one rejection. Failed model-list
+construction on `/models` or `/v1/models` returns HTTP 500 instead of a partial
+200 document. All buffers are freed through the normal worker cleanup path.
+Loopback tests inject both partial and null builder buffers, verify JSON and
+Content-Length, detect fallback recursion/double counting, and confirm that
+normal model-list requests recover. These are host contract tests, not evidence
+of physical heap exhaustion or console execution.
+
 `python tests/api_soak.py --seconds 300 --report build/api-soak/report.json`
 builds a separate host executable and runs a bounded loopback-only soak. Three
 clients check framing/JSON, authentication/parser refusals, fixed counters and

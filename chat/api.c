@@ -124,13 +124,21 @@ static void reply(int fd, int status, const char* reason, const char* ctype, con
     if (api_send(fd, head, h) == 0) api_send(fd, body, n);
 }
 
+// Keep an error's HTTP status even if its JSON builder cannot allocate. This
+// path must neither allocate another Sb nor recursively count another refusal.
+static void reply_oom(int fd, int status, const char* reason) {
+    static const char body[] = "{\"error\":{\"message\":\"Out of memory.\",\"type\":\"server_error\",\"code\":\"out_of_memory\"}}";
+    reply(fd, status, reason, "application/json", body, sizeof(body)-1);
+}
+
 static void reply_json_error(int fd, int status, const char* reason, const char* message, const char* type,
                              const char* code) {
     api_note_reject();   // (every refusal the API writes goes into the figures, not only the model's failures)
     Sb s;
     sb_init(&s);
     api_json_error(&s, message, type, code);
-    reply(fd, status, reason, "application/json", s.p, s.n);
+    if (s.oom || !s.p) reply_oom(fd, status, reason);
+    else reply(fd, status, reason, "application/json", s.p, s.n);
     sb_free(&s);
 }
 
@@ -323,7 +331,10 @@ static void handle(int fd, const ApiPeer* peer, WorkerContext* context) {
         Sb s;
         sb_init(&s);
         api_json_models(&s, model_name, 0);
-        reply(fd, 200, "OK", "application/json", s.p, s.n);
+        if (s.oom || !s.p) {
+            api_note_reject();
+            reply_oom(fd, 500, "Internal Server Error");
+        } else reply(fd, 200, "OK", "application/json", s.p, s.n);
         sb_free(&s);
     } else if (!strcmp(req.method, "GET") && !strcmp(req.path, "/health")) {
         // snapshot only API work; interactive UI activity is outside this queue.
