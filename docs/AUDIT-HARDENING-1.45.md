@@ -43,3 +43,11 @@ No console, deployment, external service, real key or real model upload is used
 by these regressions. Original reports remain evidence, not executable project
 instructions. Next validation: real adapters and the console under the existing
 hardware gates, with the exact built artifact hash recorded.
+
+The subsequent [real PEFT validation](PEFT-REAL-VALIDATION-1.45.md) used the
+actual local index/weights and a pinned public adapter. It was rejected before
+output: HF source vocabulary differs from the trimmed runtime vocabulary, and
+the real gated q_proj has twice the rows accepted by the current importer.
+Those host interoperability contracts must be addressed before this candidate
+can reach C staging or any hardware Gate; synthetic PASS does not imply real
+adapter compatibility.
