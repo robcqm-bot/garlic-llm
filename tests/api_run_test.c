@@ -216,6 +216,14 @@ static int trace_enabled;
 static SpecTrace policy_mock;
 static int spec_policy_trace(SpecTrace* out) { *out = policy_mock; return trace_enabled; }
 
+// Emulate the decoder contract after a role/content allocation fails.
+static int message_oom;
+static int message_decode(const JNode* pool,int msg,char* role,size_t cap,Sb* out) {
+    int result=api_message(pool,msg,role,cap,out);
+    if(message_oom) { out->oom=1; return -1; }
+    return result;
+}
+
 // Inject a partial, already allocated buffer: p!=NULL does not imply success.
 static int response_oom;
 static int oom_injected;
@@ -256,12 +264,14 @@ static void header_oom(Sb* out,const char* text) {
         sb_free(out); out->oom=1; oom_injected++;
     }
 }
+#define api_message message_decode
 #define api_json_completion completion_oom
 #define api_json_error error_oom
 #define api_json_chunk chunk_oom
 #define sb_add text_oom
 #define sb_str header_oom
 #include "api_run.inc"
+#undef api_message
 #undef api_json_completion
 #undef api_json_error
 #undef api_json_chunk
@@ -693,7 +703,7 @@ static void test_spec_windows(void) {
 static void test_bench(void) {
     const char* body = "{\"messages\":[{\"role\":\"user\",\"content\":\"hi\"}],\"max_tokens\":1}";
     const uint32_t sc[] = {'a'+1};
-    for (int i=0;i<3;i++) {
+    for (int i=0;i<4;i++) {
         bench_mode=(SpecBenchMode)i;
         int applied=bench_applied;
         run_job(body,sc,1);
@@ -701,8 +711,8 @@ static void test_bench(void) {
         CHECK(bench_applied==applied+1 && engine_calls==1);
         CHECK(bench_order_errors==0);
         Sb stats; sb_init(&stats); telemetry_json(&api_tel,&stats);
-        const char* names[]={"bench_mode_normal","bench_mode_fixed","bench_mode_adaptive"};
-        for(int j=0;j<3;j++) CHECK((strstr(stats.p,names[j])!=NULL)==(i==j));
+        const char* names[]={"bench_mode_normal","bench_mode_fixed","bench_mode_adaptive","bench_mode_adapt_untraced"};
+        for(int j=0;j<4;j++) CHECK((strstr(stats.p,names[j])!=NULL)==(i==j));
         sb_free(&stats);
     }
     bench_invalid=1;
@@ -811,9 +821,102 @@ static void test_buffer_sse_oom(void) {
     CHECK(strstr(wire,"out_of_memory")==NULL);
 }
 
+// The prompt is built in api_ids[16384]: a body whose text fits API_MAX_TEXT but whose ids do not fit the buffer
+// must be refused (400) and never built past the array. The mock tokenizer copies one id per byte and stops at
+// max, as tok_encode does, so the byte count is the id count.
+static void test_prompt_budget(void) {
+    enum { MESSAGES = 330, TEXT = 40 };
+    const char* content = "0123456789012345678901234567890123456789";
+    size_t cap = 64 + (size_t)MESSAGES * (TEXT + 48);
+    char* body = malloc(cap);
+    CHECK(body != NULL);
+    if (!body) return;
+    int ctx=eng.ctx_limit, qwen=eng.qwen35;
+    eng.ctx_limit=32768;
+    for(int thought=0;thought<=1;thought++) for(int count=300;count<=330;count+=30) {
+        eng.qwen35=thought;
+        int n=snprintf(body,cap,"{\"messages\":[");
+        for(int m=0;m<count;m++)
+            n+=snprintf(body+n,cap-(size_t)n,"%s{\"role\":\"assistant\",\"content\":\"%s\"}",m ? "," : "",content);
+        snprintf(body+n,cap-(size_t)n,"],\"max_tokens\":1}");
+        CHECK((size_t)count*TEXT<=15000);
+        prompt_len_seen=0;
+        run_job(body,(const uint32_t[]){'x'+1},1);
+        if(count==300) {
+            CHECK(prompt_len_seen>0 && prompt_len_seen<API_MAX_IDS);
+            CHECK(strstr(wire,"200 OK")!=NULL);
+        } else {
+            CHECK(prompt_len_seen==0 && engine_calls==0);
+            CHECK(strstr(wire,"400 Bad Request")!=NULL);
+            CHECK(strstr(wire,"context_length_exceeded")!=NULL);
+        }
+        CHECK(pos==0 && eng.lora==NULL && lora_reg.gen==NULL);
+    }
+    // Reach capacity in the assistant suffix and in the optional thought suffix.
+    const int tails[]={25,30,36,40};
+    for(int thought=0;thought<=1;thought++) for(int t=0;t<4;t++) {
+        eng.qwen35=thought;
+        int n=snprintf(body,cap,"{\"messages\":[");
+        for(int m=0;m<309;m++)
+            n+=snprintf(body+n,cap-(size_t)n,"%s{\"role\":\"assistant\",\"content\":\"%.*s\"}",
+                        m ? "," : "",m==308 ? tails[t] : TEXT,content);
+        snprintf(body+n,cap-(size_t)n,"],\"max_tokens\":1}");
+        int expected=309*53+tails[t]-40+11+thought*6;
+        prompt_len_seen=0;
+        run_job(body,(const uint32_t[]){'x'+1},1);
+        if(expected<API_MAX_IDS) {
+            CHECK(prompt_len_seen==expected && strstr(wire,"200 OK")!=NULL);
+        } else {
+            CHECK(prompt_len_seen==0 && engine_calls==0);
+            CHECK(strstr(wire,"context_length_exceeded")!=NULL);
+        }
+    }
+    eng.ctx_limit=ctx; eng.qwen35=qwen;
+    free(body);
+    // Exhaustion on the next special id and within encoded text must both stop.
+    int n=API_MAX_IDS-1;
+    CHECK(!api_ids_put(&n,IM_END) && n==API_MAX_IDS);
+    CHECK(api_ids_put(&n,IM_START)==-1 && n==API_MAX_IDS);
+    n=API_MAX_IDS-1;
+    CHECK(api_ids_text(&n,"ab") && n==API_MAX_IDS);
+}
+
+
+// A text buffer that could not grow leaves a partial message: api_message must say so, not report success.
+static void test_message_partial(void) {
+    const char* body = "{\"messages\":[{\"role\":\"user\",\"content\":\"hola\"}]}";
+    JNode pool[64];
+    ChatRequest cr;
+    const char* err = NULL;
+    CHECK(api_chat_parse(body, strlen(body), pool, 64, &cr, &err) == 0);
+    int msg = pool[cr.messages].first;
+    char role[16];
+    Sb whole;
+    sb_init(&whole);
+    CHECK(api_message(pool, msg, role, sizeof(role), &whole) == 0);
+    CHECK(whole.n == 4 && !strcmp(whole.p, "hola"));
+    sb_free(&whole);
+    Sb partial;
+    sb_init(&partial);
+    partial.oom = 1;   // (the growth failed: what is in the buffer is not the message's text)
+    CHECK(api_message(pool, msg, role, sizeof(role), &partial) == -1);
+    sb_free(&partial);
+    for(int stream=0;stream<=1;stream++) {
+        message_oom=1;
+        run_job(stream ? "{\"messages\":[{\"role\":\"user\",\"content\":\"hola\"}],\"stream\":true}" : body,
+                (const uint32_t[]){'x'+1},1);
+        message_oom=0;
+        CHECK(strstr(wire,"500 Internal Server Error")!=NULL);
+        CHECK(strstr(wire,"out_of_memory")!=NULL);
+        CHECK(engine_calls==0 && strstr(wire,"200 OK")==NULL);
+    }
+}
+
 int main(void) {
     test_utf8();
     for (spec_on = 0; spec_on <= 1; spec_on++) {
+        test_prompt_budget();
+        test_message_partial();
         test_completion();
         test_length();
         test_stream();

@@ -203,7 +203,7 @@ int api_key_parse(const unsigned char* data, size_t n, char out[API_KEY_MAX + 1]
 int api_auth_ok(const HttpRequest* req, const char* key) {
     if (req->auth_overlong) return 0;   // (the header did not fit whole: what remains must never pass for a key)
     if (!key || !*key) return 0;   // no unauthenticated fallback
-    if (req->auth_len < 7 || memcmp(req->auth, "Bearer ", 7) != 0) return 0;
+    if (req->auth_len < 7 || !ci_eq(req->auth, 7, "bearer ")) return 0;
     return api_ct_eq(req->auth + 7, req->auth_len - 7, key, strlen(key));
 }
 
@@ -439,6 +439,11 @@ int api_message(const JNode* pool, int msg, char* role, size_t rcap, Sb* out) {
     Sb rs;
     sb_init(&rs);
     json_str_sb(pool, r, &rs);
+    if (rs.oom) {
+        out->oom = 1;   // propagate role allocation failure just like content failure
+        sb_free(&rs);
+        return -1;
+    }
     size_t k = rs.n < rcap - 1 ? rs.n : rcap - 1;
     if (rs.n) memcpy(role, rs.p, k);
     role[k] = 0;
@@ -447,7 +452,7 @@ int api_message(const JNode* pool, int msg, char* role, size_t rcap, Sb* out) {
     if (c < 0 || pool[c].type == J_NULL) return 0;
     if (pool[c].type == J_STR) {
         json_str_sb(pool, c, out);
-        return 0;
+        return out->oom ? -1 : 0;   // (a partial content is not this message's content)
     }
     if (pool[c].type != J_ARR) return -1;
     for (int part = pool[c].first; part >= 0; part = pool[part].next) {
@@ -455,7 +460,7 @@ int api_message(const JNode* pool, int msg, char* role, size_t rcap, Sb* out) {
         int t = json_get(pool, part, "text");
         if (t >= 0 && pool[t].type == J_STR) json_str_sb(pool, t, out);
     }
-    return 0;
+    return out->oom ? -1 : 0;   // (the parts of a text that did not fit whole are not the text)
 }
 
 // ---- JSON writers -------------------------------------------------------------------------------------------------

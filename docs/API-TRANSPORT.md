@@ -281,3 +281,25 @@ no console or non-loopback network service is contacted.
 These tests are evidence for source behavior under the facade. A hardware run
 with an available recovery path is still required to verify the socket options,
 deadlines and concurrent health behavior on PS4.
+
+### External audit integration (2026-11-21)
+
+Prompt construction checks the 16384-id capacity for every special id and every
+encoded fragment, including roles, separators and the optional thought suffix.
+The 15000-byte content limit alone cannot bound chat-template overhead. A full
+encoding buffer is conservatively rejected as `400 context_length_exceeded`:
+the tokenizer does not report whether it truncated. No rejected prompt reaches
+the engine. Message decoding allocation failures (role, string or multipart
+content) propagate as `500 out_of_memory`, before any stream headers or prefill.
+Host tests inject allocation failures; console heap pressure remains unmeasured.
+
+The adaptive mode without tracing now emits `bench_mode_adapt_untraced` (25 bytes),
+within the 27-byte metric-name budget. This replaces the documented overlong
+`bench_mode_adaptive_untraced`, previously emitted as `bench_mode_adaptive_untrace`.
+Clients reading the old truncated name must update. Authorization scheme matching
+accepts `Bearer` in any ASCII case; the credential remains case-sensitive and
+uses the existing constant-time comparison.
+
+When integrating snapshot patches, inspect the whole diff even if `git apply
+--check` passes: the external R01 patch also removed newer SSE/OOM coverage.
+Only its new prompt/message regressions were retained, alongside existing tests.

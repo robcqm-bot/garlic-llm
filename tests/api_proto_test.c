@@ -91,7 +91,10 @@ static void test_hardening(void) {
     CHECK(!api_auth_ok(&r, "ab"));
     CHECK(!api_auth_ok(&r, "abcd"));
     CHECK(auth_req(&r, "bearer abc"));
-    CHECK(!api_auth_ok(&r, "abc"));
+    CHECK(api_auth_ok(&r, "abc"));
+    CHECK(auth_req(&r, "bEaReR abc"));
+    CHECK(api_auth_ok(&r, "abc"));
+    CHECK(!api_auth_ok(&r, "ABC"));
     CHECK(auth_req(&r, "Basic abc"));
     CHECK(!api_auth_ok(&r, "abc"));
     CHECK(auth_req(&r, ""));

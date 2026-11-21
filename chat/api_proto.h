@@ -74,7 +74,8 @@ int json_get(const JNode* pool, int obj, const char* key);
 // Appends the decoded text of a string node to out (escapes, \uXXXX and surrogate pairs turned into UTF-8).
 void json_str_sb(const JNode* pool, int node, Sb* out);
 // The text of one chat message: its role (copied into role, NUL-terminated) and its content into out. Content may be
-// a string or an array of parts (their "text" parts are joined). Returns 0, or -1 if the message is malformed.
+// a string or an array of parts (their "text" parts are joined). Returns 0, or -1 if malformed or incomplete
+// (out->oom marks allocation failure).
 int api_message(const JNode* pool, int msg, char* role, size_t rcap, Sb* out);
 
 // ---- JSON writers used by the API ------------------------------------------------------------------------------------

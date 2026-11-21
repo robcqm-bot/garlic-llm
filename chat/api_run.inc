@@ -5,7 +5,8 @@
 // it (GARLIC_SPEC), and Circle on the controller stops it. What the screen shows meanwhile is main.c's part
 // (api_chat_begin / _reply / _step / _end).
 
-static uint32_t api_ids[16384];   // the prompt of a job (byte-level tokens: at most one per byte of text)
+#define API_MAX_IDS 16384
+static uint32_t api_ids[API_MAX_IDS];   // the prompt of a job (byte-level tokens: at most one per byte of text)
 #define API_MAX_TEXT 15000        // bytes of message text a request may carry (the prompt must fit api_ids)
 
 // Figures of the requests so far (P0-01): they go into api_tel (declared by the context around this include, as
@@ -42,7 +43,18 @@ static int api_send_event(int fd, const Sb* json) {
 }
 
 // Builds the prompt: each message as <|im_start|>role\ncontent<|im_end|>\n, then the assistant's turn with the empty
-// thought block (as the chat does, enable_thinking=false). Returns the number of ids, or -1 if it does not fit.
+// thought block (as the chat does, enable_thinking=false). Returns the number of ids, -1 if the text or the ids do
+// not fit, or -2 if a message's text could not be completed (the caller answers 500, never a shortened prompt).
+static int api_ids_put(int* n, uint32_t id) {
+    if (*n >= API_MAX_IDS) return -1;
+    api_ids[(*n)++] = id;
+    return 0;
+}
+// tok_encode stops at the cap: a full buffer is a truncated prompt, not a shorter valid one.
+static int api_ids_text(int* n, const char* text) {
+    *n = encode_into(api_ids, *n, API_MAX_IDS, text);
+    return *n >= API_MAX_IDS;
+}
 static int api_prompt(const JNode* pool, const ChatRequest* cr) {
     int n = 0;
     size_t total = 0;
@@ -52,27 +64,27 @@ static int api_prompt(const JNode* pool, const ChatRequest* cr) {
         char role[16] = "user";
         int ok = api_message(pool, m, role, sizeof(role), &content) == 0;
         if (ok) total += content.n;
+        if (content.oom) {   // (a failed growth leaves a partial text: never build a prompt with it)
+            sb_free(&content);
+            return -2;
+        }
         if (!ok || total > API_MAX_TEXT) {
             sb_free(&content);
             return -1;
         }
         if (strcmp(role, "system") && strcmp(role, "assistant") && strcmp(role, "user") && strcmp(role, "tool"))
             strcpy(role, "user");
-        api_ids[n++] = IM_START;
-        n = encode_into(api_ids, n, 16384, role);
-        n = encode_into(api_ids, n, 16384, "\n");
-        if (content.p) n = encode_into(api_ids, n, 16384, content.p);
-        api_ids[n++] = IM_END;
-        n = encode_into(api_ids, n, 16384, "\n");
+        if (api_ids_put(&n, IM_START) || api_ids_text(&n, role) || api_ids_text(&n, "\n") ||
+            (content.p && api_ids_text(&n, content.p)) || api_ids_put(&n, IM_END) || api_ids_text(&n, "\n")) {
+            sb_free(&content);
+            return -1;
+        }
         sb_free(&content);
     }
-    api_ids[n++] = IM_START;
-    n = encode_into(api_ids, n, 16384, "assistant\n");
+    if (api_ids_put(&n, IM_START) || api_ids_text(&n, "assistant\n")) return -1;
     if (eng.qwen35) {
-        api_ids[n++] = THINK;
-        n = encode_into(api_ids, n, 16384, "\n\n");
-        api_ids[n++] = THINK_END;
-        n = encode_into(api_ids, n, 16384, "\n\n");
+        if (api_ids_put(&n, THINK) || api_ids_text(&n, "\n\n") || api_ids_put(&n, THINK_END) ||
+            api_ids_text(&n, "\n\n")) return -1;
     }
     return n;
 }
@@ -130,6 +142,11 @@ static void api_job(ApiJob* job) {
         return;
     }
     int n = api_prompt(pool, &cr);
+    if (n == -2) {   // (a message text that could not be read whole is not a shorter request)
+        free(pool);
+        api_error(job->fd, "HTTP/1.1 500 Internal Server Error", "Out of memory.", "server_error", "out_of_memory");
+        return;
+    }
     if (n < 0) {
         free(pool);
         api_error(job->fd, "HTTP/1.1 400 Bad Request", "The messages are malformed or too long.",
@@ -194,7 +211,7 @@ static void api_job(ApiJob* job) {
             [SPEC_BENCH_NORMAL] = "bench_mode_normal",
             [SPEC_BENCH_FIXED] = "bench_mode_fixed",
             [SPEC_BENCH_ADAPTIVE] = "bench_mode_adaptive",
-            [SPEC_BENCH_ADAPTIVE_UNTRACED] = "bench_mode_adaptive_untraced",
+            [SPEC_BENCH_ADAPTIVE_UNTRACED] = "bench_mode_adapt_untraced",
         };
         telemetry_add(&api_tel, metrics[bench_config.mode], 1);
     }
