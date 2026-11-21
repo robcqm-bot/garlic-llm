@@ -12,7 +12,19 @@ The replacement has one nonblocking acceptor and three persistent workers.
 Workers do not spawn per connection. There is still exactly one model/LoRA job
 queued or running, protected by `api_mu`; concurrent model requests return503.
 Health, model metadata, stats and LoRA snapshots can use the remaining workers.
-The API remains off by default; authentication and HTTP parsing are unchanged.
+The API remains off by default. Since 1.36, enabling it requires a valid key in
+`/data/garlic_api_key.txt`; missing/unreadable/empty or invalid files keep the
+listener closed. The bounded reader accepts at most 1024 file bytes and trims
+trailing spaces/CR/LF. The remaining key must contain 1–248 visible ASCII bytes,
+without embedded spaces, control bytes or NUL. This fits the complete Bearer
+header; a key must never be silently truncated. Use a randomly generated secret.
+Correcting the file permits another enable attempt; once loaded, a key remains
+immutable until process restart. No open fallback or plaintext key logging.
+`api_auth_ok` also rejects absent/empty configured keys as defense in depth.
+Host tests cover startup failure with no listener/workers, correction/recovery,
+invalid key bytes, exact header capacity and HTTP 401 without credentials.
+This closes the default-authentication gap recorded in s002; host tests do not
+verify filesystem permissions or socket behavior on PS4.
 
 ## Deadlines and bounds
 

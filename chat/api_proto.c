@@ -188,9 +188,21 @@ int api_ct_eq(const char* a, size_t an, const char* b, size_t bn) {
     return !diff;
 }
 
+int api_key_parse(const unsigned char* data, size_t n, char out[API_KEY_MAX + 1]) {
+    out[0] = 0;
+    if (!data || n > 1024) return 0;
+    while (n && (data[n-1] == '\r' || data[n-1] == '\n' || data[n-1] == ' ')) n--;
+    if (!n || n > API_KEY_MAX) return 0;
+    for (size_t i = 0; i < n; i++)
+        if (data[i] < 0x21 || data[i] > 0x7e) return 0;
+    memcpy(out, data, n);
+    out[n] = 0;
+    return 1;
+}
+
 int api_auth_ok(const HttpRequest* req, const char* key) {
     if (req->auth_overlong) return 0;   // (the header did not fit whole: what remains must never pass for a key)
-    if (!key) return 1;   // (no key configured: the API answers anyone, as the README says)
+    if (!key || !*key) return 0;   // no unauthenticated fallback
     if (req->auth_len < 7 || memcmp(req->auth, "Bearer ", 7) != 0) return 0;
     return api_ct_eq(req->auth + 7, req->auth_len - 7, key, strlen(key));
 }

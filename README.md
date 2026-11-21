@@ -96,13 +96,14 @@ Garlic LLM can serve an OpenAI-compatible API on your network, so that your own 
 
 > The API is new. It is in the source code and comes with the next package; version 1.19 does not have it yet.
 
-**Turn it on.** On the chat screen, press **L3** (click the left stick). The top of the screen then shows where the API listens, for example `API · 192.168.1.5:8080`. L3 again turns it off, and the app remembers the choice for the next time.
+**Turn it on.** First configure `/data/garlic_api_key.txt` with your secret key (required since 1.36; see the key rules below). On the chat screen, press **L3** (click the left stick). The top of the screen then shows where the API listens, for example `API · 192.168.1.5:8080`. L3 again turns it off, and the app remembers the choice for the next time.
 
 **Use it.** Point any OpenAI client at that address, with `http://192.168.1.5:8080/v1` as its base URL:
 
 ```bash
 curl http://192.168.1.5:8080/v1/chat/completions \
   -H "Content-Type: application/json" \
+  -H "Authorization: Bearer YOUR_API_KEY" \
   -d '{"messages":[{"role":"user","content":"Hello"}],"max_tokens":128}'
 ```
 
@@ -113,7 +114,7 @@ curl http://192.168.1.5:8080/v1/chat/completions \
 - One request runs at a time, and the chat screen is busy while it does: it says that a request is being answered, and ○ stops the reply (the client gets what was written so far, with `finish_reason: "length"`). Requests wait while the keyboard, voice mode or a Python program is open.
 - A request is a conversation of its own, so the one on the console's screen is cleared.
 - Reasoning is off. Only `n = 1` is supported; `tools`, `logprobs` and similar parameters are ignored.
-- For an API key, put it in `/data/garlic_api_key.txt` on the console. Requests then need `Authorization: Bearer <key>`. Without that file, anyone on your network can use the API while it is on, and clients that insist on a key accept any text.
+- An API key is required in `/data/garlic_api_key.txt`. Missing, unreadable or invalid files keep the API off; correct the file and enable it again. Keys contain 1–248 visible ASCII characters without spaces; trailing spaces/CR/LF are trimmed. Files over 1024 bytes are rejected. Use a randomly generated secret (for example, 32 random bytes encoded as hex). Requests need `Authorization: Bearer <key>`. A loaded key stays fixed until the app restarts; there is no unauthenticated fallback.
 - If the screen shows `API · :8080`, the app could not read the console's address: it is in *Settings → Network → View Connection Status*.
 
 ## Build from source
@@ -177,7 +178,7 @@ python tests/run.py
 `pc/bench.py` measures a console from outside (time to the first token, tokens/s, inter-token latency) over the API, once it is on:
 
 ```bash
-python pc/bench.py --base-url http://192.168.1.5:8080 --runs 5 --out report.json
+python pc/bench.py --base-url http://192.168.1.5:8080 --key YOUR_API_KEY --runs 5 --out report.json
 ```
 
 Report version 3 includes `health_before` and `health_after` for each run, including

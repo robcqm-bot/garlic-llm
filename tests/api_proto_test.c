@@ -54,7 +54,7 @@ static void test_http(void) {
 
 // a request with one Authorization header, as a client sends it (so auth and its length are the parser's own)
 static int auth_req(HttpRequest* r, const char* with) {
-    static char buf[128];
+    static char buf[512];
     snprintf(buf, sizeof(buf), "POST / HTTP/1.1\r\nAuthorization: %s\r\nContent-Length: 0\r\n\r\n", with);
     return api_http_parse(buf, strlen(buf), r) == 1;
 }
@@ -82,7 +82,8 @@ static void test_hardening(void) {
     CHECK(!api_ct_eq("abc", 2, "abc", 3));
     CHECK(api_ct_eq("", 0, "", 0));
 
-    CHECK(api_auth_ok(&r, NULL));   // (no key configured: the API answers anyone)
+    CHECK(!api_auth_ok(&r, NULL));
+    CHECK(!api_auth_ok(&r, ""));
     // the auth decision on requests built by the parser itself (auth and its length as a client sends them)
     CHECK(auth_req(&r, "Bearer abc"));
     CHECK(api_auth_ok(&r, "abc"));
@@ -107,6 +108,22 @@ static void test_hardening(void) {
     key[255] = 0;
     CHECK(!api_auth_ok(&r, key));
     CHECK(!api_auth_ok(&r, "whatever"));
+
+    char decoded[API_KEY_MAX + 1];
+    CHECK(api_key_parse((const unsigned char*)"abc \r\n", 6, decoded));
+    CHECK(!strcmp(decoded, "abc"));
+    CHECK(!api_key_parse(NULL, 0, decoded) && !decoded[0]);
+    CHECK(!api_key_parse((const unsigned char*)" \r\n", 3, decoded));
+    CHECK(!api_key_parse((const unsigned char*)"ab\0cd", 5, decoded));
+    CHECK(!api_key_parse((const unsigned char*)"ab cd", 5, decoded));
+    CHECK(!api_key_parse((const unsigned char*)"ab\t", 3, decoded));
+    CHECK(!api_key_parse((const unsigned char*)"a\xff", 2, decoded));
+    unsigned char key_bytes[1025]; memset(key_bytes, 'k', sizeof(key_bytes));
+    CHECK(api_key_parse(key_bytes, API_KEY_MAX, decoded));
+    char bearer[256]; snprintf(bearer, sizeof(bearer), "Bearer %s", decoded);
+    CHECK(auth_req(&r, bearer) && api_auth_ok(&r, decoded));
+    CHECK(!api_key_parse(key_bytes, API_KEY_MAX + 1, decoded) && !decoded[0]);
+    CHECK(!api_key_parse(key_bytes, sizeof(key_bytes), decoded));
 }
 
 static void test_json(void) {

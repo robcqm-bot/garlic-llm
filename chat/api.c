@@ -7,7 +7,6 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/stat.h>
 #include <unistd.h>
 #ifdef API_HOST_TEST
 #include "api_test_orbis.h"
@@ -22,7 +21,9 @@
 #include "api_transport.h"
 
 #define API_ASSETS "/app0/assets"
-#define API_KEY_FILE "/data/garlic_api_key.txt"   // optional: if it holds a key, requests need "Authorization: Bearer <key>"
+#ifndef API_KEY_FILE
+#define API_KEY_FILE "/data/garlic_api_key.txt"   // required before opening a listener
+#endif
 #define API_MAX_BODY (1 << 20)
 
 // Socket constants that the SDK's headers do not name (the BSD values the console's libSceNet uses)
@@ -56,7 +57,7 @@ static OrbisPthreadMutex api_mu;
 static ApiJob* queued;          // waiting for the main loop
 static int busy;                // a chat job is queued or running (api_done clears it)
 static char model_name[64] = "Garlic";
-static char* key;               // the API key, or NULL
+static char key[API_KEY_MAX + 1]; // immutable after successful setup
 static OrbisPthread api_th;
 static OrbisPthread worker_th[API_WORKERS];
 static int ready, net_ready, mutex_ready, have_thread, worker_count;
@@ -406,7 +407,7 @@ static void* api_worker(void* arg) {
     return NULL;
 }
 
-// The network library (as the SDK's net_http sample starts it), the mutex and the optional key: once, the first
+// The network library (as the SDK's net_http sample starts it), the mutex and the required key: once, the first
 // time the API is turned on.
 int api_network_init(void) {
     if(!net_ready) {
@@ -427,30 +428,19 @@ static int api_setup(void) {
         api_peers_init(&peers);
         mutex_ready=1;
     }
-    // the key decides fail-closed: a key file that exists but cannot be loaded (unreadable, empty after the
-    // trim, out of memory) is NOT the unauthenticated "no file" mode -- it is a misconfiguration, and turning
-    // on an open listener for it would be the audit's first risk. The API refuses to start instead.
-    size_t n = 0;
-    uint8_t* kd = read_all(API_KEY_FILE, &n);
-    int key_failed = 0;
-    if (kd) {
-        while (n && (kd[n - 1] == '\n' || kd[n - 1] == '\r' || kd[n - 1] == ' ')) n--;
-        if (n) {
-            key = malloc(n + 1);
-            if (key) {
-                memcpy(key, kd, n);
-                key[n] = 0;
-            } else
-                key_failed = 1;
-        } else
-            key_failed = 1;   // (an empty key file is a botched edit, not "no key")
-        free(kd);
-    } else {
-        struct stat ks;
-        if (!stat(API_KEY_FILE, &ks)) key_failed = 1;   // (exists and did not read: not the same as absent)
+    // bounded read, including the extra byte that distinguishes an oversized file.
+    unsigned char data[1025];
+    FILE* file = fopen(API_KEY_FILE, "rb");
+    int valid = 0;
+    if (file) {
+        size_t n = fread(data, 1, sizeof(data), file);
+        int read_failed = ferror(file);
+        int close_failed = fclose(file);
+        if (!read_failed && !close_failed) valid = api_key_parse(data, n, key);
     }
-    if (key_failed) {
-        say("api: " API_KEY_FILE " exists but could not be loaded; the API stays off (fix the file and re-enable)");
+    if (!valid) {
+        key[0] = 0;
+        say("api: missing or invalid " API_KEY_FILE "; the API stays off (fix the file and re-enable)");
         return -1;
     }
     ready = 1;
@@ -555,6 +545,6 @@ int api_enable(int want) {
         return -1;
     }
     find_address();
-    say("api: OpenAI-compatible API on %s%s; %d bounded workers, 20s receive/send deadlines",address,key?" (API key required)":"",API_WORKERS);
+    say("api: OpenAI-compatible API on %s (API key required); %d bounded workers, 20s receive/send deadlines",address,API_WORKERS);
     return 0;
 }

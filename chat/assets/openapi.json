@@ -137,7 +137,6 @@
     ],
     "operationId": "health",
     "summary": "Check that the server is up",
-    "security": [],
     "responses": {
      "200": {
       "description": "HTTP server is running. API job state is an instantaneous queue snapshot, not model readiness or interactive UI activity.",
@@ -225,7 +224,6 @@
     ],
     "operationId": "openapiDocument",
     "summary": "This OpenAPI document",
-    "security": [],
     "responses": {
      "200": {
       "description": "This document.",
@@ -390,7 +388,7 @@
    "bearerAuth": {
     "type": "http",
     "scheme": "bearer",
-    "description": "Only when the console has an API key (the file /data/garlic_api_key.txt). Without one, no key is needed."
+    "description": "Required. Configure /data/garlic_api_key.txt before enabling the API. Missing or invalid keys keep the server off."
    }
   },
   "responses": {

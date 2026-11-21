@@ -44,8 +44,12 @@ int api_http_parse(const char* buf, size_t len, HttpRequest* req);
 // Constant-time byte comparison of two runs (both fully read either way): 1 if the contents and lengths are equal.
 int api_ct_eq(const char* a, size_t an, const char* b, size_t bn);
 
-// The API's authentication decision (P0-02, kept in the tested core): true if the request carries the right key
-// ("Authorization: Bearer <key>"), or key is NULL (no key configured). An overlong header is refused.
+#define API_KEY_MAX 248   // fits "Bearer " plus key and NUL in HttpRequest.auth
+// Decode a bounded key file, trimming trailing CR/LF/spaces. Visible ASCII only,
+// no embedded whitespace/NUL. Returns 1 on success; failure clears out[0].
+int api_key_parse(const unsigned char* data, size_t n, char out[API_KEY_MAX + 1]);
+// The API's authentication decision (P0-02): a nonempty configured key is required.
+// Missing/empty keys and overlong headers are refused.
 int api_auth_ok(const HttpRequest* req, const char* key);
 
 // ---- JSON reader --------------------------------------------------------------------------------------------------

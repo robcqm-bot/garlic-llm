@@ -2,6 +2,7 @@
 // Exercises api.c itself through real loopback sockets and concurrent persistent workers.
 #define _POSIX_C_SOURCE 200809L
 #define API_HOST_TEST 1
+#define API_KEY_FILE "build/api-server-key-test.txt"
 #define API_PORT 0
 #define API_RECEIVE_US UINT64_C(600000)
 #define API_SEND_US UINT64_C(150000)
@@ -205,8 +206,7 @@ int sceNetConnect(int fd,const OrbisNetSockaddr* input,OrbisNetSocklen_t size) {
 int sceNetGetsockname(int fd,OrbisNetSockaddr* out,OrbisNetSocklen_t* size) { (void)fd;(void)out;(void)size;return -1; }
 uint16_t sceNetHtons(uint16_t value) { return htons(value); }
 uint8_t* read_all(const char* path,size_t* size) {
-    if(strcmp(path,"/data/garlic_api_key.txt")) return NULL;
-    uint8_t* data=malloc(10); memcpy(data,"unit-key\n",9); *size=9; return data;
+    (void)path; (void)size; return NULL;
 }
 void say(const char* format,...) { (void)format; __atomic_add_fetch(&messages,1,__ATOMIC_SEQ_CST); }
 void api_stats_json(Sb* out) { sb_str(out,"{\"metrics\":{}}"); }
@@ -299,7 +299,30 @@ int main(void) {
 #ifndef _WIN32
     signal(SIGPIPE,SIG_IGN);
 #endif
+    remove(API_KEY_FILE);
+    CHECK(api_enable(1)<0); CHECK(!api_enabled() && worker_count==0 && listen_fd<0);
+    const char* invalid_keys[]={"", " \r\n", "ab cd", "ab\tcd", "ab\0cd"};
+    const size_t invalid_sizes[]={0, 3, 5, 5, 5};
+    for(unsigned i=0;i<sizeof(invalid_sizes)/sizeof(invalid_sizes[0]);i++) {
+        FILE* f=fopen(API_KEY_FILE,"wb"); CHECK(f!=NULL); if(!f) return 1;
+        CHECK(fwrite(invalid_keys[i],1,invalid_sizes[i],f)==invalid_sizes[i]); CHECK(!fclose(f));
+        CHECK(api_enable(1)<0); CHECK(!api_enabled() && worker_count==0 && listen_fd<0);
+    }
+    FILE* f=fopen(API_KEY_FILE,"wb"); CHECK(f!=NULL); if(!f) return 1;
+    for(int i=0;i<1025;i++) fputc('k',f);
+    CHECK(!fclose(f)); CHECK(api_enable(1)<0); CHECK(!api_enabled() && worker_count==0 && listen_fd<0);
+    f=fopen(API_KEY_FILE,"wb"); CHECK(f!=NULL); if(!f) return 1;
+    CHECK(fwrite("unit-key\r\n",1,10,f)==10); CHECK(!fclose(f));
     CHECK(!api_enable(1)); CHECK(worker_count==3); CHECK(health_state("idle"));
+    CHECK(!remove(API_KEY_FILE)); // a successfully loaded key stays immutable until process restart
+    const char* protected_paths[]={"/v1/models","/openapi.json","/v1/stats"};
+    for(unsigned i=0;i<sizeof(protected_paths)/sizeof(protected_paths[0]);i++) {
+        Socket unauthorized=connect_client(); CHECK(unauthorized!=BAD_SOCKET);
+        char req[512], denied[1024];
+        snprintf(req,sizeof(req),"GET %s HTTP/1.1\r\n\r\n",protected_paths[i]);
+        transmit(unauthorized,req); response(unauthorized,denied,sizeof(denied));
+        CHECK(strstr(denied,"401 Unauthorized")!=NULL); close_socket(unauthorized);
+    }
     Socket incomplete=connect_client(); CHECK(incomplete!=BAD_SOCKET);
     transmit(incomplete,"GET /health HTTP/1.1\r\nHost: incomplete\r\n"); CHECK(wait_readers(1));
     Socket chat=connect_client(); CHECK(chat!=BAD_SOCKET);

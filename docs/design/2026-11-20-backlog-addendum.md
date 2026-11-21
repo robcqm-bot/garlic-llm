@@ -76,3 +76,15 @@ de velocidad para PS4.
    Efectos hápticos discretos quedan condicionados a pruebas de dispositivo.
 5. MoE, NanoQuant, standby, captura y audio especializado siguen como
    experimentos con presupuesto y criterios de salida medibles.
+
+## Estado P0 tras s041 (validación local)
+
+| ID | Entregado | Pendiente / límite |
+|---|---|---|
+| P0-01 | Harness y telemetría; observación de cola API completada en s038–s040 | Baseline completo de memoria, temperatura y estabilidad requiere hardware; no reabrir `/health` sin una regresión concreta. |
+| P0-02 | Parser, límites y autenticación; s041 cierra el acceso abierto sin archivo de clave identificado en s002 | Revisar manejo de desconexiones de trabajos admitidos, con pruebas host antes de cualquier ensayo físico. SSRF de futuras herramientas requiere revisión al incorporar su consumidor. |
+| P0-03 | Motor determinista de políticas, redacción y formato de auditoría (s003) | Integración y métricas al primer consumidor de egress; no afirmar protección de una capacidad todavía inexistente. |
+
+La etiqueta histórica «PR cerrado» no elimina condiciones pendientes explícitas.
+Para elegir sprint, contrastar el backlog con esas condiciones y con el código;
+separar entregables locales terminados de gates que requieren consola.

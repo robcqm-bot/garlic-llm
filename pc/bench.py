@@ -11,7 +11,7 @@ it (the console serves one request at a time, so keep the console to yourself wh
 Every figure in the report is a measurement of the client side (Medido, cliente); engine-internal figures
 (prefill, draft acceptance) are not visible here and stay to the console's log and /v1/stats.
 
-Run: python pc/bench.py --base-url http://192.168.1.5:8080 [--runs 5] [--scenarios short,long] [--key K]
+Run: python pc/bench.py --base-url http://192.168.1.5:8080 --key K [--runs 5] [--scenarios short,long]
      [--out report.json] [--selftest]   (the selftest runs the harness against a local stub of the API)
 """
 
@@ -638,7 +638,7 @@ def main():
     ap.add_argument("--base-url", help="the API's base URL, e.g. http://192.168.1.5:8080")
     ap.add_argument("--runs", type=int, default=5, help="requests per scenario (default 5; the backlog asks >=30 for A/B)")
     ap.add_argument("--scenarios", help="comma-separated subset of: " + ",".join(SCENARIOS))
-    ap.add_argument("--key", help="API key if the console has one (/data/garlic_api_key.txt)")
+    ap.add_argument("--key", help="server API key (/data/garlic_api_key.txt; required by Garlic 1.36+)")
     ap.add_argument("--out", help="write the JSON report here")
     ap.add_argument("--label", help="record the manually selected console configuration (does not change it)")
     ap.add_argument("--request-timeout", type=float, default=90, help="stream socket timeout in seconds (default 90)")
