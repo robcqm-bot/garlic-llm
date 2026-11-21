@@ -184,9 +184,13 @@ Report version 3 includes `health_before` and `health_after` for each run, inclu
 failed requests. Each snapshot records the Unix observation start time, `status`,
 `api_job_state`, and an optional diagnostic `error`. Older `/health` responses
 without a queue state remain valid (`api_job_state: null`); unavailable or invalid
-responses are recorded without stopping generation. Health reads use a socket
-timeout of at most 2 seconds (or the shorter request timeout) outside the timed
-generation and stats window. They do not reserve the model, trigger retries, or
+responses are recorded without stopping generation. Health reads have a shared
+time budget of at most 2 seconds (or the shorter request timeout), including
+observer startup, outside the timed generation and stats window. Expiry records
+`health_deadline_exceeded` and terminates/reaps the isolated observer. OS process
+creation and cleanup may add scheduling overhead; this is not a real-time guarantee.
+Health JSON is limited to 4096 bytes; report metadata identifies this budget with
+`health_timeout_scope` and `health_response_max_bytes`. Health queries do not reserve the model, trigger retries, or
 measure UI activity; `idle` is not a readiness guarantee.
 
 ## Troubleshooting

@@ -97,10 +97,19 @@ request failures. These observations happen outside the generation timer and
 stats window. Legacy responses retain an unknown queue state (`null`); missing,
 invalid or timed-out health responses carry a diagnostic without replacing the
 generation result. No queue observation authorizes or retries model work.
-The health timeout limits socket operations, not total elapsed time against a
-peer that keeps delivering bytes. Loopback cases in `pc/bench.py --selftest`
+Each health query runs in an isolated process. One monotonic budget covers worker
+startup, DNS, connection, headers and body, including peers that keep delivering
+bytes. The parent kills/reaps the observer on expiry; no background request is
+left running. OS process creation/cleanup can add scheduling overhead. Credentials
+travel over stdin, not command-line arguments. Health JSON is capped at 4096 bytes;
+stats/models keep their existing timeouts. Loopback cases in `pc/bench.py --selftest`
 cover compatibility, diagnostics, persistence and exactly one POST per run;
-the selftest is registered in `tests/run.py`.
+the selftest is registered in `tests/run.py`. Real header/body drip tests verify
+deadline expiry and socket closure, separately from mocked socket timeout errors.
+Healthy compatibility cases use the normal 2-second budget; short socket-only
+test budgets can expire during Python startup on Windows. Cancellation tests
+have their own budget and require the server to observe the actual request and
+EOF, rather than treating successful writes into TCP buffers as evidence.
 
 `tests/api_transport_test.c` checks deadline expiry despite goteo/partial
 progress, incomplete bodies, exact buffer boundaries, strict header limit,

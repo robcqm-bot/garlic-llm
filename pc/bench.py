@@ -20,7 +20,9 @@ import io
 import json
 import math
 import os
+import select
 import statistics
+import subprocess
 import sys
 import tempfile
 import threading
@@ -45,12 +47,15 @@ SCENARIOS = {
 }
 
 
-def http_json(base_url, path, key=None, timeout=30):
+def http_json(base_url, path, key=None, timeout=30, max_bytes=None):
     req = urllib.request.Request(base_url.rstrip("/") + path)
     if key:
         req.add_header("Authorization", f"Bearer {key}")
     with urllib.request.urlopen(req, timeout=timeout) as r:
-        return json.loads(r.read().decode("utf-8"))
+        data = r.read() if max_bytes is None else r.read(max_bytes + 1)
+        if max_bytes is not None and len(data) > max_bytes:
+            raise ValueError("response_too_large")
+        return json.loads(data.decode("utf-8"))
 
 
 def read_stats(base_url, key=None):
@@ -60,11 +65,11 @@ def read_stats(base_url, key=None):
         return None
 
 
-def read_health(base_url, key=None, timeout=2):
+def health_probe(base_url, key=None, timeout=2):
     """Optional observation, never admission control or model readiness evidence."""
     snapshot = dict(observed_at=time.time(), status=None, api_job_state=None, error=None)
     try:
-        body = http_json(base_url, "/health", key, timeout=timeout)
+        body = http_json(base_url, "/health", key, timeout=timeout, max_bytes=4096)
         if not isinstance(body, dict) or body.get("status") != "ok":
             snapshot["error"] = "invalid_health_response"
         else:
@@ -77,9 +82,50 @@ def read_health(base_url, key=None, timeout=2):
                     snapshot["error"] = "invalid_api_job_state"
     except urllib.error.HTTPError as e:
         snapshot["error"] = f"http_{e.code}"
+        e.close()
     except Exception as e:
         # avoid recording response bodies, keys or URLs from arbitrary exceptions.
         snapshot["error"] = type(e).__name__
+    return snapshot
+
+
+def read_health(base_url, key=None, timeout=2):
+    """Kill and reap the isolated observer when its shared time budget expires."""
+    snapshot = dict(observed_at=time.time(), status=None, api_job_state=None, error=None)
+    if not math.isfinite(timeout) or timeout <= 0:
+        raise ValueError("health timeout must be positive and finite")
+    deadline = time.monotonic() + timeout
+    # stdin keeps the API key out of the command line; no worker can outlive this call.
+    try:
+        process = subprocess.Popen([sys.executable, "-E", os.path.abspath(__file__), "--health-probe"],
+                                   stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                   text=True, encoding="utf-8",
+                                   creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0)
+    except OSError as e:
+        snapshot["error"] = type(e).__name__
+        return snapshot
+    try:
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise subprocess.TimeoutExpired(process.args, timeout)
+        output, _ = process.communicate(json.dumps(dict(base_url=base_url, key=key, timeout=timeout)),
+                                        timeout=remaining)
+        if process.returncode:
+            snapshot["error"] = "health_worker_failed"
+        else:
+            snapshot_start = snapshot["observed_at"]
+            snapshot.update(json.loads(output))
+            snapshot["observed_at"] = snapshot_start
+    except subprocess.TimeoutExpired:
+        snapshot["error"] = "health_deadline_exceeded"
+    except OSError as e:
+        snapshot["error"] = type(e).__name__
+    except (ValueError, TypeError):
+        snapshot["error"] = "invalid_health_worker_response"
+    finally:
+        if process.poll() is None:
+            process.kill()
+        process.communicate()
     return snapshot
 
 
@@ -231,6 +277,7 @@ def bench(base_url, runs, names, key=None, out=None, label=None, request_timeout
                             latency_granularity="SSE text event at client; server token-ID gaps in stats_after",
                             report_version=3, requested_runs=runs, request_timeout=request_timeout,
                             health_timeout_seconds=min(2, request_timeout),
+                            health_timeout_scope="observer_process_budget", health_response_max_bytes=4096,
                             max_consecutive_errors=max_errors, complete=False), scenarios={})
     save_report(report, out)   # invalidate an older completed report even if the first network call is interrupted
     stats = read_stats(base_url, key)
@@ -394,7 +441,7 @@ def health_selftest():
             for code, body, status, error in cases:
                 server.health_response = (code, body)
                 server.health_calls, server.posts, server.keys = 0, 0, []
-                report = bench(url, 1, ["short"], key="health-test", out=path, request_timeout=0.5)
+                report = bench(url, 1, ["short"], key="health-test", out=path, request_timeout=2)
                 with open(path, encoding="utf-8") as f:
                     ok &= json.load(f) == report
                 row = report["scenarios"]["short"]["runs"][0]
@@ -403,6 +450,9 @@ def health_selftest():
                 ok &= server.keys == ["Bearer health-test"] * 2
                 for phase, state in (("health_before", "queued"), ("health_after", "running")):
                     snap = row[phase]
+                    if (snap["status"] != status or snap["error"] != error
+                            or snap["api_job_state"] != (state if body is None else None)):
+                        print("health case FAIL", code, body, phase, snap)
                     ok &= snap["status"] == status and snap["error"] == error
                     ok &= snap["api_job_state"] == (state if body is None else None)
                 ok &= row["health_before"]["observed_at"] <= row["health_after"]["observed_at"]
@@ -411,9 +461,55 @@ def health_selftest():
         server.server_close()
     # bound health I/O independently of the stream timeout and do not leak exception text.
     with patch("urllib.request.urlopen", side_effect=TimeoutError("private-key")) as opened:
-        snap = read_health("http://selftest.invalid", "private-key", timeout=0.03)
+        snap = health_probe("http://selftest.invalid", "private-key", timeout=0.03)
         ok &= snap["error"] == "TimeoutError" and snap["status"] is None
         ok &= opened.call_args.kwargs["timeout"] == 0.03 and "private-key" not in json.dumps(snap)
+    class DrippingHealth(Stub):
+        def do_GET(self):
+            if self.path != "/health":
+                return super().do_GET()
+            self.server.started.set()
+            try:
+                if self.server.mode == "headers":
+                    self.wfile.write(b"HTTP/1.0 200 OK\r\nX-Slow: ")
+                else:
+                    self.send_response(200)
+                    self.send_header("Content-Length", "1000")
+                    self.end_headers()
+                for _ in range(400):
+                    self.wfile.write(b" ")
+                    self.wfile.flush()
+                    readable, _, _ = select.select([self.connection], [], [], 0.03)
+                    if readable and not self.connection.recv(1):
+                        break  # observe EOF directly; a successful send may just fill TCP buffers
+            except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+                pass
+            finally:
+                self.server.closed.set()
+
+    dripping = ThreadingHTTPServer(("127.0.0.1", 0), DrippingHealth)
+    threading.Thread(target=dripping.serve_forever, daemon=True).start()
+    try:
+        for mode in ("headers", "body"):
+            dripping.mode = mode
+            dripping.started, dripping.closed = threading.Event(), threading.Event()
+            start = time.monotonic()
+            snapshot = read_health(f"http://127.0.0.1:{dripping.server_address[1]}", timeout=1.5)
+            elapsed = time.monotonic() - start
+            closed = dripping.closed.wait(2)
+            drip_ok = (snapshot["error"] == "health_deadline_exceeded" and snapshot["status"] is None
+                       and dripping.started.is_set() and 1.3 <= elapsed < 3 and closed)
+            print("health drip", mode, "PASS" if drip_ok else "FAIL", snapshot["error"],
+                  round(elapsed, 3), "socket closed:", closed)
+            ok &= drip_ok
+    finally:
+        dripping.shutdown()
+        dripping.server_close()
+    with patch("subprocess.Popen", side_effect=OSError("private-key")):
+        snap = read_health("http://selftest.invalid", "private-key")
+        ok &= snap["error"] == "OSError" and "private-key" not in json.dumps(snap)
+    with patch("urllib.request.urlopen", return_value=io.BytesIO(b" " * 4097)):
+        ok &= health_probe("http://selftest.invalid")["error"] == "ValueError"
     return ok
 
 
@@ -468,7 +564,7 @@ def selftest():
         with tempfile.TemporaryDirectory(prefix="garlic_bench_") as directory:
             path = os.path.join(directory, "partial.json")
             partial = bench(f"http://127.0.0.1:{unavailable.server_address[1]}", 5,
-                            ["short", "code"], out=path, request_timeout=0.5, max_errors=2)
+                            ["short", "code"], out=path, request_timeout=2, max_errors=2)
             with open(path, encoding="utf-8") as f:
                 saved = json.load(f)
             ok &= saved == partial and not partial["meta"]["complete"]
@@ -535,6 +631,9 @@ def selftest():
 
 
 def main():
+    if sys.argv[1:] == ["--health-probe"]:
+        print(json.dumps(health_probe(**json.load(sys.stdin))))
+        return
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--base-url", help="the API's base URL, e.g. http://192.168.1.5:8080")
     ap.add_argument("--runs", type=int, default=5, help="requests per scenario (default 5; the backlog asks >=30 for A/B)")
