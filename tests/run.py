@@ -34,7 +34,8 @@ TESTS = [
     ("lora_test.c", ["chat/lora.c", "chat/sha256.c", "chat/api_proto.c"], "c99"),
 ]
 
-PYTHON_TESTS = ["pc/spec_sampling_oracle.py", "pc/sampling_protocol.py", "tests/patch_worker_test.py"]
+PYTHON_TESTS = ["pc/spec_sampling_oracle.py", "pc/sampling_protocol.py", "tests/patch_worker_test.py",
+                "pc/coding_battery.py"]
 
 
 def find_compiler(arg):

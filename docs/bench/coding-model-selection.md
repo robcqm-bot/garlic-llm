@@ -53,3 +53,26 @@ Comparar baseline y LoRA candidato con tareas no utilizadas para entrenarlo.
 Descartar candidatos que no pasen compatibilidad o memoria antes de gastar
 tiempo en benchmarking. Hasta tener esos resultados,baseline integrado sí;
 «mejor modelo» o «LoRA mejorado» siguen sin demostrar.
+
+## Referencia nueva: adaptación al harness
+
+La [ficha del autor](https://huggingface.co/harness-hub/Qwen3.8-27B-opencode-adapted)
+reporta35.3%→51.0% en SWE-bench Pro hard51:15.7puntos porcentuales,con tareas
+ganadas y perdidas. Las medianas13vs48turnos corresponden a tareas resueltas por
+ambos;no a toda la batería. La evaluación fija OpenCode,presupuesto y sampling.
+Son resultados declarados por los autores,no reproducidos aquí.
+
+El [config del adaptador](https://huggingface.co/harness-hub/Qwen3.8-27B-opencode-adapted/blob/main/adapter_config.json)
+declara baseQwen/Qwen3.8-27B,rank32 y alpha64. No es compatible con nuestro
+base9B por cambiar el nombre. El GGUF tampoco es el formatoLoRA propio de Garlic.
+Un base27B a4bits requiere aproximadamente13.5GB de pesos antes de overhead
+(calculado),y el adaptador anunciado~300MB no cabe directamente en la arena64MiB.
+No se descargaron pesos ni se intentó importar este adaptador.
+
+La receta útil es especializar y evaluar en el mismo harness. El
+[artículo del equipo](https://huggingface.co/blog/harness-hub/harness-adapters)
+explica entrenamientoRL por harness y controles contra atajos de recompensa.
+Nuestro worker usa patchesJSON,revisión por hash y tests retenidos;es otro contrato
+que OpenCode. Una ganancia publicada en él no garantiza transferencia al nuestro.
+La [batería local simulada](coding-battery.md) prepara esa medición sin pretender
+que el perfilmock_lora_candidate sea un adaptador compatible ya verificado.
