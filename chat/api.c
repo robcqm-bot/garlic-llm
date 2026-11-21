@@ -402,8 +402,7 @@ static void* api_worker(void* arg) {
 
 // The network library (as the SDK's net_http sample starts it), the mutex and the optional key: once, the first
 // time the API is turned on.
-static int api_setup(void) {
-    if (ready) return 0;
+int api_network_init(void) {
     if(!net_ready) {
         int r=sceSysmoduleLoadModuleInternal(ORBIS_SYSMODULE_INTERNAL_NET);
         if(r<0) { say("api: network module 0x%08X; the API stays off",r); return -1; }
@@ -411,6 +410,12 @@ static int api_setup(void) {
         if(r<0) { say("api: sceNetInit 0x%08X; the API stays off",r); return -1; }
         net_ready=1;
     }
+    return 0;
+}
+
+static int api_setup(void) {
+    if (ready) return 0;
+    if(api_network_init()) return -1;
     if(!mutex_ready) {
         if(scePthreadMutexInit(&api_mu,NULL,"garlic_api")) { say("api: mutex setup failed"); return -1; }
         api_peers_init(&peers);

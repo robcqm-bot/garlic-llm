@@ -1,3 +1,4 @@
+#include "ps_client.h"
 // Garlic LLM: chat with Qwen3.5 running on the PS4's own GPU, on the TV, with the controller; speech to text with
 // Parakeet. This file is the console side (screen, controller, microphone, the conversation with the engine);
 // everything that draws is in ui.c.
@@ -294,6 +295,7 @@ static int native_ready, native_editing;
 static uint32_t native_buttons(void) {
     if(!native_ready) return 0;
     input_usb_poll(&native_frame,(double)sceKernelReadTsc()/sceKernelGetTscFrequency(),SCREEN_W,SCREEN_H);
+    ps_client_poll(input_usb_windows_held(),(double)sceKernelReadTsc()/sceKernelGetTscFrequency());
     uint32_t b=native_frame.right_pressed?ORBIS_PAD_BUTTON_CIRCLE:0;
     uint32_t shortcuts=input_usb_buttons(native_editing);
     static const struct {uint32_t input,pad;} buttons[]={

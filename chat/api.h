@@ -28,6 +28,8 @@ typedef struct ApiJob {
 // listening and cancels incomplete reception; requests already admitted to routing may finish).
 // Returns 0, or -1 if it could not be turned on (logged). Call from the main thread only.
 int api_enable(int on);
+// Main thread only. Shared network initialization for the optional local PS service client.
+int api_network_init(void);
 int api_enabled(void);
 // Where the API listens while it is on: "192.168.1.5:8080", or ":8080" if the console's address is not known.
 const char* api_address(void);
