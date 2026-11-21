@@ -10,44 +10,82 @@
 
 #include "tokenizer.h"
 
+#include <limits.h>
 #include <stdlib.h>
 #include <string.h>
 
 static uint32_t rd32(const uint8_t* p) { return p[0] | p[1] << 8 | p[2] << 16 | (uint32_t)p[3] << 24; }
 
-int tok_load(Tokenizer* t, const uint8_t* data, size_t size) {
-    if (size < 12 + 1024 || memcmp(data, "PTOK", 4)) return -1;
+void tok_free(Tokenizer* t) {
+    free(t->raw); free(t->raw_len); free(t->special);
+    free(t->keys); free(t->rank); free(t->merged);
     memset(t, 0, sizeof(*t));
-    t->n_vocab = rd32(data + 4);
-    t->n_merges = rd32(data + 8);
-    t->byte_id = (const uint32_t*)(data + 12);
-    const uint8_t* p = data + 12 + 1024;
-    t->raw = malloc(sizeof(*t->raw) * t->n_vocab);
-    t->raw_len = malloc(sizeof(*t->raw_len) * t->n_vocab);
-    t->special = malloc(t->n_vocab);
-    for (uint32_t i = 0; i < t->n_vocab; i++) {
-        t->special[i] = p[0];
-        t->raw_len[i] = (uint16_t)(p[1] | p[2] << 8);
-        t->raw[i] = p + 3;
-        p += 3 + t->raw_len[i];
+}
+
+int tok_load(Tokenizer* t, const uint8_t* data, size_t size) {
+    memset(t, 0, sizeof(*t));
+    if (!data || size < 1036 || memcmp(data, "PTOK", 4)) return -1;
+    uint32_t nv = rd32(data + 4), nm = rd32(data + 8);
+    if (!nv || nv > INT_MAX || nm > INT_MAX || nv > (size - 1036) / 3) return -2;
+    // Validate the entire layout and all ids before allocating or constructing hash keys.
+    size_t off = 1036;
+    for (uint32_t i = 0; i < nv; i++) {
+        if (size - off < 3 || data[off] > 1) return -2;
+        size_t len = data[off+1] | (size_t)data[off+2] << 8;
+        off += 3;
+        if (len > size - off) return -2;
+        off += len;
     }
-    uint32_t cap = 1;
-    while (cap < t->n_merges * 2) cap <<= 1;
-    t->mask = cap - 1;
-    t->keys = calloc(cap, sizeof(uint64_t));
-    t->rank = malloc(cap * sizeof(uint32_t));
-    t->merged = malloc(cap * sizeof(uint32_t));
-    for (uint32_t r = 0; r < t->n_merges; r++, p += 12) {
-        uint64_t key = ((uint64_t)rd32(p) << 32 | rd32(p + 4)) + 1;
-        uint32_t h = (uint32_t)(key * 0x9E3779B97F4A7C15ull >> 40) & t->mask;
-        while (t->keys[h] && t->keys[h] != key) h = (h + 1) & t->mask;
-        if (!t->keys[h]) {
-            t->keys[h] = key;
-            t->rank[h] = r;
-            t->merged[h] = rd32(p + 8);
+    if ((size - off) / 12 != nm || (size - off) % 12) return -2;
+    for (int i = 0; i < 256; i++) if (rd32(data + 12 + 4*i) >= nv) return -2;
+    for (uint32_t i = 0; i < nm; i++)
+        for (int j = 0; j < 3; j++) if (rd32(data + off + (size_t)i*12 + j*4) >= nv) return -2;
+    size_t cap = 1;
+    while (cap < (uint64_t)nm * 2) {
+        if (cap > UINT32_MAX / 2u) return -2;
+        cap *= 2;
+    }
+    if (nv > SIZE_MAX / sizeof(void*) || nv > SIZE_MAX / sizeof(uint16_t) ||
+        cap > SIZE_MAX / sizeof(uint64_t)) return -2;
+    Tokenizer tmp;
+    memset(&tmp, 0, sizeof(tmp));
+    tmp.n_vocab = nv; tmp.n_merges = nm; tmp.mask = (uint32_t)(cap - 1);
+    tmp.raw = malloc(sizeof(*tmp.raw) * nv);
+    tmp.raw_len = malloc(sizeof(*tmp.raw_len) * nv);
+    tmp.special = malloc(nv);
+    tmp.keys = calloc(cap, sizeof(*tmp.keys));
+    tmp.rank = malloc(cap * sizeof(*tmp.rank));
+    tmp.merged = malloc(cap * sizeof(*tmp.merged));
+    if (!tmp.raw || !tmp.raw_len || !tmp.special || !tmp.keys || !tmp.rank || !tmp.merged) {
+        tok_free(&tmp);
+        return -1;
+    }
+    off = 1036;
+    for (uint32_t i = 0; i < nv; i++) {
+        tmp.special[i] = data[off];
+        tmp.raw_len[i] = (uint16_t)(data[off+1] | (uint16_t)data[off+2] << 8);
+        tmp.raw[i] = data + off + 3;
+        off += 3 + tmp.raw_len[i];
+    }
+    for (int i = 0; i < 256; i++) {
+        uint32_t id = rd32(data + 12 + 4*i);
+        tmp.byte_map[i] = id;
+        if (tmp.special[id] || tmp.raw_len[id] != 1 || tmp.raw[id][0] != i) {
+            tok_free(&tmp);
+            return -2;
         }
     }
-    return (size_t)(p - data) == size ? 0 : -2;
+    for (uint32_t r = 0; r < nm; r++, off += 12) {
+        uint64_t key = ((uint64_t)rd32(data + off) << 32 | rd32(data + off + 4)) + 1;
+        uint32_t h = (uint32_t)(key * UINT64_C(0x9E3779B97F4A7C15) >> 40) & tmp.mask;
+        while (tmp.keys[h] && tmp.keys[h] != key) h = (h + 1) & tmp.mask;
+        if (!tmp.keys[h]) {
+            tmp.keys[h] = key; tmp.rank[h] = r; tmp.merged[h] = rd32(data + off + 8);
+        }
+    }
+    *t = tmp;
+    t->byte_id = t->byte_map;   // the owned aligned map must point into the published object
+    return 0;
 }
 
 static int find_merge(const Tokenizer* t, uint32_t a, uint32_t b, uint32_t* merged) {

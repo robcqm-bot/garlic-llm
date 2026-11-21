@@ -71,7 +71,7 @@ def run_profile(args, report):
         "-I", str(host.ROOT / "tests"), str(host.ROOT / "tests" / test),
         f'-DAPI_KEY_FILE="{key_file}"',
         *[str(host.ROOT / s) for s in sources],
-        "-lws2_32" if os.name == "nt" else "-lpthread", "-o", str(exe)]
+        *(["-lws2_32"] if os.name == "nt" else ["-lpthread", "-lm"]), "-o", str(exe)]
     try:
         subprocess.run(command, cwd=host.ROOT, timeout=300, check=True)
         subprocess.run([str(exe), "--soak-seconds", str(args.seconds), "--soak-report", str(report)],

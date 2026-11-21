@@ -2,13 +2,21 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-static int allocations, releases, fail_alloc;
-static void* test_malloc(size_t n) { allocations++; return fail_alloc ? NULL : malloc(n); }
-static void test_free(void* p) { releases++; free(p); }
+static int allocations, releases, fail_alloc, fail_at, live;
+static void* test_malloc(size_t n) {
+    allocations++;
+    void* p = (fail_alloc || (fail_at && allocations==fail_at)) ? NULL : malloc(n);
+    if(p) live++;
+    return p;
+}
+static void* test_calloc(size_t n,size_t size) { void* p=test_malloc(n*size); if(p) memset(p,0,n*size); return p; }
+static void test_free(void* p) { if(p) { releases++; live--; } free(p); }
 #define malloc test_malloc
+#define calloc test_calloc
 #define free test_free
 #include "../chat/tokenizer.c"
 #undef malloc
+#undef calloc
 #undef free
 
 static Tokenizer tok;
@@ -34,7 +42,7 @@ static void fixture(int merge) {
         unsigned h=(unsigned)(key*UINT64_C(0x9E3779B97F4A7C15)>>40)&tok.mask;
         keys[h]=key; ranks[h]=0; merges[h]=257;
     }
-    allocations=releases=fail_alloc=0;
+    allocations=releases=fail_alloc=fail_at=0;
 }
 static void test_long_pieces(void) {
     const int lengths[]={511,512,513,600,15000};
@@ -90,8 +98,68 @@ static void test_chat_suffix_budget(void) {
         for(int i=0;i<3016;i++) CHECK(ids[i]==77);
     }
 }
-int main(void) {
+static void put32(uint8_t* p,uint32_t v) { for(int i=0;i<4;i++) p[i]=(uint8_t)(v>>(8*i)); }
+static size_t asset(uint8_t* p,int merge) {
+    memcpy(p,"PTOK",4); put32(p+4,merge ? 257 : 256); put32(p+8,(uint32_t)merge);
+    for(int i=0;i<256;i++) put32(p+12+4*i,(uint32_t)i);
+    size_t off=1036;
+    for(int i=0;i<256;i++) { p[off++]=0; p[off++]=1; p[off++]=0; p[off++]=(uint8_t)i; }
+    if(merge) {
+        p[off++]=0; p[off++]=2; p[off++]=0; p[off++]='a'; p[off++]='a';
+        put32(p+off,'a'); put32(p+off+4,'a'); put32(p+off+8,256); off+=12;
+    }
+    return off;
+}
+static void test_load(void) {
+    uint8_t storage[2100]; uint8_t* data=storage+1; size_t n=asset(data,1);
+    Tokenizer t; uint32_t out[8];
+    fixture(0);
+    CHECK(!tok_load(&t,data,n) && t.byte_id==t.byte_map);
+    CHECK(tok_encode(&t,"aaaa",out,8)==2 && out[0]==256 && out[1]==256);
+    tok_free(&t); CHECK(live==0 && !t.raw && allocations==6 && releases==6);
+    for(size_t cut=0;cut<n;cut++) {
+        fixture(0);
+        CHECK(tok_load(&t,data,cut)!=0 && !t.raw && live==0);
+        CHECK(allocations==0);
+    }
+    for(int failure=1;failure<=6;failure++) {
+        fixture(0); fail_at=failure;
+        CHECK(tok_load(&t,data,n)!=0 && !t.raw && !t.byte_id && live==0);
+    }
+    fixture(0); size_t zero=asset(data,0);
+    CHECK(!tok_load(&t,data,zero) && t.mask==0); tok_free(&t); CHECK(live==0);
+    const uint32_t bad[]={0,UINT32_MAX,UINT32_C(0x40000001),UINT32_C(0x80000000)};
+    for(unsigned i=0;i<sizeof(bad)/sizeof(bad[0]);i++) {
+        n=asset(data,1); put32(data+4,bad[i]); CHECK(tok_load(&t,data,n)!=0 && live==0);
+        n=asset(data,1); put32(data+8,bad[i]); CHECK(tok_load(&t,data,n)!=0 && live==0);
+    }
+    n=asset(data,1); put32(data+12,UINT32_MAX); CHECK(tok_load(&t,data,n)!=0 && live==0);
+    n=asset(data,1); put32(data+n-12,UINT32_MAX); CHECK(tok_load(&t,data,n)!=0 && live==0);
+    n=asset(data,1); data[n]=0; CHECK(tok_load(&t,data,n+1)!=0 && live==0);
+    n=asset(data,1); data[1036+3]='x'; CHECK(tok_load(&t,data,n)!=0 && live==0);
+}
+static void test_real_asset(const char* path) {
+    FILE* f=fopen(path,"rb"); CHECK(f!=NULL); if(!f) return;
+    fseek(f,0,SEEK_END); long size=ftell(f); rewind(f);
+    uint8_t* data=malloc((size_t)size); CHECK(data!=NULL); if(!data) { fclose(f); return; }
+    CHECK(fread(data,1,(size_t)size,f)==(size_t)size); fclose(f);
+    Tokenizer t; fixture(0); CHECK(!tok_load(&t,data,(size_t)size));
+    if(t.raw) {
+        char input[601]; memset(input,'a',600); input[600]=0; uint32_t out[1000];
+        int n=tok_encode(&t,input,out,1000); size_t total=0;
+        for(int i=0;i<n;i++) { const uint8_t* bytes; int len=tok_piece(&t,out[i],&bytes);
+            CHECK(len>0 && total+(size_t)len<=600);
+            if(len>0 && total+(size_t)len<=600) CHECK(!memcmp(input+total,bytes,(size_t)len));
+            total+=(size_t)len;
+        }
+        CHECK(total==600); tok_free(&t); CHECK(live==0);
+    }
+    free(data);
+}
+int main(int argc,char** argv) {
     test_long_pieces(); test_merge_and_oom(); test_chat_suffix_budget();
+    test_load();
+    if(argc==3 && !strcmp(argv[1],"--asset")) test_real_asset(argv[2]);
     printf("%d checks, %d failed\n",checks,failed);
     return !!failed;
 }

@@ -201,4 +201,7 @@ const LoraPlanSlot* lora_plan_slot(const LoraPlan* plan, uint32_t layer, uint32_
 // scaling is NOT applied here: the importer multiplied it into B already (less work in the console).
 void lora_delta_ref(const LoraPlan* plan, uint32_t layer, uint32_t tidx, const float* x, float* y);
 
+// Snapshot serializer; the caller holds its registry lock.
+void lora_registry_json(Sb* out, const LoraRegistry* reg, uint64_t arena_high_water);
+
 #endif

@@ -85,8 +85,8 @@ static int rule_fields(FwRule* r, const char** p, const char* lend, char* error,
         return -1;
     }
     if (field(r->target, FW_MAX_TEXT, f, fl, "the target", error, line)) return -1;
-    if (star_count(r->target) > 1) {
-        snprintf(error, FW_ERROR, "line %d: a target carries more than one *", line);
+    if (star_count(r->user) > 1 || star_count(r->capability) > 1 || star_count(r->target) > 1) {
+        snprintf(error, FW_ERROR, "line %d: a rule field carries more than one *", line);
         return -1;
     }
     return 0;

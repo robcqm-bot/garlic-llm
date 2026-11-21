@@ -1,6 +1,8 @@
 // OpenAI-compatible HTTP API, protocol part (see api_proto.h).
 #include "api_proto.h"
 
+#include <limits.h>
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -127,8 +129,10 @@ int api_http_parse(const char* buf, size_t len, HttpRequest* req) {
         const char* line_end = eol;
         if (line_end > p && line_end[-1] == '\r') line_end--;
         if (line_end == p) break;
+        if (memchr(p, '\r', (size_t)(line_end-p))) return -1;
         if (*p == ' ' || *p == '\t') return -1;   // (obs-fold: the API has no header continuations)
         const char* colon = memchr(p, ':', line_end - p);
+        if (!colon || colon == p) return -1;
         if (colon) {
             // whitespace inside the name ("Transfer-Encoding : chunked") is not a valid field name (RFC 9112
             // 5.1): refuse it, so that what the API ignores cannot be read differently by anything in between
@@ -318,15 +322,31 @@ static int jp_value(JP* P, int* out) {
         r = 0;
     } else if (c == '-' || (c >= '0' && c <= '9')) {
         size_t start = P->i;
-        while (P->i < P->n && strchr("+-0123456789.eE", P->s[P->i])) P->i++;
+        if (P->s[P->i] == '-') P->i++;
+        if (P->i >= P->n) goto done;
+        if (P->s[P->i] == '0') P->i++;
+        else {
+            if (P->s[P->i] < '1' || P->s[P->i] > '9') goto done;
+            do { P->i++; } while (P->i < P->n && P->s[P->i] >= '0' && P->s[P->i] <= '9');
+        }
+        if (P->i < P->n && P->s[P->i] == '.') {
+            size_t digits = ++P->i;
+            while (P->i < P->n && P->s[P->i] >= '0' && P->s[P->i] <= '9') P->i++;
+            if (P->i == digits) goto done;
+        }
+        if (P->i < P->n && (P->s[P->i] == 'e' || P->s[P->i] == 'E')) {
+            P->i++;
+            if (P->i < P->n && (P->s[P->i] == '+' || P->s[P->i] == '-')) P->i++;
+            size_t digits = P->i;
+            while (P->i < P->n && P->s[P->i] >= '0' && P->s[P->i] <= '9') P->i++;
+            if (P->i == digits) goto done;
+        }
         size_t m = P->i - start;
         if (m == 0 || m > 40) goto done;
-        char num[48];
-        memcpy(num, P->s + start, m);
-        num[m] = 0;
+        char num[48]; memcpy(num, P->s + start, m); num[m] = 0;
         char* ep;
         d->num = strtod(num, &ep);
-        if (*ep) goto done;
+        if (ep != num+m || !isfinite(d->num)) goto done;
         d->type = J_NUM;
         r = 0;
     }
@@ -587,8 +607,14 @@ int api_chat_parse(const char* body, size_t len, JNode* pool, int max, ChatReque
         return -1;
     }
     int sd = json_get(pool, req->root, "seed");
-    if (sd >= 0 && pool[sd].type == J_NUM && pool[sd].num >= 0) {
-        req->seed = (unsigned)pool[sd].num;
+    if (sd >= 0 && pool[sd].type != J_NULL) {
+        double value = pool[sd].type == J_NUM ? pool[sd].num : -1.0;
+        if (pool[sd].type != J_NUM || !isfinite(value) || value < 0 || value > UINT_MAX ||
+            value != (double)(unsigned)value) {
+            *err = "'seed' must be an unsigned integer in range.";
+            return -1;
+        }
+        req->seed = (unsigned)value;
         req->has_seed = 1;
     }
     return 0;

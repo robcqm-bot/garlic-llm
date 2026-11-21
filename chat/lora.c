@@ -1,6 +1,7 @@
 // LoRA adapters, parts 1 and 2 of the hot-swap (see lora.h).
 #include "lora.h"
 
+#include <math.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -41,7 +42,7 @@ static int str_field(const JNode* pool, int obj, const char* key, char* dst, siz
         snprintf(error, ec, "the manifest's %s is too long", key);
         return -1;
     }
-    memcpy(dst, out->p, out->n);
+    if (out->n) memcpy(dst, out->p, out->n);
     dst[out->n] = 0;
     sb_free(out);
     return 0;
@@ -54,7 +55,7 @@ static int int_field(const JNode* pool, int obj, const char* key, long* v, char*
         return -1;
     }
     double num = pool[n].num;
-    if (num != (double)(long long)num || num < 0 || num > 1e9) {   // (a whole number within long's reach, or no)
+    if (!isfinite(num) || num < 0 || num > 1e9 || num != (double)(long)num) {   // (a whole number within long's reach, or no)
         snprintf(error, ec, "the manifest's %s is not a whole number in range", key);
         return -1;
     }
@@ -596,4 +597,38 @@ void lora_delta_ref(const LoraPlan* plan, uint32_t layer, uint32_t tidx, const f
         for (uint32_t r = 0; r < s->rank; r++) acc += half(b + 2 * ((uint64_t)i * s->rank + r)) * dots[r];
         y[s->y0 + i] += acc;
     }
+}
+
+void lora_registry_json(Sb* out, const LoraRegistry* reg, uint64_t arena_high_water) {
+    static const char* const state_names[] = {"absent", "loading", "ready", "failed", "active", "retiring"};
+    sb_str(out, "{\"active\":");
+    if (reg->active)
+        sb_json_str(out, reg->active->manifest.name, strlen(reg->active->manifest.name));
+    else
+        sb_str(out, "null");
+    sb_str(out, ",\"budget\":");
+    sb_int(out, (long long)reg->budget);
+    sb_str(out, ",\"used\":");
+    sb_int(out, (long long)reg->used);
+    sb_str(out, ",\"arena_high_water\":");
+    sb_int(out, (long long)arena_high_water);
+    sb_str(out, ",\"entries\":[");
+    int first = 1;
+    for (int i = 0; i < reg->n; i++) {
+        const LoraEntry* e = &reg->entry[i];
+        if (e->state == LORA_ABSENT) continue;
+        sb_str(out, first ? "{" : ",{");   // one object per entry
+        first = 0;
+        sb_json_str(out, "name", 4);
+        sb_str(out, ":");
+        sb_json_str(out, e->manifest.name, strlen(e->manifest.name));
+        sb_str(out, ",\"state\":");
+        sb_json_str(out, state_names[e->state], strlen(state_names[e->state]));
+        sb_str(out, ",\"refs\":");
+        sb_int(out, e->refs);
+        sb_str(out, ",\"reserved\":");
+        sb_int(out, (long long)e->reserved);
+        sb_str(out, "}");
+    }
+    sb_str(out, "]}");
 }

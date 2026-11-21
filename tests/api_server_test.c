@@ -250,13 +250,28 @@ void api_note_reject(void) { __atomic_add_fetch(&rejected,1,__ATOMIC_SEQ_CST); }
 #endif
 static int response_oom, response_oom_hits;
 static int pool_oom, pool_oom_hits;
+static int request_oom, request_oom_hits;
+static int fail_request(int kind) {
+    int expected=kind;
+    if(!__atomic_compare_exchange_n(&request_oom,&expected,0,0,__ATOMIC_SEQ_CST,__ATOMIC_SEQ_CST)) return 0;
+    __atomic_add_fetch(&request_oom_hits,1,__ATOMIC_SEQ_CST); return 1;
+}
 static void* server_malloc(size_t n) {
     if (n==sizeof(JNode)*API_MAX_NODES && __atomic_exchange_n(&pool_oom,0,__ATOMIC_SEQ_CST)) {
         __atomic_add_fetch(&pool_oom_hits,1,__ATOMIC_SEQ_CST);
         return NULL;
     }
+    if(n!=sizeof(JNode)*API_MAX_NODES && fail_request(1)) return NULL;
     return malloc(n);
 }
+static void* server_calloc(size_t n,size_t size) { return fail_request(2) ? NULL : calloc(n,size); }
+static void name_decoder(const JNode* pool,int node,Sb* out) {
+    json_str_sb(pool,node,out);
+    if(fail_request(3)) out->oom=1;
+    if(fail_request(6)) { sb_free(out); out->oom=1; }
+}
+static void stats_builder(Sb* out) { api_stats_json(out); if(fail_request(4)) out->oom=1; }
+static void lora_builder(Sb* out) { api_lora_json(out); if(fail_request(5)) { sb_free(out); out->oom=1; } }
 static void inject_response_oom(Sb* out,int null_buffer) {
     __atomic_add_fetch(&response_oom_hits,1,__ATOMIC_SEQ_CST);
     if(null_buffer) sb_free(out);
@@ -276,7 +291,15 @@ static void models_builder_oom(Sb* out,const char* model,long long created) {
 #define api_json_error error_builder_oom
 #define api_json_models models_builder_oom
 #define malloc server_malloc
+#define calloc server_calloc
+#define json_str_sb name_decoder
+#define api_stats_json stats_builder
+#define api_lora_json lora_builder
 #include "../chat/api.c"
+#undef calloc
+#undef json_str_sb
+#undef api_stats_json
+#undef api_lora_json
 #undef malloc
 #undef api_json_error
 #undef api_json_models
@@ -441,6 +464,24 @@ static void check_control_replies(void) {
         }
     }
 }
+static void check_remaining_oom_paths(void) {
+    for(int stage=1;stage<=6;stage++) {
+        const char* path=stage==1 ? "/v1/chat/completions" : stage==2 ? "/v1/lora/deactivate" :
+                         stage==4 ? "/v1/stats" : stage==5 ? "/v1/lora" : "/v1/lora/activate";
+        const char* body=stage==1 ? "{\"messages\":[{\"role\":\"user\",\"content\":\"x\"}]}" : "{\"name\":\"adapter\"}";
+        char request[512],out[2048];
+        snprintf(request,sizeof(request),"%s %s HTTP/1.1\r\nAuthorization: Bearer unit-key\r\nContent-Length: %zu\r\n\r\n%s",
+                 stage==4 || stage==5 ? "GET" : "POST",path,strlen(body),body);
+        __atomic_store_n(&request_oom_hits,0,__ATOMIC_SEQ_CST);
+        __atomic_store_n(&request_oom,stage,__ATOMIC_SEQ_CST);
+        int prior=__atomic_load_n(&rejected,__ATOMIC_SEQ_CST);
+        Socket c=connect_client(); CHECK(c!=BAD_SOCKET); transmit(c,request); response(c,out,sizeof(out)); close_socket(c);
+        CHECK(soak_validate(out,500,0,0) && strstr(out,"out_of_memory")!=NULL);
+        CHECK(__atomic_load_n(&request_oom_hits,__ATOMIC_SEQ_CST)==1);
+        CHECK(__atomic_load_n(&rejected,__ATOMIC_SEQ_CST)==prior+1);
+        CHECK(health_state("idle"));
+    }
+}
 int main(int argc,char** argv) {
     unsigned soak_seconds=2;
     const char* soak_report=NULL;
@@ -483,7 +524,7 @@ int main(int argc,char** argv) {
     check_http_oom("GET /v1/models HTTP/1.1\r\nAuthorization: Bearer unit-key\r\n\r\n",500,3,6);
     check_http_oom("GET /models HTTP/1.1\r\nAuthorization: Bearer unit-key\r\n\r\n",500,3,6);
     check_models_recovery("/v1/models"); check_models_recovery("/models");
-    check_pool_oom(); check_control_replies();
+    check_pool_oom(); check_control_replies(); check_remaining_oom_paths();
     char long_reason[600]; memset(long_reason,'x',sizeof(long_reason)-1); long_reason[sizeof(long_reason)-1]=0;
     int sends=__atomic_load_n(&send_calls,__ATOMIC_SEQ_CST);
     reply(-1,200,long_reason,"application/json","{}",2);

@@ -777,7 +777,34 @@ static void test_cycles(void) {
     CHECK(lora_deactivate(&reg, reason, sizeof(reason)) == -1);   // (nothing left active after the loops)
 }
 
+
+
+static void test_manifest_numeric_bounds(void) {
+    char text[4096]; LoraManifest m; JNode pool[API_MAX_NODES];
+    const char* values[]={"1e30","1e999","-1","0.5"};
+    for(int i=0;i<4;i++) {
+        const char* original=manifest(4); const char* at=strstr(original,"\"hidden\":4096"); CHECK(at!=NULL); if(!at) continue;
+        snprintf(text,sizeof(text),"%.*s\"hidden\":%s%s",(int)(at-original),original,values[i],at+13);
+        CHECK(lora_manifest_parse(&m,text,strlen(text),pool,API_MAX_NODES)!=0);
+    }
+    const char* original=manifest(4); const char* at=strstr(original,"\"name\":"); CHECK(at!=NULL);
+    if(at) {
+        const char* end=strchr(at+8,'"');
+        if(end) { snprintf(text,sizeof(text),"%.*s\"name\":\"\"%s",(int)(at-original),original,end+1);
+            CHECK(lora_manifest_parse(&m,text,strlen(text),pool,API_MAX_NODES)==0 && !m.name[0]); }
+    }
+}
+static void test_registry_serializer(void) {
+    LoraRegistry reg; memset(&reg,0,sizeof(reg)); reg.n=3;
+    for(int i=0;i<3;i++) { reg.entry[i].state=LORA_READY; snprintf(reg.entry[i].manifest.name,LORA_MAX_NAME,"adapter%d",i); }
+    Sb s; sb_init(&s); lora_registry_json(&s,&reg,42); JNode nodes[256];
+    int root=json_parse(s.p,s.n,nodes,256); CHECK(root>=0);
+    if(root>=0) { int entries=json_get(nodes,root,"entries"); CHECK(entries>=0 && nodes[entries].count==3); }
+    sb_free(&s);
+}
 int main(void) {
+    test_registry_serializer();
+    test_manifest_numeric_bounds();
     setvbuf(stdout, NULL, _IONBF, 0);
     fprintf(stderr, "%s", "sha256\n");
     test_sha256();

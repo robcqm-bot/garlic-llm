@@ -2141,38 +2141,8 @@ static void lora_config(void) {
 // GET /v1/lora (api.c serves it on the server thread): the registry's state as one JSON object. The same deal as
 // /v1/stats: the server thread reads while the main loop mutates, so every read goes through lora_mu.
 void api_lora_json(Sb* out) {
-    static const char* const state_names[] = {"absent", "loading", "ready", "failed", "active", "retiring"};
     scePthreadMutexLock(&lora_mu);
-    sb_str(out, "{\"active\":");
-    if (lora_reg.active)
-        sb_json_str(out, lora_reg.active->manifest.name, strlen(lora_reg.active->manifest.name));
-    else
-        sb_str(out, "null");
-    sb_str(out, ",\"budget\":");
-    sb_int(out, (long long)lora_reg.budget);
-    sb_str(out, ",\"used\":");
-    sb_int(out, (long long)lora_reg.used);
-    sb_str(out, ",\"arena_high_water\":");
-    sb_int(out, (long long)lora_arena.high_water);
-    sb_str(out, ",\"entries\":[");
-    int first = 1;
-    for (int i = 0; i < lora_reg.n; i++) {
-        const LoraEntry* e = &lora_reg.entry[i];
-        if (e->state == LORA_ABSENT) continue;
-        sb_str(out, first ? "{" : ",");   // (ONE brace per element: the first here, the others after their comma)
-        first = 0;
-        sb_json_str(out, "name", 4);
-        sb_str(out, ":");
-        sb_json_str(out, e->manifest.name, strlen(e->manifest.name));
-        sb_str(out, ",\"state\":");
-        sb_json_str(out, state_names[e->state], strlen(state_names[e->state]));
-        sb_str(out, ",\"refs\":");
-        sb_int(out, e->refs);
-        sb_str(out, ",\"reserved\":");
-        sb_int(out, (long long)e->reserved);
-        sb_str(out, "}");
-    }
-    sb_str(out, "]}");
+    lora_registry_json(out, &lora_reg, lora_arena.high_water);
     scePthreadMutexUnlock(&lora_mu);
 }
 

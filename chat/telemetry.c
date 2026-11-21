@@ -59,9 +59,10 @@ void telemetry_add(Telemetry* t, const char* name, uint64_t delta) {
 }
 
 void telemetry_record(Telemetry* t, const char* name, double value) {
+    if (!isfinite(value)) return;
     if (t->lock) t->lock(t->user);
     TelemetryMetric* m = telemetry_metric(t, name, 0);
-    if (m) {
+    if (m && isfinite(m->sum + value)) {
         m->seen++;
         m->sum += value;
         if (value < m->min) m->min = value;
@@ -123,7 +124,9 @@ static void telemetry_json_metric(Telemetry* t, Sb* out, const TelemetryMetric* 
 static void telemetry_json_body(Telemetry* t, Sb* out) {
     sb_str(out, "{\"ts\":");
     char b[32];
-    snprintf(b, sizeof(b), "%.3f", t->clock_fn ? t->clock_fn() - t->t0 : 0.0);
+    double elapsed = t->clock_fn ? t->clock_fn() - t->t0 : 0.0;
+    int written = isfinite(elapsed) ? snprintf(b, sizeof(b), "%.3f", elapsed) : -1;
+    if (written < 0 || (size_t)written >= sizeof(b)) snprintf(b, sizeof(b), "null");
     sb_str(out, b);
     sb_str(out, ",\"metrics\":{");
     int idx[TELEMETRY_MAX_METRICS];

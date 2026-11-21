@@ -105,7 +105,7 @@ static int api_oom_event(int fd) {
 }
 #undef API_OOM_JSON
 
-static void api_error(int fd, const char* status_line, const char* message, const char* type, const char* code) {
+static int api_error(int fd, const char* status_line, const char* message, const char* type, const char* code) {
     Sb s;
     sb_init(&s);
     api_json_error(&s, message, type, code);
@@ -115,10 +115,12 @@ static void api_error(int fd, const char* status_line, const char* message, cons
     sb_str(&h, "\r\nContent-Type: application/json\r\nContent-Length: ");
     sb_int(&h, (long long)s.n);
     sb_str(&h, "\r\nAccess-Control-Allow-Origin: *\r\nConnection: close\r\n\r\n");
-    if (h.oom || s.oom || !h.p || !s.p) api_oom_error(fd);
-    else if (api_send(fd, h.p, h.n) == 0) api_send(fd, s.p, s.n);
+    int result;
+    if (h.oom || s.oom || !h.p || !s.p) result = api_oom_error(fd);
+    else { result = api_send(fd, h.p, h.n); if (!result) result = api_send(fd, s.p, s.n); }
     sb_free(&h);
     sb_free(&s);
+    return result;
 }
 
 static void api_job(ApiJob* job) {
@@ -363,7 +365,7 @@ static void api_job(ApiJob* job) {
     } else if (!client_gone && oom) {
         if (api_oom_error(fd)) client_gone = 1;
     } else if (!client_gone && error) {
-        api_error(fd, "HTTP/1.1 500 Internal Server Error", eng.error, "server_error", NULL);
+        if (api_error(fd, "HTTP/1.1 500 Internal Server Error", eng.error, "server_error", NULL)) client_gone = 1;
     } else if (!client_gone) {
         Sb body, head;
         sb_init(&body);

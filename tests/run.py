@@ -39,7 +39,7 @@ TESTS = [
 ]
 
 PYTHON_TESTS = ["pc/spec_sampling_oracle.py", "pc/sampling_protocol.py", "tests/patch_worker_test.py",
-                "pc/coding_battery.py", "pc/bench.py", "tests/api_soak_test.py", "tests/package_api_audit_test.py"]
+                "pc/coding_battery.py", "pc/bench.py", "tests/api_soak_test.py", "tests/package_api_audit_test.py", "pc/import_lora.py", "tests/host_tools_test.py", "tests/bench_observer_test.py"]
 
 
 def find_compiler(arg):
@@ -66,6 +66,7 @@ def run_one(compiler, test, sources, std, san):
     includes=["-I",str(ROOT/"tests/mock_orbis")] if test=="input_usb_test.c" else []
     if test=="api_server_test.c": includes += ["-I",str(ROOT/"tests")]
     libraries = (["-lws2_32"] if os.name == "nt" else ["-lpthread"]) if test == "api_server_test.c" else []
+    if os.name != "nt": libraries.append("-lm")
     for flags in (["-fsanitize=address,undefined"], []) if san else ([],):
         cmd = [*base, f"-std={std}", "-Wall", "-Wextra", "-g", "-I", str(ROOT / "chat"), *includes, *flags,
                str(ROOT / "tests" / test), *[str(ROOT / s) for s in sources], *libraries, "-o", str(exe)]

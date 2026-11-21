@@ -7,6 +7,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import api_soak
@@ -56,6 +57,19 @@ class SupervisorTests(unittest.TestCase):
         self.assertEqual(calls[1][1]["timeout"], 46)
         self.assertTrue(any("-DAPI_KEY_FILE=" in s and "api-soak-key-" in s for s in calls[0][0]))
         self.assertIn("api_soak_server_", calls[1][0][0])
+
+    def test_posix_math_linkage(self):
+        with patch.object(api_soak, "os", SimpleNamespace(name="posix", getpid=lambda: 12345)):
+            status, calls, report = self.invoke(receipt=self.good())
+        self.assertEqual(status,0)
+        self.assertIn("-lm",calls[0][0]); self.assertIn("-lpthread",calls[0][0])
+        commands=[]
+        def process(command,**kwargs):
+            commands.append(command)
+            return SimpleNamespace(returncode=0,stdout="",stderr="")
+        with patch.object(api_soak.host,"os",SimpleNamespace(name="posix")), patch.object(api_soak.host.subprocess,"run",side_effect=process):
+            self.assertTrue(api_soak.host.run_one("gcc","telemetry_test.c",["chat/telemetry.c","chat/api_proto.c"],"c99",False)[0])
+        self.assertIn("-lm",commands[0])
 
     def test_failures_invalidate_old_success(self):
         for failure in ("compile", "run", "timeout"):

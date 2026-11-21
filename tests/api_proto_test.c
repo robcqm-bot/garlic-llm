@@ -230,7 +230,31 @@ static void test_writers(void) {
     sb_free(&s);
 }
 
+
+static void test_audit_numbers_headers(void) {
+    JNode pool[128];
+    const char* bad[]={"01","1.","1e","1e+","+1","--1","1e999","[1,01]"};
+    for(unsigned i=0;i<sizeof(bad)/sizeof(bad[0]);i++) CHECK(json_parse(bad[i],strlen(bad[i]),pool,128)<0);
+    const char binary[]={'[','1',0,'9',']'};
+    CHECK(json_parse(binary,sizeof(binary),pool,128)<0);
+    const char* seeds[]={"0","4294967295","4294967296","5000000000","1e999","-1","0.5","\"bad\""};
+    for(int i=0;i<8;i++) {
+        char text[256]; ChatRequest req; const char* err=NULL;
+        snprintf(text,sizeof(text),"{\"messages\":[{\"role\":\"user\",\"content\":\"x\"}],\"seed\":%s}",seeds[i]);
+        int rc=api_chat_parse(text,strlen(text),pool,128,&req,&err);
+        CHECK((rc==0)==(i<2)); if(i<2) CHECK(req.has_seed && req.seed==(i ? 4294967295u : 0));
+    }
+    const char* headers[]={"X: a\rTransfer-Encoding: chunked","X: a\rContent-Length: 50","orphan","Bad\rName: x",": x"};
+    for(int i=0;i<5;i++) { char text[256]; HttpRequest req;
+        snprintf(text,sizeof(text),"GET / HTTP/1.1\r\n%s\r\n\r\n",headers[i]);
+        CHECK(api_http_parse(text,strlen(text),&req)<0);
+    }
+    HttpRequest req; const char* lf="GET / HTTP/1.1\nX: good\n\n";
+    CHECK(api_http_parse(lf,strlen(lf),&req)==1);
+}
+
 int main(void) {
+    test_audit_numbers_headers();
     test_http();
     test_hardening();
     test_json();

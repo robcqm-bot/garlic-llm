@@ -210,7 +210,8 @@ static void serve_chat(int fd, HttpRequest* req) {
     if (!job || !body) {
         free(job);
         free(body);
-        reply_json_error(fd, 500, "Internal Server Error", "Out of memory.", "server_error", NULL);
+        api_note_reject();
+        reply_oom(fd, 500, "Internal Server Error");
         return;
     }
     memcpy(body, req->body, req->body_len);
@@ -265,7 +266,12 @@ static void serve_lora(int fd, HttpRequest* req, int kind) {
             Sb n;
             sb_init(&n);
             json_str_sb(pool, json_get(pool, root, "name"), &n);
-            ok = !n.oom && n.n > 0 && n.n < (int)sizeof(name);
+            if (n.oom) {
+                sb_free(&n); free(pool); api_note_reject();
+                reply_oom(fd, 500, "Internal Server Error");
+                return;
+            }
+            ok = n.n > 0 && n.n < (int)sizeof(name);
             if (ok) {
                 memcpy(name, n.p, n.n);
                 name[n.n] = 0;
@@ -281,7 +287,8 @@ static void serve_lora(int fd, HttpRequest* req, int kind) {
     }
     ApiJob* job = calloc(1, sizeof(ApiJob));
     if (!job) {
-        reply_json_error(fd, 500, "Internal Server Error", "Out of memory.", "server_error", NULL);
+        api_note_reject();
+        reply_oom(fd, 500, "Internal Server Error");
         return;
     }
     job->fd = fd;
@@ -365,14 +372,14 @@ static void handle(int fd, const ApiPeer* peer, WorkerContext* context) {
         sb_init(&s);
         api_stats_json(&s);
         if (s.p && !s.oom) reply(fd, 200, "OK", "application/json", s.p, s.n);
-        else reply_json_error(fd, 500, "Internal Server Error", "Out of memory.", "server_error", NULL);
+        else { api_note_reject(); reply_oom(fd, 500, "Internal Server Error"); }
         sb_free(&s);
     } else if (!strcmp(req.method, "GET") && !strcmp(req.path, "/v1/lora")) {
         Sb s;
         sb_init(&s);
         api_lora_json(&s);
         if (s.p && !s.oom) reply(fd, 200, "OK", "application/json", s.p, s.n);
-        else reply_json_error(fd, 500, "Internal Server Error", "Out of memory.", "server_error", NULL);
+        else { api_note_reject(); reply_oom(fd, 500, "Internal Server Error"); }
         sb_free(&s);
     } else if (!strcmp(req.method, "POST") && !strcmp(req.path, "/v1/lora/activate")) {
         serve_lora(fd, &req, 1);

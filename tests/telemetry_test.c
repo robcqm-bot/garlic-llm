@@ -1,5 +1,6 @@
 // Host tests for chat/telemetry.c (the benchmark and observability registry, P0-01).
 // Build and run: gcc -std=c99 -Wall -Wextra -g -fsanitize=address,undefined -I chat tests/telemetry_test.c chat/telemetry.c chat/api_proto.c -o build/telemetry_test && build/telemetry_test
+#include <float.h>
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
@@ -191,7 +192,19 @@ static void test_prefill_headroom(void) {
     sb_free(&s);
 }
 
+
+static double bad_clock(void) { return INFINITY; }
+static void test_nonfinite(void) {
+    Telemetry t; telemetry_init(&t);
+    telemetry_record(&t,"bad",NAN); telemetry_record(&t,"bad",INFINITY); CHECK(t.n==0);
+    telemetry_record(&t,"huge",DBL_MAX); telemetry_record(&t,"huge",DBL_MAX);
+    CHECK(t.m[0].seen==1 && isfinite(t.m[0].sum));
+    telemetry_set_clock(&t,bad_clock);
+    Sb s; sb_init(&s); telemetry_json(&t,&s); JNode nodes[128];
+    CHECK(json_parse(s.p,s.n,nodes,128)>=0); CHECK(strstr(s.p,"\"ts\":null")!=NULL); sb_free(&s);
+}
 int main(void) {
+    test_nonfinite();
     test_counters();
     test_samples_and_percentiles();
     test_ring_window();

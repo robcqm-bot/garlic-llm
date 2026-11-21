@@ -454,6 +454,17 @@ static void test_errors(void) {
     CHECK(pos == 0);
 }
 
+
+static void test_error_reply_disconnect(void) {
+    const uint32_t sc[]={'A'+1,'B'+1};
+    for(int stage=0;stage<2;stage++) {
+        fail_engine_at=2; sends_left=0; response_oom=stage ? 3 : 0;
+        run_job("{\"messages\":[{\"role\":\"user\",\"content\":\"x\"}]}",sc,2);
+        fail_engine_at=-1; sends_left=-1; response_oom=0;
+        CHECK(strstr(logged_stats,"\"api_finish_disconnected\":{\"count\":1}")!=NULL);
+        CHECK(strstr(logged_stats,"\"api_client_disconnected\":{\"count\":1}")!=NULL);
+    }
+}
 static void test_stream_error(void) {
     static const uint32_t sc[] = {'A' + 1, 'B' + 1};
     fail_engine_at = 2;   // the second step (after the first token) fails
@@ -931,6 +942,7 @@ int main(void) {
         test_stream();
         test_errors();
         test_stream_error();
+        test_error_reply_disconnect();
         test_client_gone();
         test_disconnect_boundaries();
         test_prefill_timing();

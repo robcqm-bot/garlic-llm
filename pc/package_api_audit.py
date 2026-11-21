@@ -25,7 +25,7 @@ FILES = [
     "tests/tokenizer_test.c", "tests/lora_files_test.c",
     "tests/api_memory_test.c", "tests/telemetry_test.c", "tests/api_soak.py",
     "tests/api_soak_test.py", "tests/run.py", "docs/API-TRANSPORT.md",
-    "docs/design/api-bug-hunt-spec.md",
+    "docs/design/api-bug-hunt-spec.md", "docs/AUDIT-HARDENING-1.45.md",
 ]
 SUITES = {"api_server_test.c", "api_proto_test.c", "api_transport_test.c",
           "api_run_test.c", "api_memory_test.c", "telemetry_test.c", "api_message_oom_test.c",
@@ -107,7 +107,8 @@ def runner(text):
     marker = '    for flags in (["-fsanitize=address,undefined"], []) if san else ([],):'
     if result.count(marker) != 1:
         raise ValueError("compiler flags structure changed; review export")
-    result = result.replace(marker, '    if os.name != "nt": libraries.append("-lm")\n' + marker)
+    if result.count('    if os.name != "nt": libraries.append("-lm")') != 1:
+        raise ValueError("POSIX math linkage missing; review export runner")
     compile(result, "tests/run.py", "exec")
     return result
 
@@ -147,6 +148,8 @@ print(str(len(seen)) + " exported files verified")
 README = """# Paquete de auditoría offline de Garlic API
 
 Empieza por `docs/design/api-bug-hunt-spec.md` y después `docs/API-TRANSPORT.md`.
+`docs/AUDIT-HARDENING-1.45.md` registra las correcciones del repositorio completo;
+este archivo sigue siendo un subconjunto API, no exporta todos los tools de host.
 Este paquete no es un checkout completo ni permite compilar/desplegar la app PS4.
 Snapshot de producto: @BUILD_VERSION@; @BUILD_TITLE@, variante predeterminada sin `--4b`.
 La versión se lee estáticamente de `build_chat.py` sin importar ni ejecutar el build.

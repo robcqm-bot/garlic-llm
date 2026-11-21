@@ -252,7 +252,13 @@ static void test_audit_line(void) {
     sb_free(&s);
 }
 
+
+static void test_all_field_stars(void) {
+    const char* bad[]={"deny *admin* egress-wan *\nallow * egress-wan *\n", "deny * tool:*shell* *\nallow * tool:* *\n", "deny * tool:** *\n"};
+    for(int i=0;i<3;i++) { Fw fw; memset(&fw,0,sizeof(fw)); CHECK(fw_load(&fw,bad[i],strlen(bad[i]))<0); CHECK(!fw.loaded); FwDecision d=fw_check(&fw,"superadmin","egress-wan","host"); CHECK(!d.allow); }
+}
 int main(void) {
+    test_all_field_stars();
     test_load();
     test_decisions();
     test_redact();
