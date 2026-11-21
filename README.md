@@ -180,6 +180,15 @@ python tests/run.py
 python pc/bench.py --base-url http://192.168.1.5:8080 --runs 5 --out report.json
 ```
 
+Report version 3 includes `health_before` and `health_after` for each run, including
+failed requests. Each snapshot records the Unix observation start time, `status`,
+`api_job_state`, and an optional diagnostic `error`. Older `/health` responses
+without a queue state remain valid (`api_job_state: null`); unavailable or invalid
+responses are recorded without stopping generation. Health reads use a socket
+timeout of at most 2 seconds (or the shorter request timeout) outside the timed
+generation and stats window. They do not reserve the model, trigger retries, or
+measure UI activity; `idle` is not a readiness guarantee.
+
 ## Troubleshooting
 
 - **"Couldn't start".** A model file is missing or incomplete. Install the package again. With a build from source, check the files in `/data` against the table above.

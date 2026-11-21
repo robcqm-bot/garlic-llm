@@ -92,6 +92,16 @@ reservation. Local UI generation is outside this queue, so neither HTTP 200 nor
 state cycle and retains `running` across off/on while the old job owns its socket.
 This distinction should also be preserved by future client availability checks.
 
+Benchmark report v3 records `health_before`/`health_after` on every run, including
+request failures. These observations happen outside the generation timer and
+stats window. Legacy responses retain an unknown queue state (`null`); missing,
+invalid or timed-out health responses carry a diagnostic without replacing the
+generation result. No queue observation authorizes or retries model work.
+The health timeout limits socket operations, not total elapsed time against a
+peer that keeps delivering bytes. Loopback cases in `pc/bench.py --selftest`
+cover compatibility, diagnostics, persistence and exactly one POST per run;
+the selftest is registered in `tests/run.py`.
+
 `tests/api_transport_test.c` checks deadline expiry despite goteo/partial
 progress, incomplete bodies, exact buffer boundaries, strict header limit,
 send expiry, cancellation, saturation, slot tickets, stale-owner rejection and

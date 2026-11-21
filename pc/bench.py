@@ -25,6 +25,7 @@ import sys
 import tempfile
 import threading
 import time
+import urllib.error
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from unittest.mock import patch
@@ -57,6 +58,29 @@ def read_stats(base_url, key=None):
         return http_json(base_url, "/v1/stats", key)
     except Exception:
         return None
+
+
+def read_health(base_url, key=None, timeout=2):
+    """Optional observation, never admission control or model readiness evidence."""
+    snapshot = dict(observed_at=time.time(), status=None, api_job_state=None, error=None)
+    try:
+        body = http_json(base_url, "/health", key, timeout=timeout)
+        if not isinstance(body, dict) or body.get("status") != "ok":
+            snapshot["error"] = "invalid_health_response"
+        else:
+            snapshot["status"] = "ok"
+            if "api_job_state" in body:
+                state = body["api_job_state"]
+                if state in ("idle", "queued", "running"):
+                    snapshot["api_job_state"] = state
+                else:
+                    snapshot["error"] = "invalid_api_job_state"
+    except urllib.error.HTTPError as e:
+        snapshot["error"] = f"http_{e.code}"
+    except Exception as e:
+        # avoid recording response bodies, keys or URLs from arbitrary exceptions.
+        snapshot["error"] = type(e).__name__
+    return snapshot
 
 
 def stats_counter(stats, name, missing_zero=False):
@@ -205,7 +229,8 @@ def bench(base_url, runs, names, key=None, out=None, label=None, request_timeout
     report = dict(meta=dict(base_url=base_url, started=time.strftime("%Y-%m-%d %H:%M:%S"), model=None,
                             stats_endpoint=None, evidence="Medido (cliente)", label=label,
                             latency_granularity="SSE text event at client; server token-ID gaps in stats_after",
-                            report_version=2, requested_runs=runs, request_timeout=request_timeout,
+                            report_version=3, requested_runs=runs, request_timeout=request_timeout,
+                            health_timeout_seconds=min(2, request_timeout),
                             max_consecutive_errors=max_errors, complete=False), scenarios={})
     save_report(report, out)   # invalidate an older completed report even if the first network call is interrupted
     stats = read_stats(base_url, key)
@@ -223,11 +248,14 @@ def bench(base_url, runs, names, key=None, out=None, label=None, request_timeout
         runs_r = []
         report["scenarios"][name] = dict(configuration=sc, runs=runs_r, summary=summarize(runs_r))
         for _ in range(runs):
+            health_before = read_health(base_url, key, timeout=report["meta"]["health_timeout_seconds"])
             try:
                 runs_r.append(run_once(base_url, name, sc, key, request_timeout))
             except Exception as e:   # (a refused or broken request is a row, not the end of the benchmark:
                                      #  the runs before it stay in the report)
                 runs_r.append(dict(scenario=name, error=f"{type(e).__name__}: {e}"))
+            runs_r[-1]["health_before"] = health_before
+            runs_r[-1]["health_after"] = read_health(base_url, key, timeout=report["meta"]["health_timeout_seconds"])
             consecutive_errors = consecutive_errors + 1 if runs_r[-1]["error"] else 0
             report["scenarios"][name]["summary"] = summarize(runs_r)
             if consecutive_errors >= max_errors:
@@ -258,7 +286,14 @@ class Stub(BaseHTTPRequestHandler):
         pass
 
     def do_GET(self):
-        if self.path == "/v1/stats":
+        if self.path == "/health":
+            body = b'{"status":"ok","api_job_state":"idle"}'
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+        elif self.path == "/v1/stats":
             body = json.dumps(dict(ts=0.0, metrics={
                 "api_completion_tokens": {"count": Stub.tokens_served},
                 "api_prompt_tokens": {"count": Stub.prompts_served}})).encode()
@@ -321,6 +356,67 @@ Stub.tokens_served = 0
 Stub.prompts_served = 0
 
 
+def health_selftest():
+    class HealthVariants(Stub):
+        def do_GET(self):
+            if self.path != "/health":
+                return super().do_GET()
+            self.server.health_calls += 1
+            self.server.keys.append(self.headers.get("Authorization"))
+            code, body = self.server.health_response
+            if body is None:
+                state = "queued" if self.server.health_calls % 2 else "running"
+                body = json.dumps(dict(status="ok", api_job_state=state)).encode()
+            self.send_response(code)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def do_POST(self):
+            self.server.posts += 1
+            return super().do_POST()
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), HealthVariants)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    url = f"http://127.0.0.1:{server.server_address[1]}"
+    ok = True
+    cases = [(200, None, "ok", None),
+             (200, b'{"status":"ok"}', "ok", None),
+             (404, b'{}', None, "http_404"),
+             (503, b'{}', None, "http_503"),
+             (200, b'broken', None, "JSONDecodeError"),
+             (200, b'[]', None, "invalid_health_response"),
+             (200, b'{"status":"bad"}', None, "invalid_health_response"),
+             (200, b'{"status":"ok","api_job_state":"future"}', "ok", "invalid_api_job_state")]
+    try:
+        with tempfile.TemporaryDirectory(prefix="garlic_health_") as directory:
+            path = os.path.join(directory, "report.json")
+            for code, body, status, error in cases:
+                server.health_response = (code, body)
+                server.health_calls, server.posts, server.keys = 0, 0, []
+                report = bench(url, 1, ["short"], key="health-test", out=path, request_timeout=0.5)
+                with open(path, encoding="utf-8") as f:
+                    ok &= json.load(f) == report
+                row = report["scenarios"]["short"]["runs"][0]
+                ok &= report["meta"]["complete"] and row["error"] is None
+                ok &= server.posts == 1 and server.health_calls == 2
+                ok &= server.keys == ["Bearer health-test"] * 2
+                for phase, state in (("health_before", "queued"), ("health_after", "running")):
+                    snap = row[phase]
+                    ok &= snap["status"] == status and snap["error"] == error
+                    ok &= snap["api_job_state"] == (state if body is None else None)
+                ok &= row["health_before"]["observed_at"] <= row["health_after"]["observed_at"]
+    finally:
+        server.shutdown()
+        server.server_close()
+    # bound health I/O independently of the stream timeout and do not leak exception text.
+    with patch("urllib.request.urlopen", side_effect=TimeoutError("private-key")) as opened:
+        snap = read_health("http://selftest.invalid", "private-key", timeout=0.03)
+        ok &= snap["error"] == "TimeoutError" and snap["status"] is None
+        ok &= opened.call_args.kwargs["timeout"] == 0.03 and "private-key" not in json.dumps(snap)
+    return ok
+
+
 def selftest():
     zero_counter_ok = (stats_counter({"metrics": {}}, "api_completion_tokens", missing_zero=True) == 0
                        and stats_counter({"metrics": {}}, "api_completion_tokens") is None
@@ -349,6 +445,11 @@ def selftest():
     reps = [r["tokens"] for r in report["scenarios"]["repetitive"]["runs"]]
     ok &= shorts == [64, 64] and reps == [192, 192]
     ok &= report["meta"]["stats_endpoint"] is True
+    ok &= report["meta"]["report_version"] == 3
+    ok &= all(r[phase]["api_job_state"] == "idle" and r[phase]["error"] is None
+              and r[phase]["observed_at"] > 0
+              for rs in report["scenarios"].values() for r in rs["runs"]
+              for phase in ("health_before", "health_after"))
     ok &= all(r["request_id"] == "c" for rs in report["scenarios"].values() for r in rs["runs"])
     ok &= all(r["inter_event_p50"] is not None for rs in report["scenarios"].values() for r in rs["runs"])
     ok &= all(len(r["event_offsets_seconds"]) == r["tokens"] and r["event_offsets_seconds"][0] == 0
@@ -372,6 +473,9 @@ def selftest():
                 saved = json.load(f)
             ok &= saved == partial and not partial["meta"]["complete"]
             ok &= partial["scenarios"]["short"]["summary"] == {"runs": 2, "errors": 2}
+            ok &= all(r[phase]["api_job_state"] == "idle"
+                      for r in partial["scenarios"]["short"]["runs"]
+                      for phase in ("health_before", "health_after"))
             ok &= "code" not in partial["scenarios"] and not os.path.exists(path + ".tmp")
     finally:
         unavailable.shutdown()
@@ -425,6 +529,7 @@ def selftest():
             ok = False
         except ValueError:
             pass
+    ok &= health_selftest()
     print("SELFTEST", "PASS" if ok else "FAIL")
     return 0 if ok else 1
 
