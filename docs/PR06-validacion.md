@@ -76,6 +76,9 @@ total del request, aunque no tenga una observación causal completada.
 
 ## Gates pendientes
 
+La base matemática local puede comprobarse con el [oráculo offline](bench/sampling-oracle.md).
+Su resultado no cierra el Gate de distribución GPU ni sustituye el protocolo estadístico.
+
 - Mejora mediana >=5% en dos cargas; sin regresión >5% de p95 según backlog.
   Comparar también adaptativo contra fijo y decode normal en toda la matriz.
 - K siempre acotado; permanencia, reversión y fallback visibles en métricas.
