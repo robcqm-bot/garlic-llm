@@ -37,6 +37,8 @@ enum { API_READ_INVALID=-1, API_READ_CANCELLED=-2, API_READ_TIMEOUT=-3, API_READ
 int api_transport_read(const ApiIo* io, int fd, uint64_t deadline_us, size_t max_bytes,
                        char** buffer, size_t* length, HttpRequest* request);
 int api_transport_send(const ApiIo* io, int fd, const char* data, size_t size, uint64_t deadline_us);
+// SSE fragments share one absolute deadline; framing never allocates.
+int api_transport_sse(const ApiIo* io, int fd, const char* json, size_t size, uint64_t deadline_us);
 uint64_t api_deadline(uint64_t start_us, uint64_t budget_us);
 // libSceNet may return -1 + BSD errno or an encoded SCE status. Never use stale errno for the latter.
 int api_socket_retryable(int result, int net_errno);

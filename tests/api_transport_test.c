@@ -83,6 +83,13 @@ static void transport(void) {
     CHECK(api_transport_send(&io,5,"abc",3,3000)==-1 && f.now==3000);
     f=(Fake){0}; f.chunk=2;
     CHECK(api_transport_send(&io,5,"abcde",5,3000)==0 && f.sent==5);
+    f=(Fake){0}; f.delay=1000;
+    CHECK(api_transport_sse(&io,5,"{}",2,2000)==-1);
+    CHECK(f.now==2000 && f.sent==8); // no renewed budget for the JSON or delimiter
+    f=(Fake){0}; f.delay=500;
+    CHECK(api_transport_sse(&io,5,"{}",2,2000)==0 && f.sent==10 && f.now==1500);
+    f=(Fake){0}; f.again=1;
+    CHECK(api_transport_sse(&io,5,"{}",2,3000)==-1 && f.now==3000 && !f.sent);
     CHECK(api_deadline(UINT64_MAX-1,10)==UINT64_MAX);
     CHECK(api_deadline(123,456)==579);
 }

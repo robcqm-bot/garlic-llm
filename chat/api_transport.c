@@ -97,3 +97,9 @@ int api_transport_send(const ApiIo* io, int fd, const char* data, size_t size, u
     }
     return 0;
 }
+
+int api_transport_sse(const ApiIo* io, int fd, const char* json, size_t size, uint64_t deadline_us) {
+    if (api_transport_send(io,fd,"data: ",6,deadline_us) ||
+        api_transport_send(io,fd,json,size,deadline_us)) return -1;
+    return api_transport_send(io,fd,"\n\n",2,deadline_us);
+}

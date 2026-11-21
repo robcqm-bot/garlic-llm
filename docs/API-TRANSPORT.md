@@ -164,9 +164,23 @@ HTTP 500 JSON error with code `out_of_memory`, built from static bytes and a
 stack header without another Sb allocation or synchronous logging on that path.
 Completion construction failure counts as `api_finish_error`; only transport
 failure while sending the fallback counts as disconnected. Normal cleanup still
-runs and the next request can succeed. These changes do not yet cover response
-text accumulation or SSE event builders. Host injections cover partial and null
+runs and the next request can succeed. Host injections cover partial and null
 buffers, valid framing/JSON, cleanup, metrics and a disconnected fallback send.
+
+Since 1.42, text/UTF-8-pending buffer failures also stop generation before more
+tokens are emitted or engine steps are scheduled. SSE role, text, finish and
+engine-error events must have complete JSON before a prefix is sent. The event
+sender distinguishes local construction OOM from transport failure; it frames
+the existing JSON with three writes sharing one absolute 20-second deadline,
+without a second heap buffer. Progress between fragments never renews the budget.
+Once SSE headers are sent, local OOM is one static error event with code
+`out_of_memory`, never another HTTP response or `[DONE]`. The static error needs
+no serializer/frame allocation; if sending it fails, the result is disconnected.
+Whole replies use the static HTTP500 fallback. Token counts remain production
+counts, not guaranteed delivery counts; cleanup still runs before api_done.
+Host cases include partial/null event buffers, accumulation on a split UTF-8
+code point, stop before another model step, final-error send failure and a good
+Unicode stream after recovery. This does not simulate physical GPU/heap exhaustion.
 
 `python tests/api_soak.py --seconds 300 --report build/api-soak/report.json`
 builds a separate host executable and runs a bounded loopback-only soak. Three

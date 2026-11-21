@@ -93,6 +93,10 @@ int api_send(int fd, const char* p, size_t n) {
     wire[wire_n] = 0;
     return 0;
 }
+int api_send_sse(int fd,const char* json,size_t n) {
+    if(api_send(fd,"data: ",6) || api_send(fd,json,n)) return -1;
+    return api_send(fd,"\n\n",2);
+}
 const char* api_model(void) { return "Qwen3.5-9B"; }
 static char logged_stats[1 << 16];
 static char logged_policy[1 << 16];
@@ -215,6 +219,7 @@ static int spec_policy_trace(SpecTrace* out) { *out = policy_mock; return trace_
 // Inject a partial, already allocated buffer: p!=NULL does not imply success.
 static int response_oom;
 static int oom_injected;
+static int token_appends;
 static void partial_oom(Sb* s) { oom_injected++; s->oom=1; if(s->p) { s->n=1; s->p[1]=0; } }
 static void completion_oom(Sb* out,const char* id,const char* model,long long created,const char* text,size_t n,
                            const char* finish,int prompt,int completion) {
@@ -224,7 +229,24 @@ static void completion_oom(Sb* out,const char* id,const char* model,long long cr
 }
 static void error_oom(Sb* out,const char* message,const char* type,const char* code) {
     api_json_error(out,message,type,code);
-    if(response_oom==3) partial_oom(out);
+    if(response_oom==3 || response_oom==10) partial_oom(out);
+    if(response_oom==17) { sb_free(out); out->oom=1; oom_injected++; }
+}
+static void chunk_oom(Sb* out,const char* id,const char* model,long long created,const char* role,
+                      const char* text,size_t n,const char* finish) {
+    api_json_chunk(out,id,model,created,role,text,n,finish);
+    if((role && response_oom==7) || (n && response_oom==8) || (finish && response_oom==9)) partial_oom(out);
+    if((role && response_oom==15) || (n && response_oom==14) || (finish && response_oom==16)) {
+        sb_free(out); out->oom=1; oom_injected++;
+    }
+}
+static void text_oom(Sb* out,const char* bytes,size_t n) {
+    sb_add(out,bytes,n); token_appends++;
+    if((response_oom==11 && token_appends==1) || (response_oom==12 && token_appends==2) ||
+       (response_oom==13 && token_appends==4)) partial_oom(out);
+    if((response_oom==18 && token_appends==1) || (response_oom==19 && token_appends==2)) {
+        sb_free(out); out->oom=1; oom_injected++;
+    }
 }
 static void header_oom(Sb* out,const char* text) {
     sb_str(out,text);
@@ -236,10 +258,14 @@ static void header_oom(Sb* out,const char* text) {
 }
 #define api_json_completion completion_oom
 #define api_json_error error_oom
+#define api_json_chunk chunk_oom
+#define sb_add text_oom
 #define sb_str header_oom
 #include "api_run.inc"
 #undef api_json_completion
 #undef api_json_error
+#undef api_json_chunk
+#undef sb_add
 #undef sb_str
 
 // ---- test helpers --------------------------------------------------------------------------------------------------
@@ -263,6 +289,7 @@ static void run_job(const char* body, const uint32_t* sc, int sc_len) {
     script_len = sc_len;
     script_k = 0;
     engine_calls = 0;
+    token_appends = 0;
     disconnect_seen = 0;
     fed = 0;
     telemetry_init(&api_tel);   // (a fresh registry per job, so its counters assert exactly)
@@ -427,7 +454,7 @@ static void test_client_gone(void) {
     static const uint32_t sc[] = {'A' + 1, 'B' + 1, 'C' + 1};
     memset(wire, 0, sizeof(wire));
     wire_n = 0;
-    sends_left = 2;
+    sends_left = 4; // header plus role prefix/JSON/delimiter
     script = sc;
     script_len = 3;
     script_k = 0;
@@ -472,7 +499,7 @@ static void test_disconnect_boundaries(void) {
     }
     // send failures also classify whole replies and the SSE completion tail as disconnected.
     for(int stream=0;stream<=1;stream++) {
-        sends_left=stream ? 3 : 0; // SSE header, role and first text succeed, final event fails
+        sends_left=stream ? 7 : 0; // header + role and text (three writes each); final event fails
         char body[180];
         snprintf(body,sizeof(body),"{\"messages\":[{\"role\":\"user\",\"content\":\"x\"}],\"max_tokens\":1,\"stream\":%s}",
                  stream ? "true" : "false");
@@ -735,6 +762,55 @@ static void test_response_oom(void) {
     CHECK(strstr(wire,"HTTP/1.1 200 OK")!=NULL && strstr(wire,"out_of_memory")==NULL);
 }
 
+static void test_buffer_sse_oom(void) {
+    static const uint32_t sc[]={500,501,'A'+1,'B'+1};
+    for(int stage=7;stage<=19;stage++) {
+        response_oom=stage; oom_injected=0;
+        fail_engine_at=(stage==10 || stage==17) ? 2 : -1;
+        run_job("{\"messages\":[{\"role\":\"user\",\"content\":\"x\"}],\"stream\":true}",sc,4);
+        response_oom=0; fail_engine_at=-1;
+        CHECK(oom_injected>0);
+        CHECK(strstr(wire,"HTTP/1.1 200 OK")!=NULL);
+        CHECK(strstr(wire,"HTTP/1.1 500")==NULL && strstr(wire,"[DONE]")==NULL);
+        CHECK(strstr(wire,"out_of_memory")!=NULL);
+        int errors=0, events=0;
+        const char* p=body_of(wire);
+        while((p=strstr(p,"data: "))!=NULL) {
+            p+=6; const char* end=strchr(p,'\n'); CHECK(end!=NULL); if(!end) break;
+            JNode nodes[128]; int root=json_parse(p,(size_t)(end-p),nodes,128);
+            CHECK(root>=0); if(root>=0 && json_get(nodes,root,"error")>=0) errors++;
+            events++; p=end+1;
+        }
+        CHECK(errors==1 && events>0);
+        CHECK(strstr(logged_stats,"\"api_finish_error\":{\"count\":1}")!=NULL);
+        CHECK(strstr(logged_stats,"api_client_disconnected")==NULL);
+        CHECK(pos==0 && eng.lora==NULL && lora_reg.gen==NULL);
+        if(stage!=9 && stage!=16) CHECK(engine_calls<=2);
+    }
+    const int stages[]={11,12,13,18,19};
+    for(unsigned i=0;i<sizeof(stages)/sizeof(stages[0]);i++) {
+        response_oom=stages[i]; oom_injected=0;
+        run_job("{\"messages\":[{\"role\":\"user\",\"content\":\"x\"}]}",sc,4);
+        response_oom=0;
+        CHECK(oom_injected>0 && strstr(wire,"HTTP/1.1 500 Internal Server Error")!=NULL);
+        CHECK(strstr(wire,"out_of_memory")!=NULL);
+        JNode nodes[64]; CHECK(json_parse(body_of(wire),strlen(body_of(wire)),nodes,64)>=0);
+        CHECK(strstr(logged_stats,"\"api_finish_error\":{\"count\":1}")!=NULL);
+        CHECK(pos==0 && eng.lora==NULL && lora_reg.gen==NULL);
+    }
+    // Local OOM is only a disconnect if sending the static error actually fails.
+    response_oom=7; sends_left=1; // the SSE header succeeds, the OOM event fails
+    run_job("{\"messages\":[{\"role\":\"user\",\"content\":\"x\"}],\"stream\":true}",sc,4);
+    response_oom=0; sends_left=-1;
+    CHECK(engine_calls==1 && strstr(wire,"[DONE]")==NULL);
+    CHECK(strstr(logged_stats,"\"api_finish_disconnected\":{\"count\":1}")!=NULL);
+    CHECK(pos==0 && eng.lora==NULL && lora_reg.gen==NULL);
+    // The next stream is intact, including a UTF-8 code point split over two tokens.
+    run_job("{\"messages\":[{\"role\":\"user\",\"content\":\"x\"}],\"stream\":true}",sc,4);
+    CHECK(strstr(wire,"\xc3\xa9")!=NULL && strstr(wire,"[DONE]")!=NULL);
+    CHECK(strstr(wire,"out_of_memory")==NULL);
+}
+
 int main(void) {
     test_utf8();
     for (spec_on = 0; spec_on <= 1; spec_on++) {
@@ -747,6 +823,7 @@ int main(void) {
         test_disconnect_boundaries();
         test_prefill_timing();
         test_response_oom();
+        test_buffer_sse_oom();
         test_spec();
         test_stop();
         if (spec_on) test_spec_windows();

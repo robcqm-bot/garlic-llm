@@ -33,16 +33,12 @@ static size_t api_utf8_whole(const uint8_t* p, size_t n) {
     return n;
 }
 
-// one server-sent event; -1 if the client went away
-static int api_send_event(int fd, const char* json) {
-    Sb s;
-    sb_init(&s);
-    sb_str(&s, "data: ");
-    sb_str(&s, json);
-    sb_str(&s, "\n\n");
-    int r = s.p && !s.oom ? api_send(fd, s.p, s.n) : -1;
-    sb_free(&s);
-    return r;
+enum { API_EVENT_OOM = -2 };
+// Validate the whole JSON before writing a prefix. Framing itself needs no heap.
+// -2: local construction failure; -1: transport failure; 0: complete event.
+static int api_send_event(int fd, const Sb* json) {
+    if (json->oom || !json->p) return API_EVENT_OOM;
+    return api_send_sse(fd, json->p, json->n);
 }
 
 // Builds the prompt: each message as <|im_start|>role\ncontent<|im_end|>\n, then the assistant's turn with the empty
@@ -81,15 +77,21 @@ static int api_prompt(const JNode* pool, const ChatRequest* cr) {
     return n;
 }
 
+#define API_OOM_JSON "{\"error\":{\"message\":\"Out of memory.\",\"type\":\"server_error\",\"code\":\"out_of_memory\"}}"
 // Construction failure must not need another allocation or send partial JSON.
 static int api_oom_error(int fd) {
-    static const char body[] = "{\"error\":{\"message\":\"Out of memory.\",\"type\":\"server_error\",\"code\":\"out_of_memory\"}}";
+    static const char body[] = API_OOM_JSON;
     char head[256];
     int n = snprintf(head, sizeof(head), "HTTP/1.1 500 Internal Server Error\r\nContent-Type: application/json\r\n"
                      "Content-Length: %zu\r\nAccess-Control-Allow-Origin: *\r\nConnection: close\r\n\r\n", sizeof(body)-1);
     if (api_send(fd, head, (size_t)n)) return -1;
     return api_send(fd, body, sizeof(body)-1);
 }
+static int api_oom_event(int fd) {
+    static const char event[] = "data: " API_OOM_JSON "\n\n";
+    return api_send(fd, event, sizeof(event)-1);
+}
+#undef API_OOM_JSON
 
 static void api_error(int fd, const char* status_line, const char* message, const char* type, const char* code) {
     Sb s;
@@ -215,7 +217,7 @@ static void api_job(ApiJob* job) {
     pos = n;
     say("api: prefill next_token=%u, bench_mode=%d", next_token, (int)bench_config.mode);
 
-    int fd = job->fd, streamed = 0, error = 0;
+    int fd = job->fd, streamed = 0, error = 0, oom = 0;
     if (cr.stream) {
         const char* h = "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nCache-Control: no-cache\r\n"
                         "Access-Control-Allow-Origin: *\r\nConnection: close\r\n\r\n";
@@ -224,7 +226,11 @@ static void api_job(ApiJob* job) {
         Sb first;
         sb_init(&first);
         api_json_chunk(&first, id, model, created, "assistant", "", 0, NULL);
-        if (!client_gone && first.p && api_send_event(fd, first.p)) client_gone = 1;
+        if (!client_gone) {
+            int rc = api_send_event(fd, &first);
+            if (rc == API_EVENT_OOM) oom = 1;
+            else if (rc) client_gone = 1;
+        }
         sb_free(&first);
     }
 
@@ -242,7 +248,7 @@ static void api_job(ApiJob* job) {
     double previous_token_at = 0;
     api_chat_reply();
     while (produced < cr.max_tokens) {
-        if (client_gone || (client_gone = api_client_gone(fd))) break;
+        if (oom || client_gone || (client_gone = api_client_gone(fd))) break;
         uint32_t t = q[iq++];
         if (t == IM_END || t == eng.eos2 || t == eng.eos) {
             finish = "stop";
@@ -257,6 +263,7 @@ static void api_job(ApiJob* job) {
         if (nb > 0) {
             sb_add(&text, (const char*)bytes, nb);
             sb_add(&pend, (const char*)bytes, nb);
+            if (text.oom || pend.oom) { oom = 1; break; }
         }
         if (streamed && pend.n) {
             size_t whole = api_utf8_whole((const uint8_t*)pend.p, pend.n);
@@ -264,8 +271,11 @@ static void api_job(ApiJob* job) {
                 Sb ev;
                 sb_init(&ev);
                 api_json_chunk(&ev, id, model, created, NULL, pend.p, whole, NULL);
-                if (ev.p && api_send_event(fd, ev.p)) client_gone = 1;
+                int rc = api_send_event(fd, &ev);
+                if (rc == API_EVENT_OOM) oom = 1;
+                else if (rc) client_gone = 1;
                 sb_free(&ev);
+                if (oom || client_gone) break;
                 memmove(pend.p, pend.p + whole, pend.n - whole);
                 pend.n -= whole;
                 pend.p[pend.n] = 0;
@@ -302,7 +312,8 @@ static void api_job(ApiJob* job) {
     if (!client_gone) client_gone = api_client_gone(fd);
     double dt = now() - t0;
     say("api: %d tokens in %.1f s (%.1f tokens/s), %s", produced, dt, dt > 0 ? produced / dt : 0.0,
-        client_gone ? "client disconnected" : error ? "engine error" : stopped ? "stopped on the console" : finish);
+        client_gone ? "client disconnected" : oom ? "out of memory" : error ? "engine error"
+                                                             : stopped ? "stopped on the console" : finish);
     telemetry_add(&api_tel, "api_prompt_tokens", (uint64_t)n);
     telemetry_add(&api_tel, "api_completion_tokens", (uint64_t)produced);
     telemetry_add(&api_tel, "api_spec_kept", (uint64_t)kept);   // (draft tokens the model read; a reply cut short
@@ -312,21 +323,24 @@ static void api_job(ApiJob* job) {
         telemetry_record(&api_tel, "api_decode_seconds", dt);
     }
     if (streamed) {
-        if (!client_gone && !error) {
-            Sb last;
-            sb_init(&last);
-            api_json_chunk(&last, id, model, created, NULL, "", 0, finish);
-            if (last.p && api_send_event(fd, last.p)) client_gone = 1;
-            sb_free(&last);
-            if (!client_gone && api_send(fd, "data: [DONE]\n\n", 14)) client_gone = 1;
+        if (!client_gone) {
+            if (!oom) {
+                Sb last;
+                sb_init(&last);
+                if (error) api_json_error(&last, eng.error, "server_error", NULL);
+                else api_json_chunk(&last, id, model, created, NULL, "", 0, finish);
+                int rc = api_send_event(fd, &last);
+                if (rc == API_EVENT_OOM) oom = 1;
+                else if (rc) client_gone = 1;
+                sb_free(&last);
+            }
+            // Once SSE headers are out, failure is one error event, never HTTP 500.
+            if (!client_gone && oom) {
+                if (api_oom_event(fd)) client_gone = 1;
+            } else if (!client_gone && !error && api_send(fd, "data: [DONE]\n\n", 14)) client_gone = 1;
         }
-        if (error && !client_gone) {   // the headers are out: the error goes in the stream
-            Sb e;
-            sb_init(&e);
-            api_json_error(&e, eng.error, "server_error", NULL);
-            if (e.p && api_send_event(fd, e.p)) client_gone = 1;
-            sb_free(&e);
-        }
+    } else if (!client_gone && oom) {
+        if (api_oom_error(fd)) client_gone = 1;
     } else if (!client_gone && error) {
         api_error(fd, "HTTP/1.1 500 Internal Server Error", eng.error, "server_error", NULL);
     } else if (!client_gone) {
@@ -346,7 +360,7 @@ static void api_job(ApiJob* job) {
         sb_free(&body);
         sb_free(&head);
     }
-    telemetry_add(&api_tel, client_gone ? "api_finish_disconnected" : error ? "api_finish_error"
+    telemetry_add(&api_tel, client_gone ? "api_finish_disconnected" : (error || oom) ? "api_finish_error"
                            : stopped ? "api_finish_stopped" : finish[0] == 's' ? "api_finish_stop"
                                                                                  : "api_finish_length", 1);
     sb_free(&text);

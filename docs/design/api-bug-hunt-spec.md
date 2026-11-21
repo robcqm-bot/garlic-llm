@@ -54,8 +54,12 @@ cuando fallan los constructores de completion no streaming y de `api_error`.
 Ahora comprueban `Sb.oom` y usan un error HTTP500 estático sin nuevas asignaciones.
 Si se audita el snapshot1.40 original, ese hallazgo sigue siendo válido para esa
 versión; contrastarlo con la regresión actual antes de integrarlo otra vez.
-OOM de acumulación de texto y de eventos SSE sigue siendo una hipótesis separada
-a reproducir; esta corrección no declara resuelta toda la familia de OOM.
+Actualización1.42: también se reprodujeron y corrigieron OOM de acumulación
+text/pend y constructores SSE de role/text/finish/error. El framing no usa un
+segundo buffer; distingue fallo local de transporte y emite error SSE estático
+sin DONE cuando ya salieron las cabeceras. Verificar regresiones del snapshot
+antes de duplicar el hallazgo. No significa que toda ruta HTTP o todo fallo de
+asignación de la aplicación esté auditado: conservar el resto de hipótesis.
 
 ## Arquitectura e invariantes
 

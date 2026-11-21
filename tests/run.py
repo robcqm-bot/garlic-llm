@@ -36,7 +36,7 @@ TESTS = [
 ]
 
 PYTHON_TESTS = ["pc/spec_sampling_oracle.py", "pc/sampling_protocol.py", "tests/patch_worker_test.py",
-                "pc/coding_battery.py", "pc/bench.py", "tests/api_soak_test.py"]
+                "pc/coding_battery.py", "pc/bench.py", "tests/api_soak_test.py", "tests/package_api_audit_test.py"]
 
 
 def find_compiler(arg):

@@ -111,6 +111,9 @@ const char* api_model(void) { return model_name; }
 int api_send(int fd, const char* p, size_t n) {
     return api_transport_send(&send_io,fd,p,n,api_deadline(io_now(NULL),API_SEND_US));
 }
+int api_send_sse(int fd, const char* json, size_t n) {
+    return api_transport_sse(&send_io,fd,json,n,api_deadline(io_now(NULL),API_SEND_US));
+}
 
 static void reply(int fd, int status, const char* reason, const char* ctype, const char* body, size_t n) {
     char head[512];
