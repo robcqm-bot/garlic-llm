@@ -153,9 +153,13 @@ void input_usb_poll(InputFrame* f,double seconds,int width,int height) {
                                        samples[i].x,samples[i].y,samples[i].wheel,width,height);
     }
 }
+static int text_layout=LANG_ES;
+void input_usb_set_layout(int layout) {if(text_layout!=layout) usb.accent=0;text_layout=layout;}
 int input_usb_text(const InputKey* k,char out[5]) {
+    static unsigned diagnostics;
+    if(diagnostics<64) {say("keyboard text: layout=%d key=%u mods=0x%x locks=0x%x",text_layout,k->key,k->mods,k->locks);diagnostics++;}
     if(input_key_action(k->key)) usb.accent=0;
-    if(ui_lang==LANG_ES) return input_key_text_mx(k->key,k->mods,k->locks,&usb.accent,out);
+    if(text_layout==LANG_ES) return input_key_text_mx(k->key,k->mods,k->locks,&usb.accent,out);
     out[0]=0;
     if(input_key_action(k->key) || (k->mods & (1u|8u|16u|128u))) return 0;
     if(usb.keyboard>=0 && usb.key_char) {

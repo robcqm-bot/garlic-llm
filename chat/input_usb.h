@@ -10,4 +10,5 @@ int input_usb_windows_held(void);
 int input_usb_keyboard_ready(void);
 void input_usb_close(void);
 void input_usb_reset_text(void);
+void input_usb_set_layout(int layout);
 #endif

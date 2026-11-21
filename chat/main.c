@@ -294,10 +294,6 @@ static int native_ready, native_editing;
 static uint32_t native_buttons(void) {
     if(!native_ready) return 0;
     input_usb_poll(&native_frame,(double)sceKernelReadTsc()/sceKernelGetTscFrequency(),SCREEN_W,SCREEN_H);
-    static int windows_held;
-    int windows=input_usb_windows_held();
-    if(windows && !windows_held) sceSystemServiceNavigateToGoHome();
-    windows_held=windows;
     uint32_t b=native_frame.right_pressed?ORBIS_PAD_BUTTON_CIRCLE:0;
     uint32_t shortcuts=input_usb_buttons(native_editing);
     static const struct {uint32_t input,pad;} buttons[]={
@@ -1298,6 +1294,7 @@ static int keyboard_ex(char* out, int max, int keep, int over_current) {
     for(unsigned i=0;i<native_frame.n;i++) {
         InputKey* key=&native_frame.keys[i];
         char text[5];
+        input_usb_set_layout(kb.layout);
         if(input_usb_text(key,text)) kb_append(out,max,text);
         int action=input_key_action(key->key);
         if(action==INPUT_ESCAPE) return native_kb_result(0);
@@ -1316,6 +1313,7 @@ static int keyboard_ex(char* out, int max, int keep, int over_current) {
         if(pressed&PAD_KEYBOARD_HELP) {keyboard_controls();prev=read_buttons();continue;}
         for(unsigned i=0;i<native_frame.n;i++) {
             char text[5];
+            input_usb_set_layout(kb.layout);
             if(input_usb_text(&native_frame.keys[i],text)) kb_append(out,max,text);
         }
         // Auto-repeat by time, not by frames: a first step at once, a pause (so a tap moves one key), then
@@ -2386,7 +2384,8 @@ int main(void) {
         if(!generating) {
             for(unsigned i=0;i<native_frame.n;i++) {
                 char text[5];
-                if(input_usb_text(&native_frame.keys[i],text)) kb_append(native_text,sizeof(native_text),text);
+                input_usb_set_layout(kb.layout);
+            if(input_usb_text(&native_frame.keys[i],text)) kb_append(native_text,sizeof(native_text),text);
             }
             // Footer geometry belongs to the last frame; main owns drawing only while not generating.
             if(native_frame.left_pressed) {
