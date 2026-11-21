@@ -1,0 +1,54 @@
+{
+  "date": "2026-11-21 America/Hermosillo",
+  "state": "awaiting manual installation/opening of 1.46",
+  "installed_version_at_preflight": "1.33",
+  "installed_pkg_bytes": 41156608,
+  "staged_package": {
+    "path": "/data/pkg/Garlic-1.46-47efd233-6896f2b6.pkg",
+    "bytes": 41222144,
+    "sha256": "47efd2334ddf8c65691ab01b7fc50a27d2831772310e59e1c063a3f30218ef53",
+    "readback_verified": true,
+    "installed": false
+  },
+  "model_files": {
+    "chatterbox-s3gen-mf.bin": {
+      "bytes": 99145088,
+      "matches_local_size": true
+    },
+    "chatterbox-t3.bin": {
+      "bytes": 308844544,
+      "matches_local_size": true
+    },
+    "parakeet-v3-q4i.bin": {
+      "bytes": 355340032,
+      "matches_local_size": true
+    },
+    "qwen3.5-9b-mtp.bin": {
+      "bytes": 212420608,
+      "matches_local_size": true
+    },
+    "qwen3.5-9b-q4s.bin": {
+      "bytes": 4641752088,
+      "matches_local_size": true
+    }
+  },
+  "model_hashes_on_console_verified_this_run": false,
+  "api_key": {
+    "was_missing": true,
+    "created": true,
+    "readback_verified": true,
+    "secret_saved_only_in_ignored_build": true
+  },
+  "api_at_preflight": "connection refused",
+  "binloader_contacted": false,
+  "remote_install_launch_close_clean": false,
+  "gpu_lora_verified": false,
+  "fresh_1_46_arena_result": null,
+  "host_verification": {
+    "runner_pass": 26,
+    "runner_total": 27,
+    "exception": "api_run canonical output locked; alternative build 987 checks, 0 failed",
+    "remote_update": "PASS with mocks"
+  },
+  "raw_evidence_directory": "build/hardware-s057/"
+}
