@@ -17,6 +17,7 @@ enum { INPUT_PAD_CROSS=1u, INPUT_PAD_CIRCLE=2u, INPUT_PAD_SQUARE=4u,
 typedef struct { uint16_t key; uint32_t mods, locks; } InputKey;
 typedef struct {
     uint8_t held[256];
+    uint32_t modifiers;
     uint16_t repeat;
     double repeat_at;
     int x, y, mouse_present;
@@ -38,5 +39,6 @@ void input_map_mouse(InputMap* s, InputFrame* f, int connected, uint32_t buttons
 int input_key_action(unsigned key);
 // Conservative US fallback; the platform adapter prefers its native layout conversion when available.
 int input_key_text(unsigned key, uint32_t mods, uint32_t locks, char out[5]);
+int input_key_text_mx(unsigned key, uint32_t mods, uint32_t locks, uint32_t* accent, char out[5]);
 int input_utf8(uint32_t codepoint, char out[5]);
 #endif

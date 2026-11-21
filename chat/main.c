@@ -294,6 +294,10 @@ static int native_ready, native_editing;
 static uint32_t native_buttons(void) {
     if(!native_ready) return 0;
     input_usb_poll(&native_frame,(double)sceKernelReadTsc()/sceKernelGetTscFrequency(),SCREEN_W,SCREEN_H);
+    static int windows_held;
+    int windows=input_usb_windows_held();
+    if(windows && !windows_held) sceSystemServiceNavigateToGoHome();
+    windows_held=windows;
     uint32_t b=native_frame.right_pressed?ORBIS_PAD_BUTTON_CIRCLE:0;
     uint32_t shortcuts=input_usb_buttons(native_editing);
     static const struct {uint32_t input,pad;} buttons[]={
@@ -1277,6 +1281,7 @@ static void keyboard_controls(void) {
 // The app's own keyboard. Returns 1 with the text in out when the user sends, 0 if they close it. With keep,
 // out already holds text to edit.
 static int keyboard_ex(char* out, int max, int keep, int over_current) {
+    input_usb_reset_text();
     static int ready;
     if (!ready) kb_init(&kb, ui_lang), ready = 1;   // KB_* follow LANG_*: the console's language first
     if (!keep) out[0] = 0;

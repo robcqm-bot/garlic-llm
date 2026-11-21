@@ -50,8 +50,9 @@ static void emit(InputFrame* f, unsigned key, uint32_t mods, uint32_t locks) {
 int input_map_keys(InputMap* s, InputFrame* f, const uint16_t* keys, unsigned n,
                    uint32_t mods, uint32_t locks, double seconds) {
     if(n>INPUT_KEYS || (!keys && n) || !isfinite(seconds)) {
-        memset(s->held,0,sizeof(s->held));s->repeat=0;return -1;
+        memset(s->held,0,sizeof(s->held));s->modifiers=0;s->repeat=0;return -1;
     }
+    s->modifiers=mods;
     uint8_t next[256]={0}; int fresh=0;
     for(unsigned i=0;i<n;i++) {
         unsigned k=keys[i];
@@ -97,4 +98,53 @@ uint32_t input_pad_buttons(const InputMap* s, int editing) {
     if(s->held[81])b|=INPUT_PAD_DOWN;
     if(s->held[82])b|=INPUT_PAD_UP;
     return b;
+}
+
+// Mexican Latin American HID positions; compose the two dead keys locally.
+int input_key_text_mx(unsigned k, uint32_t mods, uint32_t locks, uint32_t* accent, char out[5]) {
+    out[0]=0;
+    if(mods & (1u|4u|8u|16u|128u)) return 0;
+    int shift=!!(mods&34u);
+    uint32_t c=0;
+    if(mods&64u) {
+        switch(k) {
+            case 20:c='@';break; case 30:c='|';break;
+            case 45:c=92;break; case 48:c='~';break;
+            case 51:c='~';break; case 53:c=0xac;break;
+            default:return 0;
+        }
+    } else if(k>=4 && k<=29) c=(shift ^ !!(locks&2) ? 'A':'a')+k-4;
+    else if(k>=30 && k<=39) c=(unsigned char)(shift?"!\"#$%&/()=":"1234567890")[k-30];
+    else {
+        switch(k) {
+            case 44:c=' ';break; case 45:c=shift?'?':39;break;
+            case 46:c=shift?0xa1:0xbf;break;
+            case 47:
+                c=shift?0xa8:0xb4;
+                if(*accent==c) {*accent=0;return input_utf8(c,out);}
+                *accent=c;return 0;
+            case 48:c=shift?'*':'+';break;
+            case 49:case 50:c=shift?']':'}';break;
+            case 51:c=(shift ^ !!(locks&2))?0xd1:0xf1;break;
+            case 52:c=shift?'[':'{';break; case 53:c=shift?0xb0:'|';break;
+            case 54:c=shift?';':',';break; case 55:c=shift?':':'.';break;
+            case 56:c=shift?'_':'-';break; case 100:c=shift?'>':'<';break;
+            default:return input_key_text(k,mods,locks,out);
+        }
+    }
+    if(*accent) {
+        static const char vowels[]="aeiouAEIOU";
+        static const uint32_t acute[]={0xe1,0xe9,0xed,0xf3,0xfa,0xc1,0xc9,0xcd,0xd3,0xda};
+        static const uint32_t dia[]={0xe4,0xeb,0xef,0xf6,0xfc,0xc4,0xcb,0xcf,0xd6,0xdc};
+        const char* v=c<128?strchr(vowels,(int)c):NULL;
+        uint32_t a=*accent;*accent=0;
+        if(v && c) c=(a==0xb4?acute:dia)[v-vowels];
+        else if(c==' ') c=a;
+        else {
+            int n=input_utf8(a,out);
+            char tail[5];int m=input_utf8(c,tail);
+            if(n+m<=4) {memcpy(out+n,tail,(size_t)m+1);return n+m;}
+        }
+    }
+    return input_utf8(c,out);
 }

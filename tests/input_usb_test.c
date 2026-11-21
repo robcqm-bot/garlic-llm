@@ -3,6 +3,7 @@
 #define close mock_marker_close
 #include "../chat/input_usb.c"
 #include <stdio.h>
+int ui_lang=LANG_ES;
 static int module_mode;
 static int marker_errno=ENOENT,opens,closes,reads,checks,fails;
 #define CHECK(x) do {checks++;if(!(x)){fails++;printf("FAIL line %d\n",__LINE__);}}while(0)

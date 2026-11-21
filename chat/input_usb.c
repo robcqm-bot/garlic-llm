@@ -1,4 +1,5 @@
 #include "input_usb.h"
+#include "ui.h"
 #include <errno.h>
 #include <fcntl.h>
 #include <stdbool.h> // OpenOrbis Keyboard.h uses bool without including it
@@ -39,6 +40,7 @@ static struct {
     double key_retry, mouse_retry, bridge_retry;
     int bridge_active, bridge_said;
     InputMap map;
+    uint32_t accent;
 } usb;
 void say(const char* fmt,...);
 
@@ -111,7 +113,7 @@ void input_usb_close(void) {
     if(usb.keyboard>=0 && usb.key_close) usb.key_close(usb.keyboard);
     if(usb.mouse>=0 && usb.mouse_close) usb.mouse_close(usb.mouse);
     usb.keyboard=usb.mouse=-1;
-    memset(usb.map.held,0,sizeof(usb.map.held));usb.map.repeat=0;
+    memset(usb.map.held,0,sizeof(usb.map.held));usb.map.repeat=0;usb.map.modifiers=0;usb.accent=0;
     usb.map.mouse_buttons=0;usb.map.mouse_present=0;
 }
 void input_usb_poll(InputFrame* f,double seconds,int width,int height) {
@@ -132,7 +134,7 @@ void input_usb_poll(InputFrame* f,double seconds,int width,int height) {
         memset(&data,0,sizeof(data));
         if(usb.key_read(usb.keyboard,&data)<0 || data.nkeys<0 || data.nkeys>INPUT_KEYS) {
             usb.key_close(usb.keyboard);usb.keyboard=-1;usb.key_retry=seconds+1;
-            memset(usb.map.held,0,sizeof(usb.map.held));usb.map.repeat=0;
+            memset(usb.map.held,0,sizeof(usb.map.held));usb.map.repeat=0;usb.map.modifiers=0;usb.accent=0;
         } else input_map_keys(&usb.map,f,data.keycodes,(unsigned)data.nkeys,data.mods,data.locks,seconds);
     }
     if(usb.mouse<0 && usb.mouse_open && seconds>=usb.mouse_retry && !bridge_active(seconds)) {
@@ -152,6 +154,8 @@ void input_usb_poll(InputFrame* f,double seconds,int width,int height) {
     }
 }
 int input_usb_text(const InputKey* k,char out[5]) {
+    if(input_key_action(k->key)) usb.accent=0;
+    if(ui_lang==LANG_ES) return input_key_text_mx(k->key,k->mods,k->locks,&usb.accent,out);
     out[0]=0;
     if(input_key_action(k->key) || (k->mods & (1u|8u|16u|128u))) return 0;
     if(usb.keyboard>=0 && usb.key_char) {
@@ -165,3 +169,7 @@ int input_usb_text(const InputKey* k,char out[5]) {
 
 uint32_t input_usb_buttons(int editing) {return input_pad_buttons(&usb.map,editing);}
 int input_usb_keyboard_ready(void) {return usb.keyboard>=0;}
+
+int input_usb_windows_held(void) {return !!(usb.map.modifiers & 136u);}
+
+void input_usb_reset_text(void) {usb.accent=0;}

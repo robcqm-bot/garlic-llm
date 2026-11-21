@@ -79,7 +79,7 @@ def run(ftp, base_url, config, out, runs=3, names=("long_context",), prefill_onl
                     if result.get("error"):
                         raise RuntimeError(str(result["error"]))
                     deltas = result.get("counter_deltas", {})
-                    if any(deltas.get("bench_mode_" + other, 0) != (1 if other == mode else 0)
+                    if any(deltas.get("bench_mode_" + other, deltas.get(("bench_mode_" + other)[:27], 0)) != (1 if other == mode else 0)
                            for other in (*MODES, "adaptive_untraced")):
                         raise RuntimeError("mode application unconfirmed: requires new Garlic binary and exclusive API use")
                     print(f"{round_index+1}/{runs} {name} {mode}: {result['text']!r}", flush=True)
@@ -195,3 +195,4 @@ def main():
 
 if __name__ == "__main__":
     main()
+

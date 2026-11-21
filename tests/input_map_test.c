@@ -65,5 +65,14 @@ int main(void) {
     keys[0]=61;keys[1]=68;input_map_keys(&s,&f,keys,2,0,0,13);
     CHECK(input_pad_buttons(&s,0)==(INPUT_PAD_OPTIONS|INPUT_PAD_HELP));
     CHECK(input_map_keys(&s,&f,keys,33,0,0,14)<0 && input_pad_buttons(&s,0)==0);
+
+    uint32_t accent=0;
+    CHECK(input_key_text_mx(51,0,0,&accent,out)==2 && !strcmp(out,"\xc3\xb1"));
+    CHECK(input_key_text_mx(51,2,0,&accent,out)==2 && !strcmp(out,"\xc3\x91"));
+    CHECK(input_key_text_mx(20,64,0,&accent,out)==1 && !strcmp(out,"@"));
+    CHECK(input_key_text_mx(47,0,0,&accent,out)==0);
+    CHECK(input_key_text_mx(4,0,0,&accent,out)==2 && !strcmp(out,"\xc3\xa1"));
+    CHECK(input_key_text_mx(47,2,0,&accent,out)==0);
+    CHECK(input_key_text_mx(24,0,0,&accent,out)==2 && !strcmp(out,"\xc3\xbc"));
     printf("%d checks, %d failed\n",checks,fails);return fails!=0;
 }
