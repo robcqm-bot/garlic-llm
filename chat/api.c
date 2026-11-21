@@ -294,7 +294,13 @@ static void handle(int fd, const ApiPeer* peer, WorkerContext* context) {
         reply(fd, 200, "OK", "application/json", s.p, s.n);
         sb_free(&s);
     } else if (!strcmp(req.method, "GET") && !strcmp(req.path, "/health")) {
-        reply(fd, 200, "OK", "application/json", "{\"status\":\"ok\"}", 15);
+        // snapshot only API work; interactive UI activity is outside this queue.
+        scePthreadMutexLock(&api_mu);
+        const char* state = !busy ? "idle" : queued ? "queued" : "running";
+        scePthreadMutexUnlock(&api_mu);
+        char body[80];
+        int n = snprintf(body, sizeof(body), "{\"status\":\"ok\",\"api_job_state\":\"%s\"}", state);
+        reply(fd, 200, "OK", "application/json", body, (size_t)n);
     } else if (!strcmp(req.method, "GET") && !strcmp(req.path, "/v1/stats")) {
         Sb s;
         sb_init(&s);

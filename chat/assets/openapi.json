@@ -140,7 +140,7 @@
     "security": [],
     "responses": {
      "200": {
-      "description": "The server is running.",
+      "description": "HTTP server is running. API job state is an instantaneous queue snapshot, not model readiness or interactive UI activity.",
       "content": {
        "application/json": {
         "schema": {
@@ -149,6 +149,11 @@
           "status": {
            "type": "string",
            "const": "ok"
+          },
+          "api_job_state": {
+           "type": "string",
+           "enum": ["idle", "queued", "running"],
+           "description": "idle: no API job; queued: waiting for the main loop; running: taken by the main loop until api_done (including preparation and response). Applies to all jobs sharing the API queue."
           }
          }
         }

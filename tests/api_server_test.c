@@ -240,13 +240,15 @@ static void response(Socket c,char* out,size_t cap) {
     }
     out[n]=0;
 }
-static int health(void) {
+static int health_state(const char* state) {
     Socket c=connect_client(); if(c==BAD_SOCKET) return 0;
     const char* request="GET /health HTTP/1.1\r\nAuthorization: Bearer unit-key\r\n\r\n";
     send(c,request,(int)strlen(request),0);
     char out[512]; response(c,out,sizeof(out)); close_socket(c);
-    return strstr(out,"200 OK") && strstr(out,"\"status\":\"ok\"");
+    char expected[80]; snprintf(expected,sizeof(expected),"\"api_job_state\":\"%s\"",state ? state : "");
+    return strstr(out,"200 OK") && strstr(out,"\"status\":\"ok\"") && (!state || strstr(out,expected));
 }
+static int health(void) { return health_state(NULL); }
 static int receiving(void) {
     int count=0; scePthreadMutexLock(&api_mu);
     for(unsigned i=0;i<API_WORKERS;i++) count+=peers.peer[i].phase==API_PEER_READING;
@@ -297,29 +299,30 @@ int main(void) {
 #ifndef _WIN32
     signal(SIGPIPE,SIG_IGN);
 #endif
-    CHECK(!api_enable(1)); CHECK(worker_count==3); CHECK(health());
+    CHECK(!api_enable(1)); CHECK(worker_count==3); CHECK(health_state("idle"));
     Socket incomplete=connect_client(); CHECK(incomplete!=BAD_SOCKET);
     transmit(incomplete,"GET /health HTTP/1.1\r\nHost: incomplete\r\n"); CHECK(wait_readers(1));
     Socket chat=connect_client(); CHECK(chat!=BAD_SOCKET);
     const char* body="{\"messages\":[{\"role\":\"user\",\"content\":\"test\"}],\"max_tokens\":1}";
     char request[1024]; snprintf(request,sizeof(request),"POST /v1/chat/completions HTTP/1.1\r\nAuthorization: Bearer unit-key\r\nContent-Length: %zu\r\n\r\n%s",strlen(body),body);
     transmit(chat,request); CHECK(wait_queued());
-    CHECK(health()); // queued behind a UI: the model has not even taken its job yet
+    CHECK(health_state("queued")); // queued behind a UI: the model has not even taken its job yet
     Socket second=connect_client(); CHECK(second!=BAD_SOCKET); transmit(second,request);
     char out[1024]; response(second,out,sizeof(out)); CHECK(strstr(out,"503 Service Unavailable")!=NULL);
     close_socket(second); CHECK(wait_queued()); // a concurrent request cannot replace the first job
     ApiJob* job=api_take(); CHECK(job!=NULL);
     if(!job) return 1;
-    CHECK(!__atomic_load_n(&job->done,__ATOMIC_SEQ_CST)); CHECK(health());
+    CHECK(!__atomic_load_n(&job->done,__ATOMIC_SEQ_CST)); CHECK(health_state("running"));
     int old_listener=listen_fd;
     CHECK(!api_enable(0)); CHECK(!api_enabled());
     CHECK(!api_enable(1)); CHECK(listen_fd==old_listener); // deliberately reuse the descriptor number
-    CHECK(health()); // old receive is cancelled, old job still owns its socket
+    CHECK(health_state("running")); // old receive is cancelled, old job still owns its socket
     const char* complete="HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}";
     CHECK(!api_send(job->fd,complete,strlen(complete)));
     api_done(job); job=NULL;
     response(chat,out,sizeof(out)); CHECK(strstr(out,"200 OK")!=NULL);
     close_socket(chat); close_socket(incomplete); CHECK(wait_empty());
+    CHECK(health_state("idle"));
     Socket slow=connect_client(); CHECK(slow!=BAD_SOCKET);
     transmit(slow,"GET /health HTTP/1.1\r\nX: "); CHECK(wait_readers(1));
     Drip d={slow,0}; OrbisPthread thread;

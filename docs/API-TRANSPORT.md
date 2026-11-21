@@ -82,6 +82,16 @@ still requires a hardware run; the host socket facade is not that evidence.
 
 ## Host validation
 
+Since 1.35, `/health` retains `status: "ok"` and reports `api_job_state`.
+`idle` means no admitted API job, `queued` means waiting for `api_take`, and
+`running` spans `api_take` through `api_done`, including preparation and response.
+The two queue fields are sampled together under `api_mu`; sending the reply
+does not hold that mutex. A response is an instantaneous observation, not a
+reservation. Local UI generation is outside this queue, so neither HTTP 200 nor
+`idle` proves model/GPU readiness. The loopback server test verifies the complete
+state cycle and retains `running` across off/on while the old job owns its socket.
+This distinction should also be preserved by future client availability checks.
+
 `tests/api_transport_test.c` checks deadline expiry despite goteo/partial
 progress, incomplete bodies, exact buffer boundaries, strict header limit,
 send expiry, cancellation, saturation, slot tickets, stale-owner rejection and
