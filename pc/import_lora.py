@@ -4,9 +4,9 @@ which chat/lora.c stages).
 The adapter must be PEFT/safetensors trained on the base Garlic loads (Qwen/Qwen3.5-9B, the DeltaNet variant).
 The importer is where compatibility is decided, before anything reaches the console:
   - the base's config.json (next to the adapter, as base_config.json) must match the Garlic fingerprint field by
-    field; the same base name saying nothing about the weights is exactly the trap this check is for;
+    field; --model-index supplies the source embedding vocabulary when the runtime output vocabulary is trimmed;
   - target_modules must be inside what Garlic materializes: wgu is the fused gate|up (2 x inter rows: gate is
-    rows [0, inter), up is [inter, 2 x inter)), wqkv adapts only q|k|v; the output-gate remains base.
+    rows [0, inter), up is [inter, 2 x inter)), wqkv includes the gated q_proj's query and output gate.
     Selected q/k/v members share one padded whole-row target, and the DeltaNet in-projection is one matrix (w_in), whose
     in_proj_* modules must come as the whole set and stack into one rank;
   - every PEFT module maps to whole layers of one kind: wo and wqkv to the full-attention layers, w_in and wout
@@ -20,7 +20,7 @@ The .bin (version 2): "LORA", u32 version, u32 ntargets, u32 nlayers, then per t
 u32 row0, u32 row1, u32 rank, u32 nblocks, then nblocks x (u32 layer index, A as rank x d_in fp16, B as
 d_out x rank fp16). The manifest JSON carries the same targets with their block counts.
 
-  python pc/import_lora.py <adapter-dir> --fingerprint models/garlic-fingerprint.json --out models/
+  python pc/import_lora.py <adapter-dir> --fingerprint models/garlic-fingerprint.json --model-index chat/assets_9b/model.idx --out models/
   python pc/import_lora.py --check <adapter-dir> <pair-name> --fingerprint ... --out models/
                                      (re-converts and byte-compares against the pair already in out/)
   python pc/import_lora.py --selftest   (a synthetic adapter through the whole pipeline; no Hugging Face)
@@ -107,9 +107,83 @@ def matrix_rows(fingerprint, matrix):
     out_key, _ = MATRIX_DIMS[matrix]
     if out_key == "2inter":
         return 2 * fingerprint["inter"]
-    if out_key == "qkv":   # q | k | v only; output-gate rows are deliberately left base by the consumer
-        return (fingerprint["heads"] + 2 * fingerprint["kv_heads"]) * fingerprint["head_dim"]
     return fingerprint[out_key]
+
+
+def gated_q(fingerprint):
+    query = fingerprint['heads'] * fingerprint['head_dim']
+    prefix = query + 2 * fingerprint['kv_heads'] * fingerprint['head_dim']
+    if fingerprint['qkv'] == prefix:
+        return False
+    if fingerprint['arch'] == 'PMQ5' and fingerprint['qkv'] == prefix + query:
+        return True
+    raise SystemExit('fingerprint qkv is neither q|k|v nor PMQ5 q|k|v|gate')
+
+
+def index_source(path, fingerprint):
+    """Bind source vocabulary to an independently supplied index, never to adapter metadata."""
+    path = Path(path)
+    if path.stat().st_size > 1 << 20:
+        raise SystemExit('model index is too large')
+    raw = path.read_bytes()
+    if len(raw) < 224 or raw[:4] != b'PMQ5':
+        raise SystemExit('model index must be a complete PMQ5 index')
+    header = struct.unpack_from('<10I', raw, 4)
+    layers, hidden, inter, heads, kv, hd, vocab = header[:7]
+    nkh, nvh, dk, dv, rope, mask, _, flags = struct.unpack_from('<8I', raw, 192)
+    gpu_size, count = struct.unpack_from('<QI', raw, 180)
+    if not 0 < layers <= 32 or mask >> layers or flags & ~7 or not gpu_size:
+        raise SystemExit('invalid model index layer mask, flags or GPU region')
+    if len(raw) != 224 + 36 * count:
+        raise SystemExit('model index record count/length mismatch')
+    records = [struct.unpack_from('<QQIIQI', raw, 224+36*i) for i in range(count)]
+    expected_count = 2 + sum(8 if mask >> i & 1 else 10 for i in range(layers)) + bool(flags & 1) + bool(flags & 4)
+    if count != expected_count:
+        raise SystemExit('model index tensor layout mismatch')
+    decoded = dict(arch='PMQ5', layers=layers, hidden=hidden, inter=inter, heads=heads,
+                   kv_heads=kv, head_dim=hd, vocab=vocab, rope_dim=rope, full_mask=mask)
+    for key, value in decoded.items():
+        if fingerprint[key] != value:
+            raise SystemExit(f'model index disagrees with fingerprint {key}')
+    base = 2
+    qkv = fingerprint['qkv']
+    delta = fingerprint['delta_in']
+    for layer in range(layers):
+        full = bool(mask >> layer & 1)
+        shapes = {4:(qkv,hidden),5:(hidden,hidden),6:(2*inter,hidden),7:(hidden,inter)} if full else {
+            2:(delta,hidden),7:(hidden,hidden),8:(2*inter,hidden),9:(hidden,inter)}
+        for offset, shape in shapes.items():
+            if records[base+offset][2:4] != shape:
+                raise SystemExit(f'model index matrix shape mismatch at layer {layer}')
+        base += 8 if full else 10
+    logical_delta = 2*nkh*dk + 2*nvh*dv + 2*nvh
+    # The SWAR converter pads projection rows to 128; the index records that physical shape.
+    if delta not in (logical_delta, (logical_delta+127)//128*128):
+        raise SystemExit('model index DeltaNet dimensions disagree with fingerprint delta_in')
+    source_vocab = records[0][2]
+    if records[0][3] != hidden or not vocab <= source_vocab <= 1 << 20:
+        raise SystemExit('invalid model index embedding vocabulary')
+    if flags & 4:
+        if flags != 7 or records[-1][2:] != (vocab,1,0,7) or records[-1][1] != 4*vocab:
+            raise SystemExit('trimmed model index needs head, CPU embedding and matching ids record')
+        if records[0][0] != gpu_size or records[-1][0] != records[0][0]+records[0][1]:
+            raise SystemExit('trimmed model index embedding/ids ranges disagree')
+        # q4s pads the output head to complete 128-row tiles; ids lists only the live rows.
+        head = records[-2]
+        row_bytes = hidden//2 + 2*(hidden//32)
+        if (head[2:4] != ((vocab+127)//128*128, hidden) or head[5] != 6 or
+                records[0][5] != 4 or records[0][1] != source_vocab*row_bytes or
+                head[1] != head[2]*row_bytes):
+            raise SystemExit('trimmed model index head/embedding shape mismatch')
+    elif source_vocab != vocab:
+        raise SystemExit('source/runtime vocabulary differs without a trimmed ids record')
+    for i, record in enumerate(records):
+        if i == 0 and flags & 2 or i == count-1 and flags & 4:
+            continue
+        if record[0]+record[1] > gpu_size:
+            raise SystemExit('model index tensor exceeds the GPU region')
+    return dict(index_sha256=hashlib.sha256(raw).hexdigest(), source_vocab=source_vocab,
+                runtime_vocab=vocab, trimmed_output=bool(flags & 4))
 
 
 def map_targets(target_modules, fingerprint):
@@ -120,7 +194,7 @@ def map_targets(target_modules, fingerprint):
     groups = {}
     hq = fingerprint["heads"] * fingerprint["head_dim"]
     hk = fingerprint["kv_heads"] * fingerprint["head_dim"]
-    for member, offset, rows in (("q_proj", 0, hq), ("k_proj", hq, hk), ("v_proj", hq+hk, hk)):
+    for member, offset, rows in (("q_proj", 0, hq*(2 if gated_q(fingerprint) else 1)), ("k_proj", hq, hk), ("v_proj", hq+hk, hk)):
         if member in modules:
             groups.setdefault("wqkv", []).append((member, offset, rows))
             modules.remove(member)
@@ -134,7 +208,7 @@ def map_targets(target_modules, fingerprint):
     refused = []
     for member in sorted(modules):
         if member not in simple:
-            refused.append(f"'{member}' is not supported (the output gate remains base)")
+            refused.append(f"'{member}' is not supported")
             continue
         matrix = simple[member]
         rows = matrix_rows(fingerprint, matrix)
@@ -160,7 +234,7 @@ def alpha_of(config, rank):
     return value / rank
 
 
-def build_pair(adapter_dir, fingerprint_path, name=None):
+def build_pair(adapter_dir, fingerprint_path, name=None, model_index=None):
     """Pure conversion: validate everything and return name, binary, manifest without writing files."""
     adapter_dir = Path(adapter_dir)
     fingerprint = json.loads(Path(fingerprint_path).read_text())
@@ -174,6 +248,9 @@ def build_pair(adapter_dir, fingerprint_path, name=None):
         if not 0 < fingerprint[key] <= 1<<20: raise SystemExit(f"fingerprint '{key}' is outside the C contract")
     if fingerprint["layers"] > 64 or fingerprint["full_mask"] >= 1<<fingerprint["layers"] or not 0 < fingerprint["delta_in"] <= 1<<20:
         raise SystemExit("invalid fingerprint layer mask or delta_in")
+    if not 0 < fingerprint['qkv'] <= 1 << 20:
+        raise SystemExit('invalid fingerprint qkv')
+    gated_q(fingerprint)
     for key, limit in (("arch",8),("base",64),("tokenizer",64),("chat_template",64)):
         value = fingerprint.get(key, fingerprint.get("base") if key=="tokenizer" else "qwen3.5" if key=="chat_template" else None)
         if not isinstance(value,str) or not value or "\0" in value or len(value.encode("utf-8")) >= limit:
@@ -185,11 +262,15 @@ def build_pair(adapter_dir, fingerprint_path, name=None):
     if not isinstance(cfg,dict): raise SystemExit("base config must be an object")
     cfg = cfg.get("text_config", cfg)
     if not isinstance(cfg, dict): raise SystemExit("base text_config must be an object")
+    source = index_source(model_index, fingerprint) if model_index is not None else None
     for cfg_key, fp_key in [("hidden_size", "hidden"), ("intermediate_size", "inter"),
                             ("num_attention_heads", "heads"), ("num_key_value_heads", "kv_heads"),
                             ("head_dim", "head_dim"), ("vocab_size", "vocab"), ("num_hidden_layers", "layers")]:
-        if type(cfg.get(cfg_key)) is not int or cfg[cfg_key] <= 0 or cfg[cfg_key] != fingerprint[fp_key]:
+        expected = source['source_vocab'] if source and fp_key == 'vocab' else fingerprint[fp_key]
+        if type(cfg.get(cfg_key)) is not int or cfg[cfg_key] <= 0 or cfg[cfg_key] != expected:
             raise SystemExit(f"base config '{cfg_key}' is missing or disagrees with fingerprint '{fp_key}'")
+    if 'attn_output_gate' in cfg and (type(cfg['attn_output_gate']) is not bool or cfg['attn_output_gate'] != gated_q(fingerprint)):
+        raise SystemExit('base config attn_output_gate disagrees with fingerprint qkv')
     config = json.loads((adapter_dir / "adapter_config.json").read_text())
     if not isinstance(config,dict): raise SystemExit("adapter_config must be an object")
     if not isinstance(fingerprint.get("base"),str) or not fingerprint["base"]:
@@ -253,7 +334,18 @@ def build_pair(adapter_dir, fingerprint_path, name=None):
                 if offset + b_shape[0] > d_out: raise SystemExit(f"{matrix}: member rows exceed the matrix")
                 a_parts.append(to_fp16(a_name, dtype, a_shape, a_raw))
                 b = to_fp16(b_name, bdtype, b_shape, b_raw, scale=alpha_of(config, rank))
-                b_mat[offset:offset+b_shape[0], column*rank:(column+1)*rank] = np.frombuffer(b,dtype="<f2").reshape(b_shape)
+                b = np.frombuffer(b,dtype='<f2').reshape(b_shape)
+                columns = slice(column*rank,(column+1)*rank)
+                if member == 'q_proj' and gated_q(fingerprint):
+                    # HF stores [query, gate] inside each head; Garlic stores q|k|v|gate.
+                    # Both outputs reuse the same A columns, so the gate adds no rank.
+                    by_head = b.reshape(fingerprint['heads'],2,fingerprint['head_dim'],rank)
+                    query = fingerprint['heads']*fingerprint['head_dim']
+                    gate0 = query+2*fingerprint['kv_heads']*fingerprint['head_dim']
+                    b_mat[:query,columns] = by_head[:,0].reshape(query,rank)
+                    b_mat[gate0:gate0+query,columns] = by_head[:,1].reshape(query,rank)
+                else:
+                    b_mat[offset:offset+b_shape[0], columns] = b
                 sequential_offset = offset + b_shape[0]
             if matrix == "w_in" and sequential_offset != d_out:
                 raise SystemExit("DeltaNet member outputs do not cover delta_in")
@@ -268,11 +360,13 @@ def build_pair(adapter_dir, fingerprint_path, name=None):
                     tokenizer=fingerprint.get("tokenizer",fingerprint.get("base")),
                     chat_template=fingerprint.get("chat_template","qwen3.5"),targets=manifest_targets,
                     size_bytes=len(out_bin),sha256=hashlib.sha256(out_bin).hexdigest())
+    if source is not None:
+        manifest['source_model'] = source
     return name, bytes(out_bin), manifest
 
 
-def convert(adapter_dir, fingerprint_path, out_dir, name=None):
-    name, binary, manifest = build_pair(adapter_dir, fingerprint_path, name)
+def convert(adapter_dir, fingerprint_path, out_dir, name=None, model_index=None):
+    name, binary, manifest = build_pair(adapter_dir, fingerprint_path, name, model_index)
     out = Path(out_dir)
     (out/f"{name}.lora.bin").write_bytes(binary)
     (out/f"{name}.lora.json").write_text(json.dumps(manifest,indent=1),encoding="utf-8")
@@ -280,13 +374,13 @@ def convert(adapter_dir, fingerprint_path, out_dir, name=None):
     return name, binary
 
 
-def do_check(adapter_dir, pair_name, fingerprint_path, out_dir):
+def do_check(adapter_dir, pair_name, fingerprint_path, out_dir, model_index=None):
     """Compare both existing artifacts without creating or replacing either one."""
     if not re.fullmatch(r"[A-Za-z0-9_-][A-Za-z0-9._-]{0,62}",pair_name) or ".." in pair_name:
         raise SystemExit("invalid adapter pair name")
     old = (Path(out_dir)/f"{pair_name}.lora.bin").read_bytes()
     old_manifest = json.loads((Path(out_dir)/f"{pair_name}.lora.json").read_text())
-    _, fresh, manifest = build_pair(adapter_dir,fingerprint_path,pair_name)
+    _, fresh, manifest = build_pair(adapter_dir,fingerprint_path,pair_name,model_index)
     passed = fresh == old and manifest == old_manifest
     print(f"check: {pair_name}: " + ("matches" if passed else "DIFFERS"))
     return passed
@@ -308,13 +402,16 @@ def main():
             sys.exit(2)
         adapter, pair = args[1], args[2]
         fp, out = "models/garlic-fingerprint.json", "models"
+        model_index = None
         rest = args[3:]
         for i, a in enumerate(rest):
             if a == "--fingerprint":
                 fp = rest[i + 1]
             elif a == "--out":
                 out = rest[i + 1]
-        sys.exit(0 if do_check(adapter, pair, fp, out) else 1)
+            elif a == '--model-index':
+                model_index = rest[i + 1]
+        sys.exit(0 if do_check(adapter, pair, fp, out, model_index) else 1)
     if not args:
         print(__doc__)
         sys.exit(2)
@@ -322,6 +419,7 @@ def main():
     fp = "models/garlic-fingerprint.json"
     out = "models"
     name = None
+    model_index = None
     rest = args[1:]
     for i, a in enumerate(rest):
         if a == "--fingerprint":
@@ -330,7 +428,9 @@ def main():
             out = rest[i + 1]
         elif a == "--name":
             name = rest[i + 1]
-    convert(adapter, fp, out, name)
+        elif a == '--model-index':
+            model_index = rest[i + 1]
+    convert(adapter, fp, out, name, model_index)
 
 
 if __name__ == "__main__":

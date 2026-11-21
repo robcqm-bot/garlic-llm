@@ -600,7 +600,7 @@ static void test_plan(void) {
     lora_generation_end(&reg);
     CHECK(lora_deactivate(&reg, reason, sizeof(reason)) == 0);
 
-    // wqkv: exactly q|k|v is accepted, rows into the gate are refused
+    // wqkv: legacy q|k|v and the whole gated projection are accepted; partial gates are refused.
     FixtureTarget qok = {"wqkv", 0, 6144, 4, 4096, 1};
     const LoraEntry* q = put(&reg, &mi, "qkvok", &qok, 1, 32);
     CHECK(q && lora_activate(&reg, "qkvok", &v, reason, sizeof(reason)) == 0);
@@ -609,10 +609,20 @@ static void test_plan(void) {
     CHECK(qs && qs->y1 == 6144 && qs->d_in == 4096);
     lora_generation_end(&reg);
     CHECK(lora_deactivate(&reg, reason, sizeof(reason)) == 0);
-    FixtureTarget qbad = {"wqkv", 0, 10240, 4, 4096, 1};
+    FixtureTarget qfull = {"wqkv", 0, 10240, 4, 4096, 1};
+    const LoraEntry* qf = put(&reg, &mi, "qkvfull", &qfull, 1, 32);
+    LoraView wrong_geometry=v; wrong_geometry.rows[4]=10239;
+    CHECK(qf && lora_activate(&reg, "qkvfull", &wrong_geometry, reason, sizeof(reason)) == -1);
+    CHECK(reg.active == NULL);
+    CHECK(lora_activate(&reg, "qkvfull", &v, reason, sizeof(reason)) == 0);
+    p = lora_generation_begin(&reg); qs = lora_plan_slot(p, 0, 4);
+    CHECK(qs && qs->y1 == 10240);
+    lora_generation_end(&reg);
+    CHECK(lora_deactivate(&reg, reason, sizeof(reason)) == 0);
+    FixtureTarget qbad = {"wqkv", 0, 10239, 4, 4096, 1};
     const LoraEntry* qb = put(&reg, &mi, "qkvbad", &qbad, 1, 32);
     CHECK(qb && lora_activate(&reg, "qkvbad", &v, reason, sizeof(reason)) == -1 &&
-           contains(reason, "exactly the q|k|v"));
+           contains(reason, "exactly q|k|v"));
 
     // partial rows (a target that is not the whole matrix) stage but never activate
     FixtureTarget partial = {"wgu", 0, 12288, 4, 4096, 1};

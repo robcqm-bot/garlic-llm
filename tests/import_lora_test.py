@@ -46,7 +46,7 @@ class ImportTests(unittest.TestCase):
         self.config=dict(base_model_name_or_path=self.fp['base'],r=rank,lora_alpha=4,target_modules=self.members)
         for member in members:
             layers=[0] if member in ('q_proj','k_proj','v_proj','o_proj') else [1] if member in ('in_proj_qkvz','in_proj_ba','out_proj') else [0,1]
-            rows={'q_proj':8,'k_proj':4,'v_proj':4,'gate_proj':12,'up_proj':12,'down_proj':8,
+            rows={'q_proj':16,'k_proj':4,'v_proj':4,'gate_proj':12,'up_proj':12,'down_proj':8,
                   'o_proj':8,'out_proj':8,'in_proj_qkvz':10,'in_proj_ba':6}.get(member,8)
             cols=12 if member=='down_proj' else 8
             for layer in layers:
@@ -66,8 +66,10 @@ class ImportTests(unittest.TestCase):
     def convert(self):
         with contextlib.redirect_stdout(io.StringIO()): return importer.convert(self.adapter,self.fp_path,self.root)
 
-    def consumer(self):
-        result=subprocess.run([str(self.exe),str(self.root/'adapter.lora.json'),str(self.root/'adapter.lora.bin'),str(self.fp['full_mask']),str(self.fp['delta_in'])],capture_output=True,text=True)
+    def consumer(self,pattern=False):
+        args=[str(self.exe),str(self.root/'adapter.lora.json'),str(self.root/'adapter.lora.bin'),str(self.fp['full_mask']),str(self.fp['delta_in'])]
+        if pattern: args.append('pattern')
+        result=subprocess.run(args,capture_output=True,text=True)
         self.assertEqual(result.returncode,0,result.stderr)
         return json.loads(result.stdout)
 
@@ -79,7 +81,7 @@ class ImportTests(unittest.TestCase):
                 self.tensors={}; self.fixture(members); self.convert()
                 manifest=json.loads((self.root/'adapter.lora.json').read_text()); mods=[t['module'] for t in manifest['targets']]
                 self.assertEqual(len(mods),len(set(mods)))
-                outputs=self.consumer()
+                outputs=self.consumer(pattern=True)
                 expected_slots=set()
                 mapping={'q_proj':4,'k_proj':4,'v_proj':4,'gate_proj':0,'up_proj':0,'down_proj':1,'o_proj':2,'out_proj':3,'in_proj_qkvz':5,'in_proj_ba':5}
                 for member in members:
@@ -98,8 +100,16 @@ class ImportTests(unittest.TestCase):
                         if prefix+'A.weight' not in self.tensors: continue
                         a=self.tensors[prefix+'A.weight'].astype(np.float32)
                         b=(self.tensors[prefix+'B.weight'].astype(np.float32)*np.float32(2)).astype(np.float16).astype(np.float32)
-                        value=b@(a@np.ones(a.shape[1],dtype=np.float32)); offset=offsets.get(member,0)
-                        expected[offset:offset+len(value)]+=value
+                        x=(np.arange(a.shape[1],dtype=np.int32)%17-8).astype(np.float32)/8
+                        value=b@(a@x); offset=offsets.get(member,0)
+                        if member=='q_proj':
+                            # Independent per-row oracle: the second half of each head is the gate.
+                            for row,delta in enumerate(value):
+                                head,within=divmod(row,8)
+                                destination=head*4+within if within<4 else 16+head*4+within-4
+                                expected[destination]+=delta
+                        else:
+                            expected[offset:offset+len(value)]+=value
                     np.testing.assert_allclose(item['values'],expected,rtol=1e-5,atol=1e-7)
 
     def test_check_never_rewrites_binary_or_manifest(self):
@@ -121,16 +131,72 @@ class ImportTests(unittest.TestCase):
 
     def test_c_oracle_rejects_bad_padding_and_fingerprint(self):
         self.fixture(['down_proj'])
-        for mutation in ('spaces','fingerprint'):
+        for mutation in ('spaces','fingerprint','source_vocab_as_runtime'):
             self.convert(); binary=self.root/'adapter.lora.bin'; manifest=self.root/'adapter.lora.json'
             obj=json.loads(manifest.read_text())
             if mutation=='spaces':
                 raw=bytearray(binary.read_bytes()); raw[16:40]=b'wdown'.ljust(24,b' '); binary.write_bytes(raw)
                 obj['sha256']=hashlib.sha256(raw).hexdigest()
-            else: obj['fingerprint']['hidden']=16
+            elif mutation=='fingerprint': obj['fingerprint']['hidden']=16
+            else: obj['fingerprint']['vocab']=40
             manifest.write_text(json.dumps(obj))
             result=subprocess.run([str(self.exe),str(manifest),str(binary),'1','16'],capture_output=True,text=True)
             self.assertNotEqual(result.returncode,0,result.stdout)
+            if mutation!='spaces': self.assertIn('allocations=0',result.stderr)
+
+    def make_index(self):
+        # Two real-shaped layer kinds and a padded output head; the source vocab differs from live ids.
+        records=[]; gpu=1<<20
+        records.append((gpu,160,40,8,0,4)); records.append((0,32,0,0,0,0))
+        for full in (True,False):
+            shapes=[(0,0),(0,0),(0,0),(0,0),(24,8),(8,8),(24,8),(8,12)] if full else [
+                (0,0),(0,0),(16,8),(0,0),(0,0),(0,0),(0,0),(8,8),(24,8),(8,12)]
+            for rows,cols in shapes: records.append((len(records)*4096,256,rows,cols,0,6))
+        records.extend([(gpu-4096,512,128,8,0,6),(gpu+160,128,32,1,0,7)])
+        header=struct.pack('<4s10I2f128sQI',b'PMQ5',2,8,12,2,1,4,32,8192,1,2,1e-6,10000,b'fixture.bin',gpu,len(records))
+        extension=struct.pack('<8I',1,2,2,2,4,1,3,7)
+        return header+extension+b''.join(struct.pack('<QQIIQI',*r) for r in records)
+
+    def test_source_vocabulary_is_bound_to_index_not_runtime_or_adapter(self):
+        self.fixture(['down_proj']); self.cfg['vocab_size']=40
+        (self.adapter/'base_config.json').write_text(json.dumps(self.cfg))
+        path=self.root/'model.idx'; path.write_bytes(self.make_index())
+        # Even a claimed source_vocab in the fingerprint cannot bypass the explicit index requirement.
+        self.fp['source_vocab']=40; self.fp_path.write_text(json.dumps(self.fp))
+        with self.assertRaisesRegex(SystemExit,'vocab'): importer.build_pair(self.adapter,self.fp_path)
+        with contextlib.redirect_stdout(io.StringIO()):
+            importer.convert(self.adapter,self.fp_path,self.root,model_index=path)
+        manifest=json.loads((self.root/'adapter.lora.json').read_text())
+        self.assertEqual(manifest['fingerprint']['vocab'],32)
+        self.assertEqual(manifest['source_model']['source_vocab'],40)
+        self.assertEqual(manifest['source_model']['index_sha256'],hashlib.sha256(path.read_bytes()).hexdigest())
+        self.consumer()
+        result=subprocess.run([str(self.exe),str(self.root/'adapter.lora.json'),str(self.root/'adapter.lora.bin'),'--index',str(path),'pattern'],capture_output=True,text=True)
+        self.assertEqual(result.returncode,0,result.stderr)
+        with contextlib.redirect_stdout(io.StringIO()): self.assertTrue(importer.do_check(self.adapter,'adapter',self.fp_path,self.root,model_index=path))
+        self.cfg['vocab_size']=39; (self.adapter/'base_config.json').write_text(json.dumps(self.cfg))
+        with self.assertRaisesRegex(SystemExit,'vocab'): importer.build_pair(self.adapter,self.fp_path,model_index=path)
+        padded=bytearray(self.make_index()); struct.pack_into('<I',padded,224+36*12+16,128)
+        path.write_bytes(padded)
+        self.assertEqual(importer.index_source(path,dict(self.fp,delta_in=128))['source_vocab'],40)
+
+    def test_index_and_gated_shape_rejections(self):
+        original=self.make_index(); path=self.root/'model.idx'
+        # Header, layout, ids format, source embedding and physical matrix geometry are independent guards.
+        for offset,value in ((28,31),(188,23),(220,3),(224+16,31),(224+16,41),(224+20,7),(224+36*6+16,23),
+                             (len(original)-4,6),(len(original)-20,31)):
+            raw=bytearray(original); struct.pack_into('<I',raw,offset,value); path.write_bytes(raw)
+            with self.subTest(offset=offset),self.assertRaisesRegex(SystemExit,'model index'):
+                importer.index_source(path,self.fp)
+        path.write_bytes(original[:-1])
+        with self.assertRaises(SystemExit): importer.index_source(path,self.fp)
+        self.fixture(['q_proj'])
+        name=next(n for n in self.tensors if '.lora_B.' in n)
+        self.tensors[name]=self.tensors[name][:8]; self.write()
+        with self.assertRaisesRegex(SystemExit,'wrong output rows'): self.convert()
+        for width in (23,25):
+            wrong=dict(self.fp,qkv=width)
+            with self.assertRaisesRegex(SystemExit,'fingerprint qkv'): importer.map_targets(['q_proj'],wrong)
 
     def test_config_and_tensor_rejections(self):
         self.fixture(['gate_proj']); path=self.adapter/'base_config.json'

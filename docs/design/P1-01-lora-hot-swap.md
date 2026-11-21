@@ -3,6 +3,11 @@
 Estado: **propuesta, pendiente de aprobación del propietario** · 2026-11-17 · Backlog v1.0 (P1-01, PR-03/04)
 Parte de la sesión s003. El hot-swap activo (activación atómica en frontera de generación, refcount, descarga diferida) es **PR-04**; este PR entrega la mitad que responde a la pregunta del propietario: **qué LoRAs son compatibles y cómo se lo verifica al motor sin fe**.
 
+Actualización s056: este diseño conserva las estimaciones históricas. El contrato
+implementado de vocabulario fuente/runtime y q_proj con compuerta, con ocho capas
+full-attention reales y validación C en host, está en
+[PEFT 1.46](../PEFT-REAL-VALIDATION-1.46.md). No extrapolarlo a validación GPU/PS4.
+
 ---
 
 ## 1. La respuesta directa: qué LoRAs son compatibles con Garlic hoy

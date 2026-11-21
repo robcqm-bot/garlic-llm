@@ -1,0 +1,215 @@
+{
+  "date": "2026-11-21T13:23:09.128058-07:00",
+  "baseline_head": "91b041884041f218a214c449d62ac54bb2accca2",
+  "outcome": "host import/check/C staging/activation/reference delta PASS",
+  "input_provenance": {
+    "base": {
+      "repo": "Qwen/Qwen3.5-9B",
+      "revision": "c202236235762e1c871ad0ccb60c8ee5ba337b9a",
+      "files": {
+        "config.json": {
+          "url": "https://huggingface.co/Qwen/Qwen3.5-9B/resolve/c202236235762e1c871ad0ccb60c8ee5ba337b9a/config.json",
+          "bytes": 3126,
+          "sha256": "d0883072e01861ed0b2d47be3c16c36a8e81c224c7ffaa310c6558fb3f932b05",
+          "lfs_sha256_verified": false
+        }
+      }
+    },
+    "adapter": {
+      "repo": "manifesta/scientific-chart-qa-lora-qwen3.5-9b",
+      "revision": "053d68f4080a2473d169dba86e58bfc4f5a79370",
+      "files": {
+        "adapter_config.json": {
+          "url": "https://huggingface.co/manifesta/scientific-chart-qa-lora-qwen3.5-9b/resolve/053d68f4080a2473d169dba86e58bfc4f5a79370/adapter_config.json",
+          "bytes": 11724,
+          "sha256": "6d38f4a41023fe6bcb2f4ff60dde5f779a630e6f444ae7db7a66f43017b95fc4",
+          "lfs_sha256_verified": false
+        },
+        "adapter_model.safetensors": {
+          "url": "https://huggingface.co/manifesta/scientific-chart-qa-lora-qwen3.5-9b/resolve/053d68f4080a2473d169dba86e58bfc4f5a79370/adapter_model.safetensors",
+          "bytes": 15738176,
+          "sha256": "a9bbed92a9377996a9852da8ddc1d3c3805ac798d69d7d995ea8a757ae9ce73d",
+          "lfs_sha256_verified": true
+        },
+        "config.json": {
+          "url": "https://huggingface.co/manifesta/scientific-chart-qa-lora-qwen3.5-9b/resolve/053d68f4080a2473d169dba86e58bfc4f5a79370/config.json",
+          "bytes": 2942,
+          "sha256": "9406c49b714867d052b696f24443f85837090238a91c33f9d0b80c3022f23035",
+          "lfs_sha256_verified": false
+        },
+        "README.md": {
+          "url": "https://huggingface.co/manifesta/scientific-chart-qa-lora-qwen3.5-9b/resolve/053d68f4080a2473d169dba86e58bfc4f5a79370/README.md",
+          "bytes": 14186,
+          "sha256": "dbb5582c3d4ee29678654d460905f59cfffb61b4f606333a16b3100a38cb7cc7",
+          "lfs_sha256_verified": false
+        }
+      }
+    }
+  },
+  "inputs_unchanged": true,
+  "weights": {
+    "bytes": 4641752088,
+    "sha256": "3c06c19a93a00648c8032fa751324d6964ca84e4a19e08dcc62895391fef4bed"
+  },
+  "model_index_sha256": "a941bdaf4d031af36f8010aa5e56ab9f9991785401c64519f2f53f5d2d880295",
+  "manifest": {
+    "name": "chart-qa-real",
+    "base": "Qwen/Qwen3.5-9B",
+    "fingerprint": {
+      "arch": "PMQ5",
+      "layers": 32,
+      "hidden": 4096,
+      "inter": 12288,
+      "heads": 16,
+      "kv_heads": 4,
+      "head_dim": 256,
+      "vocab": 248070,
+      "rope_dim": 64
+    },
+    "tokenizer": "Qwen/Qwen3.5-9B",
+    "chat_template": "qwen3.5",
+    "targets": [
+      {
+        "module": "wqkv",
+        "row0": 0,
+        "row1": 10240,
+        "rank": 48,
+        "blocks": 8
+      },
+      {
+        "module": "wo",
+        "row0": 0,
+        "row1": 4096,
+        "rank": 16,
+        "blocks": 8
+      }
+    ],
+    "size_bytes": 13107360,
+    "sha256": "0ce360a4c8dae63c6d92a05297b424d441e9d32aa4fc1f46c0d0b9a402ea6fcd",
+    "source_model": {
+      "index_sha256": "a941bdaf4d031af36f8010aa5e56ab9f9991785401c64519f2f53f5d2d880295",
+      "source_vocab": 248320,
+      "runtime_vocab": 248070,
+      "trimmed_output": true
+    }
+  },
+  "binary_sha256": "0ce360a4c8dae63c6d92a05297b424d441e9d32aa4fc1f46c0d0b9a402ea6fcd",
+  "manifest_sha256": "5c7ec0950d9ce821a88ab74ac97d5a7afcb44230304d93473e6fd8d5e9a2c71a",
+  "exact_factors": {
+    "blocks": 16,
+    "coefficients": 6553600,
+    "all_bytes_equal": true
+  },
+  "source_hashes": {
+    "tests/import_lora_consumer.c": "2a7a1ad5abdb24062fd3e7c465e50b442d3e5e6874a9d98bad7093d3f038fd8b",
+    "chat/lora.c": "54fc7ae23ab45a058a9f3376f51541cc81ec2fa07c36753ca9c46e6645bacef4",
+    "chat/sha256.c": "12370ca1427b05ae079b956f84fc5ca65332118537134814127328a555073b30",
+    "chat/api_proto.c": "ef800fe7ff1ebde4bc190accc797fa400fcb2aa299bdb6227130cab1a53e89c2",
+    "pc/import_lora.py": "2a2bba8df0e6a4ec7c5006c574f3420c3a7a928f629c18d6afd2a8e2bffe5219",
+    "tests/validate_real_peft.py": "18e757502927617e096fb14e80503544b4938c415156fa2f02ce7c7a155f7d5a"
+  },
+  "consumer_sha256": "30cf97b60354b47f66a873da0ac74c5a31e859a409832bfba60a3cfc8409739f",
+  "numerical": [
+    {
+      "input": "ones",
+      "slots": 16,
+      "values": 114688,
+      "max_abs_C_vs_fp16": 3.4924596548080444e-10,
+      "relative_l2_C_vs_fp16": 1.1472559804296397e-07,
+      "max_abs_fp16_vs_source": 5.463371053338051e-07,
+      "relative_l2_fp16_vs_source": 0.00026859603076078375,
+      "nonzero_gate_outputs": 32768,
+      "rtol": 0.0002,
+      "atol": 1e-07
+    },
+    {
+      "input": "periodic signed",
+      "slots": 16,
+      "values": 114688,
+      "max_abs_C_vs_fp16": 2.9103830456733704e-10,
+      "relative_l2_C_vs_fp16": 1.819212080582662e-07,
+      "max_abs_fp16_vs_source": 3.7491554394364357e-07,
+      "relative_l2_fp16_vs_source": 0.00023531920337475007,
+      "nonzero_gate_outputs": 32768,
+      "rtol": 0.0002,
+      "atol": 1e-07
+    }
+  ],
+  "negative_controls": {
+    "wrong_runtime_vocab": "rejected before allocation",
+    "gate_omitted": {
+      "c_activation": "accepted structurally",
+      "oracle_mismatches": 8
+    },
+    "wrong_head_order": {
+      "c_activation": "accepted structurally",
+      "oracle_mismatches": 8
+    }
+  },
+  "limits": [
+    "host reference only; no HF forward/quality or GPU equivalence",
+    "no training-weight revision or tokenizer/template equality proven",
+    "no console access/deployment; PS4 Gates unchanged",
+    "64 MiB budget is a host policy; available console arena not measured"
+  ],
+  "version": "1.46",
+  "package": {
+    "status": "built locally; not uploaded or installed",
+    "artifacts": {
+      "build/chat/ps4ai.elf": {
+        "bytes": 3983208,
+        "sha256": "be94c71b8308214dd6de2c9a05c752829d10f8a720489a891b452278c3889354"
+      },
+      "build/chat/ps4ai.oelf": {
+        "bytes": 4110776,
+        "sha256": "5f5fe1b54fd6e8065d35c956a62e817ffafd714ee21bf768bb4b18b7a68f6ba2"
+      },
+      "build/chat/pkg/eboot.bin": {
+        "bytes": 1377936,
+        "sha256": "71af1f96713ce8cd2f2a89931e421655f59ca89507126988d86c94b5f8717ea5"
+      },
+      "build/chat/IV0000-PSAI00001_00-PS4LOCALAICHAT01.pkg": {
+        "bytes": 41222144,
+        "sha256": "47efd2334ddf8c65691ab01b7fc50a27d2831772310e59e1c063a3f30218ef53"
+      }
+    }
+  },
+  "verification": {
+    "fixture_runner": {
+      "passed": 26,
+      "total": 27,
+      "exit": 1,
+      "exception": "api_run_test.exe output locked: Permission denied"
+    },
+    "api_run_alternate": {
+      "checks": 987,
+      "failed": 0,
+      "executable": "build/peft-validation-s056/api_run_final.exe"
+    },
+    "importer_tests": 7,
+    "lora_checks": 153,
+    "remote_update": "PASS with mocks only",
+    "independent_review": "read-only review: implementation, six source hashes, factor oracle, numerical/negative controls and package hash; no blocking findings"
+  },
+  "additional_source_hashes": {
+    "build_chat.py": "f1969fbf4e4f574be2e5286b651b9e5df6639742bd4ac768df96c8ab00b64ee0",
+    "tests/import_lora_test.py": "35d27eabc2fc4b0861145c6b46cafd503cbb9435fa27e5ebeb5fe54b59405b29",
+    "tests/lora_test.c": "c871d54e96d41b3cb38fb11444936ab927ebc3446240c5e2300be54588471449"
+  },
+  "local_evidence_hashes": {
+    "tests-final.log": "58f4c641b66137421ef02cf8ce728b60f241f9fc3e659c168a8be82533ea5ef0",
+    "build-local.log": "fca6c03b115c4206449a29ddf934785325ea42dca5e16b0b90fa85f51c98732a",
+    "real-final.log": "a9d9ecf087fba633f108ffcc12884773cfc05f25017ae37a641c2aab0e1fc79e",
+    "real/validation.json": "f8c55bb27a263a97016cf678f4bfa23bedc93f6f570bba40bf99ac76d5a740cc",
+    "real/import.log": "25e555687a3141a6a124bfa448122f9410949cd9cb22519e4db41f4213b0184b",
+    "real/check.log": "8f4bd390a453cd5c152bed90867481e88e661384ae896b9dca799d170d36b448"
+  },
+  "gates": {
+    "ps4_contact": false,
+    "upload": false,
+    "install": false,
+    "launch_close_clean": false,
+    "gpu_execution": false,
+    "arena_availability_measured": false
+  }
+}

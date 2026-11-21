@@ -5,6 +5,10 @@ pair produced.** This completes a negative compatibility validation with real
 weights and a real adapter, not successful adapter integration or inference.
 Machine-readable evidence: [validation receipt](validation/peft-real-1.45.json).
 
+Follow-up: [1.46 host validation](PEFT-REAL-VALIDATION-1.46.md) resolves these two
+contracts and validates the same unmodified adapter through C reference math.
+This document and its receipt retain the original 1.45 negative result.
+
 ## Inputs and provenance
 
 No owner-supplied Qwen adapter was available. A bounded search of the workspace,

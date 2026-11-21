@@ -482,13 +482,15 @@ int lora_activate(LoraRegistry* reg, const char* name, const LoraView* view, cha
         if (c < 0) return refuse(reason, cap, "the staged .bin names a module the plan does not know");
         if (view->idx[c] == UINT32_MAX) return refuse(reason, cap, "the model the view describes has no such matrix");
         if (!nblocks || nblocks > plan.layers) return refuse(reason, cap, "a target's layer count is empty or past the model");
-        // the importer writes whole matrices only; wqkv is the exception whose rows are exactly q|k|v (a model
-        // whose projection carries the output-gate after v, like the 9B, keeps those gate rows base)
+        // Whole matrices include the PMQ5 output gate. Retain the old q|k|v-only range for existing pairs,
+        // but never accept a partial gate or a view whose projection geometry disagrees with its fingerprint.
         uint32_t d_in = view->cols[c], want_rows = view->rows[c];
         if (c == 4) {   // (4 == CLASSES index of wqkv)
-            uint32_t qkv_rows = (m->fingerprint.heads + 2u * m->fingerprint.kv_heads) * m->fingerprint.head_dim;
-            if (row0 != 0 || row1 != qkv_rows || row1 > want_rows)
-                return refuse(reason, cap, "the wqkv target must cover exactly the q|k|v rows");
+            uint64_t query_rows = (uint64_t)m->fingerprint.heads * m->fingerprint.head_dim;
+            uint64_t qkv_rows = query_rows + 2ull * m->fingerprint.kv_heads * m->fingerprint.head_dim;
+            int gated = !strcmp(m->fingerprint.arch, "PMQ5") && want_rows == qkv_rows + query_rows;
+            if ((want_rows != qkv_rows && !gated) || row0 != 0 || (row1 != qkv_rows && row1 != want_rows))
+                return refuse(reason, cap, "the wqkv target must cover exactly q|k|v or the full gated matrix");
         } else if (row0 != 0 || row1 != want_rows) {
             return refuse(reason, cap, "a target's rows are not the whole matrix as the importer writes them");
         }

@@ -51,3 +51,7 @@ the real gated q_proj has twice the rows accepted by the current importer.
 Those host interoperability contracts must be addressed before this candidate
 can reach C staging or any hardware Gate; synthetic PASS does not imply real
 adapter compatibility.
+
+The [1.46 follow-up](PEFT-REAL-VALIDATION-1.46.md) resolves both contracts and
+validates that original adapter in host C, with an independent factor/math
+oracle. This supersedes the pending host work above, not the hardware Gates.
