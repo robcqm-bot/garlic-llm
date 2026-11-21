@@ -34,6 +34,8 @@ TESTS = [
     ("lora_test.c", ["chat/lora.c", "chat/sha256.c", "chat/api_proto.c"], "c99"),
 ]
 
+PYTHON_TESTS = ["pc/spec_sampling_oracle.py", "pc/sampling_protocol.py"]
+
 
 def find_compiler(arg):
     if arg:
@@ -93,7 +95,17 @@ def main():
         ok, note = run_one(compiler, test, sources, std, san)
         print(f"{'PASS' if ok else 'FAIL'}  {test}  ({note})")
         failed += not ok
-    print(f"{len(TESTS) - failed}/{len(TESTS)} tests passed")
+    for script in PYTHON_TESTS:
+        try:
+            r = subprocess.run([sys.executable, str(ROOT / script), "--selftest"],
+                               capture_output=True, text=True, timeout=120, cwd=ROOT)
+            ok, note = r.returncode == 0, (r.stdout + r.stderr).strip()
+        except subprocess.TimeoutExpired:
+            ok, note = False, "selftest timed out"
+        print(f"{'PASS' if ok else 'FAIL'}  {script}  ({note})")
+        failed += not ok
+    total = len(TESTS) + len(PYTHON_TESTS)
+    print(f"{total - failed}/{total} tests passed")
     return 1 if failed else 0
 
 

@@ -25,9 +25,10 @@ El oráculo no ejecuta `shaders/spec.h`, no prueba el RNG, las aproximaciones FP
 la sincronización ni las cachés GPU. La política de ejemplo no es el controlador
 de producción. No demuestra equivalencia ni mejora de rendimiento en PS4.
 
-Antes de nuevas muestras reales hay que fijar categorías, tolerancia, tamaño,
-potencia y corrección por comparaciones; el protocolo estadístico de consola
-sigue pendiente. Comparar únicamente respuestas de la misma semilla o no detectar
+El [plan categórico offline](sampling-protocol.md) fija categorías, tolerancia,
+tamaño, potencia y corrección por comparaciones para una pantalla limitada.
+La colección y el Gate completo de consola siguen pendientes. Comparar únicamente
+respuestas de la misma semilla o no detectar
 diferencias no prueba equivalencia. K fijo sigue siendo el predeterminado.
 
 ## Aprendizaje del sprint
