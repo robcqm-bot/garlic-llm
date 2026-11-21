@@ -157,6 +157,29 @@ still requires a hardware run; the host socket facade is not that evidence.
 
 ## Host validation
 
+`python tests/api_soak.py --seconds 300 --report build/api-soak/report.json`
+builds a separate host executable and runs a bounded loopback-only soak. Three
+clients check framing/JSON, authentication/parser refusals, fixed counters and
+sample percentiles under a fixture mutex, and seven deterministic SDK outcome
+patterns. Every ten-second epoch drains clients, completes a simulated chat
+with half-close, cancels a queued reset, toggles the API and verifies recovery.
+Default server regression includes a two-second smoke version.
+
+The supervisor uses PID-isolated binaries/key fixtures, a per-report exclusive
+lock, prior-receipt invalidation and a process timeout. Receipts require actual
+boolean flags, finite numeric durations and typed counters/invariants; strings
+such as `"false"`, NaN or null never authorize PASS. Mocked supervisor tests
+cover compile/run/timeout failures, malformed receipts and concurrent ownership
+of the same report. C negative controls corrupt bytes, metrics and framing.
+An external termination may leave a lock: verify its owning process before
+removing that specific local file. No automatic stale-lock takeover.
+
+Reports distinguish injected SDK errors from unexpected validation failures,
+and include duration, requests, recoveries and final tracked descriptor/client
+counts. Peak descriptor count is sampled, not an exact kernel high-water mark.
+These checks do not measure heap/RSS leaks, GPU stability or physical-console
+behavior. No URL or payload endpoint is accepted by the runner.
+
 Since 1.40, `/v1/stats` adds a `memory` object beside `ts` and `metrics`, with
 `direct_pool_total` (`sceKernelGetDirectMemorySize`) and
 `flexible_pool_available` (`sceKernelAvailableFlexibleMemorySize`). Each reading

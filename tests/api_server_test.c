@@ -2,7 +2,9 @@
 // Exercises api.c itself through real loopback sockets and concurrent persistent workers.
 #define _POSIX_C_SOURCE 200809L
 #define API_HOST_TEST 1
+#ifndef API_KEY_FILE
 #define API_KEY_FILE "build/api-server-key-test.txt"
+#endif
 #define API_PORT 0
 #define API_RECEIVE_US UINT64_C(600000)
 #define API_SEND_US UINT64_C(150000)
@@ -40,6 +42,7 @@ static int nonblock_state[64];
 static _Thread_local int network_error;
 static _Thread_local int fatal_peek;
 static int checks, fails;
+static int soak_sdk, soak_sdk_calls;
 #define CHECK(c) do { checks++; if(!(c)) { fails++; printf("FAIL line %d: %s\n",__LINE__,#c); } } while(0)
 int scePthreadMutexInit(OrbisPthreadMutex* m,void* attr,const char* name) {
     (void)attr; (void)name;
@@ -162,7 +165,8 @@ int sceNetGetsockopt(int fd,int level,int option,void* value,OrbisNetSocklen_t* 
 }
 static void native_address(const OrbisNetSockaddr* input,struct sockaddr_in* out) {
     memset(out,0,sizeof(*out)); out->sin_family=AF_INET;
-    memcpy(&out->sin_port,(const char*)input+2,2); memcpy(&out->sin_addr,(const char*)input+4,4);
+    memcpy(&out->sin_port,(const char*)input+2,2);
+    out->sin_addr.s_addr=htonl(INADDR_LOOPBACK); // the host facade never exposes a LAN listener
 }
 int sceNetBind(int fd,const OrbisNetSockaddr* input,OrbisNetSocklen_t size) {
     (void)size; struct sockaddr_in a; native_address(input,&a);
@@ -219,10 +223,22 @@ uint8_t* read_all(const char* path,size_t* size) {
 }
 void say(const char* format,...) { (void)format; __atomic_add_fetch(&messages,1,__ATOMIC_SEQ_CST); }
 static Telemetry stats_fixture;
-static int32_t memory_direct(void* user,uint64_t* bytes) { (void)user; *bytes=UINT64_C(6)<<30; return 0; }
-static int32_t memory_flex(void* user,uint64_t* bytes) { (void)user; *bytes=UINT64_C(64)<<20; return 0; }
+static OrbisPthreadMutex stats_mu;
+static void stats_lock(void* user) { (void)user; scePthreadMutexLock(&stats_mu); }
+static void stats_unlock(void* user) { (void)user; scePthreadMutexUnlock(&stats_mu); }
+static int32_t memory_direct(void* user,uint64_t* bytes) {
+    int mode=*(int*)user; *bytes=mode==4 ? 0 : UINT64_C(6)<<30;
+    return mode==2 || mode==6 ? -17 : 0;
+}
+static int32_t memory_flex(void* user,uint64_t* bytes) {
+    int mode=*(int*)user;
+    *bytes=mode==3 ? 0 : mode==5 ? UINT64_MAX : UINT64_C(64)<<20;
+    return mode==1 || mode==6 ? -23 : 0;
+}
 void api_stats_json(Sb* out) {
-    const ApiMemoryIo io={NULL,memory_direct,memory_flex};
+    int mode=__atomic_load_n(&soak_sdk,__ATOMIC_SEQ_CST) ?
+             __atomic_fetch_add(&soak_sdk_calls,1,__ATOMIC_SEQ_CST)%7 : 0;
+    const ApiMemoryIo io={&mode,memory_direct,memory_flex};
     api_memory_stats_json(out,&stats_fixture,&io);
 }
 void api_lora_json(Sb* out) { sb_str(out,"{\"active\":null}"); }
@@ -315,8 +331,24 @@ static void reset_client(Socket socket_fd) {
     CHECK(!setsockopt(socket_fd,SOL_SOCKET,SO_LINGER,(const char*)&reset,sizeof(reset)));
     close_socket(socket_fd);
 }
-int main(void) {
+#include "api_soak.inc"
+int main(int argc,char** argv) {
+    unsigned soak_seconds=2;
+    const char* soak_report=NULL;
+    for(int i=1;i<argc;i++) {
+        if(!strcmp(argv[i],"--soak-seconds") && i+1<argc) {
+            char* end; unsigned long n=strtoul(argv[++i],&end,10);
+            if(*end || n<1 || n>1800) return 2;
+            soak_seconds=(unsigned)n;
+        } else if(!strcmp(argv[i],"--soak-report") && i+1<argc) soak_report=argv[++i];
+        else return 2;
+    }
     telemetry_init(&stats_fixture);
+    scePthreadMutexInit(&stats_mu,NULL,"fixture_stats");
+    telemetry_set_lock(&stats_fixture,stats_lock,stats_unlock,NULL);
+    telemetry_add(&stats_fixture,"fixture_count",7);
+    telemetry_record(&stats_fixture,"fixture_seconds",2);
+    telemetry_record(&stats_fixture,"fixture_seconds",4);
 #ifndef _WIN32
     signal(SIGPIPE,SIG_IGN);
 #endif
@@ -457,11 +489,15 @@ int main(void) {
     __atomic_store_n(&fail_nbio,1,__ATOMIC_SEQ_CST);
     Socket rejected_client=connect_client(); CHECK(rejected_client!=BAD_SOCKET);
     response(rejected_client,out,sizeof(out)); CHECK(out[0]==0); close_socket(rejected_client);
-    CHECK(health()); CHECK(wait_empty()); CHECK(!api_enable(0));
+    CHECK(health()); CHECK(wait_empty());
+    soak_negative_controls();
+    CHECK(run_soak(soak_seconds));
+    CHECK(!api_enable(0));
     int open=0; scePthreadMutexLock(&net_mu);
     for(int i=3;i<64;i++) open+=sockets[i]!=BAD_SOCKET;
     scePthreadMutexUnlock(&net_mu);
     CHECK(open==0); CHECK(messages>0 && rejected>0);
+    if(soak_report) CHECK(write_soak_report(soak_report,open,fails));
     printf("%d checks, %d failed\n",checks,fails);
     return fails!=0;
 }
