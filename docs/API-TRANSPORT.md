@@ -113,6 +113,29 @@ no further model calls, no whole response/DONE, cleanup and classification.
 `api_server_test.c` checks the same probe with a real TCP reset and valid half-close;
 the engine itself is mocked, so this does not validate GPU cancellation latency.
 
+Since 1.39, each actual prefill `engine_run` call increments
+`api_prefill_attempts`. A monotonic timer surrounds only that synchronous call,
+before the post-call connection probe and outside decode. This is host elapsed
+time (including CPU, I/O, GPU waits and sampling), not pure GPU execution time.
+Exactly one distribution receives its duration on return:
+
+- `api_prefill_seconds`: engine success and no disconnect observed at the post-call probe.
+- `api_prefill_failed_seconds`: nonzero engine return, including simultaneous disconnect.
+- `api_prefill_cancel_seconds`: engine success with a disconnect observed on return.
+
+Each distribution's `count` is its number of returned attempts. When no prefill
+call is outstanding, their counts sum to `api_prefill_attempts`; a live stats
+read during prefill can see an attempt without a returned sample yet. Validation
+failure, diagnostic-mode refusal or cancellation before the call adds neither
+attempt nor timing. A later decode failure/disconnect does not reclassify a
+successful prefill. The existing disconnect counter still records simultaneous
+engine failure and disconnect; no successful response is implied by a prefill
+success. A cancelled sample does not mean the GPU call was interrupted.
+The registry holds 48 names, accommodating the 41 distinct existing/new API
+metrics; names fit the existing 27-byte limit. Clock/motor tests verify exact
+durations for all three outcomes, overlap precedence, absent attempts and later
+decode failures. Capacity tests verify all outcome names survive together.
+
 ## Concurrency audit
 
 `api_stats_json` delegates to the telemetry instance, which guards reads, writes

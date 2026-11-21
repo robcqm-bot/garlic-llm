@@ -16,7 +16,7 @@
 
 #include "api_proto.h"   // Sb
 
-#define TELEMETRY_MAX_METRICS 40   // PR-06 adds policy/cost observations alongside all finish/LoRA paths
+#define TELEMETRY_MAX_METRICS 48   // prefill outcomes alongside policy/cost and all finish/LoRA paths
 #define TELEMETRY_MAX_NAME 28
 #define TELEMETRY_WINDOW 512   // recent samples kept per metric (a ring; percentiles are over these)
 

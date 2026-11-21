@@ -108,6 +108,7 @@ curl http://192.168.1.5:8080/v1/chat/completions \
 ```
 
 - `GET /v1/models`, `POST /v1/chat/completions` (`stream: true` for server-sent events), `GET /health`, `GET /v1/stats` (the session's figures: prompt and completion tokens, tokens/s, seconds per request).
+- Prefill timing in `/v1/stats` is separate from decode: `api_prefill_attempts` counts actual engine calls; `api_prefill_seconds`, `api_prefill_failed_seconds`, and `api_prefill_cancel_seconds` hold durations by outcome. Failure takes precedence over a simultaneous disconnect. These measure the synchronous call's elapsed time, including CPU/I/O/GPU waits, and do not imply GPU interruption or successful delivery.
 - `/health` preserves `"status":"ok"` and includes `api_job_state`: `idle`, `queued` (waiting for the main loop), or `running` (taken until completion, including preparation and response). This snapshot covers API jobs only; it does not measure interactive UI activity or guarantee that the model is ready to generate.
 - The OpenAPI 3.1 description is at `GET /openapi.json` (also in [`chat/assets/openapi.json`](chat/assets/openapi.json)).
 - Replies are generated the way the chat generates its own, speculative decoding included.

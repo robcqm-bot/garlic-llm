@@ -170,6 +170,27 @@ static void test_registry_full(void) {
     sb_free(&s);
 }
 
+static void test_prefill_headroom(void) {
+    Telemetry t; telemetry_init(&t);
+    // existing API/bench/spec/finish/registry paths can occupy 37 distinct names.
+    char name[24];
+    for(int i=0;i<37;i++) {
+        snprintf(name,sizeof(name),"existing_%d",i);
+        telemetry_add(&t,name,1);
+    }
+    telemetry_add(&t,"api_prefill_attempts",3);
+    telemetry_record(&t,"api_prefill_seconds",1.0);
+    telemetry_record(&t,"api_prefill_failed_seconds",2.0);
+    telemetry_record(&t,"api_prefill_cancel_seconds",3.0);
+    CHECK(t.n==41);
+    Sb s; sb_init(&s); telemetry_json(&t,&s);
+    CHECK(contains(s.p,"\"api_prefill_attempts\":{\"count\":3}"));
+    CHECK(contains(s.p,"\"api_prefill_seconds\":{\"count\":1,\"mean\":1"));
+    CHECK(contains(s.p,"\"api_prefill_failed_seconds\":{\"count\":1,\"mean\":2"));
+    CHECK(contains(s.p,"\"api_prefill_cancel_seconds\":{\"count\":1,\"mean\":3"));
+    sb_free(&s);
+}
+
 int main(void) {
     test_counters();
     test_samples_and_percentiles();
@@ -179,6 +200,7 @@ int main(void) {
     test_long_names();
     test_sorted_output();
     test_registry_full();
+    test_prefill_headroom();
     printf("%d checks, %d failed\n", checks, fails);
     return fails != 0;
 }

@@ -81,7 +81,7 @@ de velocidad para PS4.
 
 | ID | Entregado | Pendiente / límite |
 |---|---|---|
-| P0-01 | Harness y telemetría; observación de cola API completada en s038–s040 | Baseline completo de memoria, temperatura y estabilidad requiere hardware; no reabrir `/health` sin una regresión concreta. |
+| P0-01 | Harness y telemetría; observación de cola API completada en s038–s040. s044 mide duración de llamada prefill, separando completados/fallidos/cancelados | Baseline completo de memoria, temperatura y estabilidad requiere hardware; no reabrir `/health` sin una regresión concreta. |
 | P0-02 | Parser, límites y autenticación; s041 cierra acceso abierto sin clave. s042 cancela chats en cola; s043 sondea trabajos activos antes/después de prefill y entre pasos, también sin streaming | El trabajo GPU en curso termina antes de observar cancelación. EOF no distingue abandono de cierre parcial. SSRF de futuras herramientas requiere revisión al incorporar su consumidor. |
 | P0-03 | Motor determinista de políticas, redacción y formato de auditoría (s003) | Integración y métricas al primer consumidor de egress; no afirmar protección de una capacidad todavía inexistente. |
 

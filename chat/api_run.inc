@@ -186,9 +186,17 @@ static void api_job(ApiJob* job) {
         telemetry_add(&api_tel, metrics[bench_config.mode], 1);
     }
     if ((client_gone = api_client_gone(job->fd))) goto done;
+    telemetry_add(&api_tel, "api_prefill_attempts", 1);
+    double prefill_t0 = now();
     int prefill_error = engine_run(&eng, api_ids, n, 0, (float)cr.temperature, seed++, &next_token);
+    double prefill_seconds = now() - prefill_t0;
     // engine_run is synchronous: observe cancellation only after GPU work has returned.
-    if ((client_gone = api_client_gone(job->fd))) goto done;
+    client_gone = api_client_gone(job->fd);
+    // Failure takes precedence if the engine failed and the connection reset.
+    // Distribution counts partition attempts; successful timings stay uncontaminated.
+    telemetry_record(&api_tel, prefill_error ? "api_prefill_failed_seconds"
+                              : client_gone ? "api_prefill_cancel_seconds" : "api_prefill_seconds", prefill_seconds);
+    if (client_gone) goto done;
     if (prefill_error) {
         api_error(job->fd, "HTTP/1.1 500 Internal Server Error", eng.error, "server_error", NULL);
         goto done;   // (the tail gives the screen back and releases the generation's ref)

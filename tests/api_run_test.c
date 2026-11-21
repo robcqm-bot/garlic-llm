@@ -54,6 +54,7 @@ static const uint32_t* script;
 static int script_len, script_k, engine_calls, prompt_len_seen;
 static int disconnect_after_call = -1;
 static int disconnect_seen;
+static double mock_prefill_seconds;
 int api_client_gone(int fd) {
     (void)fd;
     if (!disconnect_seen && disconnect_after_call >= 0 && engine_calls >= disconnect_after_call) {
@@ -155,6 +156,7 @@ static int engine_run(MockEngine* e, const uint32_t* tokens, int n, int pos0, fl
     (void)temperature;
     (void)sd;
     engine_calls++;
+    if (n > 1) now_t += mock_prefill_seconds;
     if (engine_calls == fail_engine_at) {
         snprintf(e->error, sizeof(e->error), "mock GPU fault");
         return -1;
@@ -454,6 +456,52 @@ static void test_disconnect_boundaries(void) {
     }
 }
 
+static void test_prefill_timing(void) {
+    static const uint32_t sc[] = {'A'+1,'B'+1,'C'+1};
+    const char* body="{\"messages\":[{\"role\":\"user\",\"content\":\"x\"}]}";
+    const char* names[]={"api_prefill_seconds","api_prefill_failed_seconds","api_prefill_cancel_seconds"};
+    mock_prefill_seconds=1.75; // plus 0.5 from the existing fake clock's call increment
+    for(int outcome=0;outcome<4;outcome++) {
+        fail_engine_at=(outcome==1 || outcome==3) ? 1 : -1;
+        disconnect_after_call=(outcome>=2) ? 1 : -1;
+        run_job(body,sc,3);
+        const char* selected=names[outcome==3 ? 1 : outcome];
+        int attempts=0, samples=0;
+        for(int i=0;i<api_tel.n;i++) {
+            TelemetryMetric* m=&api_tel.m[i];
+            if(!strcmp(m->name,"api_prefill_attempts")) { attempts++; CHECK(m->is_counter && m->counter==1); }
+            for(int j=0;j<3;j++) if(!strcmp(m->name,names[j])) {
+                samples++;
+                CHECK(!strcmp(m->name,selected));
+                CHECK(m->seen==1 && m->sum==2.25 && m->min==2.25 && m->max==2.25);
+            }
+        }
+        CHECK(attempts==1 && samples==1);
+        CHECK(strlen(selected)<TELEMETRY_MAX_NAME);
+        CHECK(chat_begun==chat_ended && eng.lora==NULL && lora_reg.gen==NULL);
+        if(outcome) CHECK(engine_calls==1);
+        if(outcome>=2) CHECK(wire_n==0);
+        if(outcome==3) CHECK(strstr(logged_stats,"\"api_client_disconnected\":{\"count\":1}")!=NULL);
+    }
+    // A later decode failure/reset must not reclassify the already successful prefill.
+    for(int later=0;later<2;later++) {
+        fail_engine_at=later ? -1 : 2;
+        disconnect_after_call=later ? 2 : -1;
+        run_job(body,sc,3);
+        CHECK(strstr(logged_stats,"\"api_prefill_seconds\":{\"count\":1,\"mean\":2.25")!=NULL);
+        CHECK(strstr(logged_stats,"api_prefill_failed_seconds")==NULL);
+        CHECK(strstr(logged_stats,"api_prefill_cancel_seconds")==NULL);
+    }
+    fail_engine_at=-1; disconnect_after_call=0;
+    run_job(body,sc,3); // no engine call, no prefill attempt or timing
+    for(int i=0;i<api_tel.n;i++) CHECK(strncmp(api_tel.m[i].name,"api_prefill",11)!=0);
+    CHECK(engine_calls==0);
+    disconnect_after_call=-1;
+    run_job("{\"messages\":[]}",NULL,0);
+    CHECK(engine_calls==0 && api_tel.n==0);
+    mock_prefill_seconds=0;
+}
+
 // Several tokens per step: the reply is the same, in fewer steps, and never past max_tokens.
 static void test_spec(void) {
     if (!spec_on) return;
@@ -640,6 +688,7 @@ int main(void) {
         test_stream_error();
         test_client_gone();
         test_disconnect_boundaries();
+        test_prefill_timing();
         test_spec();
         test_stop();
         if (spec_on) test_spec_windows();
