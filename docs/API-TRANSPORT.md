@@ -314,3 +314,21 @@ uses the existing constant-time comparison.
 When integrating snapshot patches, inspect the whole diff even if `git apply
 --check` passes: the external R01 patch also removed newer SSE/OOM coverage.
 Only its new prompt/message regressions were retained, alongside existing tests.
+
+### Offline audit snapshot metadata
+
+`python pc/package_api_audit.py --out build/external-audit` exports the default
+build variant (without `--4b`). It reads literal metadata from `build_chat.py`
+with the Python AST; it never imports or executes the builder. An unrecognized
+layout or dynamic version refuses export. Manifest format 2 records `build`
+metadata (version, title, title ID, variant, source path and source SHA256).
+The generated README uses that same version and the actual audit-suite count.
+The build script itself remains outside the archive, but participates in the
+source-change guard and `dirty_whitelist` alongside the exported source files.
+
+The audit runner includes the message-decoder allocation regression as well as
+the existing API, transport, memory and telemetry suites: seven C suites and one
+Python supervisor suite. Validate `MANIFEST.json`, its identical external copy,
+the ZIP SHA256 sidecar and the extracted file hashes before running the host
+tests. Git HEAD and dirty status describe the source snapshot, not a PS4 runtime
+measurement. Historical version labels in the bug-hunt spec remain historical.

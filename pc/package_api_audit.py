@@ -20,12 +20,13 @@ FILES = [
     "chat/spec_bench.h", "chat/spec_figures.h", "chat/assets/openapi.json",
     "tests/api_server_test.c", "tests/api_test_orbis.h", "tests/api_soak.inc",
     "tests/api_run_test.c", "tests/api_proto_test.c", "tests/api_transport_test.c",
+    "tests/api_message_oom_test.c",
     "tests/api_memory_test.c", "tests/telemetry_test.c", "tests/api_soak.py",
     "tests/api_soak_test.py", "tests/run.py", "docs/API-TRANSPORT.md",
     "docs/design/api-bug-hunt-spec.md",
 ]
 SUITES = {"api_server_test.c", "api_proto_test.c", "api_transport_test.c",
-          "api_run_test.c", "api_memory_test.c", "telemetry_test.c"}
+          "api_run_test.c", "api_memory_test.c", "telemetry_test.c", "api_message_oom_test.c"}
 EXCLUDED = ["models/", "toolchain/", "build/ (original artifacts)", ".git/", "private continuity",
             "credentials/key files", "original logs/dumps", "deploy tools", "SDK binaries/headers",
             "full main.c (only named integration excerpts exported)"]
@@ -33,6 +34,33 @@ EXCLUDED = ["models/", "toolchain/", "build/ (original artifacts)", ".git/", "pr
 
 def sha(data):
     return hashlib.sha256(data).hexdigest()
+
+
+def build_metadata(data):
+    # Never import the builder: its imports and command-line handling have side effects.
+    tree = ast.parse(data.decode("utf-8"))
+    guard = ast.dump(ast.parse('"--4b" in sys.argv', mode="eval").body)
+    branches = [n for n in tree.body if isinstance(n, ast.If) and ast.dump(n.test) == guard]
+    stores = [n for n in ast.walk(tree) if isinstance(n, ast.Name)
+              and n.id == "VERSION" and isinstance(n.ctx, ast.Store)]
+    if len(branches) != 1 or len(stores) != 2:
+        raise ValueError("build version layout changed; review export metadata reader")
+    target = ast.dump(ast.parse("TITLE, VERSION, TITLE_ID, SUFFIX = ()").body[0].targets[0])
+    bindings = [n for n in branches[0].orelse if isinstance(n, ast.Assign)
+                and len(n.targets) == 1 and ast.dump(n.targets[0]) == target]
+    if len(bindings) != 1:
+        raise ValueError("default build metadata missing or ambiguous")
+    try:
+        title, version, title_id, suffix = ast.literal_eval(bindings[0].value)
+    except (TypeError, ValueError) as error:
+        raise ValueError("default build metadata must be four literal strings") from error
+    if (not all(isinstance(s, str) and s for s in (title, version, title_id, suffix))
+            or not re.fullmatch(r"[0-9]+\.[0-9]+", version)
+            or not re.fullmatch(r"[A-Z]{4}[0-9]{5}", title_id)
+            or not re.fullmatch(r"[0-9]{2}", suffix)):
+        raise ValueError("invalid default build metadata")
+    return dict(version=version, title=title, title_id=title_id, variant="default (without --4b)",
+                source="build_chat.py", source_sha256=sha(data))
 
 
 def sanitized(text):
@@ -117,7 +145,10 @@ README = """# Paquete de auditoría offline de Garlic API
 
 Empieza por `docs/design/api-bug-hunt-spec.md` y después `docs/API-TRANSPORT.md`.
 Este paquete no es un checkout completo ni permite compilar/desplegar la app PS4.
-Snapshot de producto: 1.42; el spec conserva baseline histórico y correcciones
+Snapshot de producto: @BUILD_VERSION@; @BUILD_TITLE@, variante predeterminada sin `--4b`.
+La versión se lee estáticamente de `build_chat.py` sin importar ni ejecutar el build.
+El manifiesto registra sus metadatos y el SHA256 de ese fuente (no incluido).
+El spec conserva baseline histórico y correcciones
 por versión para contrastar informes de agentes sobre copias anteriores.
 La versión exacta está identificada en MANIFEST.json: HEAD base, dirty por whitelist,
 SHA256 original/exportado y transformaciones. No contiene historial Git.
@@ -152,7 +183,7 @@ El soak acepta `GARLIC_AUDIT_CC` para la ruta de compilador. En PowerShell:
 Las claves unit-key/fixtures son ficticias y se crean sólo bajo build local.
 Los sanitizers dependen del compilador/plataforma; declarar los realmente usados.
 
-El runner exportado selecciona seis suites C y el test Python del supervisor.
+El runner exportado selecciona @C_SUITE_COUNT@ suites C y el test Python del supervisor.
 Los tests incluyen el api.c real mediante fachada orbis local; api_run.inc usa un
 motor/tokenizador simulado. `review/main_api_excerpt.c` es referencia de integración,
 no un archivo enlazable ni una afirmación de ABI validada en PS4.
@@ -175,11 +206,12 @@ def export(out):
     if not out.is_relative_to((ROOT / "build").resolve()):
         raise ValueError("output must stay under local build/")
     out.mkdir(parents=True, exist_ok=True)
-    sources = FILES + ["chat/main.c"]
+    sources = FILES + ["chat/main.c", "build_chat.py"]
     before = {name: (ROOT / name).read_bytes() for name in sources}
+    build = build_metadata(before["build_chat.py"])
     head = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
     dirty = subprocess.check_output(["git", "status", "--porcelain", "--", *sources], cwd=ROOT, text=True)
-    manifest = dict(format_version=1, baseline_head=head, dirty_whitelist=bool(dirty), files=[],
+    manifest = dict(format_version=2, baseline_head=head, dirty_whitelist=bool(dirty), build=build, files=[],
                     exclusions=EXCLUDED, privacy="explicit whitelist; no history, logs, keys or binaries")
     exported = {}
     for name in FILES:
@@ -199,7 +231,9 @@ def export(out):
     manifest["files"].append(dict(path="review/main_api_excerpt.c", source="chat/main.c",
                                   original_sha256=sha(before["chat/main.c"]), exported_sha256=sha(excerpt),
                                   transformations=["named telemetry/SDK/claim excerpts only; rest omitted"]))
-    exported["README_AUDITOR.md"] = README.encode("utf-8")
+    exported["README_AUDITOR.md"] = (README.replace("@BUILD_VERSION@", build["version"])
+                                    .replace("@BUILD_TITLE@", build["title"])
+                                    .replace("@C_SUITE_COUNT@", str(len(SUITES)))).encode("utf-8")
     manifest["files"].append(dict(path="README_AUDITOR.md", exported_sha256=sha(exported["README_AUDITOR.md"]),
                                   transformations=["generated audit-only instructions"]))
     exported["verify_manifest.py"] = VERIFY.encode("utf-8")
@@ -231,7 +265,7 @@ def export(out):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("--out", type=Path, default=ROOT / "build/external-audit-s048")
+    ap.add_argument("--out", type=Path, default=ROOT / "build/external-audit")
     args = ap.parse_args()
     print(export(args.out))
 
