@@ -32,6 +32,7 @@
 #define API_SO_NBIO 0x1200
 #define API_IPPROTO_TCP 6
 #define API_IPPROTO_UDP 17
+#define API_MSG_PEEK 0x0002   // BSD MSG_PEEK, also defined by the local SDK's sys/socket.h
 #ifndef API_RECEIVE_US
 #define API_RECEIVE_US UINT64_C(20000000)
 #endif
@@ -130,12 +131,29 @@ static void reply_json_error(int fd, int status, const char* reason, const char*
     sb_free(&s);
 }
 
+// api_mu protects the queue claim and cancellation together. Workers alone free
+// their jobs and close their sockets; the main loop must never see a cancelled job.
+static int cancel_queued_chat(ApiJob* job) {
+    if (!job || queued != job || job->kind != 0) return 0;
+    char byte;
+    int rc = net_result(sceNetRecv(job->fd, &byte, 1, API_MSG_PEEK));
+    // EOF may just be shutdown(SHUT_WR): the client can still read its response.
+    if (rc >= 0 || rc == API_IO_AGAIN) return 0;
+    queued = NULL;
+    busy = 0;
+    __atomic_store_n(&job->done, 1, __ATOMIC_SEQ_CST);
+    return 1;
+}
+
 ApiJob* api_take(void) {
     if (!ready) return NULL;   // (the API was never turned on)
     scePthreadMutexLock(&api_mu);
     ApiJob* j = queued;
+    int cancelled = cancel_queued_chat(j);
+    if (cancelled) j = NULL;
     queued = NULL;
     scePthreadMutexUnlock(&api_mu);
+    if (cancelled) say("api: queued chat cancelled after connection error");
     return j;
 }
 
@@ -186,8 +204,15 @@ static void serve_chat(int fd, HttpRequest* req) {
         return;
     }
     say("api: chat request, %zu bytes, %s", req->body_len, cr.stream ? "streamed" : "whole reply");
-    // the main loop writes the reply to fd; the connection is closed here once it is written
-    while (!__atomic_load_n(&job->done, __ATOMIC_SEQ_CST)) sceKernelUsleep(5000);
+    // await main-thread completion or queued cancellation; this worker owns the
+    // allocation and its outer loop closes fd only after this function returns.
+    while (!__atomic_load_n(&job->done, __ATOMIC_SEQ_CST)) {
+        scePthreadMutexLock(&api_mu);
+        int cancelled = cancel_queued_chat(job);
+        scePthreadMutexUnlock(&api_mu);
+        if (cancelled) say("api: queued chat cancelled after connection error");
+        else sceKernelUsleep(50000);
+    }
     free(job->body);
     free(job);
 }

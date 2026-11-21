@@ -19,7 +19,7 @@ typedef struct ApiJob {
     char lora_name[64];         // kind 1: the adapter's name ("/v1/lora" control jobs, PR-04)
     char* body;                 // the request's JSON (validated by the server thread)
     size_t body_len;
-    volatile int done;          // 1 once the main thread has written the reply; published and observed only
+    volatile int done;          // 1 after main-thread completion or cancellation while still queued; accessed only
                                 // through seq-cst atomics (api.c): the plain spin was a formal data race
     struct ApiJob* next;
 } ApiJob;
@@ -33,7 +33,9 @@ int api_network_init(void);
 int api_enabled(void);
 // Where the API listens while it is on: "192.168.1.5:8080", or ":8080" if the console's address is not known.
 const char* api_address(void);
-// Main thread: the job waiting for the model, or NULL. Its reply must be written to job->fd, then api_done(job).
+// Main thread: claim the waiting job, or NULL (including a queued chat cancelled
+// on a connection error). Once taken, write to job->fd, then api_done(job).
+// EOF alone is preserved: a client may close its sending half and still read.
 ApiJob* api_take(void);
 void api_done(ApiJob* job);
 // Writes all n bytes to fd. Returns 0, or -1 if the client went away.

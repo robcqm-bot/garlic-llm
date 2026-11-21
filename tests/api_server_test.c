@@ -37,6 +37,7 @@ static OrbisPthreadMutex net_mu;
 static int network_ready, fail_nbio, bad_nbio_readback, fail_accept, rejected, messages, bound_port, bind_generation;
 static int nonblock_state[64];
 static _Thread_local int network_error;
+static _Thread_local int fatal_peek;
 static int checks, fails;
 #define CHECK(c) do { checks++; if(!(c)) { fails++; printf("FAIL line %d: %s\n",__LINE__,#c); } } while(0)
 int scePthreadMutexInit(OrbisPthreadMutex* m,void* attr,const char* name) {
@@ -186,7 +187,14 @@ int sceNetAccept(int fd,OrbisNetSockaddr* peer,OrbisNetSocklen_t* size) {
     if(injected==3) { network_error=9; return (int32_t)UINT32_C(0x80410123); }
     return adopt(accept(native(fd),NULL,NULL));
 }
-int sceNetRecv(int fd,void* data,size_t n,int flags) { return result((int)recv(native(fd),data,(int)n,flags)); }
+int sceNetRecv(int fd,void* data,size_t n,int flags) {
+    if(flags==0x0002 && fatal_peek) {
+        int injected=fatal_peek; fatal_peek=0;
+        network_error=injected==1 ? 54 : 35;
+        return injected==1 ? -1 : (int32_t)UINT32_C(0x80410109);
+    }
+    return result((int)recv(native(fd),data,(int)n,flags));
+}
 int sceNetSend(int fd,const void* data,size_t n,int flags) {
 #ifdef MSG_NOSIGNAL
     flags|=MSG_NOSIGNAL;
@@ -295,6 +303,11 @@ static void join_thread(OrbisPthread thread) {
     CHECK(!pthread_join(thread,NULL));
 #endif
 }
+static void reset_client(Socket socket_fd) {
+    struct linger reset={1,0};
+    CHECK(!setsockopt(socket_fd,SOL_SOCKET,SO_LINGER,(const char*)&reset,sizeof(reset)));
+    close_socket(socket_fd);
+}
 int main(void) {
 #ifndef _WIN32
     signal(SIGPIPE,SIG_IGN);
@@ -346,6 +359,45 @@ int main(void) {
     response(chat,out,sizeof(out)); CHECK(strstr(out,"200 OK")!=NULL);
     close_socket(chat); close_socket(incomplete); CHECK(wait_empty());
     CHECK(health_state("idle"));
+    Socket abandoned=connect_client(); CHECK(abandoned!=BAD_SOCKET);
+    transmit(abandoned,request); CHECK(wait_queued()); reset_client(abandoned);
+    CHECK(wait_empty());
+    job=api_take(); CHECK(job==NULL);
+    if(job) api_done(job); // leave the old implementation recoverable for the regression reproduction
+    CHECK(wait_empty());
+    // repeat real resets and descriptor reuse: no job reaches the main loop.
+    for(int i=0;i<8;i++) {
+        abandoned=connect_client(); CHECK(abandoned!=BAD_SOCKET);
+        transmit(abandoned,request); CHECK(wait_queued()); reset_client(abandoned);
+        CHECK(wait_empty()); CHECK(api_take()==NULL);
+    }
+    // the main-thread claim also probes under the queue lock (worker cannot win this injection).
+    for(int mode=1;mode<=2;mode++) {
+        Socket claim=connect_client(); CHECK(claim!=BAD_SOCKET);
+        transmit(claim,request); CHECK(wait_queued());
+        fatal_peek=mode;
+        CHECK(api_take()==NULL); CHECK(fatal_peek==0); CHECK(wait_empty());
+        response(claim,out,sizeof(out)); CHECK(!out[0]); close_socket(claim);
+    }
+    // EOF alone is not abandonment: clients may finish sending and keep reading.
+    Socket half=connect_client(); CHECK(half!=BAD_SOCKET);
+    transmit(half,request); CHECK(wait_queued()); CHECK(!shutdown(half,1));
+    sceKernelUsleep(120000); CHECK(wait_queued());
+    job=api_take(); CHECK(job!=NULL); if(!job) return 1;
+    CHECK(!api_send(job->fd,complete,strlen(complete))); api_done(job);
+    response(half,out,sizeof(out)); CHECK(strstr(out,"200 OK")!=NULL);
+    close_socket(half); CHECK(wait_empty());
+    // once taken, only api_done releases the job, even if the connection resets.
+    Socket running=connect_client(); CHECK(running!=BAD_SOCKET);
+    transmit(running,request); CHECK(wait_queued());
+    job=api_take(); CHECK(job!=NULL); if(!job) return 1;
+    reset_client(running); sceKernelUsleep(120000);
+    CHECK(!__atomic_load_n(&job->done,__ATOMIC_SEQ_CST));
+    scePthreadMutexLock(&api_mu); CHECK(busy && queued==NULL); scePthreadMutexUnlock(&api_mu);
+    CHECK(native(job->fd)!=BAD_SOCKET);
+    CHECK(api_take()==NULL);
+    CHECK(api_send(job->fd,complete,strlen(complete))<0);
+    api_done(job); CHECK(wait_empty());
     Socket slow=connect_client(); CHECK(slow!=BAD_SOCKET);
     transmit(slow,"GET /health HTTP/1.1\r\nX: "); CHECK(wait_readers(1));
     Drip d={slow,0}; OrbisPthread thread;

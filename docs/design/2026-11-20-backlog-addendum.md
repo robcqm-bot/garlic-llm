@@ -82,7 +82,7 @@ de velocidad para PS4.
 | ID | Entregado | Pendiente / límite |
 |---|---|---|
 | P0-01 | Harness y telemetría; observación de cola API completada en s038–s040 | Baseline completo de memoria, temperatura y estabilidad requiere hardware; no reabrir `/health` sin una regresión concreta. |
-| P0-02 | Parser, límites y autenticación; s041 cierra el acceso abierto sin archivo de clave identificado en s002 | Revisar manejo de desconexiones de trabajos admitidos, con pruebas host antes de cualquier ensayo físico. SSRF de futuras herramientas requiere revisión al incorporar su consumidor. |
+| P0-02 | Parser, límites y autenticación; s041 cierra acceso abierto sin clave. s042 cancela chats en cola ante reset/error confirmado, conservando half-close | Cancelación durante inferencia conserva sus rutas existentes. EOF no distingue abandono de cierre parcial. SSRF de futuras herramientas requiere revisión al incorporar su consumidor. |
 | P0-03 | Motor determinista de políticas, redacción y formato de auditoría (s003) | Integración y métricas al primer consumidor de egress; no afirmar protección de una capacidad todavía inexistente. |
 
 La etiqueta histórica «PR cerrado» no elimina condiciones pendientes explícitas.

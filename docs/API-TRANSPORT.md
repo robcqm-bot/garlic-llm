@@ -73,6 +73,24 @@ The worker frees the job/body and closes the FD only after `api_done` published
 that the main loop finished using it. New requests cannot replace an occupied
 model slot.
 
+Since 1.37, queued chat jobs are probed with nonblocking `MSG_PEEK` under
+`api_mu`, both by their waiting worker and immediately before `api_take` claims
+them. A fatal receive error detaches the queued job, clears busy and publishes
+`done`; only the worker frees its allocation and closes the socket. Checking and
+claiming under the same mutex prevents cancellation of an already taken job.
+Once taken, the job retains its socket and memory until normal `api_done`, even
+if the client resets. This does not add a new cancellation path during inference.
+Control jobs are unchanged.
+
+TCP EOF is deliberately preserved: `shutdown(SHUT_WR)` can end request sending
+while the client continues reading. EOF cannot distinguish that valid half-close
+from a graceful client close, so only confirmed reset/fatal errors cancel queued
+work. Buffered inbound data may also delay observing an error through peek.
+Loopback tests reproduce the original abandoned-reset queue, repeated resets,
+recovery/reuse, BSD and encoded SCE errors at claim, half-close completion and
+running-job ownership. MSG_PEEK is defined as 0x0002 in the local SDK; actual
+PS4 behavior remains subject to the hardware gate.
+
 ## Concurrency audit
 
 `api_stats_json` delegates to the telemetry instance, which guards reads, writes
