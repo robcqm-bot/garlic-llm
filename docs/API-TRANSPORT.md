@@ -17,7 +17,7 @@ The API remains off by default; authentication and HTTP parsing are unchanged.
 ## Deadlines and bounds
 
 - The listener and every accepted socket must successfully set `SO_NBIO`, then
-  read back integer1 with the expected four-byte length. A failed/mismatched
+  read back a nonzero integer with the expected four-byte length. A failed/mismatched
   option is fail-closed; no potentially blocking socket reaches an accept/read.
 - Reception expires20 seconds after acceptance. Header/body progress does not
   extend the absolute deadline. A timed-out receiver returns408 when it can send.

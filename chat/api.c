@@ -74,11 +74,20 @@ static int net_result(int result) {
     if(result>=0) return result;
     return api_socket_retryable(result,*api_net_errno_loc()) ? API_IO_AGAIN : -1;
 }
-static int nonblocking(int fd) {
+static int nonblocking(int fd, char failure[128]) {
     int one=1, actual=0;
     OrbisNetSocklen_t size=sizeof(actual);
-    if(sceNetSetsockopt(fd,API_SOL_SOCKET,API_SO_NBIO,&one,sizeof(one))) return -1;
-    if(sceNetGetsockopt(fd,API_SOL_SOCKET,API_SO_NBIO,&actual,&size) || size!=sizeof(actual) || actual!=1) return -1;
+    int rc=sceNetSetsockopt(fd,API_SOL_SOCKET,API_SO_NBIO,&one,sizeof(one));
+    if(rc) {
+        snprintf(failure,128,"SO_NBIO set rc=0x%08x errno=%d",(unsigned)rc,*api_net_errno_loc());
+        return -1;
+    }
+    rc=sceNetGetsockopt(fd,API_SOL_SOCKET,API_SO_NBIO,&actual,&size);
+    if(rc || size!=sizeof(actual) || actual==0) {
+        snprintf(failure,128,"SO_NBIO get rc=0x%08x errno=%d size=%u value=%d",
+                 (unsigned)rc,rc ? *api_net_errno_loc() : 0,(unsigned)size,actual);
+        return -1;
+    }
     return 0;
 }
 static int io_recv(void* user, int fd, void* data, size_t size) {
@@ -325,15 +334,15 @@ static void handle(int fd, const ApiPeer* peer, WorkerContext* context) {
 }
 
 // Nonblocking accept and listener close run under one mutex. No delayed Abort can target a reused descriptor.
-static OrbisNetId api_listen(const char** failure);
+static OrbisNetId api_listen(char failure[128]);
 static void* api_main(void* arg) {
     (void)arg;
     for (;;) {
         int client_failed=0, accept_failed=0, accept_error=0, recovered=0;
-        const char* listen_failure=NULL;
+        char listen_failure[128]="", client_failure[128]="";
         scePthreadMutexLock(&api_mu);
         if(is_on() && listen_fd<0 && io_now(NULL)>=listener_retry_us) {
-            listen_fd=api_listen(&listen_failure);
+            listen_fd=api_listen(listen_failure);
             listener_retry_us=api_deadline(io_now(NULL),API_LISTENER_RETRY_US);
             recovered=listen_fd>=0;
         }
@@ -346,7 +355,7 @@ static void* api_main(void* arg) {
                 int fd=sceNetAccept(listen_fd,(OrbisNetSockaddr*)&peer,&plen);
                 if(fd>=0) {
                     // Accepted sockets need their own checked mode; inheritance varies between stacks.
-                    if(nonblocking(fd) ||
+                    if(nonblocking(fd,client_failure) ||
                        api_peer_assign(&peers,fd,io_now(NULL))<0) {
                         sceNetSocketClose(fd);
                         client_failed=1;
@@ -363,8 +372,8 @@ static void* api_main(void* arg) {
             }
         }
         scePthreadMutexUnlock(&api_mu);
-        if(listen_failure) say("api: listener retry failed on port %d: %s",API_PORT,listen_failure);
-        if(client_failed) say("api: client nonblocking setup or capacity failed; connection closed");
+        if(*listen_failure) say("api: listener retry failed on port %d: %s",API_PORT,listen_failure);
+        if(client_failed) say("api: client closed: %s",*client_failure ? client_failure : "no worker slot");
         if(accept_failed) say("api: accept failed (0x%08x); listener retired for bounded retry",(unsigned)accept_error);
         if(recovered) say("api: listener recovered; existing job sockets retained");
         sceKernelUsleep(is_on() ? 5000 : 100000);
@@ -438,16 +447,16 @@ static int api_setup(void) {
 }
 
 // Leave logging to the caller after releasing api_mu: say() can wait on disk I/O.
-static OrbisNetId api_listen(const char** failure) {
+static OrbisNetId api_listen(char failure[128]) {
     OrbisNetId s = sceNetSocket("garlic_api", ORBIS_NET_AF_INET, ORBIS_NET_SOCK_STREAM, API_IPPROTO_TCP);
     if (s < 0) {
-        *failure="socket creation failed";
+        snprintf(failure,128,"socket creation failed rc=0x%08x",(unsigned)s);
         return -1;
     }
     int one = 1;
-    if(sceNetSetsockopt(s,API_SOL_SOCKET,API_SO_REUSEADDR,&one,sizeof(one)) ||
-       nonblocking(s)) {
-        *failure="nonblocking/reuse setup failed";
+    // Reuse is a convenience; bind is what determines whether the port is available.
+    sceNetSetsockopt(s,API_SOL_SOCKET,API_SO_REUSEADDR,&one,sizeof(one));
+    if(nonblocking(s,failure)) {
         sceNetSocketClose(s);
         return -1;
     }
@@ -458,7 +467,7 @@ static OrbisNetId api_listen(const char** failure) {
     a.port = sceNetHtons(API_PORT);
     a.addr = 0;   // any address
     if (sceNetBind(s, (const OrbisNetSockaddr*)&a, sizeof(a)) || sceNetListen(s, 4)) {
-        *failure="bind/listen failed";
+        snprintf(failure,128,"bind/listen failed");
         sceNetSocketClose(s);
         return -1;
     }
@@ -525,9 +534,9 @@ int api_enable(int want) {
         have_thread = 1;
         scePthreadAttrDestroy(&attr);
     }
-    const char* listen_failure=NULL;
+    char listen_failure[128]="";
     scePthreadMutexLock(&api_mu);
-    int l=api_listen(&listen_failure);
+    int l=api_listen(listen_failure);
     if(l>=0) { listen_fd=l; set_on(1); }
     scePthreadMutexUnlock(&api_mu);
     if(l<0) {
