@@ -101,6 +101,11 @@ static void api_job(ApiJob* job) {
         lora_run_job(job);
         return;
     }
+    int client_gone = api_client_gone(job->fd);
+    if (client_gone) {
+        telemetry_add(&api_tel, "api_client_disconnected", 1);
+        return; // no conversation or engine state has been touched
+    }
     static unsigned api_count;
     JNode* pool = malloc(sizeof(JNode) * API_MAX_NODES);
     ChatRequest cr;
@@ -180,14 +185,18 @@ static void api_job(ApiJob* job) {
         };
         telemetry_add(&api_tel, metrics[bench_config.mode], 1);
     }
-    if (engine_run(&eng, api_ids, n, 0, (float)cr.temperature, seed++, &next_token)) {
+    if ((client_gone = api_client_gone(job->fd))) goto done;
+    int prefill_error = engine_run(&eng, api_ids, n, 0, (float)cr.temperature, seed++, &next_token);
+    // engine_run is synchronous: observe cancellation only after GPU work has returned.
+    if ((client_gone = api_client_gone(job->fd))) goto done;
+    if (prefill_error) {
         api_error(job->fd, "HTTP/1.1 500 Internal Server Error", eng.error, "server_error", NULL);
         goto done;   // (the tail gives the screen back and releases the generation's ref)
     }
     pos = n;
     say("api: prefill next_token=%u, bench_mode=%d", next_token, (int)bench_config.mode);
 
-    int fd = job->fd, streamed = 0, client_gone = 0, error = 0;
+    int fd = job->fd, streamed = 0, error = 0;
     if (cr.stream) {
         const char* h = "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nCache-Control: no-cache\r\n"
                         "Access-Control-Allow-Origin: *\r\nConnection: close\r\n\r\n";
@@ -214,6 +223,7 @@ static void api_job(ApiJob* job) {
     double previous_token_at = 0;
     api_chat_reply();
     while (produced < cr.max_tokens) {
+        if (client_gone || (client_gone = api_client_gone(fd))) break;
         uint32_t t = q[iq++];
         if (t == IM_END || t == eng.eos2 || t == eng.eos) {
             finish = "stop";
@@ -248,6 +258,7 @@ static void api_job(ApiJob* job) {
             stopped = 1;
             break;
         }
+        if ((client_gone = api_client_gone(fd))) break;
         int ne = 0;   // tokens of the draft this step keeps
 #ifdef GARLIC_SPEC
         if (spec_active(&eng)) {   // (never more than max_tokens: the step keeps at most what is left of them)
@@ -269,9 +280,10 @@ static void api_job(ApiJob* job) {
         q[ne] = next_token;
         nq = ne + 1, iq = 0;
     }
+    if (!client_gone) client_gone = api_client_gone(fd);
     double dt = now() - t0;
     say("api: %d tokens in %.1f s (%.1f tokens/s), %s", produced, dt, dt > 0 ? produced / dt : 0.0,
-        error ? "engine error" : stopped ? "stopped on the console" : finish);
+        client_gone ? "client disconnected" : error ? "engine error" : stopped ? "stopped on the console" : finish);
     telemetry_add(&api_tel, "api_prompt_tokens", (uint64_t)n);
     telemetry_add(&api_tel, "api_completion_tokens", (uint64_t)produced);
     telemetry_add(&api_tel, "api_spec_kept", (uint64_t)kept);   // (draft tokens the model read; a reply cut short
@@ -280,29 +292,25 @@ static void api_job(ApiJob* job) {
         telemetry_record(&api_tel, "api_tokens_per_second", produced / dt);
         telemetry_record(&api_tel, "api_decode_seconds", dt);
     }
-    telemetry_add(&api_tel, error ? "api_finish_error" : stopped ? "api_finish_stopped"
-                                              : finish[0] == 's' ? "api_finish_stop"
-                                                                 : "api_finish_length",
-                  1);
     if (streamed) {
         if (!client_gone && !error) {
             Sb last;
             sb_init(&last);
             api_json_chunk(&last, id, model, created, NULL, "", 0, finish);
-            if (last.p) api_send_event(fd, last.p);
+            if (last.p && api_send_event(fd, last.p)) client_gone = 1;
             sb_free(&last);
-            api_send(fd, "data: [DONE]\n\n", 14);
+            if (!client_gone && api_send(fd, "data: [DONE]\n\n", 14)) client_gone = 1;
         }
         if (error && !client_gone) {   // the headers are out: the error goes in the stream
             Sb e;
             sb_init(&e);
             api_json_error(&e, eng.error, "server_error", NULL);
-            if (e.p) api_send_event(fd, e.p);
+            if (e.p && api_send_event(fd, e.p)) client_gone = 1;
             sb_free(&e);
         }
-    } else if (error) {
+    } else if (!client_gone && error) {
         api_error(fd, "HTTP/1.1 500 Internal Server Error", eng.error, "server_error", NULL);
-    } else {
+    } else if (!client_gone) {
         Sb body, head;
         sb_init(&body);
         sb_init(&head);
@@ -310,13 +318,19 @@ static void api_job(ApiJob* job) {
         sb_str(&head, "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: ");
         sb_int(&head, (long long)body.n);
         sb_str(&head, "\r\nAccess-Control-Allow-Origin: *\r\nConnection: close\r\n\r\n");
-        if (head.p && body.p && api_send(fd, head.p, head.n) == 0) api_send(fd, body.p, body.n);
+        if (head.p && body.p) {
+            if (api_send(fd, head.p, head.n) || api_send(fd, body.p, body.n)) client_gone = 1;
+        }
         sb_free(&body);
         sb_free(&head);
     }
+    telemetry_add(&api_tel, client_gone ? "api_finish_disconnected" : error ? "api_finish_error"
+                           : stopped ? "api_finish_stopped" : finish[0] == 's' ? "api_finish_stop"
+                                                                                 : "api_finish_length", 1);
     sb_free(&text);
     sb_free(&pend);
 done:
+    if (client_gone) telemetry_add(&api_tel, "api_client_disconnected", 1);
     // the speculative figures of this request: api_chat_end (just below) prints and RESETS the engine's head
     // counters once per reply, so this photograph is exactly the request's own -- it goes into the figures only
     // when the request completed at least one speculative cycle. The per-cycle samples go out in execution

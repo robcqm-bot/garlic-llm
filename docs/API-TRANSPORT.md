@@ -79,7 +79,8 @@ them. A fatal receive error detaches the queued job, clears busy and publishes
 `done`; only the worker frees its allocation and closes the socket. Checking and
 claiming under the same mutex prevents cancellation of an already taken job.
 Once taken, the job retains its socket and memory until normal `api_done`, even
-if the client resets. This does not add a new cancellation path during inference.
+if the client resets. Execution checkpoints added in 1.38 stop subsequent work
+without changing this ownership or calling `api_done` early.
 Control jobs are unchanged.
 
 TCP EOF is deliberately preserved: `shutdown(SHUT_WR)` can end request sending
@@ -90,6 +91,27 @@ Loopback tests reproduce the original abandoned-reset queue, repeated resets,
 recovery/reuse, BSD and encoded SCE errors at claim, half-close completion and
 running-job ownership. MSG_PEEK is defined as 0x0002 in the local SDK; actual
 PS4 behavior remains subject to the hardware gate.
+
+Active chat jobs (1.38) latch fatal connection probes at entry, before and after
+synchronous prefill, between emitted tokens and before further decode calls.
+No receive probe runs concurrently with a worker reading that taken socket.
+A reset during `engine_run` is observed on return: the current prefill or GPU
+step is not interrupted. The next decode/response is skipped, shared generation
+references and UI state are cleaned normally, then the caller invokes `api_done`.
+Non-streaming replies now probe without relying on a send to reveal disconnects.
+Final response send failures also count as disconnected; a failed final SSE event
+does not send `[DONE]`. EOF and buffered-data limitations above still apply.
+
+`api_client_disconnected` counts detected execution disconnects, including those
+before decode. `api_finish_disconnected` classifies requests that reached the
+decode/response phase, instead of calling them normal stop/length completions.
+Token counters count produced tokens, not acknowledged delivery. A request
+cancelled during prefill can have a disconnect count without a decode finish.
+`api_run_test.c` injects a one-shot reset before entry, on prefill return and
+during decode, for streaming/non-streaming and plain/speculative steps. It checks
+no further model calls, no whole response/DONE, cleanup and classification.
+`api_server_test.c` checks the same probe with a real TCP reset and valid half-close;
+the engine itself is mocked, so this does not validate GPU cancellation latency.
 
 ## Concurrency audit
 

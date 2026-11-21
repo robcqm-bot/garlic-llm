@@ -40,6 +40,10 @@ ApiJob* api_take(void);
 void api_done(ApiJob* job);
 // Writes all n bytes to fd. Returns 0, or -1 if the client went away.
 int api_send(int fd, const char* p, size_t n);
+// Nonblocking connection probe by the current socket owner. Fatal errors return
+// 1; EOF/half-close, buffered data and retryable errors return 0. Latch a positive
+// result for this job: reading a socket error can clear it. Never frees/closes.
+int api_client_gone(int fd);
 // The model's name as the API reports it. Set it before the first api_enable; it is immutable afterwards.
 void api_set_model(const char* name);
 const char* api_model(void);

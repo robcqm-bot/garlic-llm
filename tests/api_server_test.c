@@ -384,6 +384,7 @@ int main(void) {
     transmit(half,request); CHECK(wait_queued()); CHECK(!shutdown(half,1));
     sceKernelUsleep(120000); CHECK(wait_queued());
     job=api_take(); CHECK(job!=NULL); if(!job) return 1;
+    CHECK(!api_client_gone(job->fd));
     CHECK(!api_send(job->fd,complete,strlen(complete))); api_done(job);
     response(half,out,sizeof(out)); CHECK(strstr(out,"200 OK")!=NULL);
     close_socket(half); CHECK(wait_empty());
@@ -396,6 +397,7 @@ int main(void) {
     scePthreadMutexLock(&api_mu); CHECK(busy && queued==NULL); scePthreadMutexUnlock(&api_mu);
     CHECK(native(job->fd)!=BAD_SOCKET);
     CHECK(api_take()==NULL);
+    CHECK(api_client_gone(job->fd));
     CHECK(api_send(job->fd,complete,strlen(complete))<0);
     api_done(job); CHECK(wait_empty());
     Socket slow=connect_client(); CHECK(slow!=BAD_SOCKET);

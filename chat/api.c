@@ -133,12 +133,15 @@ static void reply_json_error(int fd, int status, const char* reason, const char*
 
 // api_mu protects the queue claim and cancellation together. Workers alone free
 // their jobs and close their sockets; the main loop must never see a cancelled job.
-static int cancel_queued_chat(ApiJob* job) {
-    if (!job || queued != job || job->kind != 0) return 0;
+int api_client_gone(int fd) {
     char byte;
-    int rc = net_result(sceNetRecv(job->fd, &byte, 1, API_MSG_PEEK));
+    int rc = net_result(sceNetRecv(fd, &byte, 1, API_MSG_PEEK));
     // EOF may just be shutdown(SHUT_WR): the client can still read its response.
-    if (rc >= 0 || rc == API_IO_AGAIN) return 0;
+    return rc < 0 && rc != API_IO_AGAIN;
+}
+
+static int cancel_queued_chat(ApiJob* job) {
+    if (!job || queued != job || job->kind != 0 || !api_client_gone(job->fd)) return 0;
     queued = NULL;
     busy = 0;
     __atomic_store_n(&job->done, 1, __ATOMIC_SEQ_CST);

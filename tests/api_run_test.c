@@ -52,6 +52,16 @@ static int chat_begun, chat_ended, chat_replies, stop_at = -1;
 // Scripted reply: the model emits script[k], then IM_END. Tokens 500/501 are the two halves of "é".
 static const uint32_t* script;
 static int script_len, script_k, engine_calls, prompt_len_seen;
+static int disconnect_after_call = -1;
+static int disconnect_seen;
+int api_client_gone(int fd) {
+    (void)fd;
+    if (!disconnect_seen && disconnect_after_call >= 0 && engine_calls >= disconnect_after_call) {
+        disconnect_seen=1;
+        return 1; // the real socket may clear its error: callers must latch this result
+    }
+    return 0;
+}
 static SpecBenchMode bench_mode = SPEC_BENCH_CONFIGURED;
 static int bench_invalid, bench_unavailable, bench_applied, bench_order_errors;
 static int api_bench_config(SpecBenchConfig* out) {
@@ -223,6 +233,7 @@ static void run_job(const char* body, const uint32_t* sc, int sc_len) {
     script_len = sc_len;
     script_k = 0;
     engine_calls = 0;
+    disconnect_seen = 0;
     fed = 0;
     telemetry_init(&api_tel);   // (a fresh registry per job, so its counters assert exactly)
     ApiJob job;
@@ -402,6 +413,45 @@ static void test_client_gone(void) {
     CHECK(engine_calls == 1);                       // the prefill only: no more tokens for a client that left
     CHECK(strstr(wire, "data: [DONE]") == NULL);
     CHECK(pos == 0);
+}
+
+static void test_disconnect_boundaries(void) {
+    static const uint32_t sc[] = {'A'+1,'B'+1,'C'+1,'D'+1,'E'+1,'F'+1};
+    for(int stream=0;stream<=1;stream++) for(int phase=0;phase<=2;phase++) {
+        disconnect_after_call=phase; // before entry, during prefill, during a decode step
+        int begun=chat_begun, ended=chat_ended;
+        char body[160];
+        snprintf(body,sizeof(body),"{\"messages\":[{\"role\":\"user\",\"content\":\"x\"}],\"stream\":%s}",
+                 stream ? "true" : "false");
+        run_job(body,sc,6);
+        CHECK(engine_calls==phase && disconnect_seen);
+        if(!stream || phase<2) CHECK(wire_n==0);
+        CHECK(strstr(wire,"data: [DONE]")==NULL);
+        CHECK(pos==0 && eng.lora==NULL && lora_reg.gen==NULL);
+        CHECK(chat_begun-begun==(phase ? 1 : 0));
+        CHECK(chat_ended-ended==(phase ? 1 : 0));
+        Sb stats; sb_init(&stats); telemetry_json(&api_tel,&stats);
+        CHECK(strstr(stats.p,"\"api_client_disconnected\":{\"count\":1}")!=NULL);
+        CHECK(strstr(stats.p,"api_finish_length")==NULL && strstr(stats.p,"api_finish_stop\"")==NULL);
+        if(phase==2) {
+            CHECK(strstr(stats.p,"\"api_finish_disconnected\":{\"count\":1}")!=NULL);
+            CHECK(strstr(stats.p,"\"api_completion_tokens\":{\"count\":1}")!=NULL);
+        }
+        sb_free(&stats);
+        disconnect_after_call=-1;
+    }
+    // send failures also classify whole replies and the SSE completion tail as disconnected.
+    for(int stream=0;stream<=1;stream++) {
+        sends_left=stream ? 3 : 0; // SSE header, role and first text succeed, final event fails
+        char body[180];
+        snprintf(body,sizeof(body),"{\"messages\":[{\"role\":\"user\",\"content\":\"x\"}],\"max_tokens\":1,\"stream\":%s}",
+                 stream ? "true" : "false");
+        run_job(body,sc,6); sends_left=-1;
+        CHECK(strstr(wire,"data: [DONE]")==NULL);
+        CHECK(strstr(logged_stats,"\"api_client_disconnected\":{\"count\":1}")!=NULL);
+        CHECK(strstr(logged_stats,"\"api_finish_disconnected\":{\"count\":1}")!=NULL);
+        CHECK(pos==0 && eng.lora==NULL && lora_reg.gen==NULL);
+    }
 }
 
 // Several tokens per step: the reply is the same, in fewer steps, and never past max_tokens.
@@ -589,6 +639,7 @@ int main(void) {
         test_errors();
         test_stream_error();
         test_client_gone();
+        test_disconnect_boundaries();
         test_spec();
         test_stop();
         if (spec_on) test_spec_windows();
