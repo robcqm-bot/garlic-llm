@@ -42,6 +42,8 @@ void api_done(ApiJob* job);
 int api_send(int fd, const char* p, size_t n);
 // A complete JSON event, framed without allocation under one send deadline.
 int api_send_sse(int fd, const char* json, size_t n);
+// LoRA control status/body with a stack header and a static fallback for incomplete JSON.
+void api_reply_control(int fd, int ok, const Sb* body);
 // Nonblocking connection probe by the current socket owner. Fatal errors return
 // 1; EOF/half-close, buffered data and retryable errors return 0. Latch a positive
 // result for this job: reading a socket error can clear it. Never frees/closes.

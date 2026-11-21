@@ -20,6 +20,8 @@ typedef struct {
 // data must stay alive while the tokenizer is used; returns 0 on success
 int tok_load(Tokenizer* t, const uint8_t* data, size_t size);
 // plain text (no special tokens) -> ids; returns the number of ids written (at most max)
+// A long piece may need scratch allocation when its raw bytes exceed max. On OOM it fills max with byte ids;
+// callers requiring a complete prompt must reject a full output buffer. No negative count is returned.
 int tok_encode(const Tokenizer* t, const char* utf8, uint32_t* out, int max);
 // raw bytes of one token (may be part of a UTF-8 character); special tokens give 0 bytes
 int tok_piece(const Tokenizer* t, uint32_t id, const uint8_t** bytes);

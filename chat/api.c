@@ -121,7 +121,17 @@ static void reply(int fd, int status, const char* reason, const char* ctype, con
                      "HTTP/1.1 %d %s\r\nContent-Type: %s\r\nContent-Length: %zu\r\n"
                      "Access-Control-Allow-Origin: *\r\nConnection: close\r\n\r\n",
                      status, reason, ctype, n);
+    if (h < 0 || (size_t)h >= sizeof(head)) return;
     if (api_send(fd, head, h) == 0) api_send(fd, body, n);
+}
+
+// LoRA control replies share the allocation-free header path. Even their OOM body is static.
+void api_reply_control(int fd, int ok, const Sb* body) {
+    static const char oom[] = "{\"ok\":false,\"error\":\"out of memory\"}";
+    int failed = body->oom || !body->p;
+    if (failed) ok = 0;
+    reply(fd, ok ? 200 : 409, ok ? "OK" : "Conflict", "application/json",
+          failed ? oom : body->p, failed ? sizeof(oom)-1 : body->n);
 }
 
 // Keep an error's HTTP status even if its JSON builder cannot allocate. This
@@ -182,9 +192,14 @@ void api_done(ApiJob* job) {
 
 static void serve_chat(int fd, HttpRequest* req) {
     JNode* pool = malloc(sizeof(JNode) * API_MAX_NODES);
+    if (!pool) {
+        api_note_reject();
+        reply_oom(fd, 500, "Internal Server Error");
+        return;
+    }
     ChatRequest cr;
     const char* err = NULL;
-    if (!pool || api_chat_parse(req->body, req->body_len, pool, API_MAX_NODES, &cr, &err)) {
+    if (api_chat_parse(req->body, req->body_len, pool, API_MAX_NODES, &cr, &err)) {
         free(pool);
         reply_json_error(fd, 400, "Bad Request", err ? err : "Out of memory.", "invalid_request_error", "invalid_body");
         return;
@@ -239,7 +254,8 @@ static void serve_lora(int fd, HttpRequest* req, int kind) {
     if (kind == 1) {
         JNode* pool = malloc(sizeof(JNode) * API_MAX_NODES);
         if (!pool) {
-            reply_json_error(fd, 500, "Internal Server Error", "Out of memory.", "server_error", NULL);
+            api_note_reject();
+            reply_oom(fd, 500, "Internal Server Error");
             return;
         }
         int root = json_parse(req->body, req->body_len, pool, API_MAX_NODES);

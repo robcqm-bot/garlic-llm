@@ -327,8 +327,37 @@ The build script itself remains outside the archive, but participates in the
 source-change guard and `dirty_whitelist` alongside the exported source files.
 
 The audit runner includes the message-decoder allocation regression as well as
-the existing API, transport, memory and telemetry suites: seven C suites and one
+the existing API, transport, memory and telemetry suites. Since 1.44, the real
+tokenizer/template and LoRA filesystem regression sources are also included:
+nine C suites and one
 Python supervisor suite. Validate `MANIFEST.json`, its identical external copy,
 the ZIP SHA256 sidecar and the extracted file hashes before running the host
 tests. Git HEAD and dirty status describe the source snapshot, not a PS4 runtime
 measurement. Historical version labels in the bug-hunt spec remain historical.
+
+### Audit fixes in 1.44
+
+The shared tokenizer no longer discards the tail of a pre-token longer than
+512 bytes. It uses the output region as BPE scratch when all raw bytes fit;
+otherwise it allocates the complete piece. Allocation failure in that latter
+case fills the explicit capacity with byte IDs, so the API rejects saturation
+before prefill. It never accepts alternate BPE due to that failure. The chat
+template reserves 32 IDs for its suffix (at most 19 with byte-level tokens),
+including when unread history precedes a long user message. Host tests cover
+merge and no-merge fixtures, UTF-8, allocation failure and a prompt canary.
+The existing BPE algorithm remains quadratic; real-vocabulary and console
+performance for long pieces have not been measured.
+
+Pool allocation failures in both chat admission and execution, and in LoRA
+admission, now return 500 `out_of_memory`; malformed requests still return 400.
+The parser itself does not allocate. Control responses use the same stack
+header writer as worker replies, with the actual body length and an entirely
+static fallback for partial/null bodies. This preserves their 200/409 contract
+without trying to allocate another header/body on OOM. The writer refuses a
+truncated `snprintf` header; current callers use short literals, so that guard
+closes a latent hazard rather than a remotely reachable overflow.
+
+LoRA file staging validates the adapter name before any `stat` or `read_all`.
+The stage helper and user-template helper are shared `.inc` files so host
+regressions execute the same code as the console integration. These tests use
+filesystem and allocator facades, not real console heap/filesystem pressure.

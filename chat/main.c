@@ -733,6 +733,8 @@ static void system_ahead(int tokens) {
     }
 }
 
+#include "chat_prompt.inc"
+
 static void start_turn(const char* user_text) {
     static uint32_t ids[8192];   // (with what is left of a thought turn's answer, hist_ids)
     int n = 0, max = 8192, think = think_on && !in_voice_mode && eng.qwen35;
@@ -756,24 +758,9 @@ static void start_turn(const char* user_text) {
         ids[n++] = IM_END;
         n = encode_into(ids, n, max, "\n");
     }
-    ids[n++] = IM_START;
-    n = encode_into(ids, n, max, "user\n");
-    n = encode_into(ids, n, max - 8, user_text);
-    ids[n++] = IM_END;
-    n = encode_into(ids, n, max, "\n");
-    ids[n++] = IM_START;
-    n = encode_into(ids, n, max, "assistant\n");
-    int head = n;   // thinking: the prompt up to here, then the state is saved, then <think>\n
-    if (think) {
-        ids[n++] = THINK;
-        n = encode_into(ids, n, max, "\n");
-    } else
-    if (eng.qwen35) {   // Qwen3.5 thinks by default; the chat template's enable_thinking=false gives an empty block
-        ids[n++] = THINK;
-        n = encode_into(ids, n, max, "\n\n");
-        ids[n++] = THINK_END;
-        n = encode_into(ids, n, max, "\n\n");
-    }
+    int head;
+    n = chat_user_ids(ids, n, max, user_text, think, eng.qwen35, &head);
+    if (n < 0) { show_error("The prompt does not fit the token buffer."); return; }
 
     int room = 1024 + (think ? think_cap + 64 : 0);
     if (pos + n + room > (int)eng.ctx_limit) {   // a nearly full context starts over (1024 free for the reply)
@@ -2118,37 +2105,7 @@ static void lora_view_build(void) {
     }
 }
 
-// stages the /data pair of one adapter (the start-up scan and the activate job share this): reads both files,
-// checks their sizes, parses and validates the manifest, hashes the weights. NULL with lora_reg.error on any
-// refusal -- nothing becomes resident.
-static const LoraEntry* lora_stage_pair(const char* name) {
-    char json_path[300], bin_path[300];
-    snprintf(json_path, sizeof(json_path), "/data/%s.lora.json", name);
-    snprintf(bin_path, sizeof(bin_path), "/data/%s.lora.bin", name);
-    struct stat js, bs;
-    if (stat(json_path, &js) || stat(bin_path, &bs) || js.st_size <= 0 || js.st_size > 65536 || bs.st_size <= 0 ||
-        bs.st_size > LORA_MAX_BIN) {
-        snprintf(lora_reg.error, sizeof(lora_reg.error), "%s",
-                 "the .lora.json/.lora.bin pair is missing or over-sized");
-        return NULL;
-    }
-    size_t jn = 0, bn = 0;
-    char* json = (char*)read_all(json_path, &jn);
-    uint8_t* bin = (uint8_t*)read_all(bin_path, &bn);
-    JNode* pool = malloc(sizeof(JNode) * API_MAX_NODES);
-    LoraModelInfo mi;
-    lora_model_info(&mi);
-    const char* missing = !json ? "the manifest did not read"
-                          : !bin ? "the .bin did not read"
-                          : !pool ? "no memory for the parse pool"
-                                  : NULL;
-    const LoraEntry* e = missing ? NULL : lora_stage(&lora_reg, &mi, name, json, jn, pool, API_MAX_NODES, bin, bn);
-    if (missing) snprintf(lora_reg.error, sizeof(lora_reg.error), "%s", missing);
-    free(pool);
-    free(json);
-    free(bin);
-    return e;
-}
+#include "lora_files.inc"   // path validation before any filesystem access
 
 static void lora_config(void) {
     scePthreadMutexInit(&lora_mu, NULL, "garlic_lora");
@@ -2249,9 +2206,8 @@ static void lora_run_job(ApiJob* job) {
     }
     if (lora_reg.freed != freed0) telemetry_add(&api_tel, "lora_freed", lora_reg.freed - freed0);
     scePthreadMutexUnlock(&lora_mu);
-    Sb body, head;
+    Sb body;
     sb_init(&body);
-    sb_init(&head);
     if (ok) {
         const char* nm = lora_reg.active ? lora_reg.active->manifest.name : "";
         sb_str(&body, "{\"ok\":true,\"active\":");
@@ -2263,26 +2219,8 @@ static void lora_run_job(ApiJob* job) {
         sb_json_str(&body, reason, strlen(reason));
         sb_str(&body, "}");
     }
-    if (body.oom) {   // (a control job that cannot say why still says something: the connection must never close
-        sb_free(&body);                       //  mute, and the OOM body below is emitted with its exact length)
-        sb_init(&body);
-        sb_str(&body, "{\"ok\":false,\"error\":\"out of memory\"}");
-        ok = 0;
-    }
-    sb_str(&head, ok ? "HTTP/1.1 200 OK" : "HTTP/1.1 409 Conflict");
-    sb_str(&head, "\r\nContent-Type: application/json\r\nContent-Length: ");
-    sb_int(&head, (long long)body.n);
-    sb_str(&head, "\r\nAccess-Control-Allow-Origin: *\r\nConnection: close\r\n\r\n");
-    if (!head.p || head.oom) {   // (the header sb failed: a fixed one, with the OOM body's length of 36 bytes)
-        sb_free(&head);
-        sb_init(&head);
-        sb_str(&head, ok ? "HTTP/1.1 200 OK" : "HTTP/1.1 409 Conflict");
-        sb_str(&head, "\r\nContent-Type: application/json\r\nContent-Length: 36\r\n"
-                      "Access-Control-Allow-Origin: *\r\nConnection: close\r\n\r\n");
-    }
-    if (head.p && body.p && api_send(job->fd, head.p, head.n) == 0) api_send(job->fd, body.p, body.n);
+    api_reply_control(job->fd, ok, &body);
     sb_free(&body);
-    sb_free(&head);
 }
 
 // the registry mutates only on the main loop; lora_mu keeps the server thread's GET /v1/lora out of the mutating

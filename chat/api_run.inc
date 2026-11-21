@@ -133,9 +133,13 @@ static void api_job(ApiJob* job) {
     }
     static unsigned api_count;
     JNode* pool = malloc(sizeof(JNode) * API_MAX_NODES);
+    if (!pool) {
+        api_error(job->fd, "HTTP/1.1 500 Internal Server Error", "Out of memory.", "server_error", "out_of_memory");
+        return;
+    }
     ChatRequest cr;
     const char* err = NULL;
-    if (!pool || api_chat_parse(job->body, job->body_len, pool, API_MAX_NODES, &cr, &err)) {
+    if (api_chat_parse(job->body, job->body_len, pool, API_MAX_NODES, &cr, &err)) {
         free(pool);
         api_error(job->fd, "HTTP/1.1 400 Bad Request", err ? err : "Out of memory.", "invalid_request_error",
                   "invalid_body");

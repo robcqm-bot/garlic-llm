@@ -218,6 +218,8 @@ static int spec_policy_trace(SpecTrace* out) { *out = policy_mock; return trace_
 
 // Emulate the decoder contract after a role/content allocation fails.
 static int message_oom;
+static int pool_oom;
+static void* job_malloc(size_t n) { return pool_oom ? NULL : malloc(n); }
 static int message_decode(const JNode* pool,int msg,char* role,size_t cap,Sb* out) {
     int result=api_message(pool,msg,role,cap,out);
     if(message_oom) { out->oom=1; return -1; }
@@ -265,6 +267,7 @@ static void header_oom(Sb* out,const char* text) {
     }
 }
 #define api_message message_decode
+#define malloc job_malloc
 #define api_json_completion completion_oom
 #define api_json_error error_oom
 #define api_json_chunk chunk_oom
@@ -272,6 +275,7 @@ static void header_oom(Sb* out,const char* text) {
 #define sb_str header_oom
 #include "api_run.inc"
 #undef api_message
+#undef malloc
 #undef api_json_completion
 #undef api_json_error
 #undef api_json_chunk
@@ -910,6 +914,11 @@ static void test_message_partial(void) {
         CHECK(strstr(wire,"out_of_memory")!=NULL);
         CHECK(engine_calls==0 && strstr(wire,"200 OK")==NULL);
     }
+    pool_oom=1;
+    run_job(body,(const uint32_t[]){'x'+1},1);
+    pool_oom=0;
+    CHECK(strstr(wire,"500 Internal Server Error")!=NULL && strstr(wire,"out_of_memory")!=NULL);
+    CHECK(engine_calls==0);
 }
 
 int main(void) {

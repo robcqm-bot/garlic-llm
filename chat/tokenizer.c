@@ -172,8 +172,18 @@ static int pretoken(const uint8_t* s, int n, int i) {
 }
 
 static int bpe(const Tokenizer* t, const uint8_t* s, int n, uint32_t* out, int max) {
-    uint32_t buf[512];
-    if (n > 512) n = 512;
+    uint32_t stack[512];
+    uint32_t* buf = stack;
+    if (n > 512) {
+        // When the bytes fit, the output itself has enough room for exact in-place BPE.
+        buf = n <= max ? out : malloc(sizeof(*buf) * (size_t)n);
+        if (!buf) {
+            // Here n > max: saturate the explicit output budget, never skip an unseen tail.
+            // API callers reject saturation; no accepted request gets alternate BPE under OOM.
+            for (int i = 0; i < max; i++) out[i] = t->byte_id[s[i]];
+            return max;
+        }
+    }
     for (int i = 0; i < n; i++) buf[i] = t->byte_id[s[i]];
     int len = n;
     for (;;) {
@@ -193,7 +203,8 @@ static int bpe(const Tokenizer* t, const uint8_t* s, int n, uint32_t* out, int m
         len--;
     }
     if (len > max) len = max;
-    memcpy(out, buf, len * sizeof(uint32_t));
+    if (buf != out) memcpy(out, buf, len * sizeof(uint32_t));
+    if (buf != stack && buf != out) free(buf);
     return len;
 }
 

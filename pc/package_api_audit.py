@@ -18,15 +18,18 @@ FILES = [
     "chat/lora.c", "chat/lora.h", "chat/sha256.c", "chat/sha256.h",
     "chat/spec_trace.c", "chat/spec_trace.h", "chat/spec_control.c", "chat/spec_control.h",
     "chat/spec_bench.h", "chat/spec_figures.h", "chat/assets/openapi.json",
+    "chat/tokenizer.c", "chat/tokenizer.h", "chat/chat_prompt.inc", "chat/lora_files.inc",
     "tests/api_server_test.c", "tests/api_test_orbis.h", "tests/api_soak.inc",
     "tests/api_run_test.c", "tests/api_proto_test.c", "tests/api_transport_test.c",
     "tests/api_message_oom_test.c",
+    "tests/tokenizer_test.c", "tests/lora_files_test.c",
     "tests/api_memory_test.c", "tests/telemetry_test.c", "tests/api_soak.py",
     "tests/api_soak_test.py", "tests/run.py", "docs/API-TRANSPORT.md",
     "docs/design/api-bug-hunt-spec.md",
 ]
 SUITES = {"api_server_test.c", "api_proto_test.c", "api_transport_test.c",
-          "api_run_test.c", "api_memory_test.c", "telemetry_test.c", "api_message_oom_test.c"}
+          "api_run_test.c", "api_memory_test.c", "telemetry_test.c", "api_message_oom_test.c",
+          "tokenizer_test.c", "lora_files_test.c"}
 EXCLUDED = ["models/", "toolchain/", "build/ (original artifacts)", ".git/", "private continuity",
             "credentials/key files", "original logs/dumps", "deploy tools", "SDK binaries/headers",
             "full main.c (only named integration excerpts exported)"]

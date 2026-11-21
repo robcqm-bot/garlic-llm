@@ -38,6 +38,7 @@ typedef int Socket;
 static Socket sockets[64];
 static OrbisPthreadMutex net_mu;
 static int network_ready, fail_nbio, bad_nbio_readback, fail_accept, rejected, messages, bound_port, bind_generation;
+static int send_calls;
 static int nonblock_state[64];
 static _Thread_local int network_error;
 static _Thread_local int fatal_peek;
@@ -201,6 +202,7 @@ int sceNetRecv(int fd,void* data,size_t n,int flags) {
     return result((int)recv(native(fd),data,(int)n,flags));
 }
 int sceNetSend(int fd,const void* data,size_t n,int flags) {
+    __atomic_add_fetch(&send_calls,1,__ATOMIC_SEQ_CST);
 #ifdef MSG_NOSIGNAL
     flags|=MSG_NOSIGNAL;
 #endif
@@ -247,6 +249,14 @@ void api_note_reject(void) { __atomic_add_fetch(&rejected,1,__ATOMIC_SEQ_CST); }
 #undef far
 #endif
 static int response_oom, response_oom_hits;
+static int pool_oom, pool_oom_hits;
+static void* server_malloc(size_t n) {
+    if (n==sizeof(JNode)*API_MAX_NODES && __atomic_exchange_n(&pool_oom,0,__ATOMIC_SEQ_CST)) {
+        __atomic_add_fetch(&pool_oom_hits,1,__ATOMIC_SEQ_CST);
+        return NULL;
+    }
+    return malloc(n);
+}
 static void inject_response_oom(Sb* out,int null_buffer) {
     __atomic_add_fetch(&response_oom_hits,1,__ATOMIC_SEQ_CST);
     if(null_buffer) sb_free(out);
@@ -265,7 +275,9 @@ static void models_builder_oom(Sb* out,const char* model,long long created) {
 }
 #define api_json_error error_builder_oom
 #define api_json_models models_builder_oom
+#define malloc server_malloc
 #include "../chat/api.c"
+#undef malloc
 #undef api_json_error
 #undef api_json_models
 
@@ -380,6 +392,55 @@ static void check_models_recovery(const char* path) {
         CHECK(root>=0 && json_get(nodes,root,"data")>=0);
     }
 }
+static void check_pool_oom(void) {
+    const char* paths[]={"/v1/chat/completions","/v1/lora/activate"};
+    const char* bodies[]={"{\"messages\":[{\"role\":\"user\",\"content\":\"x\"}]}","{\"name\":\"valid-adapter\"}"};
+    for(int i=0;i<2;i++) {
+        char request[512],out[1024];
+        snprintf(request,sizeof(request),"POST %s HTTP/1.1\r\nAuthorization: Bearer unit-key\r\nContent-Length: %zu\r\n\r\n%s",
+                 paths[i],strlen(bodies[i]),bodies[i]);
+        int prior=__atomic_load_n(&rejected,__ATOMIC_SEQ_CST);
+        __atomic_store_n(&pool_oom_hits,0,__ATOMIC_SEQ_CST);
+        __atomic_store_n(&pool_oom,1,__ATOMIC_SEQ_CST);
+        Socket c=connect_client(); CHECK(c!=BAD_SOCKET);
+        transmit(c,request); response(c,out,sizeof(out)); close_socket(c);
+        CHECK(soak_validate(out,500,0,0));
+        CHECK(strstr(out,"out_of_memory")!=NULL);
+        CHECK(__atomic_load_n(&pool_oom_hits,__ATOMIC_SEQ_CST)==1);
+        CHECK(__atomic_load_n(&rejected,__ATOMIC_SEQ_CST)==prior+1);
+        CHECK(health_state("idle"));
+    }
+    // A healthy allocation with an invalid body is still a 400, not a server fault.
+    Socket c=connect_client(); char out[1024]; CHECK(c!=BAD_SOCKET);
+    transmit(c,"POST /v1/chat/completions HTTP/1.1\r\nAuthorization: Bearer unit-key\r\nContent-Length: 2\r\n\r\n{}");
+    response(c,out,sizeof(out)); close_socket(c);
+    CHECK(soak_validate(out,400,0,0) && strstr(out,"invalid_body")!=NULL);
+}
+static void check_control_replies(void) {
+    const char* bodies[]={"{\"ok\":true,\"active\":null}","{\"ok\":true,\"active\":\"adapter-with-a-long-name\"}",
+                          "{\"ok\":false,\"error\":\"bad adapter\"}"};
+    for(int stage=0;stage<5;stage++) {
+        Socket c=connect_client(); CHECK(c!=BAD_SOCKET);
+        transmit(c,"POST /v1/lora/deactivate HTTP/1.1\r\nAuthorization: Bearer unit-key\r\nContent-Length: 0\r\n\r\n");
+        CHECK(wait_queued()); ApiJob* job=api_take(); CHECK(job && job->kind==2);
+        if(!job) { close_socket(c); return; }
+        Sb body; sb_init(&body); sb_str(&body,bodies[stage<3 ? stage : 0]);
+        if(stage==3) body.oom=1;
+        if(stage==4) { sb_free(&body); body.oom=1; }
+        api_reply_control(job->fd,stage!=2,&body); sb_free(&body); api_done(job);
+        char out[1024]; response(c,out,sizeof(out)); close_socket(c);
+        int expected=stage<2 ? 200 : 409,status=0;
+        CHECK(sscanf(out,"HTTP/1.1 %d",&status)==1 && status==expected);
+        char* text=strstr(out,"\r\n\r\n"),*length=strstr(out,"Content-Length: ");
+        CHECK(text && length);
+        if(text && length) {
+            text+=4; CHECK(strtoul(length+16,NULL,10)==strlen(text));
+            JNode nodes[64]; int root=json_parse(text,strlen(text),nodes,64); CHECK(root>=0 && nodes[root].type==J_OBJ);
+            if(root>=0) { int ok=json_get(nodes,root,"ok"); CHECK(ok>=0 && nodes[ok].type==J_BOOL && nodes[ok].b==(stage<2)); }
+            if(stage>=3) CHECK(strstr(text,"out of memory")!=NULL);
+        }
+    }
+}
 int main(int argc,char** argv) {
     unsigned soak_seconds=2;
     const char* soak_report=NULL;
@@ -422,6 +483,11 @@ int main(int argc,char** argv) {
     check_http_oom("GET /v1/models HTTP/1.1\r\nAuthorization: Bearer unit-key\r\n\r\n",500,3,6);
     check_http_oom("GET /models HTTP/1.1\r\nAuthorization: Bearer unit-key\r\n\r\n",500,3,6);
     check_models_recovery("/v1/models"); check_models_recovery("/models");
+    check_pool_oom(); check_control_replies();
+    char long_reason[600]; memset(long_reason,'x',sizeof(long_reason)-1); long_reason[sizeof(long_reason)-1]=0;
+    int sends=__atomic_load_n(&send_calls,__ATOMIC_SEQ_CST);
+    reply(-1,200,long_reason,"application/json","{}",2);
+    CHECK(__atomic_load_n(&send_calls,__ATOMIC_SEQ_CST)==sends);
     Socket stats=connect_client(); CHECK(stats!=BAD_SOCKET);
     transmit(stats,"GET /v1/stats HTTP/1.1\r\nAuthorization: Bearer unit-key\r\n\r\n");
     char memory_reply[2048]; response(stats,memory_reply,sizeof(memory_reply)); close_socket(stats);
