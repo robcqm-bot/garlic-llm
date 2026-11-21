@@ -58,3 +58,14 @@ El cliente conserva `wall` hasta `[DONE]` y espera al cierre de la respuesta
 antes de leer los contadores finales. `post_done_seconds` mide el tramo
 posterior a `[DONE]`, que incluye la emisión del JSON cuando está activa,
 la limpieza restante y el cierre de la conexión.
+
+Una vez restaurados los archivos, generar el resumen de pares con:
+
+```powershell
+python pc/policy_trace.py --trace-ab-summary --report build/trace-ab.json --out build/trace-ab-summary.json
+```
+
+El resumen exige pares completos por escenario y ronda, IDs únicos,
+conteos exactos y coincidencia de texto, tokens y motivo de finalización.
+Guarda medianas por brazo y diferencias por par. La unión con el log
+mediante `--log` comprueba por separado las trazas asociadas a cada ID.

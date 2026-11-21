@@ -8,6 +8,7 @@ import argparse
 import hashlib
 import json
 import math
+import statistics
 from pathlib import Path
 
 
@@ -155,6 +156,61 @@ def join(report, log):
     return dict(schema_version=1,kind="joined_policy_trace",requests=matched)
 
 
+
+def summarize_trace_ab(report):
+    """Compare completed matched work; differences are traced minus untraced."""
+    if (report.get("kind") != "same_launch_modes" or report.get("complete") is not True
+            or report.get("restoration") != "verified"):
+        raise ValueError("requires a completed and restored same-launch report")
+    modes = ("adaptive", "adaptive_untraced")
+    pairs, identifiers = {}, set()
+    for run in report.get("runs", []):
+        scenario, round_index = run.get("scenario"), run.get("round")
+        mode, identifier = run.get("mode"), run.get("request_id")
+        if not isinstance(scenario, str) or not scenario or not integer(round_index) or mode not in modes:
+            raise ValueError("invalid trace A/B scenario, round or mode")
+        if not isinstance(identifier, str) or not identifier or identifier in identifiers:
+            raise ValueError("missing or duplicate benchmark request ID")
+        identifiers.add(identifier)
+        if (run.get("error") is not None or run.get("exact_tokens") is not True
+                or not isinstance(run.get("text"), str) or not integer(run.get("tokens"))
+                or run.get("finish_reason") not in ("stop", "length")):
+            raise ValueError("trace A/B requires successful requests with exact tokens and finish reason")
+        if not finite(run.get("wall"), strict=True) or not finite(run.get("post_done_seconds")):
+            raise ValueError("invalid trace A/B timing")
+        pair = pairs.setdefault((scenario, round_index), {})
+        if mode in pair:
+            raise ValueError("duplicate mode in trace A/B pair")
+        pair[mode] = run
+    if not pairs:
+        raise ValueError("empty trace A/B report")
+    scenarios = {}
+    for (scenario, round_index), pair in sorted(pairs.items()):
+        if set(pair) != set(modes):
+            raise ValueError("incomplete trace A/B pair")
+        traced, untraced = (pair[mode] for mode in modes)
+        if any(traced[field] != untraced[field] for field in ("text", "tokens", "finish_reason")):
+            raise ValueError(f"work differs for {scenario} round {round_index}")
+        scenarios.setdefault(scenario, []).append(pair)
+    summaries = {}
+    for scenario, matched in scenarios.items():
+        arms = {mode: {field + "_median": statistics.median(pair[mode][field] for pair in matched)
+                       for field in ("wall", "post_done_seconds")} for mode in modes}
+        for mode in modes:
+            for field in ("wall", "post_done_seconds"):
+                ordered = sorted(pair[mode][field] for pair in matched)
+                arms[mode][field + "_p95"] = ordered[math.ceil(.95 * len(ordered)) - 1]
+        differences = {}
+        for field in ("wall", "post_done_seconds"):
+            values = [pair["adaptive"][field] - pair["adaptive_untraced"][field] for pair in matched]
+            differences[field] = dict(median=statistics.median(values), min=min(values), max=max(values))
+        relative = [(pair["adaptive"]["wall"] / pair["adaptive_untraced"]["wall"] - 1) * 100
+                    for pair in matched]
+        summaries[scenario] = dict(pairs=len(matched), arms=arms, paired_difference=differences,
+                                   paired_wall_percent_median=statistics.median(relative))
+    return dict(schema_version=1, kind="trace_ab_summary",
+                difference="adaptive minus adaptive_untraced", scenarios=summaries)
+
 def selftest():
     import copy
     config=dict(k_min=2,k_start=2,k_max=2,window=2,dwell=2,warmup=2,low=.3,high=.8,improve=.05,worsen=.1,draft_ratio=1)
@@ -186,6 +242,28 @@ def selftest():
     try: validate(broken)
     except ValueError: pass
     else: raise AssertionError("invalid final K accepted")
+    sample = dict(scenario="x", round=0, text="same", tokens=3, exact_tokens=True,
+                  finish_reason="stop", error=None, wall=2.0, post_done_seconds=.2)
+    ab = dict(kind="same_launch_modes", complete=True, restoration="verified",
+              runs=[dict(sample, mode="adaptive", request_id="a"),
+                    dict(sample, mode="adaptive_untraced", request_id="b", wall=1.0, post_done_seconds=.1)])
+    summary = summarize_trace_ab(ab)["scenarios"]["x"]
+    assert summary["pairs"] == 1 and summary["paired_difference"]["wall"]["median"] == 1
+    assert summary["paired_wall_percent_median"] == 100
+    assert summary["arms"]["adaptive_untraced"]["post_done_seconds_median"] == .1
+    for field, value in (("text", "different"), ("tokens", 4), ("finish_reason", "length"),
+                         ("exact_tokens", False), ("error", "cancelled"), ("wall", float("nan")),
+                         ("post_done_seconds", None), ("request_id", "a")):
+        bad = copy.deepcopy(ab); bad["runs"][1][field] = value
+        try: summarize_trace_ab(bad)
+        except ValueError: pass
+        else: raise AssertionError("invalid A/B request accepted")
+    for bad in (dict(ab, complete=False), dict(ab, restoration="pending"),
+                dict(ab, runs=[]), dict(ab, runs=ab["runs"][:1]),
+                dict(ab, runs=ab["runs"] + [ab["runs"][1]])):
+        try: summarize_trace_ab(bad)
+        except ValueError: pass
+        else: raise AssertionError("invalid A/B report accepted")
     print("policy_trace selftest passed")
 
 
@@ -195,8 +273,16 @@ def main():
     parser.add_argument("--report",type=Path)
     parser.add_argument("--log",type=Path)
     parser.add_argument("--out",type=Path)
+    parser.add_argument("--trace-ab-summary",action="store_true",help="summarize matched tracing-on/off pairs")
     args=parser.parse_args()
     if args.selftest: return selftest()
+    if args.trace_ab_summary:
+        if not args.report or not args.out: parser.error("--report and --out are required")
+        report_bytes = args.report.read_bytes()
+        result = summarize_trace_ab(json.loads(report_bytes))
+        result["report_sha256"] = hashlib.sha256(report_bytes).hexdigest()
+        args.out.write_text(json.dumps(result,indent=2)+"\n",encoding="utf-8")
+        return
     if not all((args.report,args.log,args.out)): parser.error("--report, --log and --out are required")
     report_bytes=args.report.read_bytes(); log_bytes=args.log.read_bytes()
     result=join(json.loads(report_bytes),log_bytes.decode("utf-8",errors="strict"))
