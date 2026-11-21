@@ -157,6 +157,17 @@ still requires a hardware run; the host socket facade is not that evidence.
 
 ## Host validation
 
+Since 1.41, whole-completion and `api_error` builders check `Sb.oom` as well as
+buffer presence before sending headers or JSON. An allocated pointer can still
+hold a partial document after growth failed. In that case the reply is a fixed
+HTTP 500 JSON error with code `out_of_memory`, built from static bytes and a
+stack header without another Sb allocation or synchronous logging on that path.
+Completion construction failure counts as `api_finish_error`; only transport
+failure while sending the fallback counts as disconnected. Normal cleanup still
+runs and the next request can succeed. These changes do not yet cover response
+text accumulation or SSE event builders. Host injections cover partial and null
+buffers, valid framing/JSON, cleanup, metrics and a disconnected fallback send.
+
 `python tests/api_soak.py --seconds 300 --report build/api-soak/report.json`
 builds a separate host executable and runs a bounded loopback-only soak. Three
 clients check framing/JSON, authentication/parser refusals, fixed counters and

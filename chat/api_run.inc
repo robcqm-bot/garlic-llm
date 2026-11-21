@@ -81,6 +81,16 @@ static int api_prompt(const JNode* pool, const ChatRequest* cr) {
     return n;
 }
 
+// Construction failure must not need another allocation or send partial JSON.
+static int api_oom_error(int fd) {
+    static const char body[] = "{\"error\":{\"message\":\"Out of memory.\",\"type\":\"server_error\",\"code\":\"out_of_memory\"}}";
+    char head[256];
+    int n = snprintf(head, sizeof(head), "HTTP/1.1 500 Internal Server Error\r\nContent-Type: application/json\r\n"
+                     "Content-Length: %zu\r\nAccess-Control-Allow-Origin: *\r\nConnection: close\r\n\r\n", sizeof(body)-1);
+    if (api_send(fd, head, (size_t)n)) return -1;
+    return api_send(fd, body, sizeof(body)-1);
+}
+
 static void api_error(int fd, const char* status_line, const char* message, const char* type, const char* code) {
     Sb s;
     sb_init(&s);
@@ -91,7 +101,8 @@ static void api_error(int fd, const char* status_line, const char* message, cons
     sb_str(&h, "\r\nContent-Type: application/json\r\nContent-Length: ");
     sb_int(&h, (long long)s.n);
     sb_str(&h, "\r\nAccess-Control-Allow-Origin: *\r\nConnection: close\r\n\r\n");
-    if (h.p && s.p && api_send(fd, h.p, h.n) == 0) api_send(fd, s.p, s.n);
+    if (h.oom || s.oom || !h.p || !s.p) api_oom_error(fd);
+    else if (api_send(fd, h.p, h.n) == 0) api_send(fd, s.p, s.n);
     sb_free(&h);
     sb_free(&s);
 }
@@ -326,7 +337,10 @@ static void api_job(ApiJob* job) {
         sb_str(&head, "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: ");
         sb_int(&head, (long long)body.n);
         sb_str(&head, "\r\nAccess-Control-Allow-Origin: *\r\nConnection: close\r\n\r\n");
-        if (head.p && body.p) {
+        if (head.oom || body.oom || !head.p || !body.p) {
+            error = 1;
+            if (api_oom_error(fd)) client_gone = 1;
+        } else {
             if (api_send(fd, head.p, head.n) || api_send(fd, body.p, body.n)) client_gone = 1;
         }
         sb_free(&body);

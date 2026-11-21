@@ -212,7 +212,35 @@ static int trace_enabled;
 static SpecTrace policy_mock;
 static int spec_policy_trace(SpecTrace* out) { *out = policy_mock; return trace_enabled; }
 
+// Inject a partial, already allocated buffer: p!=NULL does not imply success.
+static int response_oom;
+static int oom_injected;
+static void partial_oom(Sb* s) { oom_injected++; s->oom=1; if(s->p) { s->n=1; s->p[1]=0; } }
+static void completion_oom(Sb* out,const char* id,const char* model,long long created,const char* text,size_t n,
+                           const char* finish,int prompt,int completion) {
+    api_json_completion(out,id,model,created,text,n,finish,prompt,completion);
+    if(response_oom==1) partial_oom(out);
+    if(response_oom==5) { sb_free(out); out->oom=1; oom_injected++; }
+}
+static void error_oom(Sb* out,const char* message,const char* type,const char* code) {
+    api_json_error(out,message,type,code);
+    if(response_oom==3) partial_oom(out);
+}
+static void header_oom(Sb* out,const char* text) {
+    sb_str(out,text);
+    if((response_oom==2 && !strncmp(text,"HTTP/1.1 200 OK",15)) ||
+       (response_oom==4 && !strncmp(text,"HTTP/1.1 400",12))) partial_oom(out);
+    if(response_oom==6 && !strncmp(text,"HTTP/1.1 200 OK",15)) {
+        sb_free(out); out->oom=1; oom_injected++;
+    }
+}
+#define api_json_completion completion_oom
+#define api_json_error error_oom
+#define sb_str header_oom
 #include "api_run.inc"
+#undef api_json_completion
+#undef api_json_error
+#undef sb_str
 
 // ---- test helpers --------------------------------------------------------------------------------------------------
 static int fails, checks;
@@ -678,6 +706,35 @@ static void test_bench(void) {
     CHECK(!logged_policy[0]); // fixed requests cannot inherit the previous trace
 }
 
+static void test_response_oom(void) {
+    static const uint32_t sc[]={'A'+1,'B'+1};
+    for(int stage=1;stage<=6;stage++) {
+        response_oom=stage; oom_injected=0;
+        int generation=stage<=2 || stage>=5;
+        run_job(generation ? "{\"messages\":[{\"role\":\"user\",\"content\":\"x\"}]}" : "{\"messages\":[]}",sc,2);
+        response_oom=0;
+        const char* status="HTTP/1.1 500 Internal Server Error";
+        CHECK(!strncmp(wire,status,strlen(status)));
+        CHECK(oom_injected>0);
+        CHECK(strstr(wire,"out_of_memory")!=NULL);
+        JNode p[64]; CHECK(json_parse(body_of(wire),strlen(body_of(wire)),p,64)>=0);
+        const char* length=strstr(wire,"Content-Length: ");
+        CHECK(length && strtoul(length+16,NULL,10)==strlen(body_of(wire)));
+        if(generation) {
+            CHECK(strstr(logged_stats,"\"api_finish_error\":{\"count\":1}")!=NULL);
+            CHECK(strstr(logged_stats,"api_client_disconnected")==NULL);
+        }
+        CHECK(pos==0 && eng.lora==NULL && lora_reg.gen==NULL);
+    }
+    response_oom=1; wire_fail=1;
+    run_job("{\"messages\":[{\"role\":\"user\",\"content\":\"x\"}]}",sc,2);
+    response_oom=wire_fail=0;
+    CHECK(wire_n==0 && strstr(logged_stats,"\"api_finish_disconnected\":{\"count\":1}")!=NULL);
+    CHECK(pos==0 && eng.lora==NULL && lora_reg.gen==NULL);
+    run_job("{\"messages\":[{\"role\":\"user\",\"content\":\"x\"}]}",sc,2);
+    CHECK(strstr(wire,"HTTP/1.1 200 OK")!=NULL && strstr(wire,"out_of_memory")==NULL);
+}
+
 int main(void) {
     test_utf8();
     for (spec_on = 0; spec_on <= 1; spec_on++) {
@@ -689,6 +746,7 @@ int main(void) {
         test_client_gone();
         test_disconnect_boundaries();
         test_prefill_timing();
+        test_response_oom();
         test_spec();
         test_stop();
         if (spec_on) test_spec_windows();

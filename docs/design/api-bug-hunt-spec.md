@@ -49,6 +49,14 @@ Usar una exportación seleccionada de estos archivos, sin directorios privados:
 No se necesita ningún modelo, binario de consola, dump o credencial real.
 Las claves de fixtures son datos ficticios locales, nunca claves del propietario.
 
+Actualización de producto 1.41: se reprodujo y corrigió el envío de JSON parcial
+cuando fallan los constructores de completion no streaming y de `api_error`.
+Ahora comprueban `Sb.oom` y usan un error HTTP500 estático sin nuevas asignaciones.
+Si se audita el snapshot1.40 original, ese hallazgo sigue siendo válido para esa
+versión; contrastarlo con la regresión actual antes de integrarlo otra vez.
+OOM de acumulación de texto y de eventos SSE sigue siendo una hipótesis separada
+a reproducir; esta corrección no declara resuelta toda la familia de OOM.
+
 ## Arquitectura e invariantes
 
 1. Hay un pool acotado de workers HTTP y una única plaza de trabajo de modelo.
