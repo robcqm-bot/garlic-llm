@@ -93,3 +93,6 @@ futuros fixtures de consola, sin skill nueva. arena_high_water retiene13107456 t
 retirar el par (semantica de marca, no reserva residual: used vuelve a0). Siguiente paso
 acotado: extender el MISMO driver opt-in con bateria heldout o modo100ciclos en una
 corrida exclusiva posterior; revision Codex completada: seis fases cotejadas, hashes verificados, dos campos cero restituidos y26checks independientes PASS.
+
+## Sprint siguiente activo: reutilizacion100ciclos (host primero)
+GLM Starter perfil garlic-reuse100-host, exec49117, log build/hardware-s060/zcode-reuse.log. Despacho vivo al iniciar; no reiniciar por timeout de observacion. Posee SOLO driver Python, test correspondiente y docs/LORA-REUSE-DRIVER.md. Entregable: --cycles1..100 con default2, 100total/300respuestas, invariantes arena/refs/base y fallo temprano+cleanup. Codex revisa+testhost antes de consola. Criterio memoria limitado a arena expuesta; no fingir memoria global del proceso. NO jobs adicionales ni cambio deplan por silencio.
