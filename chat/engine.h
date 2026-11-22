@@ -248,6 +248,8 @@ int32_t engine_row_of(const Engine* e, uint32_t token);
 // Garlic memory still free, allocated from the tail (256-aligned): the LoRA staging uses it after everything
 // else has taken its share. NULL if it does not fit.
 void* engine_alloc(Engine* e, uint64_t bytes);
+// Opt-in validation: -2 means submission state is ambiguous; caller must halt GPU work without freeing the plan.
+int engine_lora_selftest(Engine* e, const struct LoraPlan* plan);
 // Forget the conversation: clears the Gated DeltaNet states (the KV cache is simply overwritten from position 0).
 void engine_reset(Engine* e);
 // The Gated DeltaNet states saved to GPU memory at buf (engine_state_size bytes; save 1) or put back from it

@@ -1096,6 +1096,8 @@ static void begin(Engine* e) {
 // Only tested on one console (FW 11.52); on another model or firmware a difference there would give nonsense answers
 // instead of an error. Takes well under a millisecond; the buffers are given back.
 // /data/garlic_selftest.txt = 0 skips it.
+#include "lora_gpu_probe.inc"
+
 static int gpu_selftest(Engine* e) {
     size_t fs;
     char* off = (char*)read_file("/data/garlic_selftest.txt", &fs);

@@ -2108,16 +2108,24 @@ static void lora_view_build(void) {
 #include "lora_files.inc"   // path validation before any filesystem access
 
 static void lora_config(void) {
+    // A one-byte opt-in selects a bounded validation profile; production keeps the 64 MiB policy.
+    FILE* flag=fopen("/data/garlic_lora_validate.txt","rb");
+    int validation=flag && fgetc(flag)=='1' && fgetc(flag)==EOF;
+    if(flag) fclose(flag);
+    uint32_t budget=validation ? 16u<<20 : LORA_BUDGET;
     scePthreadMutexInit(&lora_mu, NULL, "garlic_lora");
-    lora_registry_init(&lora_reg, LORA_BUDGET, lora_alloc, lora_free, NULL);
+    lora_registry_init(&lora_reg, budget, lora_alloc, lora_free, NULL);
     lora_view_build();
-    void* base = engine_alloc(&eng, LORA_BUDGET);
-    if (base)
-        lora_arena_init(&lora_arena, base, LORA_BUDGET);
+    void* base = engine_alloc(&eng, budget);
+    if (base) {
+        lora_arena_init(&lora_arena, base, budget);
+        say("lora: arena reserved %u MiB; validation=%d",budget>>20,validation);
+    }
     else
-        say("lora: Garlic had no %u MiB left for the arena; no adapter can be staged", (unsigned)(LORA_BUDGET >> 20));
+        say("lora: Garlic had no %u MiB left for the arena; no adapter can be staged",budget>>20);
     DIR* d = opendir("/data");
     if (!d) {
+        if(validation) show_error("LoRA validation cannot scan /data.");
         say("lora: /data does not scan; no adapters");
         return;
     }
@@ -2125,17 +2133,31 @@ static void lora_config(void) {
     while ((de = readdir(d))) {
         size_t len = strlen(de->d_name);
         if (len <= 10 || strcmp(de->d_name + len - 10, ".lora.json")) continue;   // (the manifest of the pair)
+        if(validation && strcmp(de->d_name,"chart-qa-real.lora.json")) continue;
         char base_name[256];
         snprintf(base_name, sizeof(base_name), "%.*s", (int)(len - 10), de->d_name);
         const LoraEntry* e = lora_stage_pair(base_name);
         telemetry_add(&api_tel, e ? "lora_loaded" : "lora_refused", 1);
         if (e)
             say("lora: %s ready, %u of %u MiB of the arena reserved", base_name, (unsigned)(e->reserved >> 20),
-                (unsigned)(LORA_BUDGET >> 20));
+                (unsigned)(budget >> 20));
         else
             say("lora: %s refused: %s", base_name, lora_reg.error);
     }
     closedir(d);
+    if(validation) {
+        char reason[LORA_REASON];
+        if(lora_activate(&lora_reg,"chart-qa-real",&lora_view,reason,sizeof(reason)))
+            show_error(reason);
+        else {
+            const LoraPlan* plan=lora_generation_begin(&lora_reg);
+            // show_error never returns or submits engine work; an in-flight GPU may still own these buffers.
+            int result=engine_lora_selftest(&eng,plan);
+            if(result) show_error(result==-2 ? eng.error : "LoRA GPU validation failed; see log before retrying.");
+            lora_generation_end(&lora_reg);
+            lora_deactivate(&lora_reg,reason,sizeof(reason));
+        }
+    }
 }
 
 // GET /v1/lora (api.c serves it on the server thread): the registry's state as one JSON object. The same deal as

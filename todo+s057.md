@@ -1,6 +1,12 @@
 # todo+s057.md — continuidad autoritativa (checkpoint hardware)
 2026-11-21 America/Hermosillo. Sucede s056. Privado. Sprint en curso.
 
+Estado actual: usuario instaló/abrió1.46. Identidad verificada porSFO ySHA del
+app.pkg instalado; API200. Log fresco confirma faltaarena64MiB. Build1.47 de
+validación16MiB+pruebaGPU preparada y subida verificada, pendiente segundo arranque
+manual. Ver docs/PS4-LORA-VALIDATION.md y receipt actualizado; las secciones de
+preflight inicial siguientes conservan la cronología anterior a la instalación.
+
 ## C. Completado
 Propietario indica PS4 conectada y pide seguir. FTP real responde; capturas
 acotadas de logs/recibo sin BinLoader. HTTP8080 health/openapi rechaza conexión.
@@ -31,6 +37,17 @@ manual-update-preparation.json (SFO1.33 y paquete verificado), data-prerequisite
 api-prerequisite.json y api-key.txt (secreto, no subir). Todos ignorados.
 
 ## G. Continuar al responder el propietario
+Prioridad actual: instalar manualmente únicamente
+/data/pkg/Garlic-1.47-720b3f3c-6b1855ea.pkg y abrir Garlic. Marcador byte1 ypairreal
+ya subidos/verificados; propietarios s057 en validation-1.47-preparation.json.
+Pregunta async de instalación1.47 enviada. Verificar logGPU yapp.pkghash; no volver
+a pedir1.46. Después capturarresultado yretirar marcador/pair propios comprobando
+hashes; APIkey/modelos no tocar. No hay LoRAGPUPASS aún. ProbeCPUhost13checks/0,
+runner27/28 porlockapi_run, build1.47ELF/PKGPASS. Review independiente corrigió
+orden de declaraciones y prohibió reciclado de memoria tras submit ambiguo.
+Todos los fallos de validación paran en show_error CPU antesAPI; éxito desactiva.
+
+Secuencia inicial ya ejecutada para1.46 (conservar como referencia):
 1. Verificar SFO1.46 y paquete exacto/freshlog; consultar health, openapi ystats
 con clave de archivo, sin mostrarla. HTTP200 no demuestra menús sanos.
 2. Leer log fresco y /v1/lora. budget64MiB es política, no prueba de arena asignada;

@@ -11,6 +11,7 @@ Without --full the model weights are not in the package: they stay in /data (see
 """
 
 import os
+import json
 import shutil
 import subprocess
 import sys
@@ -24,7 +25,7 @@ if "--4b" in sys.argv:
     TITLE, VERSION, TITLE_ID, SUFFIX = "Garlic LLM 4B", "1.17", "PSAI00002", "02"
     REMOTE = "/data/pkg/Garlic-LLM-4B.pkg"
 else:
-    TITLE, VERSION, TITLE_ID, SUFFIX = "Garlic LLM", "1.46", "PSAI00001", "01"
+    TITLE, VERSION, TITLE_ID, SUFFIX = "Garlic LLM", "1.47", "PSAI00001", "01"
     REMOTE = "/data/pkg/Garlic-LLM.pkg"
 FULL = "--full" in sys.argv
 # the weights of the all-in-one package (the names the .idx files give, see weights_locate)
@@ -95,6 +96,10 @@ def main():
     # the 9B: kernels.bin (chat_lab.cl), model.idx, mtp.idx; the 4B: model.idx (its kernels.bin is chat/assets')
     for f in (ROOT / "chat" / ("assets_4b" if "--4b" in sys.argv else "assets_9b")).iterdir():
         shutil.copy(f, PKGDIR / "assets" / f.name)
+    schema_path=PKGDIR / "assets" / "openapi.json"
+    schema=json.loads(schema_path.read_text(encoding="utf-8"))
+    schema["info"]["version"]=VERSION
+    schema_path.write_text(json.dumps(schema,indent=2)+"\n",encoding="utf-8")
     if FULL:
         (PKGDIR / "models").mkdir()
         for name in FULL_MODELS:   # hard links: no second copy on the disk

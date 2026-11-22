@@ -1,6 +1,6 @@
 {
   "date": "2026-11-21 America/Hermosillo",
-  "state": "awaiting manual installation/opening of 1.46",
+  "state": "1.46 installed/verified, 64 MiB arena unavailable; awaiting manual 1.47 validation boot",
   "installed_version_at_preflight": "1.33",
   "installed_pkg_bytes": 41156608,
   "staged_package": {
@@ -43,12 +43,90 @@
   "binloader_contacted": false,
   "remote_install_launch_close_clean": false,
   "gpu_lora_verified": false,
-  "fresh_1_46_arena_result": null,
+  "fresh_1_46_arena_result": "lora: Garlic had no 64 MiB left for the arena; no adapter can be staged",
   "host_verification": {
     "runner_pass": 26,
     "runner_total": 27,
     "exception": "api_run canonical output locked; alternative build 987 checks, 0 failed",
     "remote_update": "PASS with mocks"
   },
-  "raw_evidence_directory": "build/hardware-s057/"
+  "raw_evidence_directory": "build/hardware-s057/",
+  "installed_1_46": {
+    "sfo": {
+      "APP_VER": "1.46",
+      "TITLE_ID": "PSAI00001",
+      "VERSION": "1.46"
+    },
+    "pkg_bytes": 41222144,
+    "pkg_sha256": "47efd2334ddf8c65691ab01b7fc50a27d2831772310e59e1c063a3f30218ef53",
+    "matches_1_46": true
+  },
+  "api_1_46": {
+    "health_status": 200,
+    "job_state": "idle",
+    "lora_active": null,
+    "budget_policy": 67108864,
+    "used": 0,
+    "arena_high_water": 0,
+    "openapi_static_version": "1.34",
+    "identity_source": "SFO1.46 plus full installed package SHA; OpenAPI version stale"
+  },
+  "prepared_1_47": {
+    "installed": false,
+    "items": [
+      {
+        "path": "/data/pkg/Garlic-1.47-720b3f3c-6b1855ea.pkg",
+        "sha256": "720b3f3cae730fae39b2b2fe37c2945634f80889ab4f767b7ec9c742fb4d364c",
+        "bytes": 41222144,
+        "created_by_s057": true,
+        "readback_verified": true
+      },
+      {
+        "path": "/data/chart-qa-real.lora.bin",
+        "sha256": "0ce360a4c8dae63c6d92a05297b424d441e9d32aa4fc1f46c0d0b9a402ea6fcd",
+        "bytes": 13107360,
+        "created_by_s057": true,
+        "readback_verified": true
+      },
+      {
+        "path": "/data/chart-qa-real.lora.json",
+        "sha256": "5c7ec0950d9ce821a88ab74ac97d5a7afcb44230304d93473e6fd8d5e9a2c71a",
+        "bytes": 826,
+        "created_by_s057": true,
+        "readback_verified": true
+      },
+      {
+        "path": "/data/garlic_lora_validate.txt",
+        "sha256": "6b86b273ff34fce19d6b804eff5a3f5747ada4eaa22f1d49c01e52ddb7875b4b",
+        "bytes": 1,
+        "created_by_s057": true,
+        "readback_verified": true
+      }
+    ],
+    "gpu_test_run": false,
+    "source_hashes": {
+      "chat/main.c": "fdd565017649dbc5a0465ceacdb63f6aa35891947d0b582cb47c64d6d767de27",
+      "chat/engine.c": "67033a7a0d9fcde421884a164b37635541c0af62acd61152bb4a284446f339c2",
+      "chat/engine.h": "1d5a64bb836520811ead30961e24723a47a0f07221cd5f7e32a2245809be976d",
+      "chat/lora_gpu_probe.inc": "71d2103ad1d295b102ef2f8ff7dd556e46b6bcc75da3b1ddb77bd4ab49414e1d",
+      "build_chat.py": "c7c68741ed5b0c317e67e6fb41a11453c95ee15d701f3f0029c3a66955f89ad5",
+      "tests/lora_gpu_probe_test.c": "23e053e148f3389508e4d3a9edd70aabc3b5eac76ce979f1e0573bab9602594f"
+    },
+    "superseded_package": {
+      "path": "/data/pkg/Garlic-1.47-43708819-088cf341.pkg",
+      "sha256": "43708819facfa9be98b252edfa2977c2e1b78dea42ab9ec955eed5afb80a87a1",
+      "bytes": 41222144,
+      "created_by_s057": true,
+      "readback_verified": true
+    }
+  },
+  "host_1_47": {
+    "runner_pass": 27,
+    "runner_total": 28,
+    "canonical_api_run_lock": true,
+    "probe_checks": 13,
+    "probe_failures": 0,
+    "local_build": "ELF/oelf/eboot/PKG PASS",
+    "independent_review": "submission timeout pinned buffers + halt; finite numerical/stride/guard checks; no blockers for prepared test"
+  }
 }
