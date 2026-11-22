@@ -1,4 +1,4 @@
-# todo+s059.md — continuidad autoritativa (1.49 host; paquete/hardware pendientes)
+# todo+s059.md — continuidad autoritativa (1.49 hardware; generacion real PASS; revision Codex completada)
 2026-11-22 America/Hermosillo. Sucede s058. Privado. **EN CURSO**.
 Objetivo completo intacto: proyecto/backlog y Gates, o agotamiento real de cuota ZCode.
 GLM-5.3-Flash Starter implementa; Codex instruye/verifica/integra. Cuota desconocida;
@@ -39,18 +39,26 @@ ningun error1005 observado. No fallback silencioso ni objetivo completado.
   306fd69451baafa2f885b36edd8cfd806f1f991816a883801b310619db812e20.
   88inputs congelados verificados; SDKvalidate/extract todos exit0; SFO/OpenAPI1.49,
   policy_budget y eboot con guardMTP final comprobados independientemente.
-  Receipt: docs/validation/lora-production-1.49-host.json.
-- FTP/API disponibles2026-11-22T20:15:14Z. API autenticada1.47 idle, registro vacio,
-  budget16MiB, sin policy_budget. Cinco marcadores/config de arranque ausentes.
-- Stage FTP completo2026-11-22T20:23:53Z, lectura completa con SHA/size iguales:
-  /data/pkg/Garlic-1.49-306fd69451ba-29015989.pkg.
-  NO instalado remotamente. Pregunta al propietario: instalar viaGoldHEN/abrir/API L3.
-- CLOSE/INSTALL/LAUNCH/CLEAN remotos en cuarentena; NO9090/ELF/payload.
-  No inducir fallosGPU. Tras instalacion manual verificar hash instalado y version,
-  ejecutar pc/validate_lora_generation.py con receipt real s056 y hash final.
-- Gates pendientes: reserva real produccion1.49, base->adaptador->base completo
-  (2prompts/6respuestas,T0seed17,stopnatural,restauracion), calidadheldout,100ciclosPS4,
-  LoRAxMTP,UI/voz y performance. Probe1.47 NO cierra estos Gates.
+  Receipt host docs/validation/lora-production-1.49-host.json PRESERVADO como snapshot
+  historico pre-instalacion (staging FTP con lectura completa SHA/size iguales,
+  manualpending superado por el resultado hardware).
+- Instalacion manual realizada: 1.49 instalada con hash exacto306fd694... verificado por
+  el driver ANTES de mutar (app.pkg leido por FTP + OpenAPI servida1.49; 1.48 rechazado
+  explicito por bug de vidaGPU). CLOSE/INSTALL/LAUNCH/CLEAN remotos siguen en cuarentena;
+  NO9090/ELF/payload; no inducir fallosGPU.
+- Hardware REAL s059 PASS: pc/validate_lora_generation.py exit0 complete=true cycles=2
+  restoration=verified cleanup_pending=[]. Reserva produccion16MiB confirmada
+  (policy_budget==budget); par chart-qa-real (13107360B, reserva13107456) activado,
+  generado y retirado; base restaurada choices+usage identicos (2prompts/6respuestas,
+  T0seed17, stopnatural); negativa especulativa 503 lora_spec_unvalidated antes de
+  generar, registro intacto; registro y archivos de arranque restaurados (postflight
+  readonly). Receipt: docs/validation/lora-production-1.49-hardware.json; informe raw
+  build/hardware-s059/generation-real-149.json (SHA118b08c3...). Counters=dispatches
+  planeados, NO prueba directaGPU; wall_seconds NO benchmark; LoRAxMTP sigue NO validado.
+- Gates cerrados s059: reserva real produccion1.49, base->adaptador->base completo,
+  negativa especulativa observada en hardware. Gates pendientes: calidadheldout,
+  100ciclosPS4, LoRAxMTP, UI/voz y performance; perfil4B 64MiB sin medir.
+  Probe1.47 NO cierra estos Gates.
 - Paquetes anteriores1.48fe5f y1.49f09e/fb31 obsoletos; nunca instalados.
 - KVcodec solo framing/identidad; P1-03 sigue pendiente. No iniciar campaña186450requests.
 - docs/audit-2026-11-21/ del propietario preservar/excluir. USB ausente, no recrear.
@@ -77,3 +85,11 @@ independiente y runnerPASS; engine test30checks0failed y runnerPASS. Fixtures/ve
 verificados por Pythonindependiente, sin cambiar vectores. Codecsolo framing/identidad
 con vistasNOaprobadas para runtime, aun NO cache/P1-03completo. Registro y fixtureabsoluto
 engine integrados; SDKmocks solo paraese target. Sin permisos/procesos alterados.
+
+Aprendizaje s059 hardware: limpieza con propiedad probada (intento de escritura
+registrado antes del rename; borrado solo tras byte-compare+readback; chequeo final del
+registro) cerro el ciclo sin pendientes en produccion1.49; patron reutilizable para
+futuros fixtures de consola, sin skill nueva. arena_high_water retiene13107456 tras
+retirar el par (semantica de marca, no reserva residual: used vuelve a0). Siguiente paso
+acotado: extender el MISMO driver opt-in con bateria heldout o modo100ciclos en una
+corrida exclusiva posterior; revision Codex completada: seis fases cotejadas, hashes verificados, dos campos cero restituidos y26checks independientes PASS.

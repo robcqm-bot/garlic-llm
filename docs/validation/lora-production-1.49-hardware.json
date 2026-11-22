@@ -1,0 +1,389 @@
+{
+  "schema": 1,
+  "date": "2026-11-22 America/Hermosillo",
+  "outcome": "hardware_generation_pass",
+  "state": "The exact final 1.49 package (SHA256 306fd694...812e20) was manually installed and served the pinned pair chart-qa-real through two exclusive base->adapter->base cycles inside the production 16 MiB arena: staging reservation confirmed, activation, adapter-phase generation, verified base restoration and complete owned-file cleanup (cleanup_pending empty). The explicit speculative+LoRA request was refused before generation with lora_spec_unvalidated. Raw report preserved untouched; independently reviewed by Codex against raw report, postflight, driver source and local provenance hashes.",
+  "author": "GLM Starter",
+  "verifier": "Codex: six phase records compared against raw report; two omitted zero counter fields restored; provenance hashes verified; 26 independent report/postflight checks passed.",
+  "version": "1.49",
+  "source_commit": "c085e592b0c5b1c667be452197e7668ea8c4ba33",
+  "route": "API only; NORMAL K0 (LoRA forces NORMAL, speculation stays off)",
+  "raw_report": {
+    "path": "build/hardware-s059/generation-real-149.json",
+    "sha256": "118b08c34169e82502573abdd29f1871d00835bc04912c9f99bfa9fcedb389f0",
+    "complete": true,
+    "generation_pass": true,
+    "restoration": "verified",
+    "cleanup_pending": [],
+    "console_result": "exit 0; complete=true; cycles=2; restoration=verified; cleanup_pending=[]",
+    "readonly_postflight": {
+      "path": "build/hardware-s059/generation-postflight.json",
+      "sha256": "03754aafc09603869732da8cc3ba2a151c42a9803abcc53c11f34bbdbd2ead5c",
+      "health": "ok; api_job_state idle",
+      "lora": "active null; used 0; budget 16777216; policy_budget 16777216; arena_high_water 13107456; entries empty",
+      "startup_files_absent": [
+        "/data/garlic_bench_mode.txt",
+        "/data/garlic_lora_validate.txt",
+        "/data/garlic_lora_arena_mib.txt"
+      ]
+    }
+  },
+  "installed_package": {
+    "sha256": "306fd69451baafa2f885b36edd8cfd806f1f991816a883801b310619db812e20",
+    "equals_final_host_package": true,
+    "host_receipt_snapshot": "docs/validation/lora-production-1.49-host.json preserved as historical pre-install snapshot; its manual_pending state is superseded by this receipt",
+    "identity_checks_by_driver_before_any_mutation": [
+      "served OpenAPI info.version == 1.49 (required exactly; held 1.48 with its GPU lifetime bug refused explicitly)",
+      "installed /user/app/PSAI00001/app.pkg SHA256 read over FTP and compared against --package-sha256",
+      "local pair hashed against the input receipt before any FTP contact"
+    ]
+  },
+  "provenance": {
+    "driver_script": {
+      "path": "pc/validate_lora_generation.py",
+      "sha256": "7c8f4810b41c4cebf73cb4914b9d18c33244d7c6b7d9dbffb4bfb2a243e36473",
+      "role": "opt-in bounded API-only driver; never run by tests or builds; requires exclusive API use and an empty LoRA registry (owner adapters preserved, refused instead of touched)"
+    },
+    "input_receipt": {
+      "path": "build/peft-validation-s056/real/validation.json",
+      "sha256": "f8c55bb27a263a97016cf678f4bfa23bedc93f6f570bba40bf99ac76d5a740cc",
+      "note": "s056 host receipt carrying binary_sha256/manifest_sha256 of the pinned pair"
+    },
+    "pair_binary": {
+      "path": "build/peft-validation-s056/real/pair/chart-qa-real.lora.bin",
+      "sha256": "0ce360a4c8dae63c6d92a05297b424d441e9d32aa4fc1f46c0d0b9a402ea6fcd",
+      "bytes": 13107360,
+      "staged_reservation_bytes": 13107456
+    },
+    "pair_manifest": {
+      "path": "build/peft-validation-s056/real/pair/chart-qa-real.lora.json",
+      "sha256": "5c7ec0950d9ce821a88ab74ac97d5a7afcb44230304d93473e6fd8d5e9a2c71a",
+      "bytes": 826
+    },
+    "pair_hash_checks": "both repo copies of bin and json hash identically; report metadata hashes match the local files exactly",
+    "report_path_guard": "driver refuses an --out path that resolves onto any input (key, receipt, pair, script) including Windows case aliases, before any read/write/network"
+  },
+  "preflight_observed": {
+    "health": "api_job_state idle",
+    "registry": "active null; used 0; entries empty (owner state preserved)",
+    "budget": 16777216,
+    "policy_budget": 16777216,
+    "marker_absent": true,
+    "arena_profile_file_hex": null,
+    "original_mode_hex": null,
+    "note": "owner arena profile file and bench mode file were absent; the profile file is observed read-only and never written or removed by the driver"
+  },
+  "phases": [
+    {
+      "cycle": 1,
+      "prompt": "What is 2 + 3? Reply with only the number.",
+      "phase": "base_before",
+      "response_content": "5",
+      "finish_reason": "stop",
+      "tokens": {
+        "prompt_tokens": 26,
+        "completion_tokens": 1,
+        "total_tokens": 27
+      },
+      "wall_seconds": 0.5950073000276461,
+      "counter_deltas": {
+        "api_completion_tokens": 1,
+        "bench_mode_normal": 1,
+        "api_prefill_attempts": 1,
+        "api_tokens_per_second": 1,
+        "api_decode_seconds": 1,
+        "api_prompt_tokens": 26,
+        "api_finish_stop": 1,
+        "api_prefill_seconds": 1
+      },
+      "lora_arena": {
+        "active": null,
+        "budget": 16777216,
+        "policy_budget": 16777216,
+        "used": 0,
+        "arena_high_water": 0,
+        "entries": []
+      }
+    },
+    {
+      "cycle": 1,
+      "prompt": "What is 2 + 3? Reply with only the number.",
+      "phase": "adapter",
+      "response_content": "5",
+      "finish_reason": "stop",
+      "tokens": {
+        "prompt_tokens": 26,
+        "completion_tokens": 1,
+        "total_tokens": 27
+      },
+      "wall_seconds": 0.5989197000162676,
+      "counter_deltas": {
+        "api_prefill_attempts": 1,
+        "api_lora_prefill_dispatches": 32,
+        "api_completion_tokens": 1,
+        "lora_normal_requests": 1,
+        "api_finish_stop": 1,
+        "api_lora_decode_dispatches": 16,
+        "api_tokens_per_second": 1,
+        "api_decode_seconds": 1,
+        "api_prompt_tokens": 26,
+        "lora_activated": 0,
+        "bench_mode_normal": 1,
+        "api_prefill_seconds": 1
+      },
+      "lora_arena": {
+        "active": "chart-qa-real",
+        "budget": 16777216,
+        "policy_budget": 16777216,
+        "used": 13107456,
+        "arena_high_water": 13107456,
+        "entries": [
+          {
+            "name": "chart-qa-real",
+            "state": "active",
+            "refs": 0,
+            "reserved": 13107456
+          }
+        ]
+      }
+    },
+    {
+      "cycle": 1,
+      "prompt": "What is 2 + 3? Reply with only the number.",
+      "phase": "base_after",
+      "response_content": "5",
+      "finish_reason": "stop",
+      "tokens": {
+        "prompt_tokens": 26,
+        "completion_tokens": 1,
+        "total_tokens": 27
+      },
+      "wall_seconds": 0.49639629997545853,
+      "counter_deltas": {
+        "api_prefill_attempts": 1,
+        "lora_freed": 0,
+        "api_lora_prefill_dispatches": 0,
+        "lora_retired": 0,
+        "api_completion_tokens": 1,
+        "lora_normal_requests": 0,
+        "api_finish_stop": 1,
+        "api_lora_decode_dispatches": 0,
+        "api_tokens_per_second": 1,
+        "api_decode_seconds": 1,
+        "api_prompt_tokens": 26,
+        "lora_activated": 0,
+        "bench_mode_normal": 1,
+        "api_prefill_seconds": 1
+      },
+      "lora_arena": {
+        "active": null,
+        "budget": 16777216,
+        "policy_budget": 16777216,
+        "used": 0,
+        "arena_high_water": 13107456,
+        "entries": []
+      }
+    },
+    {
+      "cycle": 2,
+      "prompt": "In one short sentence, what color is a clear daytime sky?",
+      "phase": "base_before",
+      "response_content": "A clear daytime sky is typically a bright, pale blue.",
+      "finish_reason": "stop",
+      "tokens": {
+        "prompt_tokens": 25,
+        "completion_tokens": 12,
+        "total_tokens": 37
+      },
+      "wall_seconds": 1.0179752000258304,
+      "counter_deltas": {
+        "api_token_gap_seconds": 11,
+        "api_prefill_attempts": 1,
+        "lora_freed": 0,
+        "api_lora_prefill_dispatches": 0,
+        "lora_retired": 0,
+        "api_completion_tokens": 12,
+        "lora_normal_requests": 0,
+        "api_finish_stop": 1,
+        "api_lora_decode_dispatches": 0,
+        "api_tokens_per_second": 1,
+        "api_decode_seconds": 1,
+        "api_prompt_tokens": 25,
+        "lora_activated": 0,
+        "bench_mode_normal": 1,
+        "api_prefill_seconds": 1
+      },
+      "lora_arena": {
+        "active": null,
+        "budget": 16777216,
+        "policy_budget": 16777216,
+        "used": 0,
+        "arena_high_water": 13107456,
+        "entries": []
+      }
+    },
+    {
+      "cycle": 2,
+      "prompt": "In one short sentence, what color is a clear daytime sky?",
+      "phase": "adapter",
+      "response_content": "A clear daytime sky is typically a bright blue.",
+      "finish_reason": "stop",
+      "tokens": {
+        "prompt_tokens": 25,
+        "completion_tokens": 10,
+        "total_tokens": 35
+      },
+      "wall_seconds": 1.2157465999480337,
+      "counter_deltas": {
+        "api_token_gap_seconds": 9,
+        "api_prefill_attempts": 1,
+        "lora_freed": 0,
+        "api_lora_prefill_dispatches": 32,
+        "lora_retired": 0,
+        "api_completion_tokens": 10,
+        "lora_normal_requests": 1,
+        "api_finish_stop": 1,
+        "api_lora_decode_dispatches": 160,
+        "api_tokens_per_second": 1,
+        "api_decode_seconds": 1,
+        "api_prompt_tokens": 25,
+        "lora_activated": 0,
+        "bench_mode_normal": 1,
+        "api_prefill_seconds": 1
+      },
+      "lora_arena": {
+        "active": "chart-qa-real",
+        "budget": 16777216,
+        "policy_budget": 16777216,
+        "used": 13107456,
+        "arena_high_water": 13107456,
+        "entries": [
+          {
+            "name": "chart-qa-real",
+            "state": "active",
+            "refs": 0,
+            "reserved": 13107456
+          }
+        ]
+      }
+    },
+    {
+      "cycle": 2,
+      "prompt": "In one short sentence, what color is a clear daytime sky?",
+      "phase": "base_after",
+      "response_content": "A clear daytime sky is typically a bright, pale blue.",
+      "finish_reason": "stop",
+      "tokens": {
+        "prompt_tokens": 25,
+        "completion_tokens": 12,
+        "total_tokens": 37
+      },
+      "wall_seconds": 0.9663757000234909,
+      "counter_deltas": {
+        "api_token_gap_seconds": 11,
+        "api_prefill_attempts": 1,
+        "lora_freed": 0,
+        "api_lora_prefill_dispatches": 0,
+        "lora_retired": 0,
+        "api_completion_tokens": 12,
+        "lora_normal_requests": 0,
+        "api_finish_stop": 1,
+        "api_lora_decode_dispatches": 0,
+        "api_tokens_per_second": 1,
+        "api_decode_seconds": 1,
+        "api_prompt_tokens": 25,
+        "lora_activated": 0,
+        "bench_mode_normal": 1,
+        "api_prefill_seconds": 1
+      },
+      "lora_arena": {
+        "active": null,
+        "budget": 16777216,
+        "policy_budget": 16777216,
+        "used": 0,
+        "arena_high_water": 13107456,
+        "entries": []
+      }
+    }
+  ],
+  "phase_asserts_from_source": [
+    "exactly one choice; finish_reason == stop (natural stop); content is a string",
+    "bench_mode_normal == 1 and api_prefill_attempts == 1 (normal mode, exclusive request confirmed per phase)",
+    "spec_cycles == 0 and spec_proposed == 0 (speculation must not run during the NORMAL control)",
+    "LoRA dispatch evidence must agree with the phase: active -> decode>0, prefill>0, lora_normal_requests==1; base -> all zero",
+    "v1/lora: active adapter correct per phase; every entry refs == 0 (no generation reference leak); used > 0 iff active",
+    "base restoration: choices AND usage of base_after must equal base_before (adapter_text_differs is recorded, never required)",
+    "staging: install_pair refuses to overwrite an existing owner pair (byte compare); activation confirmed with used == 13107456 and active == chart-qa-real before any generation",
+    "per-cycle negative gate (cycle 1 only): bench mode switched to fixed with the adapter active must yield HTTP 503 code lora_spec_unvalidated with api_prefill_attempts == 0 and bench_mode_fixed == 0 (refusal before generation) and an unchanged registry; mode restored to normal afterwards"
+  ],
+  "negative_speculative_request_observed": {
+    "when": "cycle 1, after staging reservation and before the adapter phase",
+    "response": {
+      "error": {
+        "message": "LoRA requires normal decoding until speculative integration is validated.",
+        "type": "server_error",
+        "code": "lora_spec_unvalidated"
+      }
+    },
+    "counter_deltas_all_zero": true,
+    "registry_after": "active chart-qa-real; used 13107456 (unchanged)",
+    "interpretation_limit": "this confirms 1.49 refuses speculative+LoRA before generation; it does NOT validate LoRA x MTP integration, which remains an open gate"
+  },
+  "restoration_contract_from_source": [
+    "report lands complete=false before any client contact; every save is atomic (unique exclusive temporary + os.replace) and carries provenance metadata; a report that fails to land forces complete=false",
+    "cleanup waits for api_job_state idle (deferred and reported if busy)",
+    "own adapter deactivated if still active (covers an activation whose reply was lost after acceptance); another owner adapter is preserved and reported",
+    "owned pair files deleted only when byte-identical to what this run wrote (ownership proven), removal confirmed by readback; a changed file stays in place and is reported pending",
+    "mode file restored only if its current content is one this run wrote (write intent recorded before rename); original absent means the file is deleted; readback verified; a foreign change is left as found and reported",
+    "tracked temporaries cleaned last (restore itself stages a temporary), byte-compare before delete",
+    "final registry check: used != 0 or active != null is reported pending with the manual-restart reclaim note",
+    "restoration == verified iff no pending items; complete == generation_pass AND restoration == verified"
+  ],
+  "final_state_observed": {
+    "generation_pass": true,
+    "restoration": "verified",
+    "cleanup_pending": [],
+    "base_restoration": {
+      "cycle_1": {
+        "base_restored": true,
+        "adapter_text_differs": false
+      },
+      "cycle_2": {
+        "base_restored": true,
+        "adapter_text_differs": true
+      },
+      "method": "choices and usage equality between base_before and base_after; identical adapter text in cycle 1 is a legitimate recorded outcome, not a quality verdict"
+    },
+    "post_cleanup_registry": "active null; used 0; budget and policy_budget 16 MiB; arena_high_water retained at 13107456 (high-water semantics, not residual reservation)",
+    "console_files": "bench mode file and validation marker absent after the run (original mode was absent, so restore deleted the file)"
+  },
+  "gates_closed": [
+    "production 16 MiB arena reservation on installed 1.49 (budget == policy_budget == 16777216)",
+    "exclusive base->adapter->base complete on real hardware: 2 prompts / 6 responses, temperature 0 seed 17, natural stop, restoration verified",
+    "speculative+LoRA negative gate observed on hardware: refused with lora_spec_unvalidated before any generation"
+  ],
+  "gates_still_open": [
+    "held-out adapter quality (separate gate; this run records adapter_text_differs but asserts nothing about it)",
+    "100-cycle PS4 reuse",
+    "LoRA x MTP speculative integration (explicitly refused by 1.49; NOT validated)",
+    "UI/voice runtime with LoRA active",
+    "performance (wall_seconds recorded are per-request observations, not benchmarks)",
+    "4B 64 MiB default profile unmeasured (owner arena profile file absent; observed read-only)"
+  ],
+  "limits": [
+    "counter deltas are planned-dispatch evidence only, not direct GPU-completion proof; no GPU instrumentation was part of this run",
+    "wall_seconds are single-stream exclusive-request wall times; no performance, A/B or thermal claim is made from them",
+    "end-to-end evidence is the set of real API responses served by installed 1.49; the raw report is referenced by hash, not copied",
+    "lora_activated stayed 0 in adapter deltas; the driver asserts dispatch evidence instead and this receipt does not interpret it",
+    "api_token_gap_seconds appears only in cycle 2 deltas; reported as observed, not interpreted",
+    "single exclusive run with an empty registry; no concurrency, no owner-adapter coexistence exercised",
+    "no keys, machine names, Windows paths, raw logs or raw configs in this receipt"
+  ],
+  "learning_reusable": "hash-proven ownership made hardware cleanup provably complete: write intent recorded before the rename, byte-compare plus readback before every delete, and a final registry check. Reusable for future console fixtures as a driver pattern, no new skill needed.",
+  "next_steps": "Prepare a bounded 100-cycle driver extension via GLM Starter, with host tests and independent review before console execution; remaining quality, UI/voice, performance and LoRA x MTP gates stay open.",
+  "independent_verification": {
+    "path": "build/hardware-s059/codex-generation-verification.json",
+    "sha256": "fdabfa6d960c6e467e8501600f25f6dbcb1d0966511b7fc57f4ee277ee7e3b3e",
+    "checks": 26
+  }
+}
