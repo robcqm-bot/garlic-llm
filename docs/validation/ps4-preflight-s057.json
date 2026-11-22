@@ -1,6 +1,6 @@
 {
   "date": "2026-11-21 America/Hermosillo",
-  "state": "1.46 installed/verified, 64 MiB arena unavailable; awaiting manual 1.47 validation boot",
+  "state": "bounded hardware kernel/arena validation PASS; own temporary files removed",
   "installed_version_at_preflight": "1.33",
   "installed_pkg_bytes": 41156608,
   "staged_package": {
@@ -42,7 +42,7 @@
   "api_at_preflight": "connection refused",
   "binloader_contacted": false,
   "remote_install_launch_close_clean": false,
-  "gpu_lora_verified": false,
+  "gpu_lora_verified": true,
   "fresh_1_46_arena_result": "lora: Garlic had no 64 MiB left for the arena; no adapter can be staged",
   "host_verification": {
     "runner_pass": 26,
@@ -128,5 +128,127 @@
     "probe_failures": 0,
     "local_build": "ELF/oelf/eboot/PKG PASS",
     "independent_review": "submission timeout pinned buffers + halt; finite numerical/stride/guard checks; no blockers for prepared test"
-  }
+  },
+  "measurement_date": "2026-11-22 America/Hermosillo",
+  "observed_1_47": {
+    "health": {
+      "status": 200,
+      "body": {
+        "status": "ok",
+        "api_job_state": "idle"
+      }
+    },
+    "openapi.json": {
+      "status": 200,
+      "body": {
+        "version": "1.47"
+      }
+    },
+    "v1/lora": {
+      "status": 200,
+      "body": {
+        "active": null,
+        "budget": 16777216,
+        "used": 0,
+        "arena_high_water": 13107456,
+        "entries": []
+      }
+    },
+    "v1/stats": {
+      "status": 200,
+      "body": {
+        "ts": 92.589,
+        "metrics": {
+          "lora_loaded": {
+            "count": 1
+          }
+        },
+        "memory": {
+          "direct_pool_total": {
+            "source": "sceKernelGetDirectMemorySize",
+            "status": "ok",
+            "bytes": 4831838208,
+            "error_code": 0
+          },
+          "flexible_pool_available": {
+            "source": "sceKernelAvailableFlexibleMemorySize",
+            "status": "ok",
+            "bytes": 35651584,
+            "error_code": 0
+          }
+        }
+      }
+    },
+    "identity": {
+      "sfo": {
+        "APP_VER": "1.47",
+        "TITLE_ID": "PSAI00001",
+        "VERSION": "1.47"
+      },
+      "pkg_sha256": "720b3f3cae730fae39b2b2fe37c2945634f80889ab4f767b7ec9c742fb4d364c",
+      "matches_prepared_1_47": true
+    }
+  },
+  "gpu_result": {
+    "cases": 32,
+    "compared_values": 458752,
+    "max_abs_vs_cpu": 0.0,
+    "gpu_dispatch_ms": 58.50435,
+    "scope": "real converted adapter, 16 plan slots, decode1 and prefill3 rows; CPU reference not HF forward"
+  },
+  "arena_result": {
+    "allocated_bytes": 16777216,
+    "pair_high_water_bytes": 13107456,
+    "post_test_used_bytes": 0,
+    "active": null,
+    "running_profile": "validation16MiB until manual restart",
+    "next_startup_without_marker": "default64MiB; previously failed in 9B+voice profile"
+  },
+  "cleanup": {
+    "items": [
+      {
+        "path": "/data/chart-qa-real.lora.bin",
+        "expected_hash_verified": true,
+        "removed": true
+      },
+      {
+        "path": "/data/chart-qa-real.lora.json",
+        "expected_hash_verified": true,
+        "removed": true
+      },
+      {
+        "path": "/data/garlic_lora_validate.txt",
+        "expected_hash_verified": true,
+        "removed": true
+      }
+    ],
+    "models_and_key_untouched": true
+  },
+  "post_cleanup_api": {
+    "health": {
+      "status": "ok",
+      "api_job_state": "idle"
+    },
+    "v1/lora": {
+      "active": null,
+      "budget": 16777216,
+      "used": 0,
+      "arena_high_water": 13107456,
+      "entries": []
+    }
+  },
+  "evidence_hashes": {
+    "after-1.47/data_ps4ai_log.txt": "eb9d1eac5565d68f112b480ad86f4d1e0f7b6ad22836572b1dec8108a05ab2c2",
+    "observed-1.47.json": "3203c229644b0786648366520eab782a12a8a4adf278ed156a209ef2f3527c8c",
+    "cleanup-1.47.json": "3c45ef8ff0acbe139143d1e780ef2f91c85d9e3ce61f9a84ee68c21c23d4033b",
+    "after-cleanup.json": "6b88b1c45099b25c16e4a950c2773b1bb4d041478d2a18cc7a7f4718cf60d969"
+  },
+  "limits": [
+    "not HF forward equivalence, held-out quality or full LoRA chat validation",
+    "not performance A/B or sustained thermal stability",
+    "default production64MiB profile not changed or made viable",
+    "no remote AppMgr/BGFT mutators or BinLoader; existing quarantine remains",
+    "not 100-cycle reuse, concurrency or active-voice runtime validation"
+  ],
+  "hardware_independent_review": "PASS: source and installed package hashes, log vs manifest cases/values/reservation, API deactivation/reclamation and owned-file cleanup independently checked; no blockers"
 }
