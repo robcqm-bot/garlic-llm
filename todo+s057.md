@@ -46,6 +46,9 @@ Pair real conserva hashes s056. PKG1.47 instalado41222144bytes/hash§C.
 PKG previo43708819 quedó supersedido, no instalarlo. Histórico1.46/1.33 enreceipt.
 
 ## G. Siguiente
+Valoración de rumbo conservada por petición de commit del propietario en
+docs/design/2026-11-22-rumbo-lora.md: memoria operativa, generación completa,
+candidato útil, hot-swap repetido y después catálogo; sin cambiar IDs del backlog.
 Siguiente sprint: perfil de memoria de producción controlado y evaluaciónretenida
 si se solicita. No inferir mejora coding de este chartQA ni activar/desplegar por
 el PASS del probe. Mantener Gates de estabilidad/rendimiento/calidad separados.
