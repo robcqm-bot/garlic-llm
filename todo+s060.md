@@ -35,3 +35,36 @@ Sin error `1005` (`QUOTA`) ni `3012` (`BLOCKED`) observado; sin degradación sil
 - **Track 1 (`PR-07a1.2b`)**: descriptores tipados de layout (`KV_LAYER_LAYOUT_SIZE=44`, 4 familias) + `kv_block_expected_body_len` overflow-safe `u64` + `kv_block_validate` (cotejo completo contra `KvCompatView` fiable y checksum de cuerpo, cubriendo `H1/H3/H4` incl. cabecera falsificada con checksums recalculados) en `chat/kvcache.{h,c}` y `tests/kvcache_test.c`.
 - **Track 2 (`PR-07a3`)**: nuevo módulo portable `chat/kvcache_journal.{h,c}` + `tests/kvcache_journal_test.c` (`KvFsOps`/`KvLeaseOps`, manifests versionados `GVKM`, puntero atómico `current`, journal `GVKJ` `BEGIN/COMMIT`, corte post-swap/pre-COMMIT sin reetiquetar, error duro sin fallback en `current` corrupto, GC respetando ancestros y pins `H7/H9`).
 - Siguiente tras Wave 2: `PR-07a2` (registro de bloques/refs/COW/principal/lease/`kv_hi` `H2/H5/H6/H8/H10`), fix C `chat/api.{c,h}`/`api_run.inc` para orden `busy=0` post-respuesta, `P1-04` (`PR-09`), `P1-05` (`PR-10`), y reintento hardware `100ciclosPS4` en cuanto `192.168.137.2` responda.
+
+
+---
+
+## Cierre Wave 2B (`PR-07a1.2b` + `PR-07a3`)
+
+Wave 2B completada íntegramente bajo delegación estricta a ZCode Starter (`GLM-5.3-Flash`, `-Plan start`), sin degradar en ningún punto a cuota individual ni a Antigravity como implementador, y verificada de forma independiente por Antigravity.
+
+### Commits locales en `main`
+- **`8ccf033`** — `PR-07a1.2b: KvLayerLayout codec, body length math and kv_block_validate`
+  - Archivos: [chat/kvcache.h](file:///G:/Dev/Projects/GarlicLLM/garlic-llm/chat/kvcache.h), [chat/kvcache.c](file:///G:/Dev/Projects/GarlicLLM/garlic-llm/chat/kvcache.c), [tests/kvcache_test.c](file:///G:/Dev/Projects/GarlicLLM/garlic-llm/tests/kvcache_test.c).
+  - Cobertura: códigos de estado `-21..-14`, registro fijo de layout `GVLD` v1 (`44 B` LE) con validación cerrada por familia (`DENSE`, `V_INT8`, `TQ4`, `RECURRENT`), `kv_block_expected_body_len` según `P1-03` §2 (incluyendo escala `fp32` `4 B` en `V_INT8`, bloque completo `tq_block_pos` + `160 B` tabla en `TQ4` con `KV_BLOCK_ERR_SPAN`, `align256` en recurrent, binding `layer_kind ↔ family` y protección overflow `u64`), `kv_block_validate` (normalización/validación `theta_bits`, identidad nivel 1, 16 campos duplicados de `KvCompatView`, prefijo nivel 2 opcional, layout por capa, `body_len`, `backend_cap`, `body_sha` condicional) y matriz H1/H3/H4 de pruebas (incluyendo ataque de header falsificado con 16 mutaciones).
+  - Verificación independiente (`-std=c99 -Wall -Wextra -Werror`): `0` warnings, **`1515 checks, 0 failed`** (`exit 0`).
+- **`998c658`** — `PR-07a3: portable KV cache journal, recovery and orphan GC`
+  - Archivos: [chat/kvcache_journal.h](file:///G:/Dev/Projects/GarlicLLM/garlic-llm/chat/kvcache_journal.h), [chat/kvcache_journal.c](file:///G:/Dev/Projects/GarlicLLM/garlic-llm/chat/kvcache_journal.c), [tests/kvcache_journal_test.c](file:///G:/Dev/Projects/GarlicLLM/garlic-llm/tests/kvcache_journal_test.c), [tests/run.py](file:///G:/Dev/Projects/GarlicLLM/garlic-llm/tests/run.py).
+  - Cobertura: manifiestos `GVKM` v1 y records `GVKJ` (`BEGIN`/`COMMIT`), publicación atómica §7 con pre-validación de hashes, re-lectura SHA-256 de bloques y limpieza de `lease` en toda salida, recuperación idempotente H7 (matriz `k=0..15` de crashes en todos los puntos de corte, reparación post-swap/pre-COMMIT sin revertir `current` ni re-etiquetar `BEGIN`s viejos, cola truncada no fatal en `journal.log`, fallo duro `CORRUPT`/`BLOCK_HASH` en corrupción de `current`/manifiesto/bloques) y GC H9 (`current` + `max_ancestors` + `block_is_pinned`, limpieza de huérfanos y `*.tmp`/`current.tmp` sin tocar `current` ni `journal.log`).
+  - Verificación independiente (`-std=c99 -Wall -Wextra -Werror`): `0` warnings, **`327 checks, 0 failed`** (`exit 0`).
+
+### Suite completa `python tests/run.py`
+- Ejecutada desde `G:\Dev\Projects\GarlicLLM\garlic-llm`: **`33/34 tests passed`** (`kvcache_test.c`: `1515 checks, 0 failed`; `kvcache_journal_test.c`: `327 checks, 0 failed`; todas las suites Python `PASS`).
+- Único fallo en `run.py`: bloqueo preexistente de Windows (`Permission denied`) al sobrescribir `build/api_run_test.exe`.
+- Re-verificación independiente de `tests/api_run_test.c` compilada con `-std=gnu99 -Wall -Wextra -g` (mismos flags de `tests/run.py`) hacia `build/hardware-s060/api_run_test_verify.exe`: **`1030 checks, 0 failed`** (`exit 0`).
+
+### Lecciones aprendidas en Wave 2B (operación ZCode Starter + Windows)
+1. **Bug de comillas dobles en `despachar.ps1:88`**: la expresión `($_ -replace '(\\*)"','"$1$1\"')` inyecta una comilla suelta al principio del reemplazo y trunca cualquier `-Prompt` pasado a `zcode.exe` en la primera `"`. Regla operativa aplicada con 100% de éxito: **cero comillas dobles `"`** en todo prompt (validado con `assert '"' not in text` antes de lanzar).
+2. **Punto dulce de granularidad en `GLM-5.3-Flash` (~150–220 líneas por despacho)**: los despachos monolíticos de suites grandes dispararon salidas `49` (`INCOMPLETO`, límite de 32k tokens por turno) o `44` (`TIMEOUT` 900s), mientras que todo micro-despacho de 1 archivo / 1 preocupación (`~120–220` líneas nuevas) terminó en `1.5–4.5 min` con `exit 0`. Para crear test harnesses grandes conviene separar primero el harness (`Mock*` + smoke), luego codecs/guards, luego H7 y luego H9.
+3. **Structs grandes de prueba en Windows (stack de 1 MB)**: `MockFs` (`48 × 65 KB` ≈ `3 MB`) nunca debe instanciarse como variable automática en stack dentro de un test en Windows; cualquier snapshot/copia debe ser `static`.
+
+### Propuesta de mejora a skills (sin modificar `~/.agents/skills/` sin autorización)
+- En `despacho-agentes-planes/scripts/despachar.ps1` (línea 88): corregir el escape de comillas (`$1$1\"` sin `"` inicial) o añadir paso de prompt por archivo temporal/stdin, y registrar como regla del skill partir tareas de generación de tests C nuevos en bloques <= 200 líneas. Pendiente de `"adelante"` explícito del usuario antes de mutar `~/.agents/skills/`.
+
+### Siguiente ola (Wave 3)
+- Planificar `Wave 3`: `PR-07a2` (nivel-2 prefix chain / registry / bindings si aplica al contrato P1-03), fix de carrera `/v1/lora/deactivate` `503 busy` en `chat/api.c`/`chat/main.c` (`api_done()` tras `say()`/`fsync()`), `P1-04` / `P1-05` según backlog, y retomar Gate PS4 `100ciclosPS4` cuando la PS4 esté en línea.
