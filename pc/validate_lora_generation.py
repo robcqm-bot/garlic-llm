@@ -1,7 +1,8 @@
 """Bounded same-launch base -> adapter -> base validation through the API. No process/install operations.
 
 Opt-in driver, never run by tests or builds: Codex runs it by hand after the owner manually installs and opens
-1.48 and the expected package hash is known. Requires exclusive API use and an empty LoRA registry (owner
+1.49 and the expected package hash is known (the held 1.48, with its GPU lifetime bug, is refused explicitly
+before any mutation or FTP mode write). Requires exclusive API use and an empty LoRA registry (owner
 adapters are preserved: the run refuses instead of touching them). The pinned pair is validated locally before
 any FTP contact; only files this run created are removed, and a file that cannot be proven ours stays in place
 and is reported as pending. The diagnostic-mode file is restored only when the console still holds a value this
@@ -356,9 +357,11 @@ def main():
         print(json.dumps(dict(complete=False, error=type(error).__name__ + ': ' + str(error)[:256])))
         return 2
     try:
-        require(client.get('openapi.json')['info']['version'] == '1.48', 'requires manually opened 1.48')
+        reported = client.get('openapi.json')['info']['version']
+        require(reported != '1.48', 'refusing held 1.48 (GPU lifetime bug): this run validates exactly 1.49')
+        require(reported == '1.49', 'requires manually opened 1.49')
         actual = client.package_sha(); require(actual == expected_pkg, 'installed package hash mismatch')
-        metadata = dict(installed_package_sha256=actual, version='1.48', validation_script_sha256=script_sha,
+        metadata = dict(installed_package_sha256=actual, version='1.49', validation_script_sha256=script_sha,
                         input_receipt_sha256=receipt_sha, **pair_hashes(receipt))
         report = run(client, PROMPTS, out, metadata=metadata)   # (every complete=true save carries provenance)
         print(json.dumps(dict(complete=report['complete'], cycles=len(report['cycles']),

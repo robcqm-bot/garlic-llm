@@ -117,7 +117,7 @@ class ScriptedConsole(v.Console):
         if path == 'health': return dict(status='ok', api_job_state=self.job_state)
         if path == 'v1/lora': return json.loads(json.dumps(self.registry))
         if path == 'v1/stats': return dict(metrics={k: dict(count=n) for k, n in self.metrics.items()})
-        if path == 'openapi.json': return dict(info=dict(version='1.48'))
+        if path == 'openapi.json': return dict(info=dict(version=self.fail.get('openapi_version', '1.49')))
         if path == 'v1/lora/activate':
             if self.fail.get('activate') == 'refuse': raise RuntimeError('HTTP 409: {"ok":false,"error":"refused"}')
             if self.fail.get('activate') == 'refuse_after_stage':
@@ -247,7 +247,7 @@ class DriverTests(NoNetwork, unittest.TestCase):
 
     def test_metadata_rides_along_but_control_fields_stay_with_run(self):
         metadata = dict(complete=True, cycles='spoofed', route='spoofed', restoration='spoofed',
-                        cleanup_pending='spoofed', installed_package_sha256='a' * 64, version='1.48')
+                        cleanup_pending='spoofed', installed_package_sha256='a' * 64, version='1.49')
         self.client.fail = dict(chat_500_at=0)   # (the run must fail on its own terms, not the metadata's)
         report = v.run(self.client, [v.PROMPTS[0]], self.out, metadata=metadata)
         self.assertFalse(report['complete'])                # (run alone decides complete)
@@ -257,7 +257,7 @@ class DriverTests(NoNetwork, unittest.TestCase):
         self.assertEqual(report['restoration'], 'verified')
         self.assertEqual(report['cleanup_pending'], [])
         self.assertEqual(report['installed_package_sha256'], 'a' * 64)   # (provenance is carried verbatim)
-        self.assertEqual(report['version'], '1.48')
+        self.assertEqual(report['version'], '1.49')
 
     def test_atomic_replace_preserves_hardlinked_input(self):
         precious = self._work / 'precious.json'
@@ -528,7 +528,9 @@ class OutPathGuardTests(NoNetwork, unittest.TestCase):
 class MainProvenanceTests(NoNetwork, unittest.TestCase):
     """main()'s provenance contract: the report path is validated with a complete=false write before any client
     is built, run() carries the provenance metadata in every one of its saves, main never writes again after
-    run() delivers, and an uppercase package sha256 is accepted once normalized to lowercase."""
+    run() delivers, and an uppercase package sha256 is accepted once normalized to lowercase. main()'s preflight
+    version gate lives here too: the held 1.48 is refused explicitly, before any mutation or FTP mode write, and
+    the exact-version rejection of anything but 1.49 stays."""
     def setUp(self):
         super().setUp()
         self.work = Path(self.enterContext(self._tmp()))
@@ -551,9 +553,9 @@ class MainProvenanceTests(NoNetwork, unittest.TestCase):
         import tempfile
         return tempfile.TemporaryDirectory()
 
-    def run_main(self, out, pkg_sha=None, console=None, ftp=None):
+    def run_main(self, out, pkg_sha=None, console=None, ftp=None, openapi=None):
         """Runs main() with the scripted fixtures; console/ftp override the live fixtures (a callable stub makes
-        any construction fail loudly)."""
+        any construction fail loudly) and openapi sets the version the scripted console reports."""
         argv = ['validate_lora_generation.py', '--base-url', 'http://fixture:8080',
                 '--key-file', str(self.key_path), '--pair-dir', str(self.pair),
                 '--input-receipt', str(self.receipt_path),
@@ -563,7 +565,7 @@ class MainProvenanceTests(NoNetwork, unittest.TestCase):
         store = self.store
         class MainConsole(ScriptedConsole):
             def __init__(self, url, key, pair, receipt):
-                ScriptedConsole.__init__(self, store)
+                ScriptedConsole.__init__(self, store, dict(openapi_version=openapi) if openapi else {})
                 real_console.__init__(self, url, key, pair, receipt)
         patches = [mock.patch.object(sys, 'argv', argv), mock.patch.object(v, '__file__', str(self.script_path)),
                    mock.patch.object(v, 'Console', console if console is not None else MainConsole),
@@ -582,7 +584,7 @@ class MainProvenanceTests(NoNetwork, unittest.TestCase):
         with mock.patch.object(v, 'write_json_atomic', recording_write):
             code, printed = self.run_main(out)
         self.assertEqual(code, 0)
-        provenance = dict(installed_package_sha256=hashlib.sha256(PKG).hexdigest(), version='1.48',
+        provenance = dict(installed_package_sha256=hashlib.sha256(PKG).hexdigest(), version='1.49',
                           validation_script_sha256=self.script_sha, input_receipt_sha256=self.receipt_sha,
                           binary_sha256=HBIN, manifest_sha256=HMAN)
         self.assertEqual(payloads[0].get('complete'), False)   # (main's pre-client validation write)
@@ -637,9 +639,36 @@ class MainProvenanceTests(NoNetwork, unittest.TestCase):
         saved = json.loads(out.read_text(encoding='utf-8'))
         self.assertTrue(saved['complete'])
         self.assertEqual(saved['installed_package_sha256'], hashlib.sha256(PKG).hexdigest())   # lowercase
-        self.assertEqual(saved['version'], '1.48')
+        self.assertEqual(saved['version'], '1.49')
         self.assertEqual(saved['validation_script_sha256'], self.script_sha)
         self.assertEqual(saved['input_receipt_sha256'], self.receipt_sha)
+
+    def test_reported_148_is_refused_before_any_mutation_or_mode_write(self):
+        # the held 1.48 gets its own explicit refusal, and it fires before run() could install the pair,
+        # write the mode file, or stage anything through FTP (run() starting at all fails the test)
+        out = self.work / 'reports' / 'report.json'
+        def forbidden_run(*args, **kwargs): raise AssertionError('run() began after the 1.48 refusal')
+        with mock.patch.object(v, 'run', forbidden_run):
+            code, printed = self.run_main(out, openapi='1.48')
+        self.assertEqual(code, 2)
+        payload = json.loads(printed.strip())
+        self.assertFalse(payload['complete'])
+        self.assertIn('refusing held 1.48', payload['error'])
+        self.assertIn('exactly 1.49', payload['error'])
+        self.assertEqual(sorted(self.store), ['/user/app/PSAI00001/app.pkg'])   # no pair, no mode file, nothing staged
+        self.assertFalse(any(v.TEMP_TAG in p for p in self.store))              # and no FTP temporary either
+
+    def test_exact_version_rejection_stays_for_anything_but_149(self):
+        out = self.work / 'reports' / 'report.json'
+        def forbidden_run(*args, **kwargs): raise AssertionError('run() began after a version refusal')
+        for reported in ('1.47', '1.50', '1.9'):
+            with mock.patch.object(v, 'run', forbidden_run):
+                code, printed = self.run_main(out, openapi=reported)
+            self.assertEqual(code, 2)
+            payload = json.loads(printed.strip())
+            self.assertFalse(payload['complete'])
+            self.assertIn('requires manually opened 1.49', payload['error'])
+            self.assertEqual(sorted(self.store), ['/user/app/PSAI00001/app.pkg'])
 
 
 class ConsoleUnitTests(NoNetwork, unittest.TestCase):
@@ -799,9 +828,9 @@ class ConsoleUnitTests(NoNetwork, unittest.TestCase):
         sent = []
         class FakeOpener:
             def open(self, request, timeout):
-                sent.append(request); return FakeResponse(200, b'{"info":{"version":"1.48"}}')
+                sent.append(request); return FakeResponse(200, b'{"info":{"version":"1.49"}}')
         client.opener = FakeOpener()   # (explicit mock: the fixture hostname must never be resolved)
-        self.assertEqual(client.get('openapi.json'), dict(info=dict(version='1.48')))
+        self.assertEqual(client.get('openapi.json'), dict(info=dict(version='1.49')))
         self.assertEqual(sent[0].full_url, 'http://fixture:8080/openapi.json')
 
 
