@@ -42,10 +42,13 @@ codex-review-profile-tests.log, launcher-real-e2e.json. Diseño `docs/design/P1-
 §8 reconciliado con historia intacta.
 
 ## G. Siguiente (reanudar)
-Gate previo de promocion (revision host en curso): no instalar ni promover fe5f hasta resolver
-la vida util del plan LoRA tras un submit/timeout GPU ambiguo en la ruta API. Ver
-build/hardware-s058/gpu-lifetime-review/REVIEW.md cuando se entregue; no inducir fallos en PS4.
-Recuperar FTP/API tras consulta al propietario; stage del PKG verificado fe5f por FTP con readback hash;
+Gate previo de promocion CONFIRMADO por revision independiente y reproducer host (14/14):
+no instalar ni promover fe5f. La ruta API libera la referencia tras fallo ambiguo del motor
+y permite reutilizar memoria al desactivar. Trigger GPU real NO medido. Corregir y revisar
+antes de generar un paquete sucesor; no inducir fallos en PS4. Evidencia:
+build/hardware-s058/gpu-lifetime-review/REVIEW.md y repro-run.log.
+Tras corregir el Gate GPU y revisar un paquete sucesor: recuperar FTP/API tras consulta
+al propietario; stage del paquete sucesor verificado por FTP con readback hash;
 instalación y apertura MANUAL del propietario; verificar app.pkg instalado (hash, SFO y OpenAPI 1.48);
 ejecutar el driver opt-in solo con API idle y exclusiva; documentar Gates y cleanup verificado.
 Ajuste P1-02: protocolo/campaña sin duplicar host cycles (100+50 ya existen en `lora_test.c`).
@@ -60,3 +63,7 @@ reescribir historia.
 
 El barrido de temporales va tras restaurar el modo: esa restauracion tambien crea temporales.
 Caso de fallo cubierto en tests/validate_lora_generation_test.py (47 tests finales).
+
+Censo PEFT acotado integrado en 406e06e: diez configs pinneadas verificadas y estimaciones
+reproducidas; ninguna elegible as-is. docs/PEFT-CENSUS-2026-11-22.md y receipt asociado.
+Sin pesos descargados ni nueva validacion GPU/calidad.
