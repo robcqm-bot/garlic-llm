@@ -548,6 +548,10 @@ static int spec_verify(Engine* e, uint32_t tok, uint32_t pos, uint32_t K, float 
 // drawn after them to *next. max_new caps the tokens kept (out + next). Returns 0, or -1 with e->error set.
 int engine_spec_step(Engine* e, uint32_t tok, int pos, float temperature, uint32_t seed, int max_new, uint32_t* out,
                      int* n_out, uint32_t* next) {
+    if (e->gpu_pending) {   // (a submission is unresolved: the GPU may still be reading the command buffer begin()
+        fail(e, "GPU submission unresolved; refusing to spec step");   //  would rewrite -- no new work until it is observed)
+        return -1;
+    }
     Spec* s = &g_spec;
     float inv_temp = temperature > 0.0f ? 1.0f / temperature : 0.0f;
     double t0 = (double)sceKernelReadTsc() / e->tsc_freq;

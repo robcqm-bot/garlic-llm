@@ -101,3 +101,8 @@ CLI de manifiesto y validacion streaming, report unico atomico, guarda aliases y
 vacios. Receipt docs/validation/sampling-campaign-2026-11-22-host.json. n12430/brazo,
 186450total y plan/hash preregistrados intactos. No recolector ni campaña real; procedencia,
 IID, GPU/performance/calidad NO acreditados. No hace falta nueva skill para este helper.
+
+Guard engine_spec_step entregado y revisado: primera sentencia rechaza gpu_pending
+antes de cualquier mutacion/CB/staging. Codex regenero extractos reales y compilo/ejecuto
+testigo17checks0failed (gpu-spec-guard/codex-witness.log). No prueba GPU ni kernels.
+Contrato P1-03 KV en preparacion documental Starter, sin modificar runtime ni cerrar criterios5.6.
