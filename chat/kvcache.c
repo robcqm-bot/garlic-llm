@@ -475,3 +475,222 @@ int kv_compat_record_parse(const uint8_t* record, size_t len, KvCompatView* v) {
     // framing and canonical form are fully proven — only now is the identity digest accepted (Anexo A.2)
     return kv_compat_identity(record, len, v->identity);
 }
+
+// ---- PR-07a1.2a: fixed 382-byte block-header codec (P1-03 §2) + prefix-id chain (§3 level 2) ----
+// Fixed little-endian layout, explicit shifts, no malloc and no struct dump (§2 table). header_sha256
+// covers exactly [0,350). Every rule fails closed in BOTH directions: serialize validates the whole input
+// before the first output byte, parse zeroes its output and reports a reason on any failure.
+
+#define KB_FIELD_END 350u  // header_sha256 covers [0,KB_FIELD_END); the digest occupies [350,382)
+#define KB_ERR_CAP 128     // matches the err[128] contract of kv_block_header_parse
+
+// compile-time layout guards (C99): the §2 offsets are fixed by design, not by accident
+typedef char kb_size_check[(KB_FIELD_END + SHA256_DIGEST) == KV_BLOCK_HEADER_SIZE ? 1 : -1];
+typedef char kb_digest_check[(62u + 9u * SHA256_DIGEST) == KB_FIELD_END ? 1 : -1];
+
+const char* kv_block_status_str(int status) {
+    switch (status) {
+        case KV_BLOCK_OK: return "ok";
+        case KV_BLOCK_ERR_ARG: return "null or impossible argument";
+        case KV_BLOCK_ERR_SIZE: return "len != KV_BLOCK_HEADER_SIZE";
+        case KV_BLOCK_ERR_MAGIC: return "magic != \"GVKB\"";
+        case KV_BLOCK_ERR_VERSION: return "format_version != 1";
+        case KV_BLOCK_ERR_FLAGS: return "flags != 0";
+        case KV_BLOCK_ERR_DTYPE: return "unknown kv_dtype";
+        case KV_BLOCK_ERR_KIND: return "unknown layer_kind";
+        case KV_BLOCK_ERR_FORMAT: return "unknown kv_format";
+        case KV_BLOCK_ERR_BOUNDS: return "n_layers/layer/n_heads/n_kv/head_dim out of range";
+        case KV_BLOCK_ERR_MASK: return "full_mask has bits at or above n_layers";
+        case KV_BLOCK_ERR_SPAN: return "pos_first > pos_last or valid_len > pos span";
+        case KV_BLOCK_ERR_THETA: return "rope_theta is not a normal positive f64";
+        case KV_BLOCK_ERR_CHECKSUM: return "header_sha256 mismatch";
+        default: return "unknown status";
+    }
+}
+
+static void kb_err(char* err, const char* msg) {
+    if (err) snprintf(err, KB_ERR_CAP, "%s", msg);
+}
+
+static int kb_fail(char* err, int code, const char* msg) {
+    kb_err(err, msg);
+    return code;
+}
+
+static uint8_t* kb_put_u16(uint8_t* p, uint16_t v) {
+    p[0] = (uint8_t)v;
+    p[1] = (uint8_t)(v >> 8);
+    return p + 2;
+}
+
+static uint8_t* kb_put_u32(uint8_t* p, uint32_t v) {
+    for (int i = 0; i < 4; i++) p[i] = (uint8_t)(v >> (8 * i));
+    return p + 4;
+}
+
+static uint8_t* kb_put_u64(uint8_t* p, uint64_t v) {
+    for (int i = 0; i < 8; i++) p[i] = (uint8_t)(v >> (8 * i));
+    return p + 8;
+}
+
+static const uint8_t* kb_get_u16(const uint8_t* p, uint16_t* v) {
+    *v = (uint16_t)(p[0] | (p[1] << 8));
+    return p + 2;
+}
+
+static const uint8_t* kb_get_u32(const uint8_t* p, uint32_t* v) {
+    uint32_t x = 0;
+    for (int i = 0; i < 4; i++) x |= (uint32_t)p[i] << (8 * i);
+    *v = x;
+    return p + 4;
+}
+
+static const uint8_t* kb_get_u64(const uint8_t* p, uint64_t* v) {
+    uint64_t x = 0;
+    for (int i = 0; i < 8; i++) x |= (uint64_t)p[i] << (8 * i);
+    *v = x;
+    return p + 8;
+}
+
+// shared fail-closed value rules (§2), identical for serialize and parse. theta is checked through the
+// stored bits: serialize passes a copy with rope_theta_bits = theta_bits(rope_theta), parse the decoded bits.
+static int kv_block_header_validate(const KvBlockHeader* h, char* err) {
+    if (h->flags != 0) return kb_fail(err, KV_BLOCK_ERR_FLAGS, "flags must be 0");
+    if (h->format_version != KV_BLOCK_VERSION) return kb_fail(err, KV_BLOCK_ERR_VERSION, "format_version must be 1");
+    if (h->kv_dtype > KV_DTYPE_I8) return kb_fail(err, KV_BLOCK_ERR_DTYPE, "unknown kv_dtype");
+    if (h->layer_kind > KV_LAYER_CONV) return kb_fail(err, KV_BLOCK_ERR_KIND, "unknown layer_kind");
+    if (h->kv_format > KV_FORMAT_RECURRENT) return kb_fail(err, KV_BLOCK_ERR_FORMAT, "unknown kv_format");
+    if ((uint32_t)h->n_layers < 1u || (uint32_t)h->n_layers > KV_COMPAT_MAX_LAYERS)
+        return kb_fail(err, KV_BLOCK_ERR_BOUNDS, "n_layers outside 1..KV_COMPAT_MAX_LAYERS");
+    if ((uint32_t)h->layer >= (uint32_t)h->n_layers) return kb_fail(err, KV_BLOCK_ERR_BOUNDS, "layer >= n_layers");
+    if (h->n_heads == 0 || h->n_kv == 0 || h->head_dim == 0)
+        return kb_fail(err, KV_BLOCK_ERR_BOUNDS, "n_heads, n_kv and head_dim must be nonzero");
+    if ((uint32_t)h->n_layers < 64 && (h->full_mask >> h->n_layers) != 0)
+        return kb_fail(err, KV_BLOCK_ERR_MASK, "full_mask has bits at or above n_layers");
+    if (h->pos_first > h->pos_last) return kb_fail(err, KV_BLOCK_ERR_SPAN, "pos_first > pos_last");
+    uint64_t span = (uint64_t)h->pos_last - (uint64_t)h->pos_first + 1u;   // u64: never wraps (§2)
+    if ((uint64_t)h->valid_len > span) return kb_fail(err, KV_BLOCK_ERR_SPAN, "valid_len > pos span");
+    if (!theta_canonical(h->rope_theta_bits)) return kb_fail(err, KV_BLOCK_ERR_THETA, "rope_theta not a normal positive f64");
+    return KV_BLOCK_OK;
+}
+
+int kv_block_header_serialize(const KvBlockHeader* in, uint8_t out[KV_BLOCK_HEADER_SIZE]) {
+    if (!in || !out) return KV_BLOCK_ERR_ARG;
+
+    // rope_theta is authoritative on serialize: derive the stored bits, then validate EVERYTHING before
+    // the first output byte — on any failure nothing is written (fail closed)
+    KvBlockHeader v = *in;
+    v.rope_theta_bits = theta_bits(in->rope_theta);
+    int rc = kv_block_header_validate(&v, NULL);
+    if (rc != KV_BLOCK_OK) return rc;
+
+    memcpy(out, KV_BLOCK_MAGIC, 4);
+    uint8_t* p = out + 4;
+    p = kb_put_u16(p, v.format_version);
+    *p++ = v.kv_dtype;
+    *p++ = v.layer_kind;
+    p = kb_put_u32(p, v.layer);
+    p = kb_put_u16(p, v.n_layers);
+    p = kb_put_u16(p, v.n_heads);
+    p = kb_put_u16(p, v.n_kv);
+    p = kb_put_u16(p, v.head_dim);
+    p = kb_put_u64(p, v.full_mask);
+    p = kb_put_u32(p, v.pos_first);
+    p = kb_put_u32(p, v.pos_last);
+    p = kb_put_u32(p, v.valid_len);
+    p = kb_put_u64(p, v.body_len);
+    p = kb_put_u64(p, v.rope_theta_bits);   // f64 as its stored IEEE-754 bits (§2 offset 48)
+    *p++ = v.rope_kind;
+    *p++ = v.kv_format;
+    p = kb_put_u32(p, v.flags);
+    const uint8_t* digests[9] = { v.weights_sha, v.tokenizer_sha, v.template_sha, v.rope_scaling_sha,
+                                  v.adapter_bin_sha, v.adapter_plan_sha, v.identity_sha,
+                                  v.prefix_id_sha, v.body_sha };
+    for (int i = 0; i < 9; i++) {           // §2 offsets 62..350, in the exact table order
+        memcpy(p, digests[i], SHA256_DIGEST);
+        p += SHA256_DIGEST;
+    }
+    // header_sha256 covers exactly bytes [0,350), computed once all of them are in place (§2)
+    sha256(out, KB_FIELD_END, out + KB_FIELD_END);
+    return KV_BLOCK_OK;
+}
+
+int kv_block_header_parse(const uint8_t in[KV_BLOCK_HEADER_SIZE], size_t len, KvBlockHeader* out, char err[128]) {
+    if (!in || !out) return kb_fail(err, KV_BLOCK_ERR_ARG, "null header pointer");
+    memset(out, 0, sizeof(*out));           // fail-closed default: zeroed unless every check passes
+    if (len != KV_BLOCK_HEADER_SIZE) return kb_fail(err, KV_BLOCK_ERR_SIZE, "len != KV_BLOCK_HEADER_SIZE");
+    if (memcmp(in, KV_BLOCK_MAGIC, 4) != 0) return kb_fail(err, KV_BLOCK_ERR_MAGIC, "bad magic");
+
+    // the stored checksum is verified before any field is trusted (§2)
+    uint8_t sum[SHA256_DIGEST];
+    sha256(in, KB_FIELD_END, sum);
+    if (memcmp(sum, in + KB_FIELD_END, SHA256_DIGEST) != 0)
+        return kb_fail(err, KV_BLOCK_ERR_CHECKSUM, "header_sha256 mismatch");
+
+    // decode in the exact §2 offset order with explicit little-endian shifts; local until fully validated
+    KvBlockHeader h;
+    memset(&h, 0, sizeof(h));
+    const uint8_t* p = in + 4;
+    p = kb_get_u16(p, &h.format_version);
+    h.kv_dtype = *p++;
+    h.layer_kind = *p++;
+    p = kb_get_u32(p, &h.layer);
+    p = kb_get_u16(p, &h.n_layers);
+    p = kb_get_u16(p, &h.n_heads);
+    p = kb_get_u16(p, &h.n_kv);
+    p = kb_get_u16(p, &h.head_dim);
+    p = kb_get_u64(p, &h.full_mask);
+    p = kb_get_u32(p, &h.pos_first);
+    p = kb_get_u32(p, &h.pos_last);
+    p = kb_get_u32(p, &h.valid_len);
+    p = kb_get_u64(p, &h.body_len);
+    p = kb_get_u64(p, &h.rope_theta_bits);  // stored bits are authoritative; host value derives from them
+    h.rope_theta = theta_double(h.rope_theta_bits);
+    h.rope_kind = *p++;
+    h.kv_format = *p++;
+    p = kb_get_u32(p, &h.flags);
+    uint8_t* digests[9] = { h.weights_sha, h.tokenizer_sha, h.template_sha, h.rope_scaling_sha,
+                            h.adapter_bin_sha, h.adapter_plan_sha, h.identity_sha,
+                            h.prefix_id_sha, h.body_sha };
+    for (int i = 0; i < 9; i++) {           // §2 offsets 62..350, in the exact table order
+        memcpy(digests[i], p, SHA256_DIGEST);
+        p += SHA256_DIGEST;
+    }
+    memcpy(h.header_sha, in + KB_FIELD_END, SHA256_DIGEST);
+
+    int rc = kv_block_header_validate(&h, err);   // writes the reason into err (NULL-safe) on failure
+    if (rc != KV_BLOCK_OK) return rc;             // out was never touched: still all zeroes
+    *out = h;
+    if (err) err[0] = 0;
+    return KV_BLOCK_OK;
+}
+
+int kv_prefix_id(const uint8_t identity_sha[SHA256_DIGEST], const uint8_t parent_prefix_sha[SHA256_DIGEST],
+                 const uint32_t* token_ids, const uint32_t* positions, size_t count, uint8_t out[SHA256_DIGEST]) {
+    if (!identity_sha || !parent_prefix_sha || !token_ids || !positions || !out || count == 0)
+        return KV_BLOCK_ERR_ARG;
+
+    // segment digest streams the exact u32LE token ids and positions (no host-endianness dependence)
+    uint8_t seg[SHA256_DIGEST];
+    Sha256 c;
+    sha256_init(&c);
+    for (size_t i = 0; i < count; i++) {
+        uint8_t b[4] = { (uint8_t)token_ids[i], (uint8_t)(token_ids[i] >> 8),
+                         (uint8_t)(token_ids[i] >> 16), (uint8_t)(token_ids[i] >> 24) };
+        sha256_update(&c, b, 4);
+    }
+    for (size_t i = 0; i < count; i++) {
+        uint8_t b[4] = { (uint8_t)positions[i], (uint8_t)(positions[i] >> 8),
+                         (uint8_t)(positions[i] >> 16), (uint8_t)(positions[i] >> 24) };
+        sha256_update(&c, b, 4);
+    }
+    sha256_final(&c, seg);
+
+    // level-2 identity (§3): sha256(identity || parent_prefix || segment digest); root parent = 0^32
+    sha256_init(&c);
+    sha256_update(&c, identity_sha, SHA256_DIGEST);
+    sha256_update(&c, parent_prefix_sha, SHA256_DIGEST);
+    sha256_update(&c, seg, SHA256_DIGEST);
+    sha256_final(&c, out);
+    return KV_BLOCK_OK;
+}

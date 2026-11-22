@@ -151,4 +151,97 @@ int kv_compat_record_parse(const uint8_t* record, size_t len, KvCompatView* view
 // "GVKB-COMPAT-1" || u64LE(len) || record. It validates nothing — parse owns validation.
 int kv_compat_identity(const uint8_t* record, size_t len, uint8_t out[SHA256_DIGEST]);
 
+// ---- PR-07a1.2a: fixed immutable block header (P1-03 §2) + prefix-id chain (§3 level 2) ----
+// Byte-exact little-endian layout, no alignment padding, serialized field by field with explicit shifts —
+// never a raw struct dump. header_sha256 covers exactly the bytes [0,350); the digest itself is [350,382).
+#define KV_BLOCK_HEADER_SIZE 382u
+#define KV_BLOCK_MAGIC "GVKB"   // 4 ASCII bytes at offset 0
+#define KV_BLOCK_VERSION 1u     // the only format_version serialize emits and parse accepts
+
+// payload dtype of the block body (exact; unknown -> closed failure)
+typedef enum {
+    KV_DTYPE_F16 = 0,
+    KV_DTYPE_BF16 = 1,
+    KV_DTYPE_TQ4 = 2,
+    KV_DTYPE_F32 = 3,
+    KV_DTYPE_I8 = 4
+} KvDtype;
+
+// per-block layer family (metadata of this block's layer, checked against the §3 record, never identity material)
+typedef enum {
+    KV_LAYER_FULL = 0,
+    KV_LAYER_DELTANET = 1,
+    KV_LAYER_CONV = 2
+} KvLayerKind;
+
+// body organization (exact; unknown -> closed failure)
+typedef enum {
+    KV_FORMAT_PLANAR = 0,
+    KV_FORMAT_TQ_TABLE = 1,
+    KV_FORMAT_V_INT8 = 2,
+    KV_FORMAT_RECURRENT = 3
+} KvFormat;
+
+// distinguishable closed-fail reasons for the block header and the prefix-id chain
+typedef enum {
+    KV_BLOCK_OK = 0,
+    KV_BLOCK_ERR_ARG = -1,         // null pointer or impossible argument
+    KV_BLOCK_ERR_SIZE = -2,        // parse: len != KV_BLOCK_HEADER_SIZE
+    KV_BLOCK_ERR_MAGIC = -3,       // magic != "GVKB"
+    KV_BLOCK_ERR_VERSION = -4,     // format_version != 1
+    KV_BLOCK_ERR_FLAGS = -5,       // flags != 0 (reserved must be zero, §2)
+    KV_BLOCK_ERR_DTYPE = -6,       // unknown kv_dtype
+    KV_BLOCK_ERR_KIND = -7,        // unknown layer_kind
+    KV_BLOCK_ERR_FORMAT = -8,      // unknown kv_format
+    KV_BLOCK_ERR_BOUNDS = -9,      // n_layers/layer/n_heads/n_kv/head_dim out of range
+    KV_BLOCK_ERR_MASK = -10,       // full_mask has bits at or above n_layers
+    KV_BLOCK_ERR_SPAN = -11,       // pos_first > pos_last or valid_len > pos span
+    KV_BLOCK_ERR_THETA = -12,      // rope_theta is not a normal positive f64
+    KV_BLOCK_ERR_CHECKSUM = -13    // header_sha256 mismatch
+} KvBlockStatus;
+
+const char* kv_block_status_str(int status);
+
+// everything the fixed 382-byte header binds (exact §2 field order); digests are raw SHA256_DIGEST bytes.
+// rope_theta_bits carries the stored f64 bits (authoritative on parse); serialize re-derives them from
+// rope_theta via theta_bits, so only rope_theta matters on build.
+typedef struct {
+    uint16_t format_version;       // must be KV_BLOCK_VERSION
+    uint8_t kv_dtype, layer_kind;  // KvDtype / KvLayerKind as u8
+    uint32_t layer;                // 0..n_layers-1
+    uint16_t n_layers, n_heads, n_kv, head_dim;
+    uint64_t full_mask;            // bit i = layer i is full attention; bits >= n_layers must be clear
+    uint32_t pos_first, pos_last, valid_len;   // valid_len <= pos_last - pos_first + 1 (checked in u64)
+    uint64_t body_len;
+    double rope_theta;             // normal positive f64 (theta_canonical)
+    uint64_t rope_theta_bits;      // stored IEEE-754 bits (written on parse; derived on serialize)
+    uint8_t rope_kind, kv_format;  // identity material u8 / KvFormat as u8
+    uint32_t flags;                // reserved: must be 0
+    uint8_t weights_sha[SHA256_DIGEST];
+    uint8_t tokenizer_sha[SHA256_DIGEST];
+    uint8_t template_sha[SHA256_DIGEST];
+    uint8_t rope_scaling_sha[SHA256_DIGEST];
+    uint8_t adapter_bin_sha[SHA256_DIGEST];    // 0^32 = base without adapter
+    uint8_t adapter_plan_sha[SHA256_DIGEST];   // 0^32 = base without adapter
+    uint8_t identity_sha[SHA256_DIGEST];       // §3 level-1 record digest
+    uint8_t prefix_id_sha[SHA256_DIGEST];      // §3 level-2 prefix chain digest
+    uint8_t body_sha[SHA256_DIGEST];           // covers exactly body_len body bytes
+    uint8_t header_sha[SHA256_DIGEST];         // covers the first 350 header bytes
+} KvBlockHeader;
+
+// Serializes the fixed 382-byte header. Validates EVERY field before the first output byte is written, so
+// on any failure nothing is written to out. Returns KV_BLOCK_OK or a negative KvBlockStatus.
+int kv_block_header_serialize(const KvBlockHeader* in, uint8_t out[KV_BLOCK_HEADER_SIZE]);
+
+// Parses and validates a fixed 382-byte header. err may be NULL; on failure out is zeroed and err (if
+// given) says why; on success err[0] is 0. Returns KV_BLOCK_OK or a negative KvBlockStatus.
+int kv_block_header_parse(const uint8_t in[KV_BLOCK_HEADER_SIZE], size_t len, KvBlockHeader* out, char err[128]);
+
+// P1-03 §3 level-2 prefix identity:
+//   sha256(identity_sha || parent_prefix_sha || sha256(token_ids u32LE || positions u32LE))
+// streaming, allocation-free. The root prefix passes parent_prefix_sha = 0^32. NULL arguments or
+// count == 0 are rejected (KV_BLOCK_ERR_ARG).
+int kv_prefix_id(const uint8_t identity_sha[SHA256_DIGEST], const uint8_t parent_prefix_sha[SHA256_DIGEST],
+                 const uint32_t* token_ids, const uint32_t* positions, size_t count, uint8_t out[SHA256_DIGEST]);
+
 #endif

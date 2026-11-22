@@ -766,6 +766,438 @@ static void test_status_str(void) {
     CHECK(strcmp(kv_compat_status_str(99), "unknown status") == 0);
 }
 
+// ---- PR-07a1.2a: block-header codec + prefix-id chain against frozen byte-exact vectors from
+// build/hardware-s060/kv-a12a/gen_header_vectors.py (do not hand-edit the hex). §2 layout: magic
+// 0, scalars 4..62, the 9 digests at 62+32*i, header_sha256 covers [0,350) and occupies
+// [350,382). Parse order is size -> magic -> checksum -> semantic fields, so the semantic
+// mutations below rehash [0,350) to reach their own rule instead of closing early. ----
+
+#define KVTV_LEN 382u
+#define KVTV_BODY 350u
+
+static const char* KVTV_HEADER_HEX =
+    "47564b4201000000030000000800100004008000880000000000000000040000ff070000"
+    "0004000000002000000000000000000080842e4102000000000058db908bfe571ec116bc"
+    "31f7f4228297cd853be5c6905056d42786238b73a15ca785c1ef18792070890a0af77607"
+    "5e11c3097d56b3b545a4fb702326943481af0ffcdee330c1d936e564fbd96c004450f25c"
+    "558e0fe313fea21a823d9b8f27b54e8e39d6371be50d93551e8ece87f231b29d3a13cc70"
+    "65a64deaec16bdfba9e23bf14ce8963cce3d951b732a452489fdd824e298c2bd86612d44"
+    "9ef80da382837683981327ecee2fcbcf3e90f025a70833e4dba72394e733110ee008b2ec"
+    "ea184fbac810e18fc0e9a6734d264defc2cb091926406751e589ba7b81a6363229c08457"
+    "7707325f238d8743247c632cad6ba05995178f8f4974d4d343462c2cd4e24d6f305c5731"
+    "ea66888774be4ece54f790bb3b0f44d432168093abdc19d042443b21a45119d2280bb033"
+    "0e4b9adc364454f6b4a847e2fef15f0e338c849dcece";
+
+static const char* KVTV_ROOT_HEX =
+    "383667e5054585520ae86928aa0740a6ef3f44b23484699971a210df45b23bc0";
+
+static const char* KVTV_CHILD_HEX =
+    "023837ef104c1e32830b6880bf554d434038638298dc9194bff32acfd6de264f";
+
+// §2 fixed offsets the mutations below rely on (frozen by the Python vector)
+#define KVTV_OFF_VER 4u
+#define KVTV_OFF_DTYPE 6u
+#define KVTV_OFF_LKIND 7u
+#define KVTV_OFF_LAYER 8u
+#define KVTV_OFF_NLAYERS 12u
+#define KVTV_OFF_NHEADS 14u
+#define KVTV_OFF_NKV 16u
+#define KVTV_OFF_HDIM 18u
+#define KVTV_OFF_MASK 20u
+#define KVTV_OFF_POSF 28u
+#define KVTV_OFF_VLEN 36u
+#define KVTV_OFF_THETA 48u
+#define KVTV_OFF_KFMT 57u
+#define KVTV_OFF_FLAGS 58u
+
+static uint8_t kvtv[KVTV_LEN];         // the frozen Python vector, decoded once
+static uint8_t kvmut[KVTV_LEN];        // mutable working copy for parse-side mutations
+static int kvtv_ready;
+static KvBlockHeader kv_zero_header;   // all-zero reference for the fail-closed parse contract
+
+static void kvtv_init(void) {
+    if (!kvtv_ready) {
+        CHECK(hexbytes(KVTV_HEADER_HEX, kvtv) == KVTV_LEN);
+        kvtv_ready = 1;
+    }
+}
+
+// refresh header_sha256 over a mutated [0,350) so a semantic mutation reaches its own rule
+// instead of closing earlier on KV_BLOCK_ERR_CHECKSUM (§2 order: magic -> checksum -> fields)
+static void kv_rehash(uint8_t* m) {
+    sha256(m, KVTV_BODY, m + KVTV_BODY);
+}
+
+// the vector header as a struct: scalars frozen here, digests sliced from the Python bytes
+// (serialize re-derives rope_theta_bits and header_sha, so both stay zero here)
+static void kv_header_fill(KvBlockHeader* h) {
+    memset(h, 0, sizeof(*h));
+    h->format_version = KV_BLOCK_VERSION;
+    h->kv_dtype = KV_DTYPE_F16;
+    h->layer_kind = KV_LAYER_FULL;
+    h->layer = 3;
+    h->n_layers = 8;
+    h->n_heads = 16;
+    h->n_kv = 4;
+    h->head_dim = 128;
+    h->full_mask = 0x88;
+    h->pos_first = 1024;
+    h->pos_last = 2047;
+    h->valid_len = 1024;
+    h->body_len = 2097152;
+    h->rope_theta = 1000000.0;
+    h->rope_kind = 2;
+    h->kv_format = KV_FORMAT_PLANAR;
+    h->flags = 0;
+    memcpy(h->weights_sha, kvtv + 62, SHA256_DIGEST);
+    memcpy(h->tokenizer_sha, kvtv + 94, SHA256_DIGEST);
+    memcpy(h->template_sha, kvtv + 126, SHA256_DIGEST);
+    memcpy(h->rope_scaling_sha, kvtv + 158, SHA256_DIGEST);
+    memcpy(h->adapter_bin_sha, kvtv + 190, SHA256_DIGEST);
+    memcpy(h->adapter_plan_sha, kvtv + 222, SHA256_DIGEST);
+    memcpy(h->identity_sha, kvtv + 254, SHA256_DIGEST);
+    memcpy(h->prefix_id_sha, kvtv + 286, SHA256_DIGEST);
+    memcpy(h->body_sha, kvtv + 318, SHA256_DIGEST);
+}
+
+// parse helpers over a mutated copy of the frozen vector (checksum refreshed): each returns
+// the raw kv_block_header_parse status so the CHECK stays in the test body
+static int kv_parse_poke8(uint32_t off, uint8_t v) {
+    memcpy(kvmut, kvtv, KVTV_LEN);
+    kvmut[off] = v;
+    kv_rehash(kvmut);
+    KvBlockHeader h;
+    char e[128];
+    return kv_block_header_parse(kvmut, KVTV_LEN, &h, e);
+}
+
+static int kv_parse_poke64(uint32_t off, uint64_t v) {
+    memcpy(kvmut, kvtv, KVTV_LEN);
+    poke64(kvmut + off, v);
+    kv_rehash(kvmut);
+    KvBlockHeader h;
+    char e[128];
+    return kv_block_header_parse(kvmut, KVTV_LEN, &h, e);
+}
+
+static int kv_parse_len(size_t len) {
+    memcpy(kvmut, kvtv, KVTV_LEN);
+    KvBlockHeader h;
+    char e[128];
+    return kv_block_header_parse(kvmut, len, &h, e);
+}
+
+static void test_kv_header_roundtrip(void) {
+    kvtv_init();
+    KvBlockHeader h, p;
+    uint8_t out[KVTV_LEN];
+    char err[128];
+
+    // the C codec reproduces the independently generated Python bytes, build direction
+    kv_header_fill(&h);
+    CHECK(kv_block_header_serialize(&h, out) == KV_BLOCK_OK);
+    CHECK(memcmp(out, kvtv, KVTV_LEN) == 0);
+
+    // parse of the PYTHON bytes (not our own serialize output): every scalar, every digest
+    CHECK(kv_block_header_parse(kvtv, KVTV_LEN, &p, err) == KV_BLOCK_OK);
+    CHECK(err[0] == 0);
+    CHECK(p.format_version == KV_BLOCK_VERSION);
+    CHECK(p.kv_dtype == KV_DTYPE_F16);
+    CHECK(p.layer_kind == KV_LAYER_FULL);
+    CHECK(p.layer == 3);
+    CHECK(p.n_layers == 8);
+    CHECK(p.n_heads == 16);
+    CHECK(p.n_kv == 4);
+    CHECK(p.head_dim == 128);
+    CHECK(p.full_mask == 0x88);
+    CHECK(p.pos_first == 1024);
+    CHECK(p.pos_last == 2047);
+    CHECK(p.valid_len == 1024);
+    CHECK(p.body_len == 2097152);
+    CHECK(p.rope_theta_bits == 0x412E848000000000ULL);   // 1000000.0 as stored bits
+    CHECK(p.rope_theta == 1000000.0);                    // exact: only bits moved, no arithmetic
+    CHECK(p.rope_kind == 2);
+    CHECK(p.kv_format == KV_FORMAT_PLANAR);
+    CHECK(p.flags == 0);
+    CHECK(memcmp(p.weights_sha, kvtv + 62, SHA256_DIGEST) == 0);
+    CHECK(memcmp(p.tokenizer_sha, kvtv + 94, SHA256_DIGEST) == 0);
+    CHECK(memcmp(p.template_sha, kvtv + 126, SHA256_DIGEST) == 0);
+    CHECK(memcmp(p.rope_scaling_sha, kvtv + 158, SHA256_DIGEST) == 0);
+    CHECK(memcmp(p.adapter_bin_sha, kvtv + 190, SHA256_DIGEST) == 0);
+    CHECK(memcmp(p.adapter_plan_sha, kvtv + 222, SHA256_DIGEST) == 0);
+    CHECK(memcmp(p.identity_sha, kvtv + 254, SHA256_DIGEST) == 0);
+    CHECK(memcmp(p.prefix_id_sha, kvtv + 286, SHA256_DIGEST) == 0);
+    CHECK(memcmp(p.body_sha, kvtv + 318, SHA256_DIGEST) == 0);
+    CHECK(memcmp(p.header_sha, kvtv + KVTV_BODY, SHA256_DIGEST) == 0);
+
+    // err = NULL is legal on success
+    CHECK(kv_block_header_parse(kvtv, KVTV_LEN, &p, NULL) == KV_BLOCK_OK);
+
+    // and a parse of our own serialize output agrees with the struct that produced it
+    CHECK(kv_block_header_parse(out, KVTV_LEN, &p, NULL) == KV_BLOCK_OK);
+    CHECK(p.layer == 3 && p.body_len == 2097152 && p.rope_theta == 1000000.0);
+    CHECK(memcmp(p.identity_sha, h.identity_sha, SHA256_DIGEST) == 0);
+}
+
+static void test_kv_header_canary(void) {
+    kvtv_init();
+    KvBlockHeader h, p;
+    uint8_t out[KVTV_LEN], ccref[KVTV_LEN];
+    char err[128];
+    memset(ccref, 0xA5, KVTV_LEN);
+
+    // serialize fail-closed: the canary survives untouched when validation refuses
+    kv_header_fill(&h);
+    h.flags = 1;
+    memset(out, 0xA5, KVTV_LEN);
+    CHECK(kv_block_header_serialize(&h, out) == KV_BLOCK_ERR_FLAGS);
+    CHECK(memcmp(out, ccref, KVTV_LEN) == 0);
+    kv_header_fill(&h);
+    h.rope_theta = dfrombits(0x7FF8000000000000ULL);   // NaN
+    memset(out, 0xA5, KVTV_LEN);
+    CHECK(kv_block_header_serialize(&h, out) == KV_BLOCK_ERR_THETA);
+    CHECK(memcmp(out, ccref, KVTV_LEN) == 0);
+
+    // NULL arguments are refused before anything else
+    kv_header_fill(&h);
+    CHECK(kv_block_header_serialize(NULL, out) == KV_BLOCK_ERR_ARG);
+    CHECK(kv_block_header_serialize(&h, NULL) == KV_BLOCK_ERR_ARG);
+
+    // parse fail-closed: on ANY failure out is fully zeroed and err (when given) says why
+    memset(&p, 0xA5, sizeof(p));
+    err[0] = 'x';
+    CHECK(kv_block_header_parse(kvtv, KVTV_LEN - 1, &p, err) == KV_BLOCK_ERR_SIZE);
+    CHECK(memcmp(&p, &kv_zero_header, sizeof(p)) == 0);
+    CHECK(err[0] != 0);
+
+    memcpy(kvmut, kvtv, KVTV_LEN);
+    kvmut[100] ^= 1;                       // checksum closes before any field is trusted
+    memset(&p, 0xA5, sizeof(p));
+    CHECK(kv_block_header_parse(kvmut, KVTV_LEN, &p, err) == KV_BLOCK_ERR_CHECKSUM);
+    CHECK(memcmp(&p, &kv_zero_header, sizeof(p)) == 0);
+    CHECK(err[0] != 0);
+
+    memcpy(kvmut, kvtv, KVTV_LEN);
+    kvmut[KVTV_OFF_FLAGS] = 1;
+    kv_rehash(kvmut);                      // a semantic failure zeroes out too, not just framing
+    memset(&p, 0xA5, sizeof(p));
+    CHECK(kv_block_header_parse(kvmut, KVTV_LEN, &p, err) == KV_BLOCK_ERR_FLAGS);
+    CHECK(memcmp(&p, &kv_zero_header, sizeof(p)) == 0);
+    CHECK(err[0] != 0);
+
+    // err = NULL stays legal on failure as well
+    CHECK(kv_block_header_parse(kvmut, KVTV_LEN, &p, NULL) == KV_BLOCK_ERR_FLAGS);
+
+    // NULL pointers: refused with KV_BLOCK_ERR_ARG
+    CHECK(kv_block_header_parse(NULL, KVTV_LEN, &p, err) == KV_BLOCK_ERR_ARG);
+    CHECK(kv_block_header_parse(kvtv, KVTV_LEN, NULL, err) == KV_BLOCK_ERR_ARG);
+}
+
+static void test_kv_header_rejects(void) {
+    kvtv_init();
+    KvBlockHeader h;
+    uint8_t out[KVTV_LEN];
+
+    // ---- serialize: every closed-fail reason (validated before the first output byte) ----
+    kv_header_fill(&h);
+    h.format_version = 2;
+    CHECK(kv_block_header_serialize(&h, out) == KV_BLOCK_ERR_VERSION);
+    kv_header_fill(&h);
+    h.kv_dtype = 5;
+    CHECK(kv_block_header_serialize(&h, out) == KV_BLOCK_ERR_DTYPE);
+    kv_header_fill(&h);
+    h.layer_kind = 3;
+    CHECK(kv_block_header_serialize(&h, out) == KV_BLOCK_ERR_KIND);
+    kv_header_fill(&h);
+    h.kv_format = 4;
+    CHECK(kv_block_header_serialize(&h, out) == KV_BLOCK_ERR_FORMAT);
+    kv_header_fill(&h);
+    h.n_layers = 0;
+    CHECK(kv_block_header_serialize(&h, out) == KV_BLOCK_ERR_BOUNDS);
+    kv_header_fill(&h);
+    h.n_layers = 65;
+    CHECK(kv_block_header_serialize(&h, out) == KV_BLOCK_ERR_BOUNDS);
+    kv_header_fill(&h);
+    h.layer = 8;                           // == n_layers
+    CHECK(kv_block_header_serialize(&h, out) == KV_BLOCK_ERR_BOUNDS);
+    kv_header_fill(&h);
+    h.n_heads = 0;
+    CHECK(kv_block_header_serialize(&h, out) == KV_BLOCK_ERR_BOUNDS);
+    kv_header_fill(&h);
+    h.n_kv = 0;
+    CHECK(kv_block_header_serialize(&h, out) == KV_BLOCK_ERR_BOUNDS);
+    kv_header_fill(&h);
+    h.head_dim = 0;
+    CHECK(kv_block_header_serialize(&h, out) == KV_BLOCK_ERR_BOUNDS);
+    kv_header_fill(&h);
+    h.full_mask = 0x188;                   // bit 8 == n_layers
+    CHECK(kv_block_header_serialize(&h, out) == KV_BLOCK_ERR_MASK);
+    kv_header_fill(&h);
+    h.full_mask = 0x8000000000000000ULL;   // bit 63
+    CHECK(kv_block_header_serialize(&h, out) == KV_BLOCK_ERR_MASK);
+    kv_header_fill(&h);
+    h.pos_first = 2048;                    // > pos_last 2047 (unsigned wrap must not rescue it)
+    CHECK(kv_block_header_serialize(&h, out) == KV_BLOCK_ERR_SPAN);
+    kv_header_fill(&h);
+    h.valid_len = 1025;                    // > span 1024
+    CHECK(kv_block_header_serialize(&h, out) == KV_BLOCK_ERR_SPAN);
+    // theta: every non-canonical class refused (+0.0, -0.0, negative, subnormal, NaN, +Inf)
+    kv_header_fill(&h);
+    h.rope_theta = 0.0;
+    CHECK(kv_block_header_serialize(&h, out) == KV_BLOCK_ERR_THETA);
+    kv_header_fill(&h);
+    h.rope_theta = dfrombits(0x8000000000000000ULL);   // -0.0
+    CHECK(kv_block_header_serialize(&h, out) == KV_BLOCK_ERR_THETA);
+    kv_header_fill(&h);
+    h.rope_theta = -1.0;
+    CHECK(kv_block_header_serialize(&h, out) == KV_BLOCK_ERR_THETA);
+    kv_header_fill(&h);
+    h.rope_theta = dfrombits(1);                       // subnormal
+    CHECK(kv_block_header_serialize(&h, out) == KV_BLOCK_ERR_THETA);
+    kv_header_fill(&h);
+    h.rope_theta = dfrombits(0x7FF8000000000000ULL);   // NaN
+    CHECK(kv_block_header_serialize(&h, out) == KV_BLOCK_ERR_THETA);
+    kv_header_fill(&h);
+    h.rope_theta = dfrombits(0x7FF0000000000000ULL);   // +Inf
+    CHECK(kv_block_header_serialize(&h, out) == KV_BLOCK_ERR_THETA);
+
+    // ---- parse: framing first (size, magic, checksum) — these three classes need NO rehash ----
+    CHECK(kv_parse_len(KVTV_LEN - 1) == KV_BLOCK_ERR_SIZE);
+    CHECK(kv_parse_len(KVTV_LEN + 1) == KV_BLOCK_ERR_SIZE);
+    memcpy(kvmut, kvtv, KVTV_LEN);
+    kvmut[0] = 'X';
+    CHECK(kv_block_header_parse(kvmut, KVTV_LEN, &h, NULL) == KV_BLOCK_ERR_MAGIC);
+    memcpy(kvmut, kvtv, KVTV_LEN);
+    kvmut[100] ^= 1;                       // one flipped payload byte breaks the stored digest
+    CHECK(kv_block_header_parse(kvmut, KVTV_LEN, &h, NULL) == KV_BLOCK_ERR_CHECKSUM);
+    memcpy(kvmut, kvtv, KVTV_LEN);
+    kvmut[KVTV_BODY] ^= 1;                 // and one flipped byte inside header_sha itself
+    CHECK(kv_block_header_parse(kvmut, KVTV_LEN, &h, NULL) == KV_BLOCK_ERR_CHECKSUM);
+
+    // ---- parse: semantic rules on mutated + rehashed bytes (so each rule is reached) ----
+    CHECK(kv_parse_poke8(KVTV_OFF_VER, 2) == KV_BLOCK_ERR_VERSION);
+    CHECK(kv_parse_poke8(KVTV_OFF_FLAGS, 1) == KV_BLOCK_ERR_FLAGS);
+    CHECK(kv_parse_poke8(KVTV_OFF_DTYPE, 5) == KV_BLOCK_ERR_DTYPE);
+    CHECK(kv_parse_poke8(KVTV_OFF_LKIND, 3) == KV_BLOCK_ERR_KIND);
+    CHECK(kv_parse_poke8(KVTV_OFF_KFMT, 4) == KV_BLOCK_ERR_FORMAT);
+    CHECK(kv_parse_poke8(KVTV_OFF_NLAYERS, 0) == KV_BLOCK_ERR_BOUNDS);
+    CHECK(kv_parse_poke8(KVTV_OFF_NLAYERS, 65) == KV_BLOCK_ERR_BOUNDS);
+    CHECK(kv_parse_poke8(KVTV_OFF_LAYER, 8) == KV_BLOCK_ERR_BOUNDS);       // layer == n_layers
+    CHECK(kv_parse_poke8(KVTV_OFF_NHEADS, 0) == KV_BLOCK_ERR_BOUNDS);
+    CHECK(kv_parse_poke8(KVTV_OFF_NKV, 0) == KV_BLOCK_ERR_BOUNDS);
+    CHECK(kv_parse_poke8(KVTV_OFF_HDIM, 0) == KV_BLOCK_ERR_BOUNDS);
+    CHECK(kv_parse_poke8(KVTV_OFF_MASK + 1, 0x01) == KV_BLOCK_ERR_MASK);   // bit 8 >= n_layers
+    CHECK(kv_parse_poke8(KVTV_OFF_MASK + 7, 0x80) == KV_BLOCK_ERR_MASK);   // bit 63
+    CHECK(kv_parse_poke8(KVTV_OFF_POSF + 1, 0x08) == KV_BLOCK_ERR_SPAN);   // pos_first 2048 > 2047
+    CHECK(kv_parse_poke8(KVTV_OFF_VLEN, 0x01) == KV_BLOCK_ERR_SPAN);       // valid_len 1025 > span
+    const uint64_t bad_theta[] = {0x0000000000000000ULL,   // +0.0
+                                  0x8000000000000000ULL,   // -0.0
+                                  0xBFF0000000000000ULL,   // -1.0
+                                  0x0000000000000001ULL,   // subnormal
+                                  0x7FF8000000000000ULL,   // NaN
+                                  0x7FF0000000000000ULL};  // +Inf
+    for (size_t i = 0; i < sizeof(bad_theta) / sizeof(bad_theta[0]); i++)
+        CHECK(kv_parse_poke64(KVTV_OFF_THETA, bad_theta[i]) == KV_BLOCK_ERR_THETA);
+}
+
+static void test_kv_header_u32_span_edge(void) {
+    kvtv_init();
+    KvBlockHeader h, p;
+    uint8_t out[KVTV_LEN];
+    char err[128];
+
+    // the pos span is arithmetic in u64 (§2): the maximal u32 span [0, UINT32_MAX] is 2^32 wide
+    // and must NOT wrap — valid_len = 1 and valid_len = UINT32_MAX both pass in both directions
+    kv_header_fill(&h);
+    h.pos_first = 0;
+    h.pos_last = UINT32_MAX;
+    h.valid_len = 1;
+    CHECK(kv_block_header_serialize(&h, out) == KV_BLOCK_OK);
+    CHECK(kv_block_header_parse(out, KVTV_LEN, &p, err) == KV_BLOCK_OK);
+    CHECK(err[0] == 0);
+    CHECK(p.pos_first == 0 && p.pos_last == UINT32_MAX && p.valid_len == 1);
+
+    kv_header_fill(&h);
+    h.pos_first = 0;
+    h.pos_last = UINT32_MAX;
+    h.valid_len = UINT32_MAX;
+    CHECK(kv_block_header_serialize(&h, out) == KV_BLOCK_OK);
+    CHECK(kv_block_header_parse(out, KVTV_LEN, &p, err) == KV_BLOCK_OK);
+    CHECK(p.valid_len == UINT32_MAX && p.rope_theta == 1000000.0);
+}
+
+static void test_kv_prefix_id(void) {
+    kvtv_init();
+    uint8_t id[SHA256_DIGEST], parent[SHA256_DIGEST], root[SHA256_DIGEST];
+    uint8_t tv_root[SHA256_DIGEST], tv_child[SHA256_DIGEST], out[SHA256_DIGEST], alt[SHA256_DIGEST];
+    CHECK(hexbytes(KVTV_ROOT_HEX, tv_root) == SHA256_DIGEST);
+    CHECK(hexbytes(KVTV_CHILD_HEX, tv_child) == SHA256_DIGEST);
+    memcpy(id, kvtv + 254, SHA256_DIGEST);     // the vector header's identity_sha
+    memset(parent, 0, SHA256_DIGEST);          // root parent = 0^32 (§3)
+    uint32_t rtok[3] = {151644, 8948, 198}, rpos[3] = {0, 1, 2};
+    uint32_t ctok[2] = {271, 3838}, cpos[2] = {3, 4};
+
+    // exact match against the Python vectors, root and chained child
+    CHECK(kv_prefix_id(id, parent, rtok, rpos, 3, root) == KV_BLOCK_OK);
+    CHECK(memcmp(root, tv_root, SHA256_DIGEST) == 0);
+    CHECK(kv_prefix_id(id, root, ctok, cpos, 2, out) == KV_BLOCK_OK);
+    CHECK(memcmp(out, tv_child, SHA256_DIGEST) == 0);
+
+    // 1-bit sensitivity: identity, parent, every token, every position
+    memcpy(alt, id, SHA256_DIGEST);
+    alt[0] ^= 0x01;
+    CHECK(kv_prefix_id(alt, parent, rtok, rpos, 3, out) == KV_BLOCK_OK);
+    CHECK(memcmp(out, tv_root, SHA256_DIGEST) != 0);
+    memcpy(alt, parent, SHA256_DIGEST);
+    alt[5] ^= 0x80;
+    CHECK(kv_prefix_id(id, alt, rtok, rpos, 3, out) == KV_BLOCK_OK);
+    CHECK(memcmp(out, tv_root, SHA256_DIGEST) != 0);
+    for (int i = 0; i < 3; i++) {
+        uint32_t t[3];
+        memcpy(t, rtok, sizeof(t));
+        t[i] ^= 1;
+        CHECK(kv_prefix_id(id, parent, t, rpos, 3, out) == KV_BLOCK_OK);
+        CHECK(memcmp(out, tv_root, SHA256_DIGEST) != 0);
+    }
+    for (int i = 0; i < 3; i++) {
+        uint32_t q[3];
+        memcpy(q, rpos, sizeof(q));
+        q[i] ^= 1;
+        CHECK(kv_prefix_id(id, parent, rtok, q, 3, out) == KV_BLOCK_OK);
+        CHECK(memcmp(out, tv_root, SHA256_DIGEST) != 0);
+    }
+    // token order is identity material: tokens and positions stream in separate fixed sequences
+    uint32_t sw[3] = {rtok[1], rtok[0], rtok[2]};
+    CHECK(kv_prefix_id(id, parent, sw, rpos, 3, out) == KV_BLOCK_OK);
+    CHECK(memcmp(out, tv_root, SHA256_DIGEST) != 0);
+    // and the chain: flipping one bit of the parent digest changes the child
+    memcpy(alt, root, SHA256_DIGEST);
+    alt[31] ^= 0x80;
+    CHECK(kv_prefix_id(id, alt, ctok, cpos, 2, out) == KV_BLOCK_OK);
+    CHECK(memcmp(out, tv_child, SHA256_DIGEST) != 0);
+
+    // NULL arguments and count == 0 are refused (KV_BLOCK_ERR_ARG)
+    CHECK(kv_prefix_id(NULL, parent, rtok, rpos, 3, out) == KV_BLOCK_ERR_ARG);
+    CHECK(kv_prefix_id(id, NULL, rtok, rpos, 3, out) == KV_BLOCK_ERR_ARG);
+    CHECK(kv_prefix_id(id, parent, NULL, rpos, 3, out) == KV_BLOCK_ERR_ARG);
+    CHECK(kv_prefix_id(id, parent, rtok, NULL, 3, out) == KV_BLOCK_ERR_ARG);
+    CHECK(kv_prefix_id(id, parent, rtok, rpos, 3, NULL) == KV_BLOCK_ERR_ARG);
+    CHECK(kv_prefix_id(id, parent, rtok, rpos, 0, out) == KV_BLOCK_ERR_ARG);
+
+    // aliasing out == identity_sha is safe: all inputs are streamed before out is written
+    memcpy(alt, id, SHA256_DIGEST);
+    CHECK(kv_prefix_id(alt, parent, rtok, rpos, 3, alt) == KV_BLOCK_OK);
+    CHECK(memcmp(alt, tv_root, SHA256_DIGEST) == 0);
+}
+
+static void test_kv_status_str(void) {
+    CHECK(kv_block_status_str(KV_BLOCK_OK) != NULL && kv_block_status_str(KV_BLOCK_OK)[0] != 0);
+    for (int s = -13; s <= -1; s++)
+        CHECK(kv_block_status_str(s) != NULL && kv_block_status_str(s)[0] != 0);
+    CHECK(strcmp(kv_block_status_str(99), "unknown status") == 0);
+    CHECK(strcmp(kv_block_status_str(-14), "unknown status") == 0);
+}
+
 int main(void) {
     setvbuf(stdout, NULL, _IONBF, 0);
     fixtures_init();
@@ -787,6 +1219,18 @@ int main(void) {
     test_parse_args_and_oob();
     fprintf(stderr, "%s", "status_str\n");
     test_status_str();
+    fprintf(stderr, "%s", "kv_header_roundtrip\n");
+    test_kv_header_roundtrip();
+    fprintf(stderr, "%s", "kv_header_canary\n");
+    test_kv_header_canary();
+    fprintf(stderr, "%s", "kv_header_rejects\n");
+    test_kv_header_rejects();
+    fprintf(stderr, "%s", "kv_header_u32_span\n");
+    test_kv_header_u32_span_edge();
+    fprintf(stderr, "%s", "kv_prefix_id\n");
+    test_kv_prefix_id();
+    fprintf(stderr, "%s", "kv_status_str\n");
+    test_kv_status_str();
     printf("%d checks, %d failed\n", checks, fails);
     return fails != 0;
 }
