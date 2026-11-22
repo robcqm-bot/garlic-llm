@@ -188,6 +188,10 @@ static void s3_attn_tune(Engine* e) {
 
 int s3g_load(Engine* e, uint64_t weights, uint64_t wsize, uint64_t scratch, uint64_t ssize) {
     S3G* g = &e->s3;
+    if (e->gpu_pending) {   // (a submission is unresolved: the weights would be CPU-written into the lent kv_hi
+        fail(e, "GPU submission unresolved; refusing to load S3Gen");   //  block the LM may still be reading)
+        return -1;
+    }
     g->loaded = 0;
     if (!g->ready || wsize < g->size) {
         fail(e, "S3Gen needs %u MiB for its weights (%u given)", (unsigned)(g->size >> 20), (unsigned)(wsize >> 20));
@@ -216,6 +220,10 @@ int s3g_load(Engine* e, uint64_t weights, uint64_t wsize, uint64_t scratch, uint
     g->scratch_size = ssize - (g->scratch - scratch);
     g->loaded = 1;
     s3_attn_tune(e);
+    if (e->gpu_pending) {   // (the tune's submit is unresolved: loaded stands and the weights stay where they
+        fail(e, "S3Gen attention tune unresolved");   //  are -- nothing is freed or rewritten; the caller halts)
+        return -1;
+    }
     return 0;
 }
 
@@ -528,6 +536,10 @@ static float s3_gauss_cpu(uint32_t* st) {   // N(0, 1) for the CFM start noise (
 int s3g_begin(Engine* e, const uint16_t* tokens, int n, uint32_t seed) {
     S3G* g = &e->s3;
     if (!g->loaded || n < 2) return -1;
+    if (e->gpu_pending) {   // (a submission is unresolved: the token / noise / speaker CPU writes and the begin()
+        fail(e, "GPU submission unresolved; refusing to start S3Gen");   //  below would rewrite memory it may read)
+        return -1;
+    }
     e->error[0] = 0;
     g->t0 = sceKernelReadTsc();
     // the longest sentence the scratch block takes (each buffer grows with it)
@@ -596,6 +608,10 @@ int s3g_begin(Engine* e, const uint16_t* tokens, int n, uint32_t seed) {
 int s3g_step(Engine* e, float* out, int max) {
     S3G* g = &e->s3;
     if (!g->loaded || g->step < 0) return -1;
+    if (e->gpu_pending) {   // (a submission is unresolved: the begin() below would rewrite the command buffer
+        fail(e, "GPU submission unresolved; refusing to step S3Gen");   //  the GPU may still be reading; -2, the
+        return -2;                                                      //  submit-failure code, not the done -1)
+    }
     int s = g->step++;
     if (s < 2) {   // the two Euler steps
         begin(e);

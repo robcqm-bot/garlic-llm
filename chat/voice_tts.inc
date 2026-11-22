@@ -95,6 +95,9 @@ static int tts_keep(void) { return eng.tq; }
 // tokens past the middle are about to be overwritten). With the TurboQuant cache (eng.tq) the lent block is spare
 // memory and the context stays whole (eng.lend_ctx = max_seq). Returns 1 if Garlic can speak.
 static int tts_enter(void) {
+    if (eng.gpu_pending) show_error(eng.error);   // (belt: an unresolved submission halts before anything of the
+                                                  //  voice runs -- the reset, the lend and the load all stay;
+                                                  //  s3g_load refuses a set flag on its own as well)
     tts.msg = -1, tts.stage = 0, tts.nsp = 0;
     if (!tts_ready) return 0;
     if (pos > (int)eng.lend_ctx - 1024) {
@@ -116,9 +119,13 @@ static int tts_enter(void) {
     if (!w || aout_init(user_id) ||
         s3g_load(&eng, w, wsize, eng.asr.ws_begin, eng.asr.ws_end - eng.asr.ws_begin)) {
         say("voice: cannot load S3Gen (%s)", eng.error);
+        if (eng.gpu_pending) show_error(eng.error);   // (s3g_load fails with the attention tune's submit unresolved:
+                                                      //  the weights stand -- the kv_return below may not run)
         engine_kv_return(&eng);
         return 0;
     }
+    if (eng.gpu_pending) show_error(eng.error);   // (belt: an unresolved tune comes back as s3g_load failing above,
+                                                  //  handled there -- the success path should not see the flag)
     say("voice: S3Gen loaded in %.2f s; context now %u tokens", now() - t0, eng.ctx_limit);
     tts_loaded = 1;
     return 1;
@@ -431,8 +438,10 @@ static int tts_pending(void) {
     return tts_piece_end(&msgs[tts.msg], &cut) > 0;
 }
 
-// One unit of voice work on the GPU. Errors switch the voice off for this reply.
+// One unit of voice work on the GPU. Errors switch the voice off for this reply; an ambiguous one (gpu_pending:
+// the submission's outcome is unknown) halts instead, as no further engine work may run.
 static void tts_work(void) {
+    if (eng.gpu_pending) show_error(eng.error);   // (a stale flag from an earlier failure: no GPU work at all)
     const Msg* m = &msgs[tts.msg];
     tts_gaps_log();
     if (tts.stage == 0) {
@@ -480,6 +489,8 @@ static void tts_work(void) {
         s3g_voice(&eng, lang);   // and its own voice where it has one (Russian), else Garlic's
         if (t3_start(&eng, toks, n, max_out, ++tts.seed, 0)) {
             say("voice: T3 failed (%s)", eng.error);
+            if (eng.gpu_pending) show_error(eng.error);   // (the prefill's submit may be unresolved; without it
+                                                          //  the voice just switches off for this reply, as before)
             return;
         }
         tts.stage = 1, tts.b0 = start, tts.b1 = end, tts.n_speech = 0;
@@ -499,7 +510,10 @@ static void tts_work(void) {
                 tts.speech[tts.n_speech++] = (uint16_t)t;
                 continue;
             }
-            if (t == -2) say("voice: T3 failed (%s)", eng.error);
+            if (t == -2) {
+                say("voice: T3 failed (%s)", eng.error);
+                if (eng.gpu_pending) show_error(eng.error);   // (the token's submit may be unresolved)
+            }
             if (t == -1) {
                 int nn = tts.n_speech ? tts.n_speech : 1;
                 say("voice: T3 %d speech tokens in %.2f s after a prefill of %d positions in %.3f s (%d per pass); per "
@@ -532,6 +546,8 @@ static void tts_work(void) {
                 }
             } else {
                 if (t == -1 && tts.n_speech >= 2) say("voice: S3Gen failed (%s)", eng.error);
+                if (eng.gpu_pending) show_error(eng.error);   // (s3g_begin's encoder submit may be unresolved;
+                                                              //  a normal end of speech leaves the flag clear)
                 tts.stage = 0;
             }
             return;
@@ -568,6 +584,7 @@ static void tts_work(void) {
             (int)(aout_gain(g->gain) - tts.lim0));
     } else if (r == -2) {
         say("voice: S3Gen failed (%s)", eng.error);
+        if (eng.gpu_pending) show_error(eng.error);   // (the step's submit may be unresolved)
         tts.stage = 0;
     }
 }

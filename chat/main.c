@@ -725,6 +725,8 @@ static void system_ahead(int tokens) {
     uint32_t next;
     if (engine_run(&eng, sys_ids + sys_pre, k, sys_pre, 0.0f, 1, &next)) {
         sys_pre = 0;
+        if (eng.gpu_pending) show_error(eng.error);   // (the submit may be unresolved: an engine_run refusal from a
+                                                      //  stale flag lands here too, so the idle loop stops hiding it)
         return;
     }
     sys_pre += k;
@@ -1232,6 +1234,8 @@ static int voice_to_text(uint32_t button, DrawUnder under, char* text, int max) 
     free(audio);
     if (r) {
         say("dictation failed: %s", eng.error);
+        if (eng.gpu_pending) show_error(eng.error);   // (a transcribe submit may be unresolved: dictation may not
+                                                      //  run again, and the weights may not go to Python below)
         toast(S_NO_SPEECH);
         return 0;
     }
@@ -1580,6 +1584,8 @@ static void asr_wait(void) {
 }
 
 static void run_python(void) {
+    if (eng.gpu_pending) show_error(eng.error);   // (an unresolved submission may still be reading the dictation
+                                                  //  weights: they may not become Python's heap and stack below)
     asr_wait();   // (a reload still running from the last program)
     asr_release(&eng);
     py_lent = (uint8_t*)asr_lent(&eng, &py_lent_size);
@@ -1727,9 +1733,15 @@ static void show_voice(int state) { vs_publish(state == VM_THINK, 0, 0); }
 static int spec_lent;
 
 static void spec_lend(void) {
+    if (eng.gpu_pending) show_error(eng.error);   // (an unresolved submission halts before anything: the load below
+                                                  //  CPU-writes the lent T3 block and tunes over the command buffer)
     if (spec_lent || !eng.t3.ready) return;
     double t0 = now();
-    if (spec_load(&eng, eng.t3.model, eng.t3.gpu_size, pos) == 0) {   // (it follows the conversation from here)
+    int rc = spec_load(&eng, eng.t3.model, eng.t3.gpu_size, pos);   // (it follows the conversation from here)
+    if (eng.gpu_pending) show_error(eng.error);   // (a tune's submit may be unresolved, whatever the rc: fatal before
+                                                  //  the mark and the success log -- the weights read stand; a
+                                                  //  flag-clear failure stays the normal no-lend path)
+    if (rc == 0) {
         spec_lent = 1;
         say("spec: MTP head in T3's memory in %.2f s (following the conversation from position %d)", now() - t0, pos);
     }
@@ -2314,11 +2326,14 @@ int main(void) {
     } else {
         say("T3 not loaded: %s", eng.error);
     }
+    if (eng.gpu_pending) show_error(eng.error);   // (belt: t3_init reports an unresolved tune itself now -- the flag
+                                                  //  here means it was set elsewhere; no further engine work runs)
     loading((void*)tr(S_LOADING_VOICE), 0.99f, NULL);
     if (asr_init(&eng, ASSETS) == 0)
         say("speech to text ready: up to %u s of audio", eng.asr.max_frames * 8 / 100);
     else
         say("speech to text not available (missing or no GPU memory left)");
+    if (eng.gpu_pending) show_error(eng.error);   // (as before: the inits are optional, an unresolved submission is not)
     size_t flex0 = 0;   // system memory left (the 9B's dictation weights live there; Python borrows them)
     ((int32_t(*)(size_t*))sceKernelAvailableFlexibleMemorySize)(&flex0);
     say("GPU memory used: %u of %u MiB; system RAM free: %u MiB", (unsigned)(eng.next >> 20),

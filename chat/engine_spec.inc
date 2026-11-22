@@ -189,6 +189,10 @@ static uint64_t spec_layout(Engine* e, uint64_t base) {
 // start: the conversation position the head follows from (0 for an empty one; after voice mode, where it is).
 int spec_load(Engine* e, uint64_t base, uint64_t size, int start) {
     Spec* s = &g_spec;
+    if (e->gpu_pending) {   // (a submission is unresolved: the reads below CPU-write the head into the lent T3 block
+        fail(e, "GPU submission unresolved; refusing to load the MTP head");   //  the GPU may still own, and the tunes
+        return -1;                                                             //  would begin() over its command buffer)
+    }
     if (!s->idx_ok) return -1;
     s->ready = s->on = s->drafted = 0;
     uint64_t need = spec_layout(e, base);
@@ -216,12 +220,25 @@ int spec_load(Engine* e, uint64_t base, uint64_t size, int start) {
         return -1;
     }
     s->base = base, s->size = size;
-    {   // the head's matrix shapes and the draft's rows of lm_head, for the SWAR variants (once)
+    {   // the head's matrix shapes and the draft's rows of lm_head, for the SWAR variants (once). Each tune submits:
+        // an unresolved one (gpu_pending) stops the load right there -- the weights already read stand, nothing is
+        // freed or rewritten, and the st writes / ready never run (the caller halts on the flag). A safe pre-arm
+        // overflow or an already tuned shape returns with the flag clear and the load continues, as in swar_tune.
         Tensor d = e->t[e->head_idx];
         d.rows = s->nd;
         swar_tune_shape(e, &d, W(e, e->head_idx));
+        if (e->gpu_pending) {   // (the tune's submit is unresolved: the next shape would begin() a new command buffer
+            fail(e, "MTP head tune unresolved");   //  over it -- the weights loaded stand; no st writes / ready)
+            return -1;
+        }
         for (int i = 0; i < MT_N; i++)
-            if (s->t[i].fmt == 6) swar_tune_shape(e, &s->t[i], SW(e, i));
+            if (s->t[i].fmt == 6) {
+                swar_tune_shape(e, &s->t[i], SW(e, i));
+                if (e->gpu_pending) {   // (same: stop before the next shape and the st writes / ready below -- the
+                    fail(e, "MTP head tune unresolved");   //  weights loaded stand; the caller halts on the flag)
+                    return -1;
+                }
+            }
     }
     uint32_t* st = (uint32_t*)(uintptr_t)s->st;
     memset(st, 0, 256);

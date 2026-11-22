@@ -1657,6 +1657,10 @@ static void dec_update(Engine* e, uint32_t token) {
 
 int asr_transcribe(Engine* e, const float* audio, int n, char* text, int max) {
     Asr* a = &e->asr;
+    if (e->gpu_pending) {   // (a submission is unresolved: the mel / relative-position writes below are CPU writes
+        fail(e, "GPU submission unresolved; refusing to transcribe");   //  into buffers it may still be reading)
+        return -1;
+    }
     text[0] = 0;
     if (!a->ready) {
         fail(e, "speech to text not loaded");

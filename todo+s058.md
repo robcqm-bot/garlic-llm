@@ -106,3 +106,15 @@ Guard engine_spec_step entregado y revisado: primera sentencia rechaza gpu_pendi
 antes de cualquier mutacion/CB/staging. Codex regenero extractos reales y compilo/ejecuto
 testigo17checks0failed (gpu-spec-guard/codex-witness.log). No prueba GPU ni kernels.
 Contrato P1-03 KV en preparacion documental Starter, sin modificar runtime ni cerrar criterios5.6.
+
+Seguimiento integrado host: testigo engine.c real con Orbis simulado30checks0failed
+verificado por Codex (gpu-voice-engine/codex-run/witness_run.log); callers voz97checks0failed
+verificados (gpu-voice-callers/codex-f1fix.log), incluye s3g_load -1+pending antes de kv_return.
+Build integrado1.49 exit0 (build149-integrated.log), receipt BUILD149-INTEGRATED-PRE-MTP.json,
+NO promover: nueva ruta confirmada spec_load sigue tras tuning ambiguo y spec_lend nohalta.
+Encargo dedicado activo; revision estatica final independiente activa. Todo sigue host-only.
+Calculo previo campaña:186450solicitudes, techo22672320tokens salida; no es volumen observado
+ni duracion medida (sampling-workload-calculation.json). Evaluar coste antes de recolectar.
+
+Sucesor AUTORITATIVO: todo+s059.md. Continua objetivo completo, hardware y paquete final
+pendientes; esta sesion conserva su historia, no declara sprint/proyecto/Gates completos.
