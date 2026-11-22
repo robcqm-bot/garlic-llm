@@ -88,3 +88,10 @@ testigo de orchestration extraida regenerado/compilado/ejecutado por Codex exit0
 Guard de entrada engine_spec_step aun pendiente; f09e sigue sin promocion y requerira
 rebuild tras cambios. Revision residual independiente sigue activa. FTP/API no accesibles
 en sondeo TCP2026-11-22T14:35:47Z (timeout ambos, sin comandos/inferencia/transferencia).
+
+Revision residual independiente ENTREGADA: F1-F4 confirman por fuente swallows de fallo
+ambiguo en voz/dictado/system_ahead y tuning T3/S3G. No corrupcion medida en PS4.
+F09e NO promover: hace falta corregir llamadores y entradas/tuning de ASR/T3/S3G.
+Reporte build/hardware-s058/gpu-residual-review/REVIEW.md. Testigo API streaming/spec
+recompilado/ejecutado por Codex:1055checks0failed (codex-repro.log); prueba caller/registry,
+no motor GPU ni voz. F6 flex_test sin callers se registra informativo, no gate cerrado.
