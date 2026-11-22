@@ -197,7 +197,15 @@ typedef enum {
     KV_BLOCK_ERR_MASK = -10,       // full_mask has bits at or above n_layers
     KV_BLOCK_ERR_SPAN = -11,       // pos_first > pos_last or valid_len > pos span
     KV_BLOCK_ERR_THETA = -12,      // rope_theta is not a normal positive f64
-    KV_BLOCK_ERR_CHECKSUM = -13    // header_sha256 mismatch
+    KV_BLOCK_ERR_CHECKSUM = -13,   // header_sha256 mismatch
+    KV_BLOCK_ERR_IDENTITY = -14,   // identity_sha mismatch (PR-07a1.2b)
+    KV_BLOCK_ERR_COMPAT_MISMATCH = -15, // trusted compat view disagrees with header
+    KV_BLOCK_ERR_PREFIX = -16,     // prefix_id_sha mismatch
+    KV_BLOCK_ERR_UNSUPPORTED_LAYOUT = -17, // layout family/version not supported
+    KV_BLOCK_ERR_BODY_LEN = -18,   // body_len != expected body length
+    KV_BLOCK_ERR_OVERFLOW = -19,   // arithmetic overflow computing body length
+    KV_BLOCK_ERR_CAP = -20,        // body exceeds backend capacity
+    KV_BLOCK_ERR_BODY_CHECKSUM = -21 // body_sha256 mismatch
 } KvBlockStatus;
 
 const char* kv_block_status_str(int status);
@@ -243,5 +251,42 @@ int kv_block_header_parse(const uint8_t in[KV_BLOCK_HEADER_SIZE], size_t len, Kv
 // count == 0 are rejected (KV_BLOCK_ERR_ARG).
 int kv_prefix_id(const uint8_t identity_sha[SHA256_DIGEST], const uint8_t parent_prefix_sha[SHA256_DIGEST],
                  const uint32_t* token_ids, const uint32_t* positions, size_t count, uint8_t out[SHA256_DIGEST]);
+
+// PR-07a1.2b: 44-byte per-layer layout record ("GVLD", version 1) describing how V/KV bytes are laid
+// out inside a block body (dense, v_int8, tq4, recurrent families).
+#define KV_LAYER_LAYOUT_SIZE 44u
+#define KV_LAYER_LAYOUT_MAGIC "GVLD"
+#define KV_LAYER_LAYOUT_VERSION 1u
+
+typedef enum {
+    KV_LAYOUT_DENSE = 0,
+    KV_LAYOUT_V_INT8 = 1,
+    KV_LAYOUT_TQ4 = 2,
+    KV_LAYOUT_RECURRENT = 3
+} KvLayoutFamily;
+
+typedef struct {
+    uint16_t version;                          // must be KV_LAYER_LAYOUT_VERSION
+    uint8_t family, kv_dtype, kv_format, reserved; // KvLayoutFamily / KvDtype / KvFormat as u8; reserved = 0
+    uint16_t n_heads, n_kv, head_dim;
+    uint32_t tq_block_pos, tq_sides, tq_table_bytes;
+    uint32_t conv_bytes, state_bytes, carry_bytes, flags;
+} KvLayerLayout;
+
+// Serializes the fixed 44-byte layout record. Returns a KvBlockStatus or KV_LAYOUT_ERR_*.
+int kv_layer_layout_encode(const KvLayerLayout* in, uint8_t out[KV_LAYER_LAYOUT_SIZE]);
+
+// Parses and validates a 44-byte layout record; err may be NULL and says why on failure.
+int kv_layer_layout_decode(const uint8_t* in, size_t len, KvLayerLayout* out, char err[128]);
+
+// Computes the expected body length for a block from its layout, layer kind, valid token count.
+int kv_block_expected_body_len(const KvLayerLayout* layout, uint8_t layer_kind, uint32_t valid_len,
+                               uint64_t* out_len, char err[128]);
+
+// Full one-shot block validation: header identity, trusted compat view, prefix chain, body length
+// against backend_cap, and body checksum. err may be NULL; on failure err (if given) says why.
+int kv_block_validate(const KvBlockHeader* header, const uint8_t* body, size_t body_len,
+                      const KvCompatView* trusted_compat, const uint8_t* expected_prefix_sha,
+                      uint64_t backend_cap, char err[128]);
 
 #endif

@@ -1192,10 +1192,790 @@ static void test_kv_prefix_id(void) {
 
 static void test_kv_status_str(void) {
     CHECK(kv_block_status_str(KV_BLOCK_OK) != NULL && kv_block_status_str(KV_BLOCK_OK)[0] != 0);
-    for (int s = -13; s <= -1; s++)
-        CHECK(kv_block_status_str(s) != NULL && kv_block_status_str(s)[0] != 0);
+    const char* unknown = kv_block_status_str(-99);
+    CHECK(unknown != NULL && unknown[0] != 0);
+    if (unknown == NULL)
+        return;
+    const char* seen[21];
+    int n_seen = 0;
+    for (int s = -21; s <= -1; s++) {
+        const char* str = kv_block_status_str(s);
+        CHECK(str != NULL && str[0] != 0);
+        if (str == NULL)
+            continue;
+        CHECK(strcmp(str, unknown) != 0);
+        for (int j = 0; j < n_seen; j++)
+            CHECK(strcmp(str, seen[j]) != 0);
+        seen[n_seen++] = str;
+    }
     CHECK(strcmp(kv_block_status_str(99), "unknown status") == 0);
-    CHECK(strcmp(kv_block_status_str(-14), "unknown status") == 0);
+    CHECK(strcmp(kv_block_status_str(-22), unknown) == 0);
+}
+
+// ---- P1-03 §2: 44-byte layer layout record ("GVLD") codec and body length ----
+
+static void lv_put_u16le(uint8_t* p, uint16_t v) {
+    p[0] = (uint8_t)(v & 0xFF);
+    p[1] = (uint8_t)((v >> 8) & 0xFF);
+}
+
+static void lv_put_u32le(uint8_t* p, uint32_t v) {
+    p[0] = (uint8_t)(v & 0xFF);
+    p[1] = (uint8_t)((v >> 8) & 0xFF);
+    p[2] = (uint8_t)((v >> 16) & 0xFF);
+    p[3] = (uint8_t)((v >> 24) & 0xFF);
+}
+
+// encode -> decode roundtrip must reproduce every field with a clean err
+static void layout_roundtrip_check(const KvLayerLayout* l) {
+    uint8_t buf[KV_LAYER_LAYOUT_SIZE];
+    KvLayerLayout d;
+    char err[128];
+    memset(buf, 0, sizeof buf);
+    memset(&d, 0, sizeof d);
+    memset(err, 'x', sizeof err);
+    err[sizeof err - 1] = 0;
+    CHECK(kv_layer_layout_encode(l, buf) == KV_BLOCK_OK);
+    CHECK(memcmp(buf, KV_LAYER_LAYOUT_MAGIC, 4) == 0);
+    CHECK(kv_layer_layout_decode(buf, KV_LAYER_LAYOUT_SIZE, &d, err) == KV_BLOCK_OK);
+    REQUIRE(err[0] == 0);
+    CHECK(d.version == l->version && d.family == l->family);
+    CHECK(d.kv_dtype == l->kv_dtype && d.kv_format == l->kv_format && d.reserved == l->reserved);
+    CHECK(d.n_heads == l->n_heads && d.n_kv == l->n_kv && d.head_dim == l->head_dim);
+    CHECK(d.tq_block_pos == l->tq_block_pos && d.tq_sides == l->tq_sides &&
+          d.tq_table_bytes == l->tq_table_bytes);
+    CHECK(d.conv_bytes == l->conv_bytes && d.state_bytes == l->state_bytes &&
+          d.carry_bytes == l->carry_bytes && d.flags == l->flags);
+}
+
+// every failed decode must leave out fully zeroed and err non-empty
+static void layout_reject(const uint8_t* buf, size_t len, int expect) {
+    KvLayerLayout d;
+    char err[128];
+    memset(&d, 0, sizeof d);
+    d.version = 0x1234;
+    d.family = 0x7F;
+    d.kv_dtype = 0x7F;
+    d.kv_format = 0x7F;
+    d.reserved = 0x7F;
+    d.n_heads = 0x1234;
+    d.n_kv = 0x1234;
+    d.head_dim = 0x1234;
+    d.tq_block_pos = 0x12345678u;
+    d.tq_sides = 0x12345678u;
+    d.tq_table_bytes = 0x12345678u;
+    d.conv_bytes = 0x12345678u;
+    d.state_bytes = 0x12345678u;
+    d.carry_bytes = 0x12345678u;
+    d.flags = 0x12345678u;
+    memset(err, 'x', sizeof err);
+    err[sizeof err - 1] = 0;
+    CHECK(kv_layer_layout_decode(buf, len, &d, err) == expect);
+    CHECK(d.version == 0 && d.family == 0 && d.kv_dtype == 0 && d.kv_format == 0 && d.reserved == 0);
+    CHECK(d.n_heads == 0 && d.n_kv == 0 && d.head_dim == 0);
+    CHECK(d.tq_block_pos == 0 && d.tq_sides == 0 && d.tq_table_bytes == 0);
+    CHECK(d.conv_bytes == 0 && d.state_bytes == 0 && d.carry_bytes == 0 && d.flags == 0);
+    CHECK(err[0] != 0);
+}
+
+static void expect_body_len(const KvLayerLayout* l, uint8_t kind, uint32_t valid_len,
+                            int expect, uint64_t want) {
+    uint64_t len = 0;
+    char err[128];
+    memset(err, 'x', sizeof err);
+    err[sizeof err - 1] = 0;
+    CHECK(kv_block_expected_body_len(l, kind, valid_len, &len, err) == expect);
+    if (expect == KV_BLOCK_OK) {
+        CHECK(len == want);
+    } else {
+        CHECK(err[0] != 0);
+    }
+}
+
+static void test_kv_layout_codec(void) {
+    KvLayerLayout l;
+    uint8_t good[KV_LAYER_LAYOUT_SIZE + 32];
+    uint8_t good_tq[KV_LAYER_LAYOUT_SIZE + 32];
+    uint8_t good_v[KV_LAYER_LAYOUT_SIZE + 32];
+    uint8_t good_r[KV_LAYER_LAYOUT_SIZE + 32];
+    uint8_t bad[KV_LAYER_LAYOUT_SIZE + 32];
+    char err[128];
+
+    // dense F16 / BF16 planar
+    memset(&l, 0, sizeof l);
+    l.version = KV_LAYER_LAYOUT_VERSION;
+    l.family = KV_LAYOUT_DENSE;
+    l.kv_dtype = KV_DTYPE_F16;
+    l.kv_format = KV_FORMAT_PLANAR;
+    l.n_heads = 16;
+    l.n_kv = 4;
+    l.head_dim = 128;
+    layout_roundtrip_check(&l);
+    l.kv_dtype = KV_DTYPE_BF16;
+    layout_roundtrip_check(&l);
+
+    // v_int8
+    memset(&l, 0, sizeof l);
+    l.version = KV_LAYER_LAYOUT_VERSION;
+    l.family = KV_LAYOUT_V_INT8;
+    l.kv_dtype = KV_DTYPE_F16;
+    l.kv_format = KV_FORMAT_V_INT8;
+    l.n_heads = 16;
+    l.n_kv = 4;
+    l.head_dim = 128;
+    layout_roundtrip_check(&l);
+    memset(good_v, 0, sizeof good_v);
+    REQUIRE(kv_layer_layout_encode(&l, good_v) == KV_BLOCK_OK);
+
+    // tq4, sides 1 and 2
+    memset(&l, 0, sizeof l);
+    l.version = KV_LAYER_LAYOUT_VERSION;
+    l.family = KV_LAYOUT_TQ4;
+    l.kv_dtype = KV_DTYPE_TQ4;
+    l.kv_format = KV_FORMAT_TQ_TABLE;
+    l.n_heads = 16;
+    l.n_kv = 4;
+    l.head_dim = 64;
+    l.tq_block_pos = 64;
+    l.tq_sides = 1;
+    l.tq_table_bytes = 160;
+    layout_roundtrip_check(&l);
+    l.tq_sides = 2;
+    layout_roundtrip_check(&l);
+    memset(good_tq, 0, sizeof good_tq);
+    REQUIRE(kv_layer_layout_encode(&l, good_tq) == KV_BLOCK_OK);
+
+    // recurrent
+    memset(&l, 0, sizeof l);
+    l.version = KV_LAYER_LAYOUT_VERSION;
+    l.family = KV_LAYOUT_RECURRENT;
+    l.kv_dtype = KV_DTYPE_F32;
+    l.kv_format = KV_FORMAT_RECURRENT;
+    l.n_heads = 16;
+    l.n_kv = 4;
+    l.head_dim = 128;
+    l.conv_bytes = 300;
+    l.state_bytes = 8192;
+    l.carry_bytes = 17;
+    layout_roundtrip_check(&l);
+    memset(good_r, 0, sizeof good_r);
+    REQUIRE(kv_layer_layout_encode(&l, good_r) == KV_BLOCK_OK);
+
+    // dense baseline for the rejection battery
+    memset(&l, 0, sizeof l);
+    l.version = KV_LAYER_LAYOUT_VERSION;
+    l.family = KV_LAYOUT_DENSE;
+    l.kv_dtype = KV_DTYPE_F16;
+    l.kv_format = KV_FORMAT_PLANAR;
+    l.n_heads = 16;
+    l.n_kv = 4;
+    l.head_dim = 128;
+    memset(good, 0, sizeof good);
+    REQUIRE(kv_layer_layout_encode(&l, good) == KV_BLOCK_OK);
+
+    // NULL arguments
+    layout_reject(NULL, KV_LAYER_LAYOUT_SIZE, KV_BLOCK_ERR_ARG);
+    {
+        KvLayerLayout d;
+        memset(&d, 0, sizeof d);
+        memset(err, 'x', sizeof err);
+        err[sizeof err - 1] = 0;
+        CHECK(kv_layer_layout_decode(good, KV_LAYER_LAYOUT_SIZE, NULL, err) == KV_BLOCK_ERR_ARG);
+        CHECK(err[0] != 0);
+        CHECK(kv_layer_layout_decode(good, KV_LAYER_LAYOUT_SIZE, &d, NULL) == KV_BLOCK_OK);
+    }
+
+    // len != 44
+    memcpy(bad, good, KV_LAYER_LAYOUT_SIZE);
+    layout_reject(bad, 0, KV_BLOCK_ERR_SIZE);
+    layout_reject(bad, 43, KV_BLOCK_ERR_SIZE);
+    layout_reject(bad, 45, KV_BLOCK_ERR_SIZE);
+
+    // corrupted magic byte
+    memcpy(bad, good, KV_LAYER_LAYOUT_SIZE);
+    bad[0] = 'X';
+    layout_reject(bad, KV_LAYER_LAYOUT_SIZE, KV_BLOCK_ERR_MAGIC);
+
+    // version != 1
+    memcpy(bad, good, KV_LAYER_LAYOUT_SIZE);
+    lv_put_u16le(&bad[4], 2);
+    layout_reject(bad, KV_LAYER_LAYOUT_SIZE, KV_BLOCK_ERR_VERSION);
+
+    // reserved != 0
+    memcpy(bad, good, KV_LAYER_LAYOUT_SIZE);
+    bad[9] = 1;
+    layout_reject(bad, KV_LAYER_LAYOUT_SIZE, KV_BLOCK_ERR_FLAGS);
+
+    // flags != 0
+    memcpy(bad, good, KV_LAYER_LAYOUT_SIZE);
+    lv_put_u32le(&bad[40], 1);
+    layout_reject(bad, KV_LAYER_LAYOUT_SIZE, KV_BLOCK_ERR_UNSUPPORTED_LAYOUT);
+
+    // unknown family
+    memcpy(bad, good, KV_LAYER_LAYOUT_SIZE);
+    bad[6] = 99;
+    layout_reject(bad, KV_LAYER_LAYOUT_SIZE, KV_BLOCK_ERR_UNSUPPORTED_LAYOUT);
+
+    // dense coherence: odd head_dim, n_kv > n_heads, n_kv == 0, stray tq/recurrent fields
+    memcpy(bad, good, KV_LAYER_LAYOUT_SIZE);
+    lv_put_u16le(&bad[14], 129);
+    layout_reject(bad, KV_LAYER_LAYOUT_SIZE, KV_BLOCK_ERR_UNSUPPORTED_LAYOUT);
+    memcpy(bad, good, KV_LAYER_LAYOUT_SIZE);
+    lv_put_u16le(&bad[12], 17);
+    layout_reject(bad, KV_LAYER_LAYOUT_SIZE, KV_BLOCK_ERR_UNSUPPORTED_LAYOUT);
+    memcpy(bad, good, KV_LAYER_LAYOUT_SIZE);
+    lv_put_u16le(&bad[12], 0);
+    layout_reject(bad, KV_LAYER_LAYOUT_SIZE, KV_BLOCK_ERR_UNSUPPORTED_LAYOUT);
+    memcpy(bad, good, KV_LAYER_LAYOUT_SIZE);
+    lv_put_u32le(&bad[16], 1);
+    layout_reject(bad, KV_LAYER_LAYOUT_SIZE, KV_BLOCK_ERR_UNSUPPORTED_LAYOUT);
+    memcpy(bad, good, KV_LAYER_LAYOUT_SIZE);
+    lv_put_u32le(&bad[20], 1);
+    layout_reject(bad, KV_LAYER_LAYOUT_SIZE, KV_BLOCK_ERR_UNSUPPORTED_LAYOUT);
+    memcpy(bad, good, KV_LAYER_LAYOUT_SIZE);
+    lv_put_u32le(&bad[24], 1);
+    layout_reject(bad, KV_LAYER_LAYOUT_SIZE, KV_BLOCK_ERR_UNSUPPORTED_LAYOUT);
+    memcpy(bad, good, KV_LAYER_LAYOUT_SIZE);
+    lv_put_u32le(&bad[28], 1);
+    layout_reject(bad, KV_LAYER_LAYOUT_SIZE, KV_BLOCK_ERR_UNSUPPORTED_LAYOUT);
+    memcpy(bad, good, KV_LAYER_LAYOUT_SIZE);
+    lv_put_u32le(&bad[32], 1);
+    layout_reject(bad, KV_LAYER_LAYOUT_SIZE, KV_BLOCK_ERR_UNSUPPORTED_LAYOUT);
+    memcpy(bad, good, KV_LAYER_LAYOUT_SIZE);
+    lv_put_u32le(&bad[36], 1);
+    layout_reject(bad, KV_LAYER_LAYOUT_SIZE, KV_BLOCK_ERR_UNSUPPORTED_LAYOUT);
+
+    // v_int8 coherence: stray tq/recurrent fields
+    memcpy(bad, good_v, KV_LAYER_LAYOUT_SIZE);
+    lv_put_u32le(&bad[16], 1);
+    layout_reject(bad, KV_LAYER_LAYOUT_SIZE, KV_BLOCK_ERR_UNSUPPORTED_LAYOUT);
+    memcpy(bad, good_v, KV_LAYER_LAYOUT_SIZE);
+    lv_put_u32le(&bad[36], 1);
+    layout_reject(bad, KV_LAYER_LAYOUT_SIZE, KV_BLOCK_ERR_UNSUPPORTED_LAYOUT);
+
+    // tq4 coherence: odd head_dim, table size, sides, stray recurrent fields
+    memcpy(bad, good_tq, KV_LAYER_LAYOUT_SIZE);
+    lv_put_u16le(&bad[14], 129);
+    layout_reject(bad, KV_LAYER_LAYOUT_SIZE, KV_BLOCK_ERR_UNSUPPORTED_LAYOUT);
+    memcpy(bad, good_tq, KV_LAYER_LAYOUT_SIZE);
+    lv_put_u32le(&bad[24], 161);
+    layout_reject(bad, KV_LAYER_LAYOUT_SIZE, KV_BLOCK_ERR_UNSUPPORTED_LAYOUT);
+    memcpy(bad, good_tq, KV_LAYER_LAYOUT_SIZE);
+    lv_put_u32le(&bad[20], 0);
+    layout_reject(bad, KV_LAYER_LAYOUT_SIZE, KV_BLOCK_ERR_UNSUPPORTED_LAYOUT);
+    memcpy(bad, good_tq, KV_LAYER_LAYOUT_SIZE);
+    lv_put_u32le(&bad[20], 3);
+    layout_reject(bad, KV_LAYER_LAYOUT_SIZE, KV_BLOCK_ERR_UNSUPPORTED_LAYOUT);
+    memcpy(bad, good_tq, KV_LAYER_LAYOUT_SIZE);
+    lv_put_u32le(&bad[28], 1);
+    layout_reject(bad, KV_LAYER_LAYOUT_SIZE, KV_BLOCK_ERR_UNSUPPORTED_LAYOUT);
+    memcpy(bad, good_tq, KV_LAYER_LAYOUT_SIZE);
+    lv_put_u32le(&bad[32], 1);
+    layout_reject(bad, KV_LAYER_LAYOUT_SIZE, KV_BLOCK_ERR_UNSUPPORTED_LAYOUT);
+    memcpy(bad, good_tq, KV_LAYER_LAYOUT_SIZE);
+    lv_put_u32le(&bad[36], 1);
+    layout_reject(bad, KV_LAYER_LAYOUT_SIZE, KV_BLOCK_ERR_UNSUPPORTED_LAYOUT);
+
+    // recurrent coherence: conv/state/carry all zero
+    memcpy(bad, good_r, KV_LAYER_LAYOUT_SIZE);
+    lv_put_u32le(&bad[28], 0);
+    lv_put_u32le(&bad[32], 0);
+    lv_put_u32le(&bad[36], 0);
+    layout_reject(bad, KV_LAYER_LAYOUT_SIZE, KV_BLOCK_ERR_UNSUPPORTED_LAYOUT);
+}
+
+static void test_kv_expected_body_len(void) {
+    KvLayerLayout l;
+
+    // dense planar F16/BF16: 2 * n_kv * head_dim * 2 * valid_len
+    memset(&l, 0, sizeof l);
+    l.version = KV_LAYER_LAYOUT_VERSION;
+    l.family = KV_LAYOUT_DENSE;
+    l.kv_dtype = KV_DTYPE_F16;
+    l.kv_format = KV_FORMAT_PLANAR;
+    l.n_heads = 16;
+    l.n_kv = 4;
+    l.head_dim = 128;
+    expect_body_len(&l, KV_LAYER_FULL, 0, KV_BLOCK_OK, 0);
+    expect_body_len(&l, KV_LAYER_FULL, 16, KV_BLOCK_OK, (uint64_t)2 * 4 * 128 * 2 * 16);
+    l.kv_dtype = KV_DTYPE_BF16;
+    expect_body_len(&l, KV_LAYER_FULL, 0, KV_BLOCK_OK, 0);
+    expect_body_len(&l, KV_LAYER_FULL, 16, KV_BLOCK_OK, (uint64_t)2 * 4 * 128 * 2 * 16);
+
+    // v_int8: (n_kv * head_dim * 2 + n_kv * (head_dim + 4)) * valid_len
+    memset(&l, 0, sizeof l);
+    l.version = KV_LAYER_LAYOUT_VERSION;
+    l.family = KV_LAYOUT_V_INT8;
+    l.kv_dtype = KV_DTYPE_F16;
+    l.kv_format = KV_FORMAT_V_INT8;
+    l.n_heads = 16;
+    l.n_kv = 4;
+    l.head_dim = 128;
+    expect_body_len(&l, KV_LAYER_FULL, 10, KV_BLOCK_OK,
+                    ((uint64_t)4 * 128 * 2 + (uint64_t)4 * (128 + 4)) * 10);
+
+    // tq4: one fixed full block for any valid_len <= tq_block_pos
+    memset(&l, 0, sizeof l);
+    l.version = KV_LAYER_LAYOUT_VERSION;
+    l.family = KV_LAYOUT_TQ4;
+    l.kv_dtype = KV_DTYPE_TQ4;
+    l.kv_format = KV_FORMAT_TQ_TABLE;
+    l.n_heads = 16;
+    l.n_kv = 4;
+    l.head_dim = 128;
+    l.tq_block_pos = 64;
+    l.tq_sides = 2;
+    l.tq_table_bytes = 160;
+    expect_body_len(&l, KV_LAYER_FULL, 1, KV_BLOCK_OK, 34976);
+    expect_body_len(&l, KV_LAYER_FULL, 64, KV_BLOCK_OK, 34976);
+    expect_body_len(&l, KV_LAYER_FULL, 65, KV_BLOCK_ERR_SPAN, 0);
+
+    // recurrent: align256(conv) + align256(state) + align256(carry), independent of valid_len
+    memset(&l, 0, sizeof l);
+    l.version = KV_LAYER_LAYOUT_VERSION;
+    l.family = KV_LAYOUT_RECURRENT;
+    l.kv_dtype = KV_DTYPE_F32;
+    l.kv_format = KV_FORMAT_RECURRENT;
+    l.n_heads = 16;
+    l.n_kv = 4;
+    l.head_dim = 128;
+    {
+        // align256(conv) swept exactly (0->0, 1->256, 255->256, 256->256, 257->512) over a coherent
+        // recurrent layout: state/carry stay 256 each (aligned), so total = align256(conv) + 512.
+        // (conv/state/carry all zero is itself an UNSUPPORTED_LAYOUT rejection.)
+        static const uint32_t conv[5] = {0, 1, 255, 256, 257};
+        static const uint64_t want[5] = {512, 768, 768, 768, 1024};
+        for (int i = 0; i < 5; i++) {
+            l.conv_bytes = conv[i];
+            l.state_bytes = 256;
+            l.carry_bytes = 256;
+            expect_body_len(&l, KV_LAYER_DELTANET, 0, KV_BLOCK_OK, want[i]);
+            expect_body_len(&l, KV_LAYER_DELTANET, 3, KV_BLOCK_OK, want[i]);
+        }
+    }
+
+    // binding layer_kind <-> family (fail closed)
+    memset(&l, 0, sizeof l);
+    l.version = KV_LAYER_LAYOUT_VERSION;
+    l.family = KV_LAYOUT_DENSE;
+    l.kv_dtype = KV_DTYPE_F16;
+    l.kv_format = KV_FORMAT_PLANAR;
+    l.n_heads = 16;
+    l.n_kv = 4;
+    l.head_dim = 128;
+    expect_body_len(&l, KV_LAYER_DELTANET, 4, KV_BLOCK_ERR_UNSUPPORTED_LAYOUT, 0);
+    expect_body_len(&l, KV_LAYER_CONV, 4, KV_BLOCK_ERR_UNSUPPORTED_LAYOUT, 0);
+    expect_body_len(&l, 99, 4, KV_BLOCK_ERR_UNSUPPORTED_LAYOUT, 0);
+
+    l.family = KV_LAYOUT_V_INT8;
+    l.kv_format = KV_FORMAT_V_INT8;
+    expect_body_len(&l, KV_LAYER_DELTANET, 4, KV_BLOCK_ERR_UNSUPPORTED_LAYOUT, 0);
+    expect_body_len(&l, KV_LAYER_CONV, 4, KV_BLOCK_ERR_UNSUPPORTED_LAYOUT, 0);
+
+    l.family = KV_LAYOUT_TQ4;
+    l.kv_dtype = KV_DTYPE_TQ4;
+    l.kv_format = KV_FORMAT_TQ_TABLE;
+    l.tq_block_pos = 64;
+    l.tq_sides = 2;
+    l.tq_table_bytes = 160;
+    expect_body_len(&l, KV_LAYER_DELTANET, 1, KV_BLOCK_ERR_UNSUPPORTED_LAYOUT, 0);
+    expect_body_len(&l, KV_LAYER_CONV, 1, KV_BLOCK_ERR_UNSUPPORTED_LAYOUT, 0);
+
+    l.family = KV_LAYOUT_RECURRENT;
+    l.kv_dtype = KV_DTYPE_F32;
+    l.kv_format = KV_FORMAT_RECURRENT;
+    l.tq_block_pos = 0;
+    l.tq_sides = 0;
+    l.tq_table_bytes = 0;
+    l.conv_bytes = 300;
+    l.state_bytes = 8192;
+    l.carry_bytes = 17;
+    expect_body_len(&l, KV_LAYER_FULL, 1, KV_BLOCK_ERR_UNSUPPORTED_LAYOUT, 0);
+
+    // u64 overflow -> closed failure
+    memset(&l, 0, sizeof l);
+    l.version = KV_LAYER_LAYOUT_VERSION;
+    l.family = KV_LAYOUT_DENSE;
+    l.kv_dtype = KV_DTYPE_F16;
+    l.kv_format = KV_FORMAT_PLANAR;
+    l.n_heads = 65535;
+    l.n_kv = 65535;
+    l.head_dim = 65534;
+    expect_body_len(&l, KV_LAYER_FULL, 0xFFFFFFFFu, KV_BLOCK_ERR_OVERFLOW, 0);
+
+    memset(&l, 0, sizeof l);
+    l.version = KV_LAYER_LAYOUT_VERSION;
+    l.family = KV_LAYOUT_V_INT8;
+    l.kv_dtype = KV_DTYPE_F16;
+    l.kv_format = KV_FORMAT_V_INT8;
+    l.n_heads = 65535;
+    l.n_kv = 65535;
+    l.head_dim = 65535;
+    expect_body_len(&l, KV_LAYER_FULL, 0xFFFFFFFFu, KV_BLOCK_ERR_OVERFLOW, 0);
+
+    memset(&l, 0, sizeof l);
+    l.version = KV_LAYER_LAYOUT_VERSION;
+    l.family = KV_LAYOUT_TQ4;
+    l.kv_dtype = KV_DTYPE_TQ4;
+    l.kv_format = KV_FORMAT_TQ_TABLE;
+    l.n_heads = 65535;
+    l.n_kv = 65535;
+    l.head_dim = 65534;
+    l.tq_block_pos = 0xFFFFFFFFu;
+    l.tq_sides = 2;
+    l.tq_table_bytes = 160;
+    expect_body_len(&l, KV_LAYER_FULL, 1, KV_BLOCK_ERR_OVERFLOW, 0);
+}
+
+// ---- PR-07a1.2c sub-parte 2a: kv_block_validate core coverage ----
+
+// self-contained trusted fixture: canonical 4-layer record + borrowed view + layouts + level-2 prefix;
+// all backing storage is static so the view's borrows outlive the helper
+typedef struct {
+    KvCompatView view;
+    KvLayerLayout lay[4];
+    uint8_t prefix[SHA256_DIGEST];
+} Kv4LayerFixture;
+
+static void kv_build_4layer_view(Kv4LayerFixture* f) {
+    static uint8_t record[KV_COMPAT_MAX_RECORD];
+    static uint8_t layer_desc_buf[4][KV_LAYER_LAYOUT_SIZE];
+    static uint8_t digests[6][SHA256_DIGEST];
+    static const uint32_t tokens[4] = {10, 11, 12, 13};
+    static const uint32_t positions[4] = {0, 1, 2, 3};
+    static const uint8_t layer_kinds[4] = {KV_LAYER_FULL, KV_LAYER_FULL, KV_LAYER_FULL, KV_LAYER_DELTANET};
+    KvCompatRecordIn in;
+    KvCompatBytes descs[4];
+    KvLayerLayout lay[4];
+    uint8_t parent[SHA256_DIGEST];
+    uint32_t rlen = 0;
+    int rc, i;
+
+    for (i = 0; i < 6; i++) memset(digests[i], 0x11 + (uint8_t)i, SHA256_DIGEST);
+
+    memset(lay, 0, sizeof lay);
+    lay[0].version = KV_LAYER_LAYOUT_VERSION;
+    lay[0].family = KV_LAYOUT_DENSE;
+    lay[0].kv_dtype = KV_DTYPE_F16;
+    lay[0].kv_format = KV_FORMAT_PLANAR;
+    lay[0].n_heads = 16;
+    lay[0].n_kv = 4;
+    lay[0].head_dim = 128;
+    lay[1] = lay[0];
+    lay[1].family = KV_LAYOUT_V_INT8;
+    lay[1].kv_format = KV_FORMAT_V_INT8;
+    lay[2] = lay[0];
+    lay[2].family = KV_LAYOUT_TQ4;
+    lay[2].kv_dtype = KV_DTYPE_TQ4;
+    lay[2].kv_format = KV_FORMAT_TQ_TABLE;
+    lay[2].head_dim = 64;
+    lay[2].tq_block_pos = 8;
+    lay[2].tq_sides = 2;
+    lay[2].tq_table_bytes = 160;
+    lay[3] = lay[0];
+    lay[3].family = KV_LAYOUT_RECURRENT;
+    lay[3].kv_dtype = KV_DTYPE_F32;
+    lay[3].kv_format = KV_FORMAT_RECURRENT;
+    lay[3].conv_bytes = 64;
+    lay[3].state_bytes = 256;
+    lay[3].carry_bytes = 0;
+
+    for (i = 0; i < 4; i++) {
+        rc = kv_layer_layout_encode(&lay[i], layer_desc_buf[i]);
+        REQUIRE(rc == KV_BLOCK_OK);
+        descs[i].p = layer_desc_buf[i];
+        descs[i].n = KV_LAYER_LAYOUT_SIZE;
+    }
+
+    memset(&in, 0, sizeof in);
+    in.format_version = KV_COMPAT_VERSION;
+    in.model_id.p = (const uint8_t*)"garlic-m";
+    in.model_id.n = 8;
+    in.weights_sha = digests[0];
+    in.tokenizer_id.p = (const uint8_t*)"garlic-tok";
+    in.tokenizer_id.n = 10;
+    in.tokenizer_sha = digests[1];
+    in.template_sha = digests[2];
+    in.rope_scaling_sha = digests[3];
+    in.rope_theta = 10000.0;
+    in.rope_kind = 1;
+    in.n_layers = 4;
+    in.full_mask = 0x7u;
+    in.layer_kind = layer_kinds;
+    in.layer_desc = descs;
+    in.runtime_desc.p = (const uint8_t*)"rt-v1";
+    in.runtime_desc.n = 5;
+    in.adapter_bin_sha = digests[4];
+    in.adapter_plan_sha = digests[5];
+    in.adapter_art_id.p = (const uint8_t*)"adp-1";
+    in.adapter_art_id.n = 5;
+    in.adapter_plan_id.p = (const uint8_t*)"plan-1";
+    in.adapter_plan_id.n = 6;
+
+    rc = kv_compat_record_build(&in, record, (uint32_t)sizeof record, &rlen, NULL);
+    REQUIRE(rc == KV_BLOCK_OK);
+    rc = kv_compat_record_parse(record, rlen, &f->view);
+    REQUIRE(rc == KV_BLOCK_OK);
+    REQUIRE(f->view.n_layers == 4);
+    memset(parent, 0, sizeof parent);
+    rc = kv_prefix_id(f->view.identity, parent, tokens, positions, 4, f->prefix);
+    REQUIRE(rc == KV_BLOCK_OK);
+    for (i = 0; i < 4; i++) f->lay[i] = lay[i];
+}
+
+// builds a deterministic body + a fully authenticated 382-byte header for one layer of the fixture
+static void kv_fill_block_hdr_body(uint32_t layer, uint32_t valid_len, const KvCompatView* trusted,
+                                   const KvLayerLayout* lay, const uint8_t prefix[SHA256_DIGEST],
+                                   KvBlockHeader* out_h, uint8_t* body, size_t body_cap, size_t* out_blen) {
+    KvBlockHeader h;
+    uint8_t buf[KV_BLOCK_HEADER_SIZE];
+    char err[128];
+    uint64_t exp = 0;
+    uint64_t i;
+    int rc;
+
+    memset(&h, 0, sizeof h);
+    rc = kv_block_expected_body_len(lay, trusted->layer_kind[layer], valid_len, &exp, NULL);
+    REQUIRE(rc == KV_BLOCK_OK);
+    REQUIRE(exp <= (uint64_t)body_cap);
+    for (i = 0; i < exp; i++) body[i] = (uint8_t)(i * 31u + 7u);
+    sha256(body, (size_t)exp, h.body_sha);
+
+    memcpy(h.weights_sha, trusted->weights_sha, SHA256_DIGEST);
+    memcpy(h.tokenizer_sha, trusted->tokenizer_sha, SHA256_DIGEST);
+    memcpy(h.template_sha, trusted->template_sha, SHA256_DIGEST);
+    memcpy(h.rope_scaling_sha, trusted->rope_scaling_sha, SHA256_DIGEST);
+    memcpy(h.adapter_bin_sha, trusted->adapter_bin_sha, SHA256_DIGEST);
+    memcpy(h.adapter_plan_sha, trusted->adapter_plan_sha, SHA256_DIGEST);
+    h.format_version = KV_BLOCK_VERSION;
+    h.layer = layer;
+    h.n_layers = trusted->n_layers;
+    h.n_heads = lay->n_heads;
+    h.n_kv = lay->n_kv;
+    h.head_dim = lay->head_dim;
+    h.full_mask = trusted->full_mask;
+    h.pos_first = 0;
+    h.pos_last = valid_len ? valid_len - 1u : 0u;
+    h.valid_len = valid_len;
+    h.body_len = exp;
+    h.rope_theta = trusted->rope_theta;
+    h.rope_kind = trusted->rope_kind;
+    h.kv_dtype = lay->kv_dtype;
+    h.kv_format = lay->kv_format;
+    h.layer_kind = trusted->layer_kind[layer];
+    h.flags = 0;
+    memcpy(h.identity_sha, trusted->identity, SHA256_DIGEST);
+    memcpy(h.prefix_id_sha, prefix, SHA256_DIGEST);
+
+    rc = kv_block_header_serialize(&h, buf);
+    REQUIRE(rc == KV_BLOCK_OK);
+    rc = kv_block_header_parse(buf, KV_BLOCK_HEADER_SIZE, out_h, err);
+    REQUIRE(rc == KV_BLOCK_OK);
+    REQUIRE(err[0] == 0);
+    *out_blen = (size_t)exp;
+}
+
+static void test_kv_block_validate_core(void) {
+    static uint8_t body[1u << 16];
+    uint8_t buf[KV_BLOCK_HEADER_SIZE];
+    uint8_t badp[SHA256_DIGEST];
+    Kv4LayerFixture f;
+    KvBlockHeader h;
+    KvCompatView z, s, g;
+    static uint8_t shortdesc[4] = {1, 2, 3, 4};
+    static uint8_t badmagic[KV_LAYER_LAYOUT_SIZE];
+    static const uint32_t vls[4] = {4, 4, 4, 1};
+    size_t blen = 0;
+    char err[128];
+    int rc, i;
+
+    kv_build_4layer_view(&f);
+
+    // happy path: every layer family passes with body bytes present and with body == NULL
+    for (i = 0; i < 4; i++) {
+        kv_fill_block_hdr_body((uint32_t)i, vls[i], &f.view, &f.lay[i], f.prefix, &h, body, sizeof body, &blen);
+        err[0] = 'x';
+        rc = kv_block_validate(&h, body, blen, &f.view, f.prefix, (uint64_t)blen, err);
+        REQUIRE(rc == KV_BLOCK_OK);
+        REQUIRE(err[0] == 0);
+        rc = kv_block_validate(&h, NULL, blen, &f.view, f.prefix, (uint64_t)blen, err);
+        REQUIRE(rc == KV_BLOCK_OK);
+    }
+
+    kv_fill_block_hdr_body(0, 4, &f.view, &f.lay[0], f.prefix, &h, body, sizeof body, &blen);
+
+    // null arguments
+    REQUIRE(kv_block_validate(NULL, body, blen, &f.view, f.prefix, (uint64_t)blen, err) == KV_BLOCK_ERR_ARG);
+    REQUIRE(kv_block_validate(&h, body, blen, NULL, f.prefix, (uint64_t)blen, err) == KV_BLOCK_ERR_ARG);
+
+    // identity_sha flipped one bit (header re-authenticated, view untouched)
+    h.identity_sha[0] ^= 0x01;
+    REQUIRE(kv_block_header_serialize(&h, buf) == KV_BLOCK_OK);
+    REQUIRE(kv_block_header_parse(buf, KV_BLOCK_HEADER_SIZE, &h, err) == KV_BLOCK_OK);
+    REQUIRE(kv_block_validate(&h, body, blen, &f.view, f.prefix, (uint64_t)blen, err) == KV_BLOCK_ERR_IDENTITY);
+    h.identity_sha[0] ^= 0x01;
+    REQUIRE(kv_block_header_serialize(&h, buf) == KV_BLOCK_OK);
+    REQUIRE(kv_block_header_parse(buf, KV_BLOCK_HEADER_SIZE, &h, err) == KV_BLOCK_OK);
+
+    // expected prefix flipped one bit -> mismatch; NULL expected prefix -> check skipped
+    memcpy(badp, f.prefix, SHA256_DIGEST);
+    badp[0] ^= 0x01;
+    REQUIRE(kv_block_validate(&h, body, blen, &f.view, badp, (uint64_t)blen, err) == KV_BLOCK_ERR_PREFIX);
+    REQUIRE(kv_block_validate(&h, body, blen, &f.view, NULL, (uint64_t)blen, err) == KV_BLOCK_OK);
+
+    // H4: header body_len disagreeing with the expected length (header re-authenticated), and a short
+    // body_len argument, both close as BODY_LEN
+    h.body_len = h.body_len + 1u;
+    REQUIRE(kv_block_header_serialize(&h, buf) == KV_BLOCK_OK);
+    REQUIRE(kv_block_header_parse(buf, KV_BLOCK_HEADER_SIZE, &h, err) == KV_BLOCK_OK);
+    REQUIRE(kv_block_validate(&h, body, blen, &f.view, f.prefix, (uint64_t)blen, err) == KV_BLOCK_ERR_BODY_LEN);
+    h.body_len = h.body_len - 1u;
+    REQUIRE(kv_block_header_serialize(&h, buf) == KV_BLOCK_OK);
+    REQUIRE(kv_block_header_parse(buf, KV_BLOCK_HEADER_SIZE, &h, err) == KV_BLOCK_OK);
+    REQUIRE(kv_block_validate(&h, body, blen - 1u, &f.view, f.prefix, (uint64_t)blen, err) == KV_BLOCK_ERR_BODY_LEN);
+
+    // H4 capacity: backend_cap below the expected length closes; cap == expected passes
+    REQUIRE(kv_block_validate(&h, body, blen, &f.view, f.prefix, (uint64_t)blen - 1u, err) == KV_BLOCK_ERR_CAP);
+    REQUIRE(kv_block_validate(&h, body, blen, &f.view, f.prefix, (uint64_t)blen, err) == KV_BLOCK_OK);
+
+    // body checksum
+    body[0] ^= 1;
+    REQUIRE(kv_block_validate(&h, body, blen, &f.view, f.prefix, (uint64_t)blen, err) == KV_BLOCK_ERR_BODY_CHECKSUM);
+    body[0] ^= 1;
+    REQUIRE(kv_block_validate(&h, body, blen, &f.view, f.prefix, (uint64_t)blen, err) == KV_BLOCK_OK);
+
+    // untrusted view: zeroed identity
+    z = f.view;
+    memset(z.identity, 0, SHA256_DIGEST);
+    REQUIRE(kv_block_validate(&h, body, blen, &z, f.prefix, (uint64_t)blen, err) == KV_BLOCK_ERR_COMPAT_MISMATCH);
+
+    // untrusted view: layer_desc[0] too short, then wrong layout magic
+    s = f.view;
+    s.layer_desc[0].p = shortdesc;
+    s.layer_desc[0].n = 4;
+    REQUIRE(kv_block_validate(&h, body, blen, &s, f.prefix, (uint64_t)blen, err) == KV_BLOCK_ERR_SIZE);
+    memset(badmagic, 0, sizeof badmagic);
+    badmagic[0] = 'G';
+    badmagic[1] = 'V';
+    badmagic[2] = 'X';
+    badmagic[3] = 'D';
+    g = f.view;
+    g.layer_desc[0].p = badmagic;
+    g.layer_desc[0].n = KV_LAYER_LAYOUT_SIZE;
+    REQUIRE(kv_block_validate(&h, body, blen, &g, f.prefix, (uint64_t)blen, err) == KV_BLOCK_ERR_MAGIC);
+}
+
+// ---- PR-07a1.2c sub-parte 2b: H1 forged-header coverage ----
+
+// re-authenticates a mutated header (serialize+parse so header_sha is validly
+// recomputed with identity_sha copied from the trusted view) and requires the
+// validator to close it as a compat mismatch with a diagnostic
+static void check_forged_mismatch(const KvBlockHeader* mod, const uint8_t* body, size_t blen,
+                                  const Kv4LayerFixture* f) {
+    uint8_t buf[KV_BLOCK_HEADER_SIZE];
+    KvBlockHeader parsed;
+    char err[128];
+    int rc;
+
+    rc = kv_block_header_serialize(mod, buf);
+    CHECK(rc == KV_BLOCK_OK);
+    rc = kv_block_header_parse(buf, KV_BLOCK_HEADER_SIZE, &parsed, err);
+    CHECK(rc == KV_BLOCK_OK);
+    rc = kv_block_validate(&parsed, body, blen, &f->view, f->prefix, (uint64_t)blen + 4096u, err);
+    CHECK(rc == KV_BLOCK_ERR_COMPAT_MISMATCH);
+    CHECK(err[0] != 0);
+}
+
+static void test_kv_block_validate_h1_forged(void) {
+    static uint8_t body[1u << 16];
+    Kv4LayerFixture f;
+    KvBlockHeader base, mod;
+    size_t blen = 0;
+
+    kv_build_4layer_view(&f);
+    kv_fill_block_hdr_body(0, 4, &f.view, &f.lay[0], f.prefix, &base, body, sizeof body, &blen);
+
+    // 1) weights_sha flipped one bit
+    mod = base;
+    mod.weights_sha[0] ^= 1;
+    check_forged_mismatch(&mod, body, blen, &f);
+
+    // 2) tokenizer_sha flipped one bit
+    mod = base;
+    mod.tokenizer_sha[0] ^= 1;
+    check_forged_mismatch(&mod, body, blen, &f);
+
+    // 3) template_sha flipped one bit
+    mod = base;
+    mod.template_sha[0] ^= 1;
+    check_forged_mismatch(&mod, body, blen, &f);
+
+    // 4) rope_scaling_sha flipped one bit
+    mod = base;
+    mod.rope_scaling_sha[0] ^= 1;
+    check_forged_mismatch(&mod, body, blen, &f);
+
+    // 5) adapter_bin_sha flipped one bit
+    mod = base;
+    mod.adapter_bin_sha[0] ^= 1;
+    check_forged_mismatch(&mod, body, blen, &f);
+
+    // 6) adapter_plan_sha flipped one bit
+    mod = base;
+    mod.adapter_plan_sha[0] ^= 1;
+    check_forged_mismatch(&mod, body, blen, &f);
+
+    // 7) rope_theta changed
+    mod = base;
+    mod.rope_theta = 50000.0;
+    check_forged_mismatch(&mod, body, blen, &f);
+
+    // 8) rope_kind changed
+    mod = base;
+    mod.rope_kind ^= 1;
+    check_forged_mismatch(&mod, body, blen, &f);
+
+    // 9) full_mask: bit 1 cleared, still < (1u<<4)
+    mod = base;
+    mod.full_mask = 0x5u;
+    check_forged_mismatch(&mod, body, blen, &f);
+
+    // 10) n_layers changed
+    mod = base;
+    mod.n_layers = 5;
+    check_forged_mismatch(&mod, body, blen, &f);
+
+    // 11) layer_kind changed
+    mod = base;
+    mod.layer_kind = KV_LAYER_DELTANET;
+    check_forged_mismatch(&mod, body, blen, &f);
+
+    // 12) n_heads changed
+    mod = base;
+    mod.n_heads = 32;
+    check_forged_mismatch(&mod, body, blen, &f);
+
+    // 13) n_kv changed (n_heads=16 keeps n_kv <= n_heads)
+    mod = base;
+    mod.n_kv = 8;
+    check_forged_mismatch(&mod, body, blen, &f);
+
+    // 14) head_dim changed with consistently recomputed body_len/body_sha over 4096 bytes
+    mod = base;
+    mod.head_dim = 64;
+    mod.body_len = (uint64_t)2 * 4 * 64 * 2 * 4;
+    sha256(body, 4096, mod.body_sha);
+    check_forged_mismatch(&mod, body, 4096, &f);
+
+    // 15) kv_dtype changed
+    mod = base;
+    mod.kv_dtype = KV_DTYPE_BF16;
+    check_forged_mismatch(&mod, body, blen, &f);
+
+    // 16) kv_format changed
+    mod = base;
+    mod.kv_format = KV_FORMAT_V_INT8;
+    check_forged_mismatch(&mod, body, blen, &f);
 }
 
 int main(void) {
@@ -1231,6 +2011,14 @@ int main(void) {
     test_kv_prefix_id();
     fprintf(stderr, "%s", "kv_status_str\n");
     test_kv_status_str();
+    fprintf(stderr, "%s", "kv_layout_codec\n");
+    test_kv_layout_codec();
+    fprintf(stderr, "%s", "kv_expected_body_len\n");
+    test_kv_expected_body_len();
+    fprintf(stderr, "%s", "kv_block_validate_core\n");
+    test_kv_block_validate_core();
+    fprintf(stderr, "%s", "kv_block_validate_h1_forged\n");
+    test_kv_block_validate_h1_forged();
     printf("%d checks, %d failed\n", checks, fails);
     return fails != 0;
 }

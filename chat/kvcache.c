@@ -504,6 +504,14 @@ const char* kv_block_status_str(int status) {
         case KV_BLOCK_ERR_SPAN: return "pos_first > pos_last or valid_len > pos span";
         case KV_BLOCK_ERR_THETA: return "rope_theta is not a normal positive f64";
         case KV_BLOCK_ERR_CHECKSUM: return "header_sha256 mismatch";
+        case KV_BLOCK_ERR_IDENTITY: return "identity_sha mismatch";
+        case KV_BLOCK_ERR_COMPAT_MISMATCH: return "trusted compat view disagrees with header";
+        case KV_BLOCK_ERR_PREFIX: return "prefix_id_sha mismatch";
+        case KV_BLOCK_ERR_UNSUPPORTED_LAYOUT: return "layout family/version not supported";
+        case KV_BLOCK_ERR_BODY_LEN: return "body_len != expected body length";
+        case KV_BLOCK_ERR_OVERFLOW: return "arithmetic overflow computing body length";
+        case KV_BLOCK_ERR_CAP: return "body exceeds backend capacity";
+        case KV_BLOCK_ERR_BODY_CHECKSUM: return "body_sha256 mismatch";
         default: return "unknown status";
     }
 }
@@ -550,6 +558,208 @@ static const uint8_t* kb_get_u64(const uint8_t* p, uint64_t* v) {
     for (int i = 0; i < 8; i++) x |= (uint64_t)p[i] << (8 * i);
     *v = x;
     return p + 8;
+}
+
+// PR-07a1.2b: fixed 44-byte "GVLD" v1 layout record, little-endian wire order:
+// magic[4] | u16 version | u8 family | u8 kv_dtype | u8 kv_format | u8 reserved | u16 n_heads |
+// u16 n_kv | u16 head_dim | u32 tq_block_pos | u32 tq_sides | u32 tq_table_bytes | u32 conv_bytes |
+// u32 state_bytes | u32 carry_bytes | u32 flags.
+
+// checked u64 arithmetic for the body-length math (P1-03 §2): every helper fails closed with
+// KV_BLOCK_ERR_OVERFLOW instead of wrapping.
+static int kb_mul64(uint64_t a, uint64_t b, uint64_t* out, char err[128]) {
+    if (a != 0 && b > UINT64_MAX / a) return kb_fail(err, KV_BLOCK_ERR_OVERFLOW, "overflow in u64 multiply");
+    *out = a * b;
+    return KV_BLOCK_OK;
+}
+
+static int kb_add64(uint64_t a, uint64_t b, uint64_t* out, char err[128]) {
+    if (a > UINT64_MAX - b) return kb_fail(err, KV_BLOCK_ERR_OVERFLOW, "overflow in u64 add");
+    *out = a + b;
+    return KV_BLOCK_OK;
+}
+
+static int kb_align256_u64(uint64_t x, uint64_t* out, char err[128]) {
+    if (x == 0) {
+        *out = 0;
+        return KV_BLOCK_OK;
+    }
+    if (x > UINT64_MAX - 255u) return kb_fail(err, KV_BLOCK_ERR_OVERFLOW, "overflow aligning to 256");
+    *out = (x + 255u) & ~(uint64_t)255u;
+    return KV_BLOCK_OK;
+}
+
+// closed per-family coherence rules (P1-03 §2): dtype/format must match the family's canonical variant
+// and every field the family does not use must be zero; any incoherence fails with
+// KV_BLOCK_ERR_UNSUPPORTED_LAYOUT.
+static int kb_layout_validate(const KvLayerLayout* l, char err[128]) {
+    if (!l) return kb_fail(err, KV_BLOCK_ERR_ARG, "null layout");
+    if (l->version != KV_LAYER_LAYOUT_VERSION)
+        return kb_fail(err, KV_BLOCK_ERR_VERSION, "layout version != KV_LAYER_LAYOUT_VERSION");
+    if (l->reserved != 0) return kb_fail(err, KV_BLOCK_ERR_FLAGS, "layout reserved must be zero");
+    if (l->flags != 0) return kb_fail(err, KV_BLOCK_ERR_UNSUPPORTED_LAYOUT, "layout flags must be zero");
+    switch (l->family) {
+        case KV_LAYOUT_DENSE:
+            if ((l->kv_dtype != KV_DTYPE_F16 && l->kv_dtype != KV_DTYPE_BF16) ||
+                l->kv_format != KV_FORMAT_PLANAR || l->n_heads == 0 || l->n_kv == 0 ||
+                l->n_kv > l->n_heads || l->head_dim == 0 || (l->head_dim % 2u) != 0 ||
+                l->tq_block_pos != 0 || l->tq_sides != 0 || l->tq_table_bytes != 0 ||
+                l->conv_bytes != 0 || l->state_bytes != 0 || l->carry_bytes != 0)
+                return kb_fail(err, KV_BLOCK_ERR_UNSUPPORTED_LAYOUT, "layout incoherent with dense family");
+            break;
+        case KV_LAYOUT_V_INT8:
+            // asymmetric variant: K stays at a 2-byte dtype (§2 formula), V is the int8 side
+            if ((l->kv_dtype != KV_DTYPE_F16 && l->kv_dtype != KV_DTYPE_BF16) ||
+                l->kv_format != KV_FORMAT_V_INT8 || l->n_heads == 0 || l->n_kv == 0 ||
+                l->n_kv > l->n_heads || l->head_dim == 0 ||
+                l->tq_block_pos != 0 || l->tq_sides != 0 || l->tq_table_bytes != 0 ||
+                l->conv_bytes != 0 || l->state_bytes != 0 || l->carry_bytes != 0)
+                return kb_fail(err, KV_BLOCK_ERR_UNSUPPORTED_LAYOUT, "layout incoherent with v_int8 family");
+            break;
+        case KV_LAYOUT_TQ4:
+            if (l->kv_dtype != KV_DTYPE_TQ4 || l->kv_format != KV_FORMAT_TQ_TABLE ||
+                l->n_heads == 0 || l->n_kv == 0 || l->n_kv > l->n_heads || l->head_dim == 0 ||
+                (l->head_dim % 2u) != 0 || l->tq_block_pos == 0 ||
+                (l->tq_sides != 1u && l->tq_sides != 2u) || l->tq_table_bytes != 160u ||
+                l->conv_bytes != 0 || l->state_bytes != 0 || l->carry_bytes != 0)
+                return kb_fail(err, KV_BLOCK_ERR_UNSUPPORTED_LAYOUT, "layout incoherent with tq4 family");
+            break;
+        case KV_LAYOUT_RECURRENT:
+            if (l->kv_dtype > KV_DTYPE_I8 || l->kv_format != KV_FORMAT_RECURRENT ||
+                l->tq_block_pos != 0 || l->tq_sides != 0 || l->tq_table_bytes != 0 ||
+                (l->conv_bytes == 0 && l->state_bytes == 0 && l->carry_bytes == 0))
+                return kb_fail(err, KV_BLOCK_ERR_UNSUPPORTED_LAYOUT, "layout incoherent with recurrent family");
+            break;
+        default:
+            return kb_fail(err, KV_BLOCK_ERR_UNSUPPORTED_LAYOUT, "unknown layout family");
+    }
+    return KV_BLOCK_OK;
+}
+
+int kv_layer_layout_encode(const KvLayerLayout* in, uint8_t out[KV_LAYER_LAYOUT_SIZE]) {
+    if (!in || !out) return KV_BLOCK_ERR_ARG;
+    int st = kb_layout_validate(in, NULL);
+    if (st != KV_BLOCK_OK) return st;
+    uint8_t* p = out;
+    memcpy(p, KV_LAYER_LAYOUT_MAGIC, 4u);
+    p += 4;
+    p = kb_put_u16(p, in->version);
+    *p++ = in->family;
+    *p++ = in->kv_dtype;
+    *p++ = in->kv_format;
+    *p++ = in->reserved;
+    p = kb_put_u16(p, in->n_heads);
+    p = kb_put_u16(p, in->n_kv);
+    p = kb_put_u16(p, in->head_dim);
+    p = kb_put_u32(p, in->tq_block_pos);
+    p = kb_put_u32(p, in->tq_sides);
+    p = kb_put_u32(p, in->tq_table_bytes);
+    p = kb_put_u32(p, in->conv_bytes);
+    p = kb_put_u32(p, in->state_bytes);
+    p = kb_put_u32(p, in->carry_bytes);
+    kb_put_u32(p, in->flags);
+    return KV_BLOCK_OK;
+}
+
+int kv_layer_layout_decode(const uint8_t* in, size_t len, KvLayerLayout* out, char err[128]) {
+    if (err) err[0] = 0;
+    if (out) memset(out, 0, sizeof *out); // zeroed on every outcome, like the header parse
+    if (!in || !out) return kb_fail(err, KV_BLOCK_ERR_ARG, "null layout input or output");
+    if (len != KV_LAYER_LAYOUT_SIZE) return kb_fail(err, KV_BLOCK_ERR_SIZE, "len != KV_LAYER_LAYOUT_SIZE");
+    if (memcmp(in, KV_LAYER_LAYOUT_MAGIC, 4u) != 0)
+        return kb_fail(err, KV_BLOCK_ERR_MAGIC, "magic != \"GVLD\"");
+    KvLayerLayout tmp;
+    const uint8_t* p = in + 4;
+    p = kb_get_u16(p, &tmp.version);
+    tmp.family = *p++;
+    tmp.kv_dtype = *p++;
+    tmp.kv_format = *p++;
+    tmp.reserved = *p++;
+    p = kb_get_u16(p, &tmp.n_heads);
+    p = kb_get_u16(p, &tmp.n_kv);
+    p = kb_get_u16(p, &tmp.head_dim);
+    p = kb_get_u32(p, &tmp.tq_block_pos);
+    p = kb_get_u32(p, &tmp.tq_sides);
+    p = kb_get_u32(p, &tmp.tq_table_bytes);
+    p = kb_get_u32(p, &tmp.conv_bytes);
+    p = kb_get_u32(p, &tmp.state_bytes);
+    p = kb_get_u32(p, &tmp.carry_bytes);
+    kb_get_u32(p, &tmp.flags);
+    int st = kb_layout_validate(&tmp, err);
+    if (st != KV_BLOCK_OK) return st; // *out stays zeroed on failure
+    *out = tmp;
+    return KV_BLOCK_OK;
+}
+
+// PR-07a1.2b: expected body length from the 44B layout record, layer kind and valid token count
+// (P1-03 §2 closed formulas):
+//   dense:     2 * n_kv * head_dim * 2 * valid_len
+//   v_int8:    (n_kv*head_dim*2 + n_kv*(head_dim+4)) * valid_len
+//   tq4:       valid_len <= tq_block_pos, then
+//              tq_sides * n_kv * tq_block_pos * (head_dim/2 + 4) + tq_table_bytes
+//   recurrent: align256(conv_bytes) + align256(state_bytes) + align256(carry_bytes)
+// Attention layer_kinds only pair with attention families and recurrent layer_kinds only with the
+// recurrent family; every arithmetic step is checked in u64 and fails closed.
+int kv_block_expected_body_len(const KvLayerLayout* layout, uint8_t layer_kind, uint32_t valid_len,
+                               uint64_t* out_len, char err[128]) {
+    if (out_len) *out_len = 0u;
+    if (!layout || !out_len) return kb_fail(err, KV_BLOCK_ERR_ARG, "null layout or out_len");
+    int st = kb_layout_validate(layout, err);
+    if (st != KV_BLOCK_OK) return st;
+    const int attn = (layer_kind == KV_LAYER_FULL);
+    const int rec = (layer_kind == KV_LAYER_DELTANET || layer_kind == KV_LAYER_CONV);
+    if (!attn && !rec)
+        return kb_fail(err, KV_BLOCK_ERR_UNSUPPORTED_LAYOUT, "unknown layer_kind");
+    if (attn && layout->family == KV_LAYOUT_RECURRENT)
+        return kb_fail(err, KV_BLOCK_ERR_UNSUPPORTED_LAYOUT, "attention layer_kind with recurrent layout");
+    if (rec && layout->family != KV_LAYOUT_RECURRENT)
+        return kb_fail(err, KV_BLOCK_ERR_UNSUPPORTED_LAYOUT, "recurrent layer_kind with attention layout");
+    uint64_t len = 0;
+    switch (layout->family) {
+        case KV_LAYOUT_DENSE: {
+            uint64_t a = 0, b = 0, c = 0;
+            st = kb_mul64(2u, (uint64_t)layout->n_kv, &a, err);
+            if (st == KV_BLOCK_OK) st = kb_mul64(a, (uint64_t)layout->head_dim, &b, err);
+            if (st == KV_BLOCK_OK) st = kb_mul64(b, 2u, &c, err);
+            if (st == KV_BLOCK_OK) st = kb_mul64(c, (uint64_t)valid_len, &len, err);
+            break;
+        }
+        case KV_LAYOUT_V_INT8: {
+            uint64_t k = 0, v = 0, per_pos = 0;
+            st = kb_mul64((uint64_t)layout->n_kv, (uint64_t)layout->head_dim, &k, err);
+            if (st == KV_BLOCK_OK) st = kb_mul64(k, 2u, &k, err);
+            if (st == KV_BLOCK_OK) st = kb_add64((uint64_t)layout->head_dim, 4u, &v, err);
+            if (st == KV_BLOCK_OK) st = kb_mul64((uint64_t)layout->n_kv, v, &v, err);
+            if (st == KV_BLOCK_OK) st = kb_add64(k, v, &per_pos, err);
+            if (st == KV_BLOCK_OK) st = kb_mul64(per_pos, (uint64_t)valid_len, &len, err);
+            break;
+        }
+        case KV_LAYOUT_TQ4: {
+            if ((uint64_t)valid_len > (uint64_t)layout->tq_block_pos)
+                return kb_fail(err, KV_BLOCK_ERR_SPAN, "valid_len > tq_block_pos");
+            uint64_t unit = 0, a = 0;
+            st = kb_add64((uint64_t)layout->head_dim / 2u, 4u, &unit, err);
+            if (st == KV_BLOCK_OK) st = kb_mul64((uint64_t)layout->tq_sides, (uint64_t)layout->n_kv, &a, err);
+            if (st == KV_BLOCK_OK) st = kb_mul64(a, (uint64_t)layout->tq_block_pos, &a, err);
+            if (st == KV_BLOCK_OK) st = kb_mul64(a, unit, &a, err);
+            if (st == KV_BLOCK_OK) st = kb_add64(a, (uint64_t)layout->tq_table_bytes, &len, err);
+            break;
+        }
+        case KV_LAYOUT_RECURRENT: {
+            uint64_t conv = 0, state = 0, carry = 0;
+            st = kb_align256_u64((uint64_t)layout->conv_bytes, &conv, err);
+            if (st == KV_BLOCK_OK) st = kb_align256_u64((uint64_t)layout->state_bytes, &state, err);
+            if (st == KV_BLOCK_OK) st = kb_align256_u64((uint64_t)layout->carry_bytes, &carry, err);
+            if (st == KV_BLOCK_OK) st = kb_add64(conv, state, &conv, err);
+            if (st == KV_BLOCK_OK) st = kb_add64(conv, carry, &len, err);
+            break;
+        }
+        default:
+            return kb_fail(err, KV_BLOCK_ERR_UNSUPPORTED_LAYOUT, "unknown layout family");
+    }
+    if (st != KV_BLOCK_OK) return st; // the failing helper already wrote the reason
+    *out_len = len;
+    return KV_BLOCK_OK;
 }
 
 // shared fail-closed value rules (§2), identical for serialize and parse. theta is checked through the
@@ -692,5 +902,102 @@ int kv_prefix_id(const uint8_t identity_sha[SHA256_DIGEST], const uint8_t parent
     sha256_update(&c, parent_prefix_sha, SHA256_DIGEST);
     sha256_update(&c, seg, SHA256_DIGEST);
     sha256_final(&c, out);
+    return KV_BLOCK_OK;
+}
+
+// PR-07a1.2b: full one-shot block validation (P1-03 §2/§3/§12). Fail-closed order: arguments, trusted-view
+// integrity, header normalization, level-1 identity, every duplicated field, optional level-2 prefix chain,
+// per-layer layout, body length vs backend capacity, body checksum. err may be NULL; on failure err says why.
+int kv_block_validate(const KvBlockHeader* header, const uint8_t* body, size_t body_len,
+                      const KvCompatView* trusted_compat, const uint8_t* expected_prefix_sha,
+                      uint64_t backend_cap, char err[128]) {
+    if (err) err[0] = 0;
+    if (!header || !trusted_compat)
+        return kb_fail(err, KV_BLOCK_ERR_ARG, "null header or trusted compat view");
+
+    // the trusted view must be a fully validated parse result (identity is written only on full success)
+    if (trusted_compat->format_version != KV_COMPAT_VERSION)
+        return kb_fail(err, KV_BLOCK_ERR_ARG, "trusted compat view format_version invalid");
+    if (trusted_compat->n_layers < 1u || trusted_compat->n_layers > KV_COMPAT_MAX_LAYERS)
+        return kb_fail(err, KV_BLOCK_ERR_ARG, "trusted compat view n_layers invalid");
+    if (!trusted_compat->weights_sha || !trusted_compat->tokenizer_sha || !trusted_compat->template_sha ||
+        !trusted_compat->rope_scaling_sha || !trusted_compat->adapter_bin_sha ||
+        !trusted_compat->adapter_plan_sha)
+        return kb_fail(err, KV_BLOCK_ERR_ARG, "trusted compat view missing a digest pointer");
+    static const uint8_t zero_sha[SHA256_DIGEST] = {0};
+    if (memcmp(trusted_compat->identity, zero_sha, SHA256_DIGEST) == 0)
+        return kb_fail(err, KV_BLOCK_ERR_COMPAT_MISMATCH, "trusted compat identity is all zeroes");
+
+    // normalize the header in a local copy: on build the stored bits may be absent (derive from rope_theta)
+    KvBlockHeader tmp = *header;
+    if (tmp.rope_theta_bits == 0u) {
+        tmp.rope_theta_bits = theta_bits(tmp.rope_theta);
+    } else if (tmp.rope_theta != 0.0 && theta_bits(tmp.rope_theta) != tmp.rope_theta_bits) {
+        return kb_fail(err, KV_BLOCK_ERR_THETA, "rope_theta disagrees with rope_theta_bits");
+    }
+    int st = kv_block_header_validate(&tmp, err);   // bounds/span/full_mask/theta (NULL-safe err)
+    if (st != KV_BLOCK_OK) return st;
+
+    // level-1 identity (§3): the header must bind exactly the trusted record digest
+    if (memcmp(tmp.identity_sha, trusted_compat->identity, SHA256_DIGEST) != 0)
+        return kb_fail(err, KV_BLOCK_ERR_IDENTITY, "identity_sha != trusted compat identity");
+
+    // every duplicated field must agree, so a forged header cannot ride a stolen identity
+    if (memcmp(tmp.weights_sha, trusted_compat->weights_sha, SHA256_DIGEST) != 0 ||
+        memcmp(tmp.tokenizer_sha, trusted_compat->tokenizer_sha, SHA256_DIGEST) != 0 ||
+        memcmp(tmp.template_sha, trusted_compat->template_sha, SHA256_DIGEST) != 0 ||
+        memcmp(tmp.rope_scaling_sha, trusted_compat->rope_scaling_sha, SHA256_DIGEST) != 0 ||
+        memcmp(tmp.adapter_bin_sha, trusted_compat->adapter_bin_sha, SHA256_DIGEST) != 0 ||
+        memcmp(tmp.adapter_plan_sha, trusted_compat->adapter_plan_sha, SHA256_DIGEST) != 0)
+        return kb_fail(err, KV_BLOCK_ERR_COMPAT_MISMATCH, "header digest disagrees with trusted compat view");
+    if ((uint32_t)tmp.n_layers != trusted_compat->n_layers || tmp.full_mask != trusted_compat->full_mask ||
+        tmp.rope_kind != trusted_compat->rope_kind ||
+        tmp.rope_theta_bits != trusted_compat->rope_theta_bits ||
+        tmp.layer_kind != trusted_compat->layer_kind[tmp.layer])
+        return kb_fail(err, KV_BLOCK_ERR_COMPAT_MISMATCH, "header scalar disagrees with trusted compat view");
+    if ((((tmp.full_mask >> tmp.layer) & 1u) != 0u) != (tmp.layer_kind == KV_LAYER_FULL))
+        return kb_fail(err, KV_BLOCK_ERR_COMPAT_MISMATCH, "full_mask bit and layer_kind disagree");
+
+    // optional level-2 prefix chain check (§3)
+    if (expected_prefix_sha && memcmp(tmp.prefix_id_sha, expected_prefix_sha, SHA256_DIGEST) != 0)
+        return kb_fail(err, KV_BLOCK_ERR_PREFIX, "prefix_id_sha != expected prefix digest");
+
+    // the layer's 44B layout record from the trusted record is authoritative for the body shape
+    const KvCompatBytes* desc = &trusted_compat->layer_desc[tmp.layer];
+    KvLayerLayout layout;
+    st = kv_layer_layout_decode(desc->p, (size_t)desc->n, &layout, err);
+    if (st != KV_BLOCK_OK) return st;
+    if (layout.kv_dtype != tmp.kv_dtype || layout.kv_format != tmp.kv_format)
+        return kb_fail(err, KV_BLOCK_ERR_COMPAT_MISMATCH, "layout dtype/format disagrees with header");
+    if (layout.family == KV_LAYOUT_DENSE || layout.family == KV_LAYOUT_V_INT8 || layout.family == KV_LAYOUT_TQ4) {
+        if (layout.n_heads != tmp.n_heads || layout.n_kv != tmp.n_kv || layout.head_dim != tmp.head_dim)
+            return kb_fail(err, KV_BLOCK_ERR_COMPAT_MISMATCH, "layout geometry disagrees with header");
+    } else if (layout.family == KV_LAYOUT_RECURRENT) {
+        // recurrent layouts may leave geometry at 0: every nonzero field must still match the header
+        if (layout.n_heads != 0 && layout.n_heads != tmp.n_heads)
+            return kb_fail(err, KV_BLOCK_ERR_COMPAT_MISMATCH, "layout n_heads disagrees with header");
+        if (layout.n_kv != 0 && layout.n_kv != tmp.n_kv)
+            return kb_fail(err, KV_BLOCK_ERR_COMPAT_MISMATCH, "layout n_kv disagrees with header");
+        if (layout.head_dim != 0 && layout.head_dim != tmp.head_dim)
+            return kb_fail(err, KV_BLOCK_ERR_COMPAT_MISMATCH, "layout head_dim disagrees with header");
+    }
+
+    // body length: closed formula from layout + layer_kind + valid_len, then backend capacity
+    uint64_t expected_len = 0;
+    st = kv_block_expected_body_len(&layout, tmp.layer_kind, tmp.valid_len, &expected_len, err);
+    if (st != KV_BLOCK_OK) return st;
+    if (tmp.body_len != expected_len || (uint64_t)body_len != expected_len)
+        return kb_fail(err, KV_BLOCK_ERR_BODY_LEN, "body_len != expected body length");
+    if (expected_len > backend_cap)
+        return kb_fail(err, KV_BLOCK_ERR_CAP, "body exceeds backend capacity");
+
+    // body checksum (§2): body_sha covers exactly body_len bytes
+    if (body) {
+        uint8_t body_sum[SHA256_DIGEST];
+        sha256(body, body_len, body_sum);
+        if (memcmp(body_sum, tmp.body_sha, SHA256_DIGEST) != 0)
+            return kb_fail(err, KV_BLOCK_ERR_BODY_CHECKSUM, "body_sha256 mismatch");
+    }
+    if (err) err[0] = 0;
     return KV_BLOCK_OK;
 }
