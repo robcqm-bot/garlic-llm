@@ -1,0 +1,116 @@
+{
+  "schema": 1,
+  "date": "2026-11-22 America/Hermosillo",
+  "outcome": "host_ready_hardware_pending",
+  "state": "Final 1.49 package built from frozen source c085e59, independently verified and FTP staged with full readback; installed application observed as 1.47 before staging; manual installation pending.",
+  "author": "GLM Starter",
+  "verifier": "Codex independently verified 88 frozen input hashes, package SHA256, SDK validation/extraction, SFO, embedded OpenAPI and eboot equality with staged inputs.",
+  "version": "1.49",
+  "source_commit": "c085e592b0c5b1c667be452197e7668ea8c4ba33",
+  "git_tracked_dirty": "clean before and after build (only untracked foreign docs/audit-2026-11-21/, excluded from manifest)",
+  "package_1_49_final": {
+    "path": "build/chat/IV0000-PSAI00001_00-PS4LOCALAICHAT01.pkg",
+    "bytes": 41222144,
+    "sha256": "306fd69451baafa2f885b36edd8cfd806f1f991816a883801b310619db812e20",
+    "immutable_copy": {
+      "path": "build/hardware-s059/Garlic-1.49-306fd69451ba.pkg",
+      "bytes": 41222144,
+      "sha256": "306fd69451baafa2f885b36edd8cfd806f1f991816a883801b310619db812e20",
+      "readback_hash_match": true,
+      "dest_pre_existed": false
+    },
+    "title_id": "PSAI00001",
+    "app_ver": "1.49",
+    "content_id": "IV0000-PSAI00001_00-PS4LOCALAICHAT01",
+    "build": "python build_chat.py (default 9B, no --upload/--full/--4b) exit 0; log build/hardware-s059/build149-final.log has no warning/error lines",
+    "authenticity": "OpenOrbis fake PKG built with the local toolchain; local layout verification only, no genuine SCE signature claim.",
+    "installed": false,
+    "staged_by_ftp": true
+  },
+  "supersedes": [
+    {
+      "sha256": "fe5f226c543ac99bb7578959f6b0a1e3873bb5515a28666f50959896e7f772c6",
+      "note": "final 1.48 host build (docs/validation/lora-production-1.48-host.json); superseded, NOT installed"
+    },
+    {
+      "sha256": "fb31a53cd8564a321c264056584832b819856e6d1eb8f3f34bb1b76b00e547f5",
+      "note": "1.49 integrated pre-MTP build (historical snapshot BUILD149-INTEGRATED-PRE-MTP.json), not promoted; superseded, NOT installed"
+    },
+    {
+      "sha256": "f09e77349d4e962a82913c061c8b1b60045080681bb892f91b8e1e3bd31126dc",
+      "note": "first 1.49 build (historical snapshot BUILD149-REVIEW.json), not promoted; superseded, NOT installed"
+    }
+  ],
+  "source_frozen": {
+    "pre_manifest": "build/hardware-s059/manifest149-pre.json",
+    "pre_manifest_sha256": "9d3255cfd0bbaeec2c4f79f82c05ce68b75e636a379b66911f0601a01938dc53",
+    "scoped_files": 88,
+    "post_build_inputs_equal_pre": true,
+    "cleanup_guard": "shutil.rmtree target is the literal ROOT/build/chat/pkg; realpath contained in ROOT/build/chat; build/chat, pkg and all children checked: no symlink, no junction (recorded in manifest149-pre.json cleanup_guard)"
+  },
+  "source_hash_scope": "SHA256 over raw Windows bytes of the 88 scoped build inputs (build_chat.py, build.py, chat/*.c|*.h|*.inc incl. new kvcache.c/.h, chat/py/*.h, shaders kernel include chain chat_lab.cl/chat.cl/qwen35.cl/parakeet.cl/t3.cl/s3gen.cl + common.h attn.h attn_tq.h prefill.h spec.h lora.h, chat/assets_9b model.idx+kernels.bin+mtp.idx, chat/assets/openapi.json); not a canonical git tree/object hash; models/ weights and toolchain excluded, no model-weights checkpoint reconfirmation performed; no keys read, hashed or printed",
+  "sfo_verification": {
+    "method": "PkgTool.Core pkg_listentries + pkg_extractentry 9 (PARAM_SFO) on the final PKG + sfo_listentries (read-only verbs from toolchain help)",
+    "evidence_dir": "build/hardware-s059/pkg-verify/",
+    "APP_VER": "1.49",
+    "VERSION": "1.49",
+    "TITLE_ID": "PSAI00001",
+    "TITLE": "Garlic LLM",
+    "CONTENT_ID": "IV0000-PSAI00001_00-PS4LOCALAICHAT01"
+  },
+  "openapi_verification": {
+    "method": "PkgTool.Core pkg_extractinnerpfs + pfs_extract on the final PKG (read-only verbs from toolchain help)",
+    "inside_pkg_path": "uroot/assets/openapi.json",
+    "inside_pkg_sha256": "b2a8ba8e19e3d42e12ffb0760ded17b6931500e99a050f7197238c18c0992bbf",
+    "info_version": "1.49",
+    "policy_budget": "components/schemas/LoraRegistry/properties/policy_budget present inside the PKG schema",
+    "equals_staged_build_input": true,
+    "staged_vs_source_note": "Source and packaged OpenAPI both declare 1.49 and have equal parsed JSON objects; raw byte differences are serialization formatting.",
+    "also_inside_pkg": "eboot.bin 1394352 bytes (sha256 prefix 610fd6b91aecb73c); assets/kernels.bin byte-identical to staged; assets/model.idx and assets/mtp.idx present"
+  },
+  "lora_production_profile": {
+    "defaults_mib": {
+      "9B": 16,
+      "4B": 64,
+      "4B_measured": false
+    },
+    "policy_budget_vs_budget": "policy_budget is what was requested; budget is effective capacity (0 if reservation fails); both exposed by GET /v1/lora with used and arena_high_water"
+  },
+  "host_verification": {
+    "general_suite": "32/33 PASS (build/hardware-s058/codex-general-final.log); ONLY failure api_run_test.c linker 'Permission denied' writing the old build/api_run_test.exe (environment, not code)",
+    "suite_coverage_classification": "33 logical suites covered across separate invocations; NEVER claim a single measured general 33/33 runner run",
+    "alternate_api_run": "same current source compiled fresh as build/hardware-s059/api-run-final-review.exe: 1030 checks, 0 failed (api-run-final-review.log)",
+    "component_counts": "KV 686 and engine 30 passed standalone/runner; sampling 47 and driver 49 inside the general log (counts per-item scope, NEVER summed)",
+    "gpu_receipt_link": "docs/validation/gpu-lifetime-1.49-host.json (linked as-is; historical snapshots not rewritten); no GPU quality/performance gate closed by this build"
+  },
+  "evidence": {
+    "directory": "build/hardware-s059/",
+    "files_hashed": {
+      "build149-final.log": "5969c154417253a34743a1a2301c0588be459117eb690e56fe1cc15f1a3fa1b3",
+      "manifest149-pre.json": "9d3255cfd0bbaeec2c4f79f82c05ce68b75e636a379b66911f0601a01938dc53",
+      "api-run-final-review.log": "5ebd4196aac4b0a6176517b8d8affaa8881e0cab70ed37540096904a61c7b924",
+      "Garlic-1.49-306fd69451ba.pkg": "306fd69451baafa2f885b36edd8cfd806f1f991816a883801b310619db812e20",
+      "codex-final-package-verification.json": "9223820dd9cda13531b6cf8ba771ad8d3ca7d1b0b54384081bfd68863e5c1279",
+      "package-staging.json": "3e36e6562a3052e42d0b2fa3e4202c36ce43f7a57b13c6b9ca1551208d500055"
+    }
+  },
+  "hardware_validation_pending": true,
+  "generation_complete": false,
+  "gpu_gates_closed": [],
+  "limits": [
+    "FTP staging and full readback verified; manual installation, production arena reservation and full 1.49 generation remain pending. No remote close/install/launch/clean performed.",
+    "4B 64 MiB default profile unmeasured",
+    "PKG is an OpenOrbis fake package: local build/layout verification only, no authenticity claim",
+    "suite coverage aggregated across separate invocations, not a single 33/33 runner measurement",
+    "no model-weights reconfirmation; no PS4-availability inference from this host work",
+    "no private data, machine names, Windows paths, raw logs/configs or keys in this receipt"
+  ],
+  "next_steps": "Owner installs the exact staged package manually and opens Garlic/API. Verify installed package hash and served 1.49 identity, then run the bounded exclusive base-adapter-base driver.",
+  "ftp_staging": {
+    "time_utc": "2026-11-22T20:23:53.444342+00:00",
+    "remote": "/data/pkg/Garlic-1.49-306fd69451ba-29015989.pkg",
+    "readback_sha256": "306fd69451baafa2f885b36edd8cfd806f1f991816a883801b310619db812e20",
+    "readback_bytes": 41222144,
+    "installed": false
+  }
+}

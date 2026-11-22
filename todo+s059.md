@@ -30,57 +30,32 @@ ningun error1005 observado. No fallback silencioso ni objetivo completado.
 - Censo PEFT406e06e:10configs pinneadas/hash/estimaciones verificados; ninguna elegible
   as-is en muestra acotada. Sin nuevos pesos ni recomendacion de utilidad.
 
-## D. Gates y limites
-PS4 ultima instalada VERIFICADA:1.47, no reread actual. Probe1.47:16MiB,32casos,
-458752valores,max_abs0. NO prueba de generacion completa1.49 ni perfilproduccion.
-FTP2121/API8080 ultimo TCP2026-11-22T14:35:47Z: timeoutambos; pregunta al propietario
-pendiente. No inferir disponibilidad ni repetir pregunta sin necesidad concreta.
-CLOSE/INSTALL/LAUNCH/CLEAN remotos en cuarentena; NO9090/ELF/payload/sondeo BinLoader.
-Instalacion/apertura manual. No inducir fallos GPU en consola.
-Gates pendientes: paquete1.49 enlazado final revisado, reserva real produccion,
-base->adaptador->base completo (2prompts/6respuestas, T0seed17, stopnatural, restauracion),
-calidad held-out,100ciclosPS4, LoRAxMTP, UI/voz activa y performance. No cerrarlos por host.
-engine_flex_test no tiene callers de produccion: hallazgo informativo si se revive.
-
-## E. Artefactos y propiedad activa
-- build/chat/IV0000-PSAI00001_00-PS4LOCALAICHAT01.pkg contiene1.49fb31a53c...e547f5,
-  compilada ANTES del ultimo fixMTP: OBSOLETA/NO PROMOVER. Receipt
-  BUILD149-INTEGRATED-PRE-MTP.json. f09e1.49 yfe5f1.48 tambien obsoletos; nunca instalados.
-- Cross-runtime-149 captura hashes crudosWindows seleccionados; receipts historicos no
-  se refrescan para fingir que describen fuentes nuevas. Sin secretos en receipts.
-- GLM codecKV inicial86514 TERMINAL44(timeout1800s, NOcuota): dejo codigo parcial.
-  Codex compilo: vectores/roundtrip fallan, parse rechaza y test dereferencia vista fallida
-  (AccessViolation). Reparacion exec68912/profilegarlic-kv-codec-fix VIVA; posee codec
-  h/c/test/apendice, NO runner. Sin integracionGPU. No aceptar ni empaquetar aun.
-- Promocion testengine: exec67673/profilegarlic-engine-test-promotion TERMINALexit0;
-  nuevos tests/engine_gpu_pending_test.c + tests/mock_engine_orbis/. Revisar y ejecutar;
-  Codex nuevo target30checksPASS. Integracion exec2851/profilegarlic-engine-test-integration
-  VIVA posee testengine+tests/run.py: registro e includes aislados y fixtureabsoluto.
-- Documento GPU24998 y correccion21801 TERMINALESexit0. docs/GPU-LIFETIME-1.49-HOST.md
-  y docs/validation/gpu-lifetime-1.49-host.json revisados:9fuentes y18evidencias SHA
-  verificadas por Codex. Corregidos relato ASR y compilabilidadhost; paquete/hardwarepending.
-- MTPexec80892 y finalstatic27826 TERMINALESexit0. No reiniciar por log silencioso.
-  Ledger build/hardware-s058/dispatch-ledger.json con perfiles, handles y resultados.
-- docs/audit-2026-11-21/ es material NOtrackeado del propietario: preservar/excluir.
-- USB D:/GarlicLLM/garlic-llm ausente (ultimo Test-PathFalse). No recrear/sync/push.
-
-## G. Siguiente
-1. Esperar/pollear handles vivos; no reiniciar por timeout de observacion. Distinguir
-   cuota1005, bloqueo3012 e incompleto49; no cambiarplan sin autorizacion.
-2. Verificar codecKV a1.1 (framing/identidad; descriptoresopacos NO pruebanlayoutGPU),
-   testengine promovido y docs/receipt GPU. Registrar testengine al liberarse runner.
-   P1-03 todos criterios5.6 PENDING; luego a1.2cabecera, a2registro/refs, a3journal,
-   integracionruntime/Gates. No presentar codec como cache completa.
-3. Ejecutar targets nuevos y checks apropiados; generalrunner al estabilizar registro.
-   Hay fallo ambiental previo al sobrescribir api_run_test.exe: NO matar procesos ni
-   forzarACL. Fuente equivalente API dio1030 mediante salidaalternativa propia.
-4. Build final con fuentes congeladas y hashes ANTES/DESPUES. build_chat.py compila
-   TODOS chat/*.c: esperar codecestable, no compilar archivo a medio escribir.
-   ValidarSHA256/SFO/OpenAPI1.49 y emitir receipt final separado de snapshots viejos.
-5. Solo tras review, si FTP/API vuelve: stage con hash readback; instalacion/apertura
-   MANUAL; verificar paquete instalado+version; driver exclusivo/APIidle y cleanup.
-   No usar paquete obsoleto por coincidirversion. No ejecutar campaña estadistica.
-6. Continuar backloghost autorizado mientras hardware no disponible, conservar objetivo.
+## D. Estado actual verificado y Gates
+- GLM Starter final package worker38224 TERMINALexit0. CodecKV e integracion engine
+  terminados y revisados, commit fuente c085e592b0c5b1c667be452197e7668ea8c4ba33.
+- Suite general32/33PASS; unico fallo ambiental al sobrescribir api_run_test.exe.
+  Misma fuente en ejecutable nuevo:1030checks0failed. No afirmar general33/33medido.
+- Paquete final1.49:41222144bytes, SHA256
+  306fd69451baafa2f885b36edd8cfd806f1f991816a883801b310619db812e20.
+  88inputs congelados verificados; SDKvalidate/extract todos exit0; SFO/OpenAPI1.49,
+  policy_budget y eboot con guardMTP final comprobados independientemente.
+  Receipt: docs/validation/lora-production-1.49-host.json.
+- FTP/API disponibles2026-11-22T20:15:14Z. API autenticada1.47 idle, registro vacio,
+  budget16MiB, sin policy_budget. Cinco marcadores/config de arranque ausentes.
+- Stage FTP completo2026-11-22T20:23:53Z, lectura completa con SHA/size iguales:
+  /data/pkg/Garlic-1.49-306fd69451ba-29015989.pkg.
+  NO instalado remotamente. Pregunta al propietario: instalar viaGoldHEN/abrir/API L3.
+- CLOSE/INSTALL/LAUNCH/CLEAN remotos en cuarentena; NO9090/ELF/payload.
+  No inducir fallosGPU. Tras instalacion manual verificar hash instalado y version,
+  ejecutar pc/validate_lora_generation.py con receipt real s056 y hash final.
+- Gates pendientes: reserva real produccion1.49, base->adaptador->base completo
+  (2prompts/6respuestas,T0seed17,stopnatural,restauracion), calidadheldout,100ciclosPS4,
+  LoRAxMTP,UI/voz y performance. Probe1.47 NO cierra estos Gates.
+- Paquetes anteriores1.48fe5f y1.49f09e/fb31 obsoletos; nunca instalados.
+- KVcodec solo framing/identidad; P1-03 sigue pendiente. No iniciar campaña186450requests.
+- docs/audit-2026-11-21/ del propietario preservar/excluir. USB ausente, no recrear.
+- No jobs GLM vivos conocidos, no cuota1005 observada; no cambiar a Individual/Codex
+  para implementacion. Continuar GLM Starter tras handoff conforme objetivo autorizado.
 
 ## H. Aprendizaje/estrategia
 Flag GPU es contrato de todo callgraph, no enforcement universal. Cambiar retorno del
