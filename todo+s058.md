@@ -1,4 +1,4 @@
-# todo+s058.md — continuidad autoritativa (host 1.48 listo, hardware pendiente)
+# todo+s058.md — continuidad autoritativa (1.48 retenido; sucesor 1.49 en preparacion)
 Preparado 2026-11-22 America/Hermosillo. Sucede s057. Privado. **EN CURSO**.
 Objetivo global intacto: GLM Starter implementa / Codex verifica; cuota restante desconocida; sin fallback silencioso; no marcar el objetivo completo ni hardware validado.
 
@@ -49,7 +49,7 @@ antes de generar un paquete sucesor; no inducir fallos en PS4. Evidencia:
 build/hardware-s058/gpu-lifetime-review/REVIEW.md y repro-run.log.
 Tras corregir el Gate GPU y revisar un paquete sucesor: recuperar FTP/API tras consulta
 al propietario; stage del paquete sucesor verificado por FTP con readback hash;
-instalación y apertura MANUAL del propietario; verificar app.pkg instalado (hash, SFO y OpenAPI 1.48);
+instalación y apertura MANUAL del propietario; verificar app.pkg instalado (hash, SFO y OpenAPI 1.49 del sucesor);
 ejecutar el driver opt-in solo con API idle y exclusiva; documentar Gates y cleanup verificado.
 Ajuste P1-02: protocolo/campaña sin duplicar host cycles (100+50 ya existen en `lora_test.c`).
 
@@ -67,3 +67,11 @@ Caso de fallo cubierto en tests/validate_lora_generation_test.py (47 tests final
 Censo PEFT acotado integrado en 406e06e: diez configs pinneadas verificadas y estimaciones
 reproducidas; ninguna elegible as-is. docs/PEFT-CENSUS-2026-11-22.md y receipt asociado.
 Sin pesos descargados ni nueva validacion GPU/calidad.
+
+Seguimiento host posterior (EN CURSO): fbdbcf5 prepara contratos de version1.49; driver
+rechaza1.48 antes de mutaciones, 49tests PASS independiente (codex-version149-review.log).
+Correccion API GPU:1030checks PASS independiente; control negativo sin halt falla8checks.
+Falta cerrar continuaciones de init/tuning y revision residual antes de compilar/promover.
+Validacion de campaña offline:36tests PASS en codex-sampling-full-review.log, datasets
+completos186450; caso integro con diferencia estadistica conserva complete=True y screen=False.
+Flags procedencia/GPU siguenFalse; CLI/documentacion en implementacion Starter. No campaña real.
