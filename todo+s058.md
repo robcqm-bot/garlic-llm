@@ -75,3 +75,16 @@ Falta cerrar continuaciones de init/tuning y revision residual antes de compilar
 Validacion de campaña offline:36tests PASS en codex-sampling-full-review.log, datasets
 completos186450; caso integro con diferencia estadistica conserva complete=True y screen=False.
 Flags procedencia/GPU siguenFalse; CLI/documentacion en implementacion Starter. No campaña real.
+
+Build local 1.49 (revision pendiente): python build_chat.py exit0; PKG41222144bytes
+f09e77349d4e962a82913c061c8b1b60045080681bb892f91b8e1e3bd31126dc; SFO APP_VER/OpenAPI1.49
+verificados en staging local. Receipt build/hardware-s058/BUILD149-REVIEW.json con hashes
+de fuente; NO promovido/transferido/instalado. El output build/chat ahora contiene este1.49,
+no el historico fe5f1.48. Revalidar hashes y hallazgos residuales antes de cualquier promocion.
+
+Init/tuning cerrado en host: guards tras mm_tune/swar_tune y antes de state_copy;
+testigo de orchestration extraida regenerado/compilado/ejecutado por Codex exit0
+(build/hardware-s058/gpu-init-followup/codex-witness.log). No demuestra kernels ni PS4.
+Guard de entrada engine_spec_step aun pendiente; f09e sigue sin promocion y requerira
+rebuild tras cambios. Revision residual independiente sigue activa. FTP/API no accesibles
+en sondeo TCP2026-11-22T14:35:47Z (timeout ambos, sin comandos/inferencia/transferencia).

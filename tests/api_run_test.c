@@ -7,6 +7,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <setjmp.h>
 #include <time.h>
 
 #include "api.h"
@@ -27,8 +28,9 @@ typedef struct {
     uint32_t eos, eos2;
     char error[160];
     const void* lora;   // (the real Engine carries the active adapter's plan; the mock never sets it)
+    int gpu_pending;    // (as the real Engine: a submission whose outcome is unknown; the job must halt on it)
 } MockEngine;
-static MockEngine eng = {1, 4096, 1005, EOS2, "", NULL};
+static MockEngine eng = {1, 4096, 1005, EOS2, "", NULL, 0};
 typedef struct {
     int dummy;
 } Tokenizer;
@@ -41,6 +43,8 @@ typedef struct {
 } ChatView;
 static ChatView view;
 static int fail_engine_at = -1;   // the engine fails on this call (-1: never)
+static int fail_ambiguous;        // the fault leaves a submission unresolved (gpu_pending stays set), as a
+                                  // submit refused after arming or a submit_wait timeout would
 #define GARLIC_SPEC 1             // (as the 9B app: api_run.inc asks spec_active before every step)
 static int spec_on;               // the mock MTP head is on: a step keeps up to spec_keep tokens of its draft
 static int spec_keep = 2;
@@ -131,7 +135,8 @@ static void api_chat_end(void) { chat_ended++; }
 static int tok_encode(const Tokenizer* t, const char* s, uint32_t* out, int max);
 // as main.c
 static int encode_into(uint32_t* ids, int n, int max, const char* text) { return n + tok_encode(&tok, text, ids + n, max - n); }
-static void engine_reset(MockEngine* e) { (void)e; }
+static int resets;   // how many times the job reset the engine (the halt must prevent any after the fault)
+static void engine_reset(MockEngine* e) { (void)e; resets++; }
 
 // one byte per token (id = byte + 1), so prompts are easy to count
 static int tok_encode(const Tokenizer* t, const char* s, uint32_t* out, int max) {
@@ -170,8 +175,10 @@ static int engine_run(MockEngine* e, const uint32_t* tokens, int n, int pos0, fl
     if (n > 1) now_t += mock_prefill_seconds;
     if (engine_calls == fail_engine_at) {
         snprintf(e->error, sizeof(e->error), "mock GPU fault");
+        e->gpu_pending = fail_ambiguous;   // (only a submit/timeout-class fault leaves the submission unresolved)
         return -1;
     }
+    e->gpu_pending = 0;   // (a completed call observed its completion, as submit_wait's label does)
     if (n > 1) prompt_len_seen = n, next_pos = 0;   // the prompt (fed in one go, from position 0)
     else fed++;
     if (pos0 != next_pos) pos_errors++;
@@ -195,8 +202,10 @@ static int engine_spec_step(MockEngine* e, uint32_t tk, int pos0, float temperat
     engine_calls++;
     if (engine_calls == fail_engine_at) {
         snprintf(e->error, sizeof(e->error), "mock GPU fault");
+        e->gpu_pending = fail_ambiguous;
         return -1;
     }
+    e->gpu_pending = 0;
     int k = 0;
     while (k < spec_keep && k < max_new - 1 && script_k < script_len) out[k++] = script[script_k++];
     *n_out = k;
@@ -280,6 +289,19 @@ static void header_oom(Sb* out,const char* text) {
 #define api_json_chunk chunk_oom
 #define sb_add text_oom
 #define sb_str header_oom
+// The real show_error (main.c) never returns: it pins the fatal screen, so anything a job would have done after
+// it never runs. The stub unwinds the same way (longjmp), and the halt tests then prove what did NOT happen:
+// no generation end, no release, no api_chat_end.
+static int halts;                // show_error calls (a halted job's chat_begin has no matching chat_end)
+static char halt_message[160];
+static jmp_buf halt_env;
+static volatile int job_halted;  // set by run_job: the job halted (the stub never lets api_job return normally)
+static void show_error(const char* what) {
+    halts++;
+    snprintf(halt_message, sizeof(halt_message), "%s", what ? what : "");
+    longjmp(halt_env, 1);
+}
+
 #include "api_run.inc"
 #undef api_message
 #undef malloc
@@ -319,6 +341,8 @@ static void run_job(const char* body, const uint32_t* sc, int sc_len) {
     job.body = (char*)body;
     job.body_len = strlen(body);
     job.fd = 7;
+    job_halted = 0;
+    if (setjmp(halt_env)) { job_halted = 1; return; }   // (the halt stub unwinds here, as a real halt leaves)
     api_job(&job);
 }
 
@@ -746,6 +770,118 @@ static void test_lora_normal_gate(void) {
     CHECK(strstr(wire,"200 OK") && applied_mode==SPEC_BENCH_CONFIGURED && eng.lora==NULL);
 }
 
+// ---- s058 (host review, build/hardware-s058/gpu-lifetime-review): the engine's gpu_pending marks a submission
+// whose outcome is unknown (a submit refused after arming, or a submit_wait timeout); the mock sets it exactly
+// so (fail_ambiguous). Nothing here classifies by the error's text: the flag alone decides. On it, the job must
+// keep the generation's ref and every allocation and halt before ANY cleanup; with the flag clear, the safe
+// pre-submit failures end the generation exactly as before.
+
+static char fixture_mem[256];
+static int fixture_frees;
+static void fixture_free(void* user, void* p, uint64_t bytes) {
+    (void)user;
+    (void)bytes;
+    if (p == fixture_mem) fixture_frees++;
+}
+
+// one live, active adapter with its memory resident, as production stages one (main.c wires the arena's free)
+static LoraEntry* fixture_adapter(void) {
+    memset(&lora_reg, 0, sizeof(lora_reg));
+    fixture_frees = 0;
+    lora_registry_init(&lora_reg, sizeof(fixture_mem), NULL, fixture_free, NULL);
+    LoraEntry* entry = &lora_reg.entry[0];
+    entry->state = LORA_ACTIVE;
+    strcpy(entry->manifest.name, "fixture");
+    entry->mem = fixture_mem;
+    entry->reserved = sizeof(fixture_mem);
+    lora_reg.used = entry->reserved;
+    lora_reg.n = 1;
+    lora_reg.active = entry;
+    return entry;
+}
+
+// An ambiguous prefill failure with a live adapter: the client still gets the 500, then the CPU halts with the
+// ref taken, the plan pointer, the memory and the screen's busy state exactly as the fault left them.
+static void test_gpu_lifetime_ambiguous_adapter(void) {
+    static const uint32_t sc[] = {'A' + 1};
+    LoraEntry* entry = fixture_adapter();
+    fail_engine_at = 1;
+    fail_ambiguous = 1;
+    int begun = chat_begun, ended = chat_ended, halted0 = halts, resets0 = resets;
+    run_job("{\"messages\":[{\"role\":\"user\",\"content\":\"x\"}]}", sc, 1);
+    fail_engine_at = -1;
+    fail_ambiguous = 0;
+    CHECK(job_halted && halts == halted0 + 1);         // the CPU stopped (the real show_error never returns)
+    CHECK(!strcmp(halt_message, "mock GPU fault"));    // (the halt carries the engine's error as it is)
+    CHECK(strncmp(wire, "HTTP/1.1 500", 12) == 0);     // (the client was told before the halt)
+    CHECK(resets == resets0 + 1);                      // (the job's own reset ran; nothing ran after the fault)
+    CHECK(eng.lora != NULL);                           // the plan pointer stays
+    CHECK(lora_reg.gen == entry && entry->refs == 1);  // the generation's ref is NOT released
+    CHECK(entry->state == LORA_ACTIVE);                // and the adapter was not retired
+    CHECK(fixture_frees == 0 && lora_reg.freed == 0);  // no memory went back to the arena
+    CHECK(chat_begun == begun + 1 && chat_ended == ended);   // api_chat_end never ran: the API stays busy
+
+    // What the main loop would find if it could run (it cannot: the CPU is stopped): the retained ref still
+    // pins the memory, so even the deactivate frontier cannot free what the GPU may be reading.
+    char reason[LORA_REASON];
+    CHECK(lora_deactivate(&lora_reg, reason, sizeof(reason)) == 0);
+    CHECK(fixture_frees == 0 && entry->mem != NULL && entry->state == LORA_RETIRING);
+    // (teardown of the simulated registry only: in production nothing runs after the halt)
+    lora_generation_end(&lora_reg);
+    CHECK(fixture_frees == 1 && lora_reg.freed == 1 && entry->state == LORA_ABSENT && entry->refs == 0);
+    lora_reg.active = NULL;
+}
+
+// A safe failure (refused before any submission) with a live adapter must end the generation exactly as before:
+// the ref goes back at the normal boundary, the adapter stays active and resident, and no halt happens.
+static void test_gpu_lifetime_safe_adapter(void) {
+    static const uint32_t sc[] = {'A' + 1};
+    LoraEntry* entry = fixture_adapter();
+    int begun = chat_begun, ended = chat_ended, halted0 = halts;
+    fail_engine_at = 1;   // (fail_ambiguous 0: the plain fault, as a refusal before any submission)
+    run_job("{\"messages\":[{\"role\":\"user\",\"content\":\"x\"}]}", sc, 1);
+    fail_engine_at = -1;
+    CHECK(!job_halted && halts == halted0);
+    CHECK(strncmp(wire, "HTTP/1.1 500", 12) == 0);
+    CHECK(eng.lora == NULL && lora_reg.gen == NULL && entry->refs == 0);   // (released, as before the guard)
+    CHECK(entry->state == LORA_ACTIVE && entry->mem == fixture_mem);       // (still active, nothing freed)
+    CHECK(fixture_frees == 0 && lora_reg.freed == 0);
+    CHECK(chat_begun == begun + 1 && chat_ended == ended + 1);   // (the screen got its turn back)
+    lora_reg.active = NULL;
+}
+
+// The base model (no adapter) is protected the same way: nothing to retain, but the halt still precedes every
+// cleanup and the screen stays busy.
+static void test_gpu_lifetime_ambiguous_base(void) {
+    static const uint32_t sc[] = {'A' + 1};
+    memset(&lora_reg, 0, sizeof(lora_reg));
+    int begun = chat_begun, ended = chat_ended, halted0 = halts;
+    fail_engine_at = 1;
+    fail_ambiguous = 1;
+    run_job("{\"messages\":[{\"role\":\"user\",\"content\":\"x\"}]}", sc, 1);
+    fail_engine_at = -1;
+    fail_ambiguous = 0;
+    CHECK(job_halted && halts == halted0 + 1);
+    CHECK(strncmp(wire, "HTTP/1.1 500", 12) == 0);
+    CHECK(eng.lora == NULL && lora_reg.gen == NULL);   // (there was never an adapter to retain)
+    CHECK(chat_begun == begun + 1 && chat_ended == ended);
+}
+
+// Success with a live adapter: the whole request is unchanged, and the ref is released at the normal boundary
+// only.
+static void test_gpu_lifetime_success_adapter(void) {
+    static const uint32_t sc[] = {'A' + 1, 'B' + 1, 'C' + 1};
+    LoraEntry* entry = fixture_adapter();
+    int begun = chat_begun, ended = chat_ended, halted0 = halts;
+    run_job("{\"messages\":[{\"role\":\"user\",\"content\":\"x\"}],\"max_tokens\":3}", sc, 3);
+    CHECK(!job_halted && halts == halted0);
+    CHECK(strstr(wire, "HTTP/1.1 200 OK") != NULL && strstr(wire, "\"content\":\"ABC\"") != NULL);
+    CHECK(eng.lora == NULL && lora_reg.gen == NULL && entry->refs == 0);
+    CHECK(entry->state == LORA_ACTIVE && entry->mem == fixture_mem && fixture_frees == 0);
+    CHECK(chat_begun == begun + 1 && chat_ended == ended + 1);
+    lora_reg.active = NULL;
+}
+
 static void test_bench(void) {
     const char* body = "{\"messages\":[{\"role\":\"user\",\"content\":\"hi\"}],\"max_tokens\":1}";
     const uint32_t sc[] = {'a'+1};
@@ -988,6 +1124,13 @@ int main(void) {
     }
     test_bench();
     test_lora_normal_gate();
+    test_gpu_lifetime_safe_adapter();
+    test_gpu_lifetime_ambiguous_adapter();
+    test_gpu_lifetime_ambiguous_base();
+    test_gpu_lifetime_success_adapter();
+    // (the ambiguous failures above leave their screen "busy" on purpose: a halted job never reaches
+    // api_chat_end, so every begun job either ended or halted)
+    CHECK(chat_begun - chat_ended == halts);
     printf("%d checks, %d failed\n", checks, fails);
     return fails != 0;
 }

@@ -405,6 +405,13 @@ static void api_job(ApiJob* job) {
     sb_free(&text);
     sb_free(&pend);
 done:
+    // An unresolved GPU submission (engine.c's gpu_pending: a submit refused after arming, or a submit_wait
+    // timeout) means the command buffer, the staging, the caches and the adapter's memory may still be owned by
+    // hardware. Nothing may be freed, recycled or reset, and no further engine work may run: keep the
+    // generation's ref and every allocation, leave the API busy (api_chat_end and api_done never run), and stop
+    // the CPU here -- the show_error halt the UI and the LoRA probe already use. Failures refused before any
+    // submission leave gpu_pending clear and take the normal path below; their release is safe as before.
+    if (eng.gpu_pending) show_error(eng.error);
     if (client_gone) telemetry_add(&api_tel, "api_client_disconnected", 1);
     // the speculative figures of this request: api_chat_end (just below) prints and RESETS the engine's head
     // counters once per reply, so this photograph is exactly the request's own -- it goes into the figures only

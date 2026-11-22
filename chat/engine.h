@@ -199,6 +199,12 @@ typedef struct {
     const GpuKernel *k_mm4r, *k_mm3r, *k_rmsr, *k_silur, *k_sigr, *k_convr, *k_deltar;
     double pf_seconds;            // GPU time of the last batched prompt (diagnostics)
     uint64_t submit_tsc;          // when the last submission went to the GPU (submit_go)
+    int gpu_pending;              // a submission whose outcome is unknown: set conservatively before the real
+                                  // submit (sceGnmSubmitCommandBuffers refused after arming, or submit_wait's
+                                  // 10 s timeout, both leave it set) and cleared only by submit_wait observing
+                                  // the end-of-pipe label. While it is set, engine_run refuses new work and
+                                  // engine_reset refuses to clear the caches, and no caller may free, recycle
+                                  // or reset GPU memory: the GPU may still be reading it (host review s058)
     // the fastest product kernel for each matrix shape, timed at start-up (engine.c mm_tune): [0] for batches of
     // more than 16 tokens, [1] for up to 16; r = tokens per group of that kernel
     struct { uint32_t fmt, rows, cols, r[2]; const GpuKernel* k[2]; } pf_mm[8];

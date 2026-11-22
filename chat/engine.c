@@ -570,7 +570,13 @@ int engine_init(Engine* e, const char* dir, ProgressFn progress, void* user) {
         for (int i = 0; i < ROW_CACHE; i++) e->row_tag[i] = -1;
     }
     mm_tune(e);   // the batched prompt's product kernels, fastest per shape
+    if (e->gpu_pending) return -1;   // (an unresolved submission in tuning: swar_tune would begin() a new command
+                                     //  buffer and rewrite staging the GPU may still be reading. A safe pre-arm
+                                     //  overflow leaves gpu_pending clear, so only the ambiguous case stops
+                                     //  here; like the other init failures nothing is freed and the caller
+                                     //  halts on the -1)
     swar_tune(e);
+    if (e->gpu_pending) return -1;   // (same, before engine_reset's memsets)
     engine_reset(e);
     return 0;
 }
@@ -612,6 +618,10 @@ uint64_t engine_kv_lend(Engine* e, uint64_t* size) {
 void engine_kv_return(Engine* e) { e->ctx_limit = e->max_seq; }
 
 void engine_reset(Engine* e) {
+    if (e->gpu_pending) {   // (an unresolved submission may still be running: clearing the states would rewrite
+        fail(e, "reset refused: a GPU submission is unresolved");   //  memory it may be reading)
+        return;
+    }
     for (uint32_t i = 0; i < e->n_layers; i++)
         if (!(e->full_mask >> i & 1)) {
             memset((void*)(uintptr_t)e->kc[i], 0, e->conv_n * 12);
@@ -1047,13 +1057,17 @@ static int submit_go(Engine* e) {
         return -1;
     }
     *e->label = 0;
+    // Conservative, before the real submit: from here the submission's outcome is unknown. Only submit_wait
+    // observing the label clears gpu_pending; a refusal here or a timeout there leaves it set (the GPU may have
+    // started), and nothing may then be freed, recycled or run on the engine (review s058).
+    e->gpu_pending = 1;
     __asm__ volatile("sfence" ::: "memory");   // the GPU must see the command buffer the CPU just wrote
     void* dcbs[1] = {e->dcb};
     uint32_t sizes[1] = {e->ndw * 4};
     int r = sceGnmSubmitCommandBuffers(1, dcbs, sizes, NULL, NULL);
     if (r) {
         fail(e, "sceGnmSubmitCommandBuffers -> 0x%08x", (unsigned)r);
-        return -1;
+        return -1;   // (ambiguous: the GPU may already be executing; gpu_pending stays set)
     }
     sceGnmSubmitDone();
     e->submit_tsc = sceKernelReadTsc();
@@ -1069,13 +1083,14 @@ static int submit_wait(Engine* e) {
         uint64_t dt = sceKernelReadTsc() - t0;
         if (dt > e->tsc_freq * 10) {
             fail(e, "GPU did not finish within 10 s");
-            return -1;
+            return -1;   // (gpu_pending stays set: not proving the GPU stopped is exactly what it marks)
         }
         if (dt > e->tsc_freq / 50) sceKernelUsleep(200);
         else __asm__ volatile("pause" ::: "memory");
     }
     __asm__ volatile("mfence" ::: "memory");
     __asm__ volatile("lfence" ::: "memory");
+    e->gpu_pending = 0;   // observed completion: everything submitted before this is done, nothing is in flight
     e->last_gpu_seconds = (double)(e->stamps[1] - e->stamps[0]) / 100.0e6;   // GPU timestamps tick at 100 MHz
     return 0;
 }
@@ -1190,6 +1205,10 @@ uint64_t engine_state_size(const Engine* e) {
 }
 
 int engine_state_copy(Engine* e, uint64_t buf, int save) {
+    if (e->gpu_pending) {   // (a submission is unresolved: the GPU may still be reading the command buffer begin()
+        fail(e, "GPU submission unresolved; refusing to copy state");   //  would rewrite -- no new work until it is observed)
+        return -1;
+    }
     if (!e->qwen35 || !e->k_copy) return -1;
     begin(e);
     uint64_t p = buf;
@@ -1211,6 +1230,10 @@ int engine_state_copy(Engine* e, uint64_t buf, int save) {
 }
 
 int engine_run(Engine* e, const uint32_t* tokens, int n, int pos0, float temperature, uint32_t seed, uint32_t* next) {
+    if (e->gpu_pending) {   // (a submission is unresolved: the GPU may still be reading the buffers this would
+        fail(e, "GPU submission unresolved; refusing to run");   //  rewrite -- no new work until it is observed)
+        return -1;
+    }
     if (pos0 + n > (int)e->max_seq || pos0 + n > (int)e->ctx_limit) {
         fail(e, "context full (%d tokens)", pos0 + n);
         return -1;
@@ -1247,6 +1270,9 @@ int engine_run(Engine* e, const uint32_t* tokens, int n, int pos0, float tempera
             uint64_t next_stage = e->staging + (uint64_t)(c ^ 1) * PF_ROWS * rowb;
             for (int i = 0; e->cpu_embed && i < k1; i++)
                 if (fetch_row(e, tokens[i1 + i], (float*)(uintptr_t)(next_stage + (uint64_t)i * rowb))) {
+                    // (the batch in flight decides how the caller may treat this failure: submit_wait clears
+                    // gpu_pending when its label arrives -- a failed disk read is then safe to clean up after --
+                    // and leaves it set on the 10 s timeout, which the caller must treat as ambiguous)
                     submit_wait(e);
                     return -1;
                 }
@@ -1403,7 +1429,11 @@ static void swar_tune_shape(Engine* e, const Tensor* shape, uint64_t w) {
 static void swar_tune(Engine* e) {
     if (!e->swar) return;
     for (uint32_t i = 0; i < e->n_tensors; i++)
-        if (e->t[i].fmt == 6 || e->t[i].fmt == 8) swar_tune_shape(e, &e->t[i], W(e, i));
+        if (e->t[i].fmt == 6 || e->t[i].fmt == 8) {
+            swar_tune_shape(e, &e->t[i], W(e, i));
+            if (e->gpu_pending) return;   // (unresolved: the next shape would rewrite the command buffer and staging
+                                          //  the GPU may still be reading; a safe pre-arm overflow keeps tuning)
+        }
 }
 
 
