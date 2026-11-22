@@ -1,0 +1,48 @@
+{
+  "schema": 1,
+  "date": "2026-11-22",
+  "outcome": "quality_gate_open_fixture_task_mismatch",
+  "author": "GLM Starter plan, corrected after Codex review",
+  "verifier": "Codex checked pinned local adapter card, corrected paired bound and three-phase cost arithmetic; no quality experiment performed",
+  "evidence": {
+    "corrected_plan": {
+      "path": "build/hardware-s060/QUALITY-GATE-PLAN.md",
+      "sha256": "00c52232031d03cc1a0fa601290fe3a3849cdddaa84dbe47066b4495f02eba7d"
+    },
+    "pinned_adapter_card": {
+      "path": "build/peft-validation-s055/adapter/README.md",
+      "sha256": "dbb5582c3d4ee29678654d460905f59cfffb61b4f606333a16b3100a38cb7cc7"
+    },
+    "generation_receipt": "docs/validation/lora-production-1.49-hardware.json"
+  },
+  "findings": [
+    "Local pinned card declares image-text-to-text, uses an image input and describes language-side changes conditioned on vision features. Garlic generation tested here uses its text API.",
+    "chart-qa-real is a real compatible mechanism fixture; changed text and successful restoration do not establish task utility.",
+    "No text regression screen can substitute for chart-QA task quality. Adding vision is not authorized by this finding; useful text-adapter evaluation needs an appropriate candidate and held-out data."
+  ],
+  "corrected_calculations": {
+    "paired_variable_range": [
+      -1,
+      1
+    ],
+    "assumptions": "Independent evaluation items and a frozen evaluation design; dependence within each base/adapter pair allowed. Not asserted for existing data.",
+    "two_sided_bound": "2*exp(-n*r*r/2)",
+    "radius_formula": "sqrt(2*log(2*M/alpha)/n)",
+    "M": 1,
+    "alpha": 0.05,
+    "illustrative_radius_n1000": 0.08589388166934751,
+    "illustrative_three_phase_requests_n1000": 3000,
+    "negative_control_requests": 1,
+    "illustrative_output_token_cap_excluding_negative": 192000,
+    "illustrative_input_token_cap_excluding_negative": 1536000,
+    "classification": "Calculado; illustrative proposal, not backlog requirement, approved campaign, power guarantee or measurement"
+  },
+  "limits": [
+    "Local file scan does not prove global dataset absence or training disjointness.",
+    "The existing categorical sampling protocol assumes independent arms; its tighter bound must not be copied onto correlated paired differences.",
+    "Shared per-item seeds are required for this proposed three-phase restoration control; this is a different experiment from independent-arm sampling.",
+    "Quality, performance and multimodal task utility remain unmeasured."
+  ],
+  "learning": "Derive a bound from the experiment random variable and dependence assumptions before reusing a formula. Budget all three restoration phases and compare input/output token costs on matching bases.",
+  "next_step": "Finish and verify bounded reuse driver; keep quality open and obtain a compatible text-task candidate plus provenance-pinned held-out labels before planning a quality campaign."
+}
