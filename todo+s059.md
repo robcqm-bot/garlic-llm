@@ -96,3 +96,5 @@ corrida exclusiva posterior; revision Codex completada: seis fases cotejadas, ha
 
 ## Sprint siguiente activo: reutilizacion100ciclos (host primero)
 GLM Starter perfil garlic-reuse100-host, exec49117, log build/hardware-s060/zcode-reuse.log. Despacho vivo al iniciar; no reiniciar por timeout de observacion. Posee SOLO driver Python, test correspondiente y docs/LORA-REUSE-DRIVER.md. Entregable: --cycles1..100 con default2, 100total/300respuestas, invariantes arena/refs/base y fallo temprano+cleanup. Codex revisa+testhost antes de consola. Criterio memoria limitado a arena expuesta; no fingir memoria global del proceso. NO jobs adicionales ni cambio deplan por silencio.
+
+Despacho paralelo disjunto de plan calidad: GLM Starter perfil garlic-quality-gate-plan exec86398, unico entregable build/hardware-s060/QUALITY-GATE-PLAN.md (ignorado), SOLOlectura y sinred. Derivar datos/criterioheldout y compatibilidad tarea chartQA vs rutaTexto, sin equiparar preguntas juguete con utilidad. Handles49117 y86398 confirmados vivos por write_stdin en esta continuacion; no reiniciar. Ledger s060 guarda ambos.
