@@ -38,6 +38,8 @@ TESTS = [
     ("telemetry_test.c", ["chat/telemetry.c", "chat/api_proto.c"], "c99"),
     ("firewall_test.c", ["chat/firewall.c", "chat/api_proto.c"], "c99"),
     ("lora_test.c", ["chat/lora.c", "chat/sha256.c", "chat/api_proto.c"], "c99"),
+    ("kvcache_test.c", ["chat/kvcache.c", "chat/sha256.c"], "c99"),
+    ("engine_gpu_pending_test.c", ["chat/lora.c", "chat/sha256.c", "chat/api_proto.c", "chat/telemetry.c", "chat/spec_trace.c"], "c99"),
 ]
 
 PYTHON_TESTS = ["pc/spec_sampling_oracle.py", "pc/sampling_protocol.py", "tests/sampling_campaign_test.py", "tests/patch_worker_test.py",
@@ -67,6 +69,7 @@ def run_one(compiler, test, sources, std, san):
     base = [compiler] if not is_zig(compiler) else [compiler, "cc"]
     includes=["-I",str(ROOT/"tests/mock_orbis")] if test=="input_usb_test.c" else []
     if test=="api_server_test.c": includes += ["-I",str(ROOT/"tests")]
+    if test=="engine_gpu_pending_test.c": includes += ["-I",str(ROOT/"tests/mock_engine_orbis")]
     libraries = (["-lws2_32"] if os.name == "nt" else ["-lpthread"]) if test == "api_server_test.c" else []
     if os.name != "nt": libraries.append("-lm")
     for flags in (["-fsanitize=address,undefined"], []) if san else ([],):

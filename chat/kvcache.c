@@ -1,0 +1,477 @@
+// Canonical compatibility-record codec (see kvcache.h, PR-07a1.1; byte format: P1-03 Anexo A). Deliberately
+// boring: fixed field order, every field u32LE-length-prefixed, every length bounds-checked before use, and
+// the identity digest is only produced after the whole record validated as canonical. No allocation, no FS,
+// no runtime/GPU knowledge: the caller owns all bytes; spans borrow them.
+#include "kvcache.h"
+
+#include <stdarg.h>
+#include <stdio.h>
+#include <string.h>
+
+const char* kv_compat_status_str(int status) {
+    switch (status) {
+        case KV_COMPAT_OK: return "ok";
+        case KV_COMPAT_ERR_ARG: return "bad argument";
+        case KV_COMPAT_ERR_VERSION: return "unknown format_version";
+        case KV_COMPAT_ERR_BOUNDS: return "over contract cap";
+        case KV_COMPAT_ERR_CAPACITY: return "output capacity too small";
+        case KV_COMPAT_ERR_TRUNCATED: return "truncated";
+        case KV_COMPAT_ERR_TRAILING: return "trailing bytes";
+        case KV_COMPAT_ERR_FIELD_LEN: return "non-canonical field length";
+        case KV_COMPAT_ERR_LAYER: return "layer index out of order";
+        case KV_COMPAT_ERR_MASK: return "full_mask bits at or above n_layers";
+        case KV_COMPAT_ERR_UTF8: return "id not strict UTF-8";
+        case KV_COMPAT_ERR_ID: return "required id empty";
+        case KV_COMPAT_ERR_DESC: return "required descriptor empty";
+        case KV_COMPAT_ERR_THETA: return "rope_theta not a normal positive f64";
+        case KV_COMPAT_ERR_ADAPTER: return "adapter digests/ids incoherent";
+    }
+    return "unknown status";
+}
+
+static void errf(KvCompatView* v, const char* fmt, ...) {
+    va_list ap;
+    va_start(ap, fmt);
+    vsnprintf(v->err, sizeof(v->err), fmt, ap);
+    va_end(ap);
+}
+
+// ---- canonical little-endian writers (explicit shifts: no host-endianness dependence) ----
+
+static uint8_t* put_len(uint8_t* p, uint32_t n) {
+    p[0] = (uint8_t)n;
+    p[1] = (uint8_t)(n >> 8);
+    p[2] = (uint8_t)(n >> 16);
+    p[3] = (uint8_t)(n >> 24);
+    return p + 4;
+}
+
+static uint8_t* put_bytes(uint8_t* p, const void* b, uint32_t n) {
+    p = put_len(p, n);
+    if (n) memcpy(p, b, n);
+    return p + n;
+}
+
+static uint8_t* put_u8(uint8_t* p, uint8_t v) {
+    p = put_len(p, 1);
+    p[0] = v;
+    return p + 1;
+}
+
+static uint8_t* put_u16(uint8_t* p, uint16_t v) {
+    p = put_len(p, 2);
+    p[0] = (uint8_t)v;
+    p[1] = (uint8_t)(v >> 8);
+    return p + 2;
+}
+
+static uint8_t* put_u32(uint8_t* p, uint32_t v) {
+    p = put_len(p, 4);
+    p[0] = (uint8_t)v;
+    p[1] = (uint8_t)(v >> 8);
+    p[2] = (uint8_t)(v >> 16);
+    p[3] = (uint8_t)(v >> 24);
+    return p + 4;
+}
+
+static uint8_t* put_u64(uint8_t* p, uint64_t v) {
+    p = put_len(p, 8);
+    for (int i = 0; i < 8; i++) p[i] = (uint8_t)(v >> (8 * i));
+    return p + 8;
+}
+
+// ---- shared value rules (Anexo A.3) ----
+
+// the host assumption lives here (kvcache.h): double <-> its IEEE-754 bit pattern through a union; the u64
+// value that comes out is endianness-independent, and the wire bytes are written with explicit shifts.
+static uint64_t theta_bits(double d) {
+    union {
+        double d;
+        uint64_t u;
+    } c;
+    c.d = d;
+    return c.u;
+}
+
+static double theta_double(uint64_t b) {
+    union {
+        double d;
+        uint64_t u;
+    } c;
+    c.u = b;
+    return c.d;
+}
+
+// canonical rope_theta: sign 0, exponent 1..0x7FE — a normal strictly positive f64. +0.0/-0.0, negatives,
+// subnormals (FTZ/DAZ-sensitive on some hosts), NaN and Inf are refused so identity never depends on the host.
+static int theta_canonical(uint64_t bits) {
+    uint64_t e = (bits >> 52) & 0x7FF;
+    return !(bits >> 63) && e >= 1 && e <= 0x7FE;
+}
+
+// strict UTF-8 for raw ids (RFC 3629: no overlongs, no UTF-16 surrogates, <= U+10FFFF) plus no NUL byte —
+// ids are explicit-length byte strings, but an embedded NUL would invite strlen misuse downstream.
+static int utf8_id_ok(const uint8_t* p, uint32_t n) {
+    if (n == 0 || n > KV_COMPAT_MAX_ID) return 0;
+    uint32_t i = 0;
+    while (i < n) {
+        uint8_t c = p[i];
+        if (c == 0) return 0;
+        if (c < 0x80) {
+            i++;
+            continue;
+        }
+        uint32_t cont, cp, min, max;
+        if (c >= 0xC2 && c <= 0xDF) {
+            cont = 1, min = 0x80, max = 0x7FF;
+        } else if (c >= 0xE0 && c <= 0xEF) {
+            cont = 2, min = 0x800, max = 0xFFFF;
+        } else if (c >= 0xF0 && c <= 0xF4) {
+            cont = 3, min = 0x10000, max = 0x10FFFF;
+        } else {
+            return 0;   // 0x80..0xC1 and 0xF5..0xFF can never start a sequence
+        }
+        if (i + cont >= n) return 0;   // continuations must stay inside the id
+        cp = cont == 1 ? c & 0x1F : cont == 2 ? c & 0x0F : c & 0x07;
+        for (uint32_t k = 1; k <= cont; k++) {
+            uint8_t cc = p[i + k];
+            if ((cc & 0xC0) != 0x80) return 0;
+            cp = cp << 6 | (cc & 0x3F);
+        }
+        if (cp < min || cp > max || (cp >= 0xD800 && cp <= 0xDFFF)) return 0;
+        i += cont + 1;
+    }
+    return 1;
+}
+
+static int is_zero32(const uint8_t* p) {
+    uint8_t acc = 0;
+    for (int i = 0; i < SHA256_DIGEST; i++) acc |= p[i];
+    return acc == 0;
+}
+
+// ---- build: validate everything, size it exactly, only then write (no partial accepted output) ----
+
+// one raw id: pointer iff length > 0, strict UTF-8, capped. required = non-empty (adapter ids may be empty
+// when the record is base — their cross-field coherence is checked separately).
+static int check_id(const KvCompatBytes* id, int required, uint64_t* sz) {
+    if (id->n > 0 && !id->p) return KV_COMPAT_ERR_ARG;
+    if (id->n == 0) {
+        if (required) return KV_COMPAT_ERR_ID;
+    } else {
+        if (id->n > KV_COMPAT_MAX_ID) return KV_COMPAT_ERR_BOUNDS;
+        if (!utf8_id_ok(id->p, id->n)) return KV_COMPAT_ERR_UTF8;
+    }
+    *sz += 4 + id->n;
+    return KV_COMPAT_OK;
+}
+
+// one opaque descriptor (per-layer payload or runtime config): pointer iff length > 0, capped, never empty —
+// a family without a declared descriptor is not a complete identity (Anexo A.3).
+static int check_desc(const KvCompatBytes* d, uint64_t* sz) {
+    if (d->n > 0 && !d->p) return KV_COMPAT_ERR_ARG;
+    if (d->n == 0) return KV_COMPAT_ERR_DESC;
+    if (d->n > KV_COMPAT_MAX_DESCRIPTOR) return KV_COMPAT_ERR_BOUNDS;
+    *sz += 4 + d->n;
+    return KV_COMPAT_OK;
+}
+
+static int validate_and_size(const KvCompatRecordIn* in, uint64_t* size) {
+    if (!in) return KV_COMPAT_ERR_ARG;
+    if (!in->weights_sha || !in->tokenizer_sha || !in->template_sha || !in->rope_scaling_sha ||
+        !in->layer_kind || !in->layer_desc || !in->adapter_bin_sha || !in->adapter_plan_sha)
+        return KV_COMPAT_ERR_ARG;
+    if (in->format_version != KV_COMPAT_VERSION) return KV_COMPAT_ERR_VERSION;   // no other version is emitted
+
+    uint64_t sz = 0;
+    int rc;
+    sz += 6;                                            // format_version: prefix + u16
+    if ((rc = check_id(&in->model_id, 1, &sz))) return rc;
+    sz += 4 + SHA256_DIGEST;                            // weights_sha256
+    if ((rc = check_id(&in->tokenizer_id, 1, &sz))) return rc;
+    sz += 4 + SHA256_DIGEST;                            // tokenizer_sha256
+    sz += 4 + SHA256_DIGEST;                            // template_sha256
+    if (!theta_canonical(theta_bits(in->rope_theta))) return KV_COMPAT_ERR_THETA;
+    sz += 12;                                           // rope_theta: prefix + f64
+    sz += 5;                                            // rope_kind: prefix + u8
+    sz += 4 + SHA256_DIGEST;                            // rope_scaling_sha256
+    if (in->n_layers < 1 || in->n_layers > KV_COMPAT_MAX_LAYERS) return KV_COMPAT_ERR_BOUNDS;
+    sz += 8;                                            // n_layers: prefix + u32
+    if (in->n_layers < 64 && (in->full_mask >> in->n_layers) != 0) return KV_COMPAT_ERR_MASK;
+    sz += 12;                                           // full_mask: prefix + u64
+    for (uint32_t i = 0; i < in->n_layers; i++) {
+        if ((rc = check_desc(&in->layer_desc[i], &sz))) return rc;
+        sz += 8 + 5;                                    // index field + kind field
+    }
+    if ((rc = check_desc(&in->runtime_desc, &sz))) return rc;
+    sz += 2 * (4 + SHA256_DIGEST);                      // adapter bin + plan digests: prefix + 32 bytes each
+    if ((rc = check_id(&in->adapter_art_id, 0, &sz))) return rc;
+    if ((rc = check_id(&in->adapter_plan_id, 0, &sz))) return rc;
+
+    // adapter coherence: base ⟺ bin 0^32 ⟺ plan 0^32 ⟺ ids empty (no relabelling, Anexo A.3)
+    int base = is_zero32(in->adapter_bin_sha);
+    if (base != is_zero32(in->adapter_plan_sha)) return KV_COMPAT_ERR_ADAPTER;
+    if (base ? (in->adapter_art_id.n != 0 || in->adapter_plan_id.n != 0)
+             : (in->adapter_art_id.n == 0 || in->adapter_plan_id.n == 0))
+        return KV_COMPAT_ERR_ADAPTER;
+
+    // every component is capped above, so this cannot trigger; kept as the explicit checked-arithmetic guard
+    if (sz > KV_COMPAT_MAX_RECORD) return KV_COMPAT_ERR_BOUNDS;
+    *size = sz;
+    return KV_COMPAT_OK;
+}
+
+static uint8_t* write_record(const KvCompatRecordIn* in, uint8_t* p) {
+    p = put_u16(p, in->format_version);
+    p = put_bytes(p, in->model_id.p, in->model_id.n);
+    p = put_bytes(p, in->weights_sha, SHA256_DIGEST);
+    p = put_bytes(p, in->tokenizer_id.p, in->tokenizer_id.n);
+    p = put_bytes(p, in->tokenizer_sha, SHA256_DIGEST);
+    p = put_bytes(p, in->template_sha, SHA256_DIGEST);
+    p = put_u64(p, theta_bits(in->rope_theta));
+    p = put_u8(p, in->rope_kind);
+    p = put_bytes(p, in->rope_scaling_sha, SHA256_DIGEST);
+    p = put_u32(p, in->n_layers);
+    p = put_u64(p, in->full_mask);
+    for (uint32_t i = 0; i < in->n_layers; i++) {
+        p = put_u32(p, i);
+        p = put_u8(p, in->layer_kind[i]);
+        p = put_bytes(p, in->layer_desc[i].p, in->layer_desc[i].n);
+    }
+    p = put_bytes(p, in->runtime_desc.p, in->runtime_desc.n);
+    p = put_bytes(p, in->adapter_bin_sha, SHA256_DIGEST);
+    p = put_bytes(p, in->adapter_plan_sha, SHA256_DIGEST);
+    p = put_bytes(p, in->adapter_art_id.p, in->adapter_art_id.n);
+    p = put_bytes(p, in->adapter_plan_id.p, in->adapter_plan_id.n);
+    return p;
+}
+
+int kv_compat_record_build(const KvCompatRecordIn* in, uint8_t* out, uint32_t cap, uint32_t* out_len,
+                           uint8_t identity[SHA256_DIGEST]) {
+    if (!in || !out || !out_len) return KV_COMPAT_ERR_ARG;
+    *out_len = 0;
+    uint64_t sz;
+    int rc = validate_and_size(in, &sz);
+    if (rc) return rc;
+    if (sz > (uint64_t)cap) return KV_COMPAT_ERR_CAPACITY;   // nothing written, *out_len stays 0
+    write_record(in, out);
+    if (identity && (rc = kv_compat_identity(out, (size_t)sz, identity))) return rc;
+    *out_len = (uint32_t)sz;
+    return KV_COMPAT_OK;
+}
+
+int kv_compat_identity(const uint8_t* record, size_t len, uint8_t out[SHA256_DIGEST]) {
+    if (!record || !out || len == 0) return KV_COMPAT_ERR_ARG;
+    if (len > (size_t)KV_COMPAT_MAX_RECORD) return KV_COMPAT_ERR_BOUNDS;
+    Sha256 s;
+    sha256_init(&s);
+    sha256_update(&s, KV_COMPAT_DOMAIN, KV_COMPAT_DOMAIN_LEN);
+    uint64_t l = (uint64_t)len;
+    uint8_t l8[8];
+    for (int i = 0; i < 8; i++) l8[i] = (uint8_t)(l >> (8 * i));
+    sha256_update(&s, l8, 8);
+    sha256_update(&s, record, len);
+    sha256_final(&s, out);
+    return KV_COMPAT_OK;
+}
+
+// ---- parse: canonical validation first, digest only after everything holds ----
+
+typedef struct {
+    const uint8_t* p;    // cursor
+    const uint8_t* end;  // one past the last record byte
+    KvCompatView* v;
+} Reader;
+
+#define RD_NONEMPTY 1u
+#define RD_UTF8 2u
+
+// one length-prefixed field. exact != 0 demands that width (fixed-size scalars are canonical only at their
+// exact width); max != 0 caps the width. Every bound is checked against the remaining bytes before advancing,
+// so no prefix value can push the cursor out of the caller's buffer.
+static int rd_field(Reader* r, const char* what, uint32_t exact, uint32_t max, unsigned flags,
+                    const uint8_t** pp, uint32_t* np) {
+    if ((size_t)(r->end - r->p) < 4) {
+        errf(r->v, "%s: record ends in the length prefix", what);
+        return KV_COMPAT_ERR_TRUNCATED;
+    }
+    uint32_t n = (uint32_t)r->p[0] | (uint32_t)r->p[1] << 8 | (uint32_t)r->p[2] << 16 | (uint32_t)r->p[3] << 24;
+    r->p += 4;
+    if (exact && n != exact) {
+        errf(r->v, "%s: length prefix is %u, canonical form requires %u", what, (unsigned)n, (unsigned)exact);
+        return KV_COMPAT_ERR_FIELD_LEN;
+    }
+    if (max && n > max) {
+        errf(r->v, "%s: length %u over the contract cap %u", what, (unsigned)n, (unsigned)max);
+        return KV_COMPAT_ERR_BOUNDS;
+    }
+    if ((size_t)(r->end - r->p) < n) {
+        errf(r->v, "%s: field cut short (%u declared, %u left)", what, (unsigned)n,
+             (unsigned)(r->end - r->p));
+        return KV_COMPAT_ERR_TRUNCATED;
+    }
+    if ((flags & RD_NONEMPTY) && n == 0) {
+        errf(r->v, "%s: empty", what);
+        return (flags & RD_UTF8) ? KV_COMPAT_ERR_ID : KV_COMPAT_ERR_DESC;
+    }
+    if ((flags & RD_UTF8) && n > 0 && !utf8_id_ok(r->p, n)) {
+        errf(r->v, "%s: not strict UTF-8 (or contains NUL)", what);
+        return KV_COMPAT_ERR_UTF8;
+    }
+    *pp = r->p;
+    *np = n;
+    r->p += n;
+    return KV_COMPAT_OK;
+}
+
+static int rd_u8(Reader* r, const char* what, uint8_t* out) {
+    const uint8_t* p;
+    uint32_t n;
+    int rc = rd_field(r, what, 1, 0, 0, &p, &n);
+    if (rc) return rc;
+    *out = p[0];
+    return KV_COMPAT_OK;
+}
+
+static int rd_u16(Reader* r, const char* what, uint16_t* out) {
+    const uint8_t* p;
+    uint32_t n;
+    int rc = rd_field(r, what, 2, 0, 0, &p, &n);
+    if (rc) return rc;
+    *out = (uint16_t)(p[0] | p[1] << 8);
+    return KV_COMPAT_OK;
+}
+
+static int rd_u32(Reader* r, const char* what, uint32_t* out) {
+    const uint8_t* p;
+    uint32_t n;
+    int rc = rd_field(r, what, 4, 0, 0, &p, &n);
+    if (rc) return rc;
+    *out = (uint32_t)p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24;
+    return KV_COMPAT_OK;
+}
+
+static int rd_u64(Reader* r, const char* what, uint64_t* out) {
+    const uint8_t* p;
+    uint32_t n;
+    int rc = rd_field(r, what, 8, 0, 0, &p, &n);
+    if (rc) return rc;
+    uint64_t acc = 0;
+    for (int i = 7; i >= 0; i--) acc = acc << 8 | p[i];
+    *out = acc;
+    return KV_COMPAT_OK;
+}
+
+static int rd_sha(Reader* r, const char* what, const uint8_t** out) {
+    const uint8_t* p;
+    uint32_t n;
+    int rc = rd_field(r, what, SHA256_DIGEST, 0, 0, &p, &n);
+    if (rc) return rc;
+    *out = p;
+    return KV_COMPAT_OK;
+}
+
+static int rd_id(Reader* r, const char* what, KvCompatBytes* out, int required) {
+    const uint8_t* p;
+    uint32_t n;
+    unsigned flags = RD_UTF8 | (required ? RD_NONEMPTY : 0);
+    int rc = rd_field(r, what, 0, KV_COMPAT_MAX_ID, flags, &p, &n);
+    if (rc) return rc;
+    out->p = p;
+    out->n = n;
+    return KV_COMPAT_OK;
+}
+
+static int rd_desc(Reader* r, const char* what, KvCompatBytes* out) {
+    const uint8_t* p;
+    uint32_t n;
+    int rc = rd_field(r, what, 0, KV_COMPAT_MAX_DESCRIPTOR, RD_NONEMPTY, &p, &n);
+    if (rc) return rc;
+    out->p = p;
+    out->n = n;
+    return KV_COMPAT_OK;
+}
+
+int kv_compat_record_parse(const uint8_t* record, size_t len, KvCompatView* v) {
+    if (!v) return KV_COMPAT_ERR_ARG;
+    memset(v, 0, sizeof(*v));   // predictable view: nothing is filled unless the parse reaches it
+    if (!record || len == 0) {
+        errf(v, "record is NULL or empty");
+        return KV_COMPAT_ERR_ARG;
+    }
+    if (len > (size_t)KV_COMPAT_MAX_RECORD) {
+        errf(v, "record over the KV_COMPAT_MAX_RECORD cap");
+        return KV_COMPAT_ERR_BOUNDS;   // rejected before the first byte is read
+    }
+
+    Reader r = {record, record + len, v};
+    int rc;
+    if ((rc = rd_u16(&r, "format_version", &v->format_version))) return rc;
+    if (v->format_version != KV_COMPAT_VERSION) {
+        errf(v, "format_version %u unknown (only %u is specified)", (unsigned)v->format_version,
+             (unsigned)KV_COMPAT_VERSION);
+        return KV_COMPAT_ERR_VERSION;
+    }
+    if ((rc = rd_id(&r, "model_id", &v->model_id, 1))) return rc;
+    if ((rc = rd_sha(&r, "weights_sha256", &v->weights_sha))) return rc;
+    if ((rc = rd_id(&r, "tokenizer_id", &v->tokenizer_id, 1))) return rc;
+    if ((rc = rd_sha(&r, "tokenizer_sha256", &v->tokenizer_sha))) return rc;
+    if ((rc = rd_sha(&r, "template_sha256", &v->template_sha))) return rc;
+    if ((rc = rd_u64(&r, "rope_theta", &v->rope_theta_bits))) return rc;
+    if (!theta_canonical(v->rope_theta_bits)) {
+        errf(v, "rope_theta bits %llx: not a normal positive f64", (unsigned long long)v->rope_theta_bits);
+        return KV_COMPAT_ERR_THETA;
+    }
+    v->rope_theta = theta_double(v->rope_theta_bits);
+    if ((rc = rd_u8(&r, "rope_kind", &v->rope_kind))) return rc;
+    if ((rc = rd_sha(&r, "rope_scaling_sha256", &v->rope_scaling_sha))) return rc;
+    if ((rc = rd_u32(&r, "n_layers", &v->n_layers))) return rc;
+    if (v->n_layers < 1 || v->n_layers > KV_COMPAT_MAX_LAYERS) {
+        errf(v, "n_layers %u outside 1..%u", (unsigned)v->n_layers, (unsigned)KV_COMPAT_MAX_LAYERS);
+        return KV_COMPAT_ERR_BOUNDS;
+    }
+    if ((rc = rd_u64(&r, "full_mask", &v->full_mask))) return rc;
+    if (v->n_layers < 64 && (v->full_mask >> v->n_layers) != 0) {
+        errf(v, "full_mask has bits at or above n_layers %u", (unsigned)v->n_layers);
+        return KV_COMPAT_ERR_MASK;
+    }
+    for (uint32_t i = 0; i < v->n_layers; i++) {
+        char what[64];
+        uint32_t idx;
+        snprintf(what, sizeof(what), "layer %u index", (unsigned)i);
+        if ((rc = rd_u32(&r, what, &idx))) return rc;
+        if (idx != i) {   // strict equality to the position: duplicate, out-of-order and missing all fail here
+            errf(v, "%s: %u (must equal the position)", what, (unsigned)idx);
+            return KV_COMPAT_ERR_LAYER;
+        }
+        snprintf(what, sizeof(what), "layer %u kind", (unsigned)i);
+        if ((rc = rd_u8(&r, what, &v->layer_kind[i]))) return rc;
+        snprintf(what, sizeof(what), "layer %u descriptor", (unsigned)i);
+        if ((rc = rd_desc(&r, what, &v->layer_desc[i]))) return rc;
+    }
+    if ((rc = rd_desc(&r, "runtime descriptor", &v->runtime_desc))) return rc;
+    if ((rc = rd_sha(&r, "adapter_bin_sha256", &v->adapter_bin_sha))) return rc;
+    if ((rc = rd_sha(&r, "adapter_plan_sha256", &v->adapter_plan_sha))) return rc;
+    if ((rc = rd_id(&r, "adapter_artifact_id", &v->adapter_art_id, 0))) return rc;
+    if ((rc = rd_id(&r, "adapter_plan_id", &v->adapter_plan_id, 0))) return rc;
+    if (r.p != r.end) {
+        errf(v, "%u trailing bytes after the last field", (unsigned)(r.end - r.p));
+        return KV_COMPAT_ERR_TRAILING;
+    }
+
+    // adapter coherence: base ⟺ bin 0^32 ⟺ plan 0^32 ⟺ ids empty (no relabelling, Anexo A.3)
+    int base = is_zero32(v->adapter_bin_sha);
+    if (base != is_zero32(v->adapter_plan_sha)) {
+        errf(v, "one adapter digest is 0^32 and the other is not");
+        return KV_COMPAT_ERR_ADAPTER;
+    }
+    if (base ? (v->adapter_art_id.n != 0 || v->adapter_plan_id.n != 0)
+             : (v->adapter_art_id.n == 0 || v->adapter_plan_id.n == 0)) {
+        errf(v, "%s", base ? "base record with non-empty adapter ids"
+                           : "adapter record missing an artifact id");
+        return KV_COMPAT_ERR_ADAPTER;
+    }
+
+    // framing and canonical form are fully proven — only now is the identity digest accepted (Anexo A.2)
+    return kv_compat_identity(record, len, v->identity);
+}
