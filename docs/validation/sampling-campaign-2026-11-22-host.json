@@ -1,0 +1,46 @@
+{
+  "schema_version": 1,
+  "outcome": "offline_manifest_and_records_validation_verified",
+  "plan_sha256": "9a54b9bee9f8f9bb43a51d429f8345396d7c117b76e3f53d063fd1dca4f2a95e",
+  "samples_per_arm": 12430,
+  "total_requests": 186450,
+  "tests": {
+    "command": "python tests/sampling_campaign_test.py --selftest",
+    "count": 47,
+    "failed": 0,
+    "skipped": 0,
+    "exit_code": 0,
+    "independent_reviewer": "Codex",
+    "log": "build\\hardware-s058\\codex-sampling-final-review.log",
+    "log_sha256": "7e68b7a8be6c50aee539c3075c72e8be9bfb2e2d8730f5d03cbe484e0fd8a296"
+  },
+  "source_hash_scope": "raw Windows worktree bytes reviewed before local commit",
+  "source_sha256": {
+    "pc/sampling_campaign.py": "1bd98ac628a77815977095ad1cd82e00dc7666b89ca3371d5d4372a4c2a7559a",
+    "tests/sampling_campaign_test.py": "5a84a87ad38a2be9d2ccde0dc43cd9a53bbbc4f98595da520d7092d551d45219",
+    "tests/run.py": "9f30142a55a795da5b94b2bec8a6cf55f24a1faf4d3b7a16a3705aadb90aeafc",
+    "docs/bench/sampling-protocol.md": "a8abb362df97bbd0e6fd45cc02a456cbac42607661740ccf9bfe6131ae430eed",
+    "pc/sampling_protocol.py": "1a6c97714d2fb27273bca0506f9a386b12394e9d0bbe98e4285896848831eee5",
+    "pc/bench.py": "9f68e8d0c4d43dfab3ff90f055777da39950480f063b78e4aa78860d5671fe54",
+    "pc/validate_lora_generation.py": "7c8f4810b41c4cebf73cb4914b9d18c33244d7c6b7d9dbffb4bfb2a243e36473"
+  },
+  "coverage": [
+    "strict manifest and duplicate/nonfinite/deep JSON refusal",
+    "complete 186450-record streams and exact full-byte digest",
+    "integrity complete despite failed categorical bound",
+    "record ordering and unique IDs; repeated seeds allowed",
+    "early EOF, excess, invalid UTF8, oversized or unterminated lines",
+    "atomic single report and input/module alias preservation",
+    "CLI mode exclusion includes empty-string arguments"
+  ],
+  "provenance_verified": false,
+  "gpu_gate_closed": false,
+  "collection_performed": false,
+  "limits": [
+    "synthetic offline data only",
+    "declared identities and hashes do not authenticate origin",
+    "does not verify jointly independent responses or real seed provenance",
+    "no GPU equivalence, performance or quality gate closed",
+    "no collector; campaign costs and PS4 prerequisites remain pending"
+  ]
+}

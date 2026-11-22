@@ -95,3 +95,9 @@ F09e NO promover: hace falta corregir llamadores y entradas/tuning de ASR/T3/S3G
 Reporte build/hardware-s058/gpu-residual-review/REVIEW.md. Testigo API streaming/spec
 recompilado/ejecutado por Codex:1055checks0failed (codex-repro.log); prueba caller/registry,
 no motor GPU ni voz. F6 flex_test sin callers se registra informativo, no gate cerrado.
+
+Sampling offline entregado/revisado:47tests PASS independiente69.485s, sin skips;
+CLI de manifiesto y validacion streaming, report unico atomico, guarda aliases y argumentos
+vacios. Receipt docs/validation/sampling-campaign-2026-11-22-host.json. n12430/brazo,
+186450total y plan/hash preregistrados intactos. No recolector ni campaña real; procedencia,
+IID, GPU/performance/calidad NO acreditados. No hace falta nueva skill para este helper.

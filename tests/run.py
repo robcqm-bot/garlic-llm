@@ -40,7 +40,7 @@ TESTS = [
     ("lora_test.c", ["chat/lora.c", "chat/sha256.c", "chat/api_proto.c"], "c99"),
 ]
 
-PYTHON_TESTS = ["pc/spec_sampling_oracle.py", "pc/sampling_protocol.py", "tests/patch_worker_test.py",
+PYTHON_TESTS = ["pc/spec_sampling_oracle.py", "pc/sampling_protocol.py", "tests/sampling_campaign_test.py", "tests/patch_worker_test.py",
                 "pc/coding_battery.py", "pc/bench.py", "tests/api_soak_test.py", "tests/package_api_audit_test.py", "pc/import_lora.py", "tests/host_tools_test.py", "tests/bench_observer_test.py", "tests/validate_lora_generation_test.py"]
 
 

@@ -1,7 +1,8 @@
 # PR-06: protocolo de pantalla categórica, v1
 
 Este es un plan estadístico offline, no una campaña autorizada ni un cierre del
-Gate GPU. Antes de recolectar falta un manifiesto de campaña y un recolector que
+Gate GPU. Existe el helper offline de manifiesto y validación
+(pc/sampling_campaign.py); antes de recolectar sigue faltando un recolector que
 registre procedencia. No usar el benchmark actual sin adaptarlo: su seed por
 defecto es 1. Las 30 corridas del benchmark de rendimiento no alcanzan para este
 criterio de equivalencia categórica.
@@ -46,7 +47,36 @@ debe justificarse y congelarse antes de obtener sus datos.
 python pc/sampling_protocol.py --selftest
 python pc/sampling_protocol.py --plan-out build/sampling-plan.json
 python pc/sampling_protocol.py --plan build/sampling-plan.json --counts counts.json --out screen.json
+python pc/sampling_campaign.py --selftest
+python pc/sampling_campaign.py --identity identity.json --manifest-out manifest.json [--campaign-id HEX32]
+python pc/sampling_campaign.py --manifest manifest.json --records records.jsonl --report-out report.json [--records-sha256 HEX64]
 ```
+
+El modo de validación es estrictamente excluyente con la preparación y con
+`--selftest`: mezclar banderas es un error controlado de argparse, sin traceback.
+El manifiesto se lee en modo estricto (claves duplicadas, NaN/Infinity y anidación
+excesiva se rechazan) y los registros se validan en streaming contra el plan
+congelado. Se escribe UN único informe atómico (`write_json_atomic`) en
+`--report-out`, sin sidecar de conteos y sin recolector. Integridad completa =>
+exit 0, aunque `categorical_bound_met` sea false: la pantalla es informativa y
+nunca cambia el código de salida. Datos inválidos o incompletos => informe de
+error atómico y exit 2. Si el informe no puede guardarse, la salida es nonzero y
+nunca anuncia que se guardó. `--report-out` no puede ser alias (ortografía
+resuelta, hardlink o symlink) del manifiesto, de los registros ni del propio
+módulo; en preparación, `--manifest-out` tampoco puede serlo del módulo. Los
+rechazos no sobrescriben nada.
+
+## Estado de implementación (M3) y foto del preregistro
+
+La implementación actual es solo manifiesto + validación offline: preparación del
+manifiesto y validación streaming de registros. No hay recolector ni red. Los
+campos congelados del plan JSON (por ejemplo el literal histórico
+`collection_status="planning only; campaign provenance manifest and collector not
+implemented"`) son una foto del preregistro, no un estado actual: se dejan
+intactos porque cualquier edición cambia `plan_sha256`, y el plan, su hash y n no
+se tocan. Este helper no acredita procedencia, equivalencia GPU ni independencia
+conjunta (IID): `provenance_verified` y `gpu_gate_closed` permanecen false en
+todos los informes y en toda salida del CLI, pase lo que pase la validación.
 
 El evaluador exige el plan exacto soportado y su SHA256 canónico, los cinco
 escenarios, los tres modos, todas las categorías y exactamente n observaciones
