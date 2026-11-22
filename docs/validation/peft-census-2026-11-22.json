@@ -1,0 +1,312 @@
+{
+  "schema": 1,
+  "date_utc": "2026-11-22",
+  "subject": "documentary census of public HF PEFT adapters declaring base Qwen/Qwen3.5-9B; metadata only, no weights, no conversion, no GPU/quality",
+  "claims_guard": "sample-scoped; no HF-wide absence claim, no future-compatibility claim; compatibility documentary only (C conversion, fingerprint/GPU/generation/quality gates separate and not run)",
+  "base": {
+    "id": "Qwen/Qwen3.5-9B",
+    "public_revision": "c202236235762e1c871ad0ccb60c8ee5ba337b9a",
+    "fingerprint": {
+      "arch": "PMQ5",
+      "layers": 32,
+      "full_attention_layers": 8,
+      "delta_layers": 24,
+      "gated_q": true,
+      "index_sha256": "a941bdaf4d031af36f8010aa5e56ab9f9991785401c64519f2f53f5d2d880295",
+      "bound_to_index": true,
+      "source_vocab": 248320,
+      "runtime_vocab": 248070,
+      "trimmed_output": true
+    }
+  },
+  "policy_caps": {
+    "endpoints": "public huggingface.co GET/HEAD only, no auth, no uploads",
+    "response_cap_bytes": 262144,
+    "timeout_s": 15,
+    "max_repos_consulted": 30,
+    "max_configs": 10,
+    "stop_on": [
+      "429",
+      "403",
+      "401"
+    ],
+    "weights_or_binaries_downloaded": false,
+    "remote_code_executed": false
+  },
+  "contract_caps": {
+    "lora_max_bin_import_bytes": 67108864,
+    "production_arena_bytes": 16777216,
+    "lora_max_rank_fused": 64,
+    "fused_in_proj_rule": "in_proj_qkvz+in_proj_ba as one whole fused set; individual in_proj_a/b/qkv/z and other member names refused"
+  },
+  "coverage": {
+    "list_results": 30,
+    "repos_consulted": 12,
+    "configs_fetched": 10,
+    "configs_cap_reached": true,
+    "readmes_fetched": 10,
+    "trees_fetched": 4,
+    "http_errors": "none observed in either session",
+    "scope": "huggingface.co only"
+  },
+  "verification": {
+    "configs_http_200": 10,
+    "dict_equal_to_saved_copies": true,
+    "config_sha256_raw": "SHA256 of raw adapter_config.json bytes at pinned revision, re-hashed locally; matches CODEX-PRIMARY-VERIFY.json (3) and CODEX-EXTENSION-VERIFY.json (7); do not confuse with hashes of normalized saved copies",
+    "sizing_formula_reproduced_matches": [
+      "rlaope 189792888",
+      "cometadata 88605168",
+      "bespokelabs 94896760"
+    ]
+  },
+  "byte_estimate_note": "Calc = importer formula 16+sum(40+count*(4+2*fused_rank*(d_in+rows))) over mapped matrices with MATRIX_DIMS/layer kinds from the pinned fingerprint. whole_mapped_set = all members mappable; lower_bound_mapped_part = refused members excluded, lower bound only, never a converted total; null = nothing computable (no mappable members / base mismatch or invalid geometry / regex expansion unknown) â€” null, not zero. No conversion ran; nothing Measured.",
+  "source_size_note": "declared adapter_model.safetensors LFS sizes were collected only for the three primaries via the tree endpoint; null elsewhere = not collected; declared source size does not predict converted layout",
+  "evidence_sha256": {
+    "ADAPTER-CENSUS.json": "867901367c610f92890fe9c135b85e58651e7d471b8c941e6d43d86294ca4672",
+    "ADAPTER-CENSUS.md": "c59aa0276f09e7d7c91ce8b99c0f7653418e1853afb70deddd148672b79c5f4f",
+    "census-meta.json": "f881063fa116b3ecd274ead83d18a122bcbe13a1047f21ad8ea34ba296822e6b",
+    "census-list.json": "27d8b8612a3ecd14da01c9d3bc8ed56baf3c4a2ab1dfa990bfab0117c25c4c76",
+    "CODEX-PRIMARY-VERIFY.json": "26ddaa2e93e2f1692aaa836b0e705a6eea841da347dd46241fabd1650b2ec255",
+    "CODEX-EXTENSION-VERIFY.json": "e62a8e12e10886dc36f86a60d85eff17a9917ce6a9828c57ae59552acaae7ab4",
+    "CODEX-FINGERPRINT-CHECK.json": "861cfcaa4ed6c225a75d88aa4fcf7b1b73a0ea39689b9a4eb9b7b1d1c108a5d4",
+    "CODEX-MEMORY-CHECK.json": "bfd65f4c1f73139ab7a03fd608aa635302bdc705a2b3ce3e588e5d78c5359ba6"
+  },
+  "reference_only": {
+    "repo": "manifesta/scientific-chart-qa-lora-qwen3.5-9b",
+    "live_revision": "053d68f4080a2473d169dba86e58bfc4f5a79370",
+    "matches_local_pin": true,
+    "license": "apache-2.0",
+    "declared_adapter_model_safetensors_bytes": 15738176,
+    "role": "locally validated reference fitting 16 MiB; no new eligible candidate identified in this bounded census"
+  },
+  "repos": [
+    {
+      "repo": "rlaope/Qwen3.5-9B-opencode-grpo-lora",
+      "revision": "c386d81f61f9d3e84da3720d2907465e89b55780",
+      "config_url_pin": "https://huggingface.co/rlaope/Qwen3.5-9B-opencode-grpo-lora/resolve/c386d81f61f9d3e84da3720d2907465e89b55780/adapter_config.json",
+      "config_http": 200,
+      "config_sha256_raw": "66266f8944d78027c89f13857fb7a5a9880cdfeb22cfa1854920128b93b2ad60",
+      "status": "rejected-for-import-as-is",
+      "base": "Qwen/Qwen3.5-9B",
+      "rank": 32,
+      "lora_alpha": 64,
+      "targets_summary": "12 bare names: q/k/v/o_proj, out_proj, gate/up/down_proj + refused in_proj_a/b/qkv/z",
+      "license_declared": "apache-2.0",
+      "source_adapter_declared_bytes": 346302176,
+      "reasons": [
+        "target_modules include in_proj_a/b/qkv/z, names outside the importer-supported set (needs whole in_proj_qkvz+in_proj_ba fused set)",
+        "fused q/k/v rank 32x3=96 exceeds LORA_MAX_RANK 64",
+        "mapped-part Calc 189792888 B exceeds 64 MiB import cap and 16 MiB arena"
+      ],
+      "byte_estimate": {
+        "kind": "lower_bound_mapped_part",
+        "value": 189792888
+      }
+    },
+    {
+      "repo": "cometadata/funding-parsing-lora-Qwen3.5_9B-ep2-r16-a32-distill-GLM_4.5_Air",
+      "revision": "214ba29282747df5312b286b853492ee15c90664",
+      "config_url_pin": "https://huggingface.co/cometadata/funding-parsing-lora-Qwen3.5_9B-ep2-r16-a32-distill-GLM_4.5_Air/resolve/214ba29282747df5312b286b853492ee15c90664/adapter_config.json",
+      "config_http": 200,
+      "config_sha256_raw": "b637a6bd6721b5c22e8317eabb4d1ff96c701400381dc2f64697b27181efa88c",
+      "status": "rejected-for-import-as-is",
+      "base": "Qwen/Qwen3.5-9B",
+      "rank": 16,
+      "lora_alpha": 32,
+      "targets_summary": "7 bare names: q/k/v/o_proj, gate/up/down_proj; all mappable, none refused",
+      "license_declared": null,
+      "source_adapter_declared_bytes": 116429720,
+      "reasons": [
+        "all member names mappable, no members refused",
+        "whole mapped set Calc 88605168 B (wqkv 11010120 + wo 2097224 + wgu 58720424 + wdown 16777384 + header 16) exceeds 64 MiB LORA_MAX_BIN and 16 MiB arena",
+        "rejected as-is, not compatible-pending"
+      ],
+      "byte_estimate": {
+        "kind": "whole_mapped_set",
+        "value": 88605168
+      }
+    },
+    {
+      "repo": "bespokelabs/Bespoke-Nimble-9B",
+      "revision": "bd792f44ec8e265be861bfcdf4e05967ffe0e858",
+      "config_url_pin": "https://huggingface.co/bespokelabs/Bespoke-Nimble-9B/resolve/bd792f44ec8e265be861bfcdf4e05967ffe0e858/adapter_config.json",
+      "config_http": 200,
+      "config_sha256_raw": "5792ef631d28de863803804c320c25b219405d5f09b1980f147096cbaa48e17e",
+      "status": "rejected-for-import-as-is",
+      "base": "Qwen/Qwen3.5-9B",
+      "rank": 16,
+      "lora_alpha": 32,
+      "targets_summary": "12 bare names: q/k/v/o_proj, out_proj, gate/up/down_proj + refused in_proj_a/b/qkv/z",
+      "license_declared": "apache-2.0",
+      "source_adapter_declared_bytes": 173188512,
+      "reasons": [
+        "target_modules include the four refused in_proj member names",
+        "mapped-part Calc 94896760 B exceeds 64 MiB import cap and 16 MiB arena, even before the naming refusal"
+      ],
+      "byte_estimate": {
+        "kind": "lower_bound_mapped_part",
+        "value": 94896760
+      }
+    },
+    {
+      "repo": "sthanika-ai/Sieve-9B",
+      "revision": "2db47467b00747e6a94db090b794e168a54b2bb8",
+      "config_url_pin": "https://huggingface.co/sthanika-ai/Sieve-9B/resolve/2db47467b00747e6a94db090b794e168a54b2bb8/adapter_config.json",
+      "config_http": 200,
+      "config_sha256_raw": "260d5a5261989a804e328355981c5e7af2cc40279fe78f43905b4bcd8b286933",
+      "status": "rejected-for-import-as-is",
+      "base": "Qwen/Qwen3.5-9B",
+      "rank": 32,
+      "lora_alpha": 64,
+      "targets_summary": "12 bare names: q/k/v/o_proj, out_proj, gate/up/down_proj + refused in_proj_a/b/qkv/z",
+      "license_declared": "apache-2.0",
+      "source_adapter_declared_bytes": null,
+      "reasons": [
+        "targets include refused in_proj_a/b/qkv/z",
+        "fused wqkv rank 96 > 64",
+        "mapped-part Calc 189792888 B exceeds both caps"
+      ],
+      "byte_estimate": {
+        "kind": "lower_bound_mapped_part",
+        "value": 189792888
+      }
+    },
+    {
+      "repo": "lion-ai/MedDecider-9B",
+      "revision": "8c5bb5c22a711ba25f7190ff184852035d92cf85",
+      "config_url_pin": "https://huggingface.co/lion-ai/MedDecider-9B/resolve/8c5bb5c22a711ba25f7190ff184852035d92cf85/adapter_config.json",
+      "config_http": 200,
+      "config_sha256_raw": "92000eb198ea7abd0734847dc2d4cdecde35f1bb5d48d6356135835d681133fa",
+      "status": "rejected-for-import-as-is",
+      "base": "Qwen/Qwen3.5-9B",
+      "rank": 64,
+      "lora_alpha": 64,
+      "targets_summary": "12 bare names: q/k/v/o_proj, out_proj, gate/up/down_proj + refused in_proj_a/b/qkv/z",
+      "license_declared": "cc-by-nc-4.0",
+      "source_adapter_declared_bytes": null,
+      "reasons": [
+        "r=64 makes fused wqkv 192 and wgu 128, both > 64",
+        "targets include the four refused in_proj member names",
+        "mapped-part Calc 379585144 B exceeds both caps"
+      ],
+      "byte_estimate": {
+        "kind": "lower_bound_mapped_part",
+        "value": 379585144
+      }
+    },
+    {
+      "repo": "SmuFypTeam5/GradingQlora",
+      "revision": "a8d4260bcb86997ceca0af577d75298c7c50c41a",
+      "config_url_pin": "https://huggingface.co/SmuFypTeam5/GradingQlora/resolve/a8d4260bcb86997ceca0af577d75298c7c50c41a/adapter_config.json",
+      "config_http": 200,
+      "config_sha256_raw": "2191a87eb95798defca222e83a34e74f6e149f25f1287f323eb362cf44c4db22",
+      "status": "rejected-for-import-as-is",
+      "base": "Qwen/Qwen3.5-9B",
+      "rank": 48,
+      "lora_alpha": 96,
+      "targets_summary": "9 bare names: q/k/v/o_proj, out_proj, gate/up/down_proj + refused in_proj_qkv",
+      "license_declared": null,
+      "source_adapter_declared_bytes": null,
+      "reasons": [
+        "targets include refused in_proj_qkv",
+        "fused wqkv 144 and wgu 96 both > 64",
+        "mapped-part Calc 284689016 B exceeds both caps"
+      ],
+      "byte_estimate": {
+        "kind": "lower_bound_mapped_part",
+        "value": 284689016
+      }
+    },
+    {
+      "repo": "nvidia/Flora-TempSeg",
+      "revision": "b6fa34c285da54b9c3e6550d93796a705e6faaf2",
+      "config_url_pin": "https://huggingface.co/nvidia/Flora-TempSeg/resolve/b6fa34c285da54b9c3e6550d93796a705e6faaf2/adapter_config.json",
+      "config_http": 200,
+      "config_sha256_raw": "ac4d8abd2a14045b22151354a7493049d651ec10c0b019fbe4927805e45c4b81",
+      "status": "rejected-for-import-as-is",
+      "base": "Qwen/Qwen3.5-9B",
+      "rank": 32,
+      "lora_alpha": 64,
+      "targets_summary": "fully-qualified HF module paths only (no bare member names), including individual in_proj_a/b/qkv/z; every entry refused",
+      "license_declared": "other",
+      "source_adapter_declared_bytes": null,
+      "reasons": [
+        "all target_modules entries are fully-qualified module paths; map_targets matches bare member names only, so every entry is refused and nothing is mappable",
+        "paths also include the individual in_proj_a/b/qkv/z members, refused as a set in any form",
+        "planned bytes not computable: no mappable matrices remain; the bare-name reduction alone would still exceed both caps but is not a valid plan for this config"
+      ],
+      "byte_estimate": {
+        "kind": null,
+        "value": null
+      }
+    },
+    {
+      "repo": "moondream/clef-lora",
+      "revision": "fa67d07bf614582b7b798b41fab2c7852d63b34f",
+      "config_url_pin": "https://huggingface.co/moondream/clef-lora/resolve/fa67d07bf614582b7b798b41fab2c7852d63b34f/adapter_config.json",
+      "config_http": 200,
+      "config_sha256_raw": "ea4283e7f74e2e4278c5a329394f0688fc5b31ba37df5443feef3085a83265fb",
+      "status": "rejected-for-import-as-is",
+      "base": "Qwen/Qwen3.8-27B",
+      "rank": 256,
+      "lora_alpha": 256,
+      "targets_summary": "fully-qualified paths spanning layers 40-63 of a 64-layer layout; rank_pattern non-empty (36 entries); task_type null",
+      "license_declared": "apache-2.0",
+      "source_adapter_declared_bytes": null,
+      "reasons": [
+        "base_model_name_or_path Qwen/Qwen3.8-27B is not the pinned base Qwen/Qwen3.5-9B: decisive mismatch, importer refuses before anything else",
+        "config targets layers 40-63 of a 64-layer model, inconsistent with the 32-layer pinned fingerprint",
+        "r=256 with non-empty rank_pattern: single-rank geometry planning invalid and fused ranks far above 64; no bytes computed"
+      ],
+      "byte_estimate": {
+        "kind": null,
+        "value": null
+      }
+    },
+    {
+      "repo": "jattokatarratto/EpiQwen3.5-9B",
+      "revision": "2328085b18331c71511bb08bf15978d23aa149ef",
+      "config_url_pin": "https://huggingface.co/jattokatarratto/EpiQwen3.5-9B/resolve/2328085b18331c71511bb08bf15978d23aa149ef/adapter_config.json",
+      "config_http": 200,
+      "config_sha256_raw": "9296ba4e997dba2e6027493d9eddf4c3bef569edffbc597e4628c67c67addeae",
+      "status": "rejected-for-import-as-is",
+      "base": "Qwen/Qwen3.5-9B",
+      "rank": 32,
+      "lora_alpha": 64,
+      "targets_summary": "10 bare names: q/k/v/o_proj, out_proj, gate/up/down_proj + refused in_proj_qkv/z",
+      "license_declared": "cc0-1.0",
+      "source_adapter_declared_bytes": null,
+      "reasons": [
+        "targets include refused in_proj_qkv and in_proj_z",
+        "fused wqkv rank 96 > 64",
+        "mapped-part Calc 189792888 B exceeds both caps"
+      ],
+      "byte_estimate": {
+        "kind": "lower_bound_mapped_part",
+        "value": 189792888
+      }
+    },
+    {
+      "repo": "kevinzhou21/Qwen3.5-9B-Distill-Deepseek-V4.1-Flash-Lora-20261003",
+      "revision": "c7046a2505ea874b87b6d4218f2579b2f3a1162c",
+      "config_url_pin": "https://huggingface.co/kevinzhou21/Qwen3.5-9B-Distill-Deepseek-V4.1-Flash-Lora-20261003/resolve/c7046a2505ea874b87b6d4218f2579b2f3a1162c/adapter_config.json",
+      "config_http": 200,
+      "config_sha256_raw": "aa08841a94de001038799089db5ec85643f63d75af9e049054c3680c86f0478e",
+      "status": "rejected-for-import-as-is",
+      "base": "Qwen/Qwen3.5-9B",
+      "rank": 16,
+      "lora_alpha": 16,
+      "targets_summary": "single regex string (alternatives covering q/k/v/o/gate/up/down patterns), not a name list; expansion unknown",
+      "license_declared": null,
+      "source_adapter_declared_bytes": null,
+      "reasons": [
+        "target_modules is a single regex string, not a list of module names; importer requires a nonempty list and refuses this config as-is",
+        "planned bytes not computable: the expanded member set only exists after PEFT regex expansion at load time, which was never run; no estimate claimed"
+      ],
+      "byte_estimate": {
+        "kind": null,
+        "value": null
+      }
+    }
+  ]
+}
