@@ -75,6 +75,10 @@ memory**. No claim about process-wide memory is made or implied.
 
 ## Cleanup and honesty
 
+- **Idle sync**: between the mutant/generation requests and on entering cleanup, the driver waits for
+  `/health` `api_job_state == 'idle'` (bounded wait `IDLE_WAIT_SECONDS`, polled every
+  `IDLE_POLL_SECONDS`; health GETs only, never blind POST retries) because the 1.49 observations show
+  `fsync`/`api_done` can lag an HTTP-200 reply, so an immediate follow-up request could hit a busy job.
 - Stop at the first failure; the finally-block cleanup is the current safe one: deactivate an
   adapter this run activated (also recovering a lost activation reply), remove only pair files this
   run provably wrote, restore the mode file only if it still holds a value this run wrote, sweep

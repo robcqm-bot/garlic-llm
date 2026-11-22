@@ -42,6 +42,8 @@ TEMP_TAG = '.s058-'
 PAIR_STAGED_BYTES = 13107456    # s057 Medido: the pinned pair (13107360 bytes) rounds to this staging reservation
 MAX_HTTP = 2 << 20
 MAX_FETCH = 16 << 20
+IDLE_WAIT_SECONDS = 5.0   # bounded wait for /health api_job_state == 'idle' after each POST
+IDLE_POLL_SECONDS = 0.05
 PROMPTS = ['What is 2 + 3? Reply with only the number.',
            'In one short sentence, what color is a clear daytime sky?']
 
@@ -56,6 +58,22 @@ def counters(stats):
 
 def delta(before, after):
     return {k: after.get(k, 0) - before.get(k, 0) for k in set(before) | set(after)}
+
+
+def wait_until_idle(client, label, timeout_s=None, poll_s=None, sleep=None, clock=None):
+    """Bounded wait for the server's 'idle' frontier: health GETs only, never blind POST retries."""
+    timeout_s = IDLE_WAIT_SECONDS if timeout_s is None else timeout_s
+    poll_s = IDLE_POLL_SECONDS if poll_s is None else poll_s
+    sleep = time.sleep if sleep is None else sleep
+    clock = time.monotonic if clock is None else clock
+    deadline = clock() + timeout_s; waited = 0
+    while True:
+        state = client.get('health').get('api_job_state')
+        if state == 'idle': return waited
+        if clock() >= deadline: raise RuntimeError('model busy (' + str(state) + ') after ' + label)
+        waited += 1
+        rem = deadline - clock()
+        if rem > 0: sleep(min(poll_s, rem))
 
 
 def load_key(text):
@@ -109,8 +127,8 @@ def run(client, prompts, out, max_tokens=64, metadata=None, total_cycles=None):
     report = dict(metadata or {})   # (provenance rides in every save; the control fields below stay run's)
     report.update(complete=False, route='API only; NORMAL K0 (LoRA forces NORMAL, speculation stays off)',
                   cycles=[], restoration='pending', cleanup_pending=[],
-                  planned_cycles=planned, completed_cycles=0)
-    original = None; snapshot = False
+                  planned_cycles=planned, completed_cycles=0, idle_wait_polls=0)
+    original = None; snapshot = False; idle_wait_polls = 0
     memory = dict(baseline=None, stable_high_water=None, checkpoints_verified=0,
                   final_used=None, final_active=None, final_high_water=None)   # (bounded arena evidence, stage 2)
 
@@ -172,9 +190,11 @@ def run(client, prompts, out, max_tokens=64, metadata=None, total_cycles=None):
         return hw
 
     def phase(label, prompt, active):
+        nonlocal idle_wait_polls
         before = counters(client.get('v1/stats')); start = time.perf_counter()
         result = client.post('v1/chat/completions', dict(messages=[dict(role='user', content=prompt)],
                              temperature=0, seed=17, max_tokens=max_tokens, stream=False))
+        idle_wait_polls += wait_until_idle(client, label)
         elapsed = time.perf_counter() - start
         after = counters(client.get('v1/stats')); d = delta(before, after)
         require(len(result.get('choices', [])) == 1, 'unexpected completion count')
@@ -209,12 +229,14 @@ def run(client, prompts, out, max_tokens=64, metadata=None, total_cycles=None):
             cycle['phases'].append(phase('base_before', prompt, False)); save()
             client.install_pair()
             require(client.post('v1/lora/activate', dict(name=NAME)).get('ok') is True, 'activation failed')
+            idle_wait_polls += wait_until_idle(client, 'activation')
             checkpoint(client.get('v1/lora'), True, 'after activation')
             if len(report['cycles']) == 1:
                 # explicit negative: fixed speculative decoding plus an active adapter must stay refused
                 client.write(MODE, b'fixed\n')
                 bench0 = counters(client.get('v1/stats'))
                 denied = client.post('v1/chat/completions', dict(messages=[dict(role='user', content=prompt)], temperature=0, max_tokens=1), expected=503)
+                idle_wait_polls += wait_until_idle(client, 'refused speculative request')
                 nd = delta(bench0, counters(client.get('v1/stats')))
                 require(denied.get('error', {}).get('code') == 'lora_spec_unvalidated', 'speculative conflict not rejected')
                 require(nd.get('api_prefill_attempts', 0) == 0 and nd.get('bench_mode_fixed', 0) == 0, 'refusal did not stay before generation')
@@ -224,6 +246,7 @@ def run(client, prompts, out, max_tokens=64, metadata=None, total_cycles=None):
                 client.write(MODE, b'normal\n')
             cycle['phases'].append(phase('adapter', prompt, True)); save()
             require(client.post('v1/lora/deactivate', {}).get('ok') is True, 'deactivation failed')
+            idle_wait_polls += wait_until_idle(client, 'deactivation')
             cycle['phases'].append(phase('base_after', prompt, False)); save()
             a, b = cycle['phases'][0]['response'], cycle['phases'][2]['response']
             require(a['choices'] == b['choices'] and a['usage'] == b['usage'], 'base response/tokens changed after adapter retirement')
@@ -242,7 +265,7 @@ def run(client, prompts, out, max_tokens=64, metadata=None, total_cycles=None):
         else:
             busy = False
             try:
-                require(client.get('health').get('api_job_state') == 'idle', 'model busy: cleanup deferred until idle')
+                idle_wait_polls += wait_until_idle(client, 'cleanup precheck')
             except Exception as error:
                 pending.append('cleanup deferred: ' + type(error).__name__ + ': ' + str(error)[:160]); busy = True
             if not busy:
@@ -285,6 +308,7 @@ def run(client, prompts, out, max_tokens=64, metadata=None, total_cycles=None):
                              else ('not observed (no confirmed post-activation checkpoint)' if memory['baseline'] is not None
                                    else 'not observed (run stopped before the arena preflight)'))))
             report['restoration'] = 'verified' if not pending else 'pending: ' + '; '.join(pending)
+        report['idle_wait_polls'] = idle_wait_polls
         report['complete'] = report.get('generation_pass', False) and report['restoration'] == 'verified'
         try: save()
         except Exception as save_error:   # never report success for a report that did not land

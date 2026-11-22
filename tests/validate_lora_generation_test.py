@@ -74,6 +74,7 @@ class ScriptedConsole(v.Console):
         self.fail = fail if isinstance(fail, dict) else {}
         self.registry = dict(active=None, used=0, budget=16 << 20, policy_budget=16 << 20, arena_high_water=v.PAIR_STAGED_BYTES, entries=[])
         self.metrics = {}; self.job_state = 'idle'; self.gen_index = 0
+        self.health_running_polls = 0                        # (transient 'running' answers left before health reports idle)
         self.activate_calls = 0; self.deactivate_calls = 0   # (stage-2 fixture instrumentation)
         self.lora_gets = 0                                   # (counts v1/lora reads so a test can target the final one)
         self.on_chat = None
@@ -113,6 +114,8 @@ class ScriptedConsole(v.Console):
         if active and mode != 'normal': mode = 'normal'   # (configured decoding passes and is forced to NORMAL)
         index = self.gen_index
         if index == self.fail.get('chat_500_at'):
+            if self.fail.get('busy_on_500'): self.job_state = 'generating'   # (the job is busy exactly as the fault lands)
+            self.health_running_polls += self.fail.get('transient_running_on_500', 0)
             raise RuntimeError('HTTP 500: mock GPU fault')
         self._metric('bench_mode_' + mode); self._metric('api_prefill_attempts'); self._metric('api_finish_stop')
         dec, pre = self.fail.get('lora_dispatch', (3, 7)) if active else self.fail.get('base_dispatch', (0, 0))
@@ -125,10 +128,16 @@ class ScriptedConsole(v.Console):
         content = base + ' (adapter)' if (index % 3 == 1 and self.fail.get('adapter_differs', True)) else base
         if index % 3 == 2 and self.fail.get('base_changes'): content = 'changed after retirement!'
         finish = 'length' if index == self.fail.get('finish_length_at') else 'stop'
+        if self.fail.get('transient_running_after_chat'): self.health_running_polls += self.fail['transient_running_after_chat']
         return dict(choices=[dict(message=dict(role='assistant', content=content), finish_reason=finish)],
                     usage=dict(prompt_tokens=20, completion_tokens=2 if active else 3, total_tokens=23), id='chatcmpl-1', created=1)
     def http(self, path, body=None, expected=200):
-        if path == 'health': return dict(status='ok', api_job_state=self.job_state)
+        if path == 'health':
+            if self.job_state != 'idle': return dict(status='ok', api_job_state=self.job_state)
+            if self.health_running_polls > 0:
+                self.health_running_polls -= 1
+                return dict(status='ok', api_job_state='running')   # (a 200 whose fsync/api_done is still draining)
+            return dict(status='ok', api_job_state='idle')
         if path == 'v1/lora':
             self.lora_gets += 1
             if self.fail.get('drift_budget_on_lora_get') == self.lora_gets:
@@ -151,7 +160,9 @@ class ScriptedConsole(v.Console):
             self._activate(); return dict(ok=True, active=self.registry['active'])
         if path == 'v1/lora/deactivate':
             if self.fail.get('deactivate'): self.fail['deactivate'] -= 1; raise RuntimeError('connection dropped')
-            self._deactivate(); return dict(ok=True, active=None)
+            self._deactivate()
+            if self.fail.get('transient_running_after_deactivate'): self.health_running_polls += self.fail['transient_running_after_deactivate']
+            return dict(ok=True, active=None)
         if path == 'v1/chat/completions': return self._chat(body, expected)
         raise AssertionError('unexpected path ' + path)
 
@@ -603,13 +614,41 @@ class DriverTests(NoNetwork, unittest.TestCase):
 
     def test_busy_console_defers_all_cleanup(self):
         # a job that is still running when a base request fails: cleanup defers and preserves everything this run wrote
-        report = self.run_driver(fail=dict(busy_after=1, chat_500_at=2))
+        # (busy_on_500, not busy_after: wait_until_idle now re-checks health right after each successful chat)
+        with mock.patch.object(v, 'IDLE_WAIT_SECONDS', 0.01), mock.patch.object(v, 'IDLE_POLL_SECONDS', 0.001):
+            report = self.run_driver(fail=dict(busy_on_500=True, chat_500_at=2))
         self.assertFalse(report['complete'])
         self.assertNotIn('generation_pass', report)
         self.assertIn('mock GPU fault', report['error'])
         self.assertIn('cleanup deferred', report['restoration'])
         self.assertEqual(self.store[v.MODE], MODE_CONTENTS['normal'])   # (left exactly as the run wrote it)
         for path, _ in self.client.files: self.assertIn(path, self.store)
+
+    def test_transient_running_after_chat_and_deactivate_waits_for_idle(self):
+        # 1.49 fsync/api_done can lag an HTTP-200: each chat/deactivate answers 'running' twice before health says idle
+        with mock.patch.object(v, 'IDLE_POLL_SECONDS', 0.001):
+            report = self.run_driver(fail=dict(transient_running_after_chat=2, transient_running_after_deactivate=2), cycles=1)
+        self.assertTrue(report['complete'])
+        self.assertEqual(report['completed_cycles'], 1)
+        self.assertGreater(report['idle_wait_polls'], 0)
+        self.assert_restored(report)
+        self.assertNotIn('503', str(report.get('error', '')))   # (the only 503 is the scripted speculative refusal)
+
+    def test_persistent_running_after_chat_exceeds_idle_wait(self):
+        # a job stuck 'generating' after a 200 is an honest failure: bounded wait, real error, deferred cleanup
+        with mock.patch.object(v, 'IDLE_WAIT_SECONDS', 0.01), mock.patch.object(v, 'IDLE_POLL_SECONDS', 0.001):
+            report = self.run_driver(fail=dict(busy_after=0))
+        self.assertFalse(report['complete'])
+        self.assertIn('model busy', report['error'])
+        self.assertIn('cleanup deferred', report['restoration'])
+
+    def test_cleanup_recovers_after_transient_running_polls(self):
+        # a 500 leaves the job draining for 2 polls: cleanup's precheck waits them out and still fully restores
+        with mock.patch.object(v, 'IDLE_POLL_SECONDS', 0.001):
+            report = self.run_driver(fail=dict(chat_500_at=0, transient_running_on_500=2))
+        self.assertFalse(report['complete'])
+        self.assert_restored(report)
+        self.assertGreaterEqual(report['idle_wait_polls'], 2)
 
     def test_mode_changed_by_another_writer_is_left_alone(self):
         # mutate during the adapter generation: the failing base_after request follows with no driver mode write in between
