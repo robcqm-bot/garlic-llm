@@ -1,0 +1,125 @@
+{
+  "schema": 1,
+  "date": "2026-11-22 America/Hermosillo",
+  "outcome": "host_review_passed",
+  "state": "GPU-lifetime guards s058 implemented across the 9 runtime units and verified on host by independent rebuilds/witnesses; final static review found no new findings other than the then-pending known MTP spec_load/spec_lend path, which root reviewed and witnessed (56 checks) after that review; all runtime dispatches terminal; console untouched",
+  "author": "GLM Starter",
+  "verifier": "root Codex",
+  "full_package_rebuild_pending": true,
+  "hardware_validation_pending": true,
+  "gpu_gates_closed": [],
+  "source_hashes": {
+    "chat/engine.c": "18bf95663f92ce222b1dd1b04998ef828181e5d62681322138b729b69828e2ae",
+    "chat/engine.h": "1716b383b69cef9e1255a39343cc18967588737a5cded753a1dcd11d5dd172f7",
+    "chat/engine_spec.inc": "1745e59089e8ddb31702654af0a70a210c0b0122c496fa7c713aed657e2ab77e",
+    "chat/engine_t3.inc": "2e8949683e20bb6aabd26bb1bf561d1d1348beab04d76ab4b9313bdabc06fb30",
+    "chat/engine_s3g.inc": "9edf5b4cb71bef4590b1108deec731f1bd06ede733dfcfc45f0b501abdbe6594",
+    "chat/main.c": "c7733569db62ade5d3c5654dfab655bb4c9ad9ed3101c616968a555d3f1d9373",
+    "chat/voice_tts.inc": "b20a8aa7893695934445a147556ce4690b137e83a2121c6d6ed9f115021019f0",
+    "chat/api_run.inc": "99b26bbd818dc17eb7c51bbb3214df7b4bff89c42c9cc3b5e9a05a09fbf7dc76",
+    "chat/lora_gpu_probe.inc": "71d2103ad1d295b102ef2f8ff7dd556e46b6bcc75da3b1ddb77bd4ab49414e1d"
+  },
+  "source_hash_scope": "SHA256 over the raw Windows bytes of the 9 GPU-lifetime runtime units only; not a git tree/object hash; excludes the in-progress unused KV codec (chat/kvcache.c, chat/kvcache.h), which the cross-compile receipt also excludes from its 45-file capture",
+  "cross_runtime_149": {
+    "receipt": "build/hardware-s058/cross-runtime-149/receipt.json",
+    "compile_log": "build/hardware-s058/cross-runtime-149/compile.log",
+    "scope": "real PS4 cross objects engine.c/main.c; not a linked package or hardware execution",
+    "profile": "9B default GARLIC_SPEC",
+    "compile_results": {
+      "engine.c": "exit 0",
+      "main.c": "exit 0"
+    },
+    "source_unchanged_during_compile": true,
+    "cross_object_hash_check": "all 9 runtime-file entries of receipt.source_sha256 re-verified against the worktree this session: 9/9 MATCH, no discrepancy"
+  },
+  "evidence": {
+    "directory": "build/hardware-s058/",
+    "counts_note": "check counts are per-item scope and are NEVER summed",
+    "files_hashed": {
+      "gpu-lifetime-review/codex-independent-run.log": "f68b98461efa8bd34adf56220fbaf44277fc322dc911300cd8a347b87d378ae0",
+      "gpu-lifetime-review/codex-fix-review.log": "5ebd4196aac4b0a6176517b8d8affaa8881e0cab70ed37540096904a61c7b924",
+      "gpu-lifetime-review/REVIEW.md": "345618313a58b25042fca7338c5b391a60a17e90474ed302098545003fe3f70d",
+      "gpu-residual-review/codex-repro.log": "1a24ff72e1bc261bd714637b40d3b6c46baa22a4ecbb4315dcd72f42405f1385",
+      "gpu-residual-review/REVIEW.md": "33212cf2cd3dd1862f653dbbbf85e60cda05c9c20df467fae8602c8274b107f5",
+      "gpu-residual-review/CODEX-DISPOSITIONS.md": "29ac6ff7dac600a20fef38889b7da1c5e5973b8c972cbf3328a1517e50a163bf",
+      "gpu-init-followup/codex-witness.log": "e90d5b3a21d3623975856c79f2b1266ea4d275ea5d6f0dfbb23be32101dc300d",
+      "gpu-spec-guard/codex-witness.log": "b62bc58150d40c392610c3ff62a6083d21cf830848209a58b6e2a580879d9b20",
+      "gpu-voice-engine/codex-run/witness_run.log": "df88b627f23f271c7b8d41f13e8dbbd307095c7fdbd38359616107da014cf0b1",
+      "gpu-voice-callers/codex-f1fix.log": "ba3230eefcc62e8c82aff25a830263087a2f0dddb4160e48fa2afd9a6ebec5cf",
+      "gpu-spec-load/codex-witness.log": "1cca92c7bd1af86e0bd92f3d895a566679ad445b068784c239aff5a9a7f54b39",
+      "gpu-final-static/REVIEW.md": "a84f843233b0ccf76a80604e0f34902308bc4f19322f4f6cae71f61f1585b42d",
+      "cross-runtime-149/receipt.json": "f6623f03a4997bfeeb7628f432f1d4932a285bb05c49e9364ac044b56e071e18",
+      "cross-runtime-149/compile.log": "94206adf0d7b01874edd05f068165c215590b17f8242f6e351d8343f0f6cc521",
+      "codex-version149-review.log": "6e00b02f5965071dfb680e4d4b394310e79b2a93e8f868c2cfc245028a86273f",
+      "availability-followup.json": "dde0b6408f35acb99e5ba8185767ef57374c5856b8abaf4a41693f028f63803b",
+      "BUILD149-INTEGRATED-PRE-MTP.json": "d63ec4171f12845294cddd518df6418092c1b9ad641d8cc3426cf9b1f6fb1482",
+      "BUILD149-REVIEW.json": "ed5e9ad617fa607aaf8418291b34ac52daa122e0ccf4c0f44d5a4e2745c07e84"
+    },
+    "scopes": {
+      "gpu-lifetime-review/codex-independent-run.log": "14 checks; HISTORICAL pre-guard reproducer of the original API release bug; not a current regression",
+      "gpu-lifetime-review/codex-fix-review.log": "1030 checks; API suite including the lifetime regressions; negative control without the halt fails 8",
+      "gpu-lifetime-review/REVIEW.md": "independent read-only review that confirmed the API-path release flow and proposed the minimal correction",
+      "gpu-residual-review/codex-repro.log": "1055 checks; API stream/spec witness; includes older checks (never sum)",
+      "gpu-residual-review/REVIEW.md": "independent residual-path review (F1-F6) after the API fix; source-confirmed chains, no hardware trigger",
+      "gpu-residual-review/CODEX-DISPOSITIONS.md": "root dispositions: F1-F4 accepted, F5 implemented in dde2d22 (17 checks), F6 informational; kv_hi geometry correction",
+      "gpu-init-followup/codex-witness.log": "44 checks; verbatim orchestration extracts: init tail, swar stop, state_copy refusal",
+      "gpu-spec-guard/codex-witness.log": "17 checks; extracted real engine_spec_step with real spec_control.c linked",
+      "gpu-voice-engine/codex-run/witness_run.log": "30 checks; REAL chat/engine.c compiled GARLIC_4B with fake Orbis stubs; no kernels",
+      "gpu-voice-callers/codex-f1fix.log": "97 checks; real voice_tts.inc include plus four verbatim main.c fragments; engine mocked",
+      "gpu-spec-load/codex-witness.log": "56 checks; REAL extracted spec_load/spec_lend with fake IO/tune; caller and callee in one unit",
+      "gpu-final-static/REVIEW.md": "final integration static review; no new findings other than the then-pending MTP spec_load/spec_lend path",
+      "cross-runtime-149/receipt.json": "45-file source hash capture around the real PS4 cross-compile of engine.c/main.c",
+      "cross-runtime-149/compile.log": "engine.c exit=0; main.c exit=0",
+      "codex-version149-review.log": "49 tests OK on the 1.49 version contracts; driver rejects 1.48 before mutations",
+      "availability-followup.json": "TCP availability only: ports 2121 and 8080 timeout 2026-11-22T14:35:47Z; no commands, inference, transfer or binloader",
+      "BUILD149-INTEGRATED-PRE-MTP.json": "historical snapshot: 1.49 fb31a53c built before the MTP load followup, not promoted",
+      "BUILD149-REVIEW.json": "historical snapshot: first 1.49 f09e build, review pending, not promoted"
+    }
+  },
+  "package_1_49": {
+    "latest_build": {
+      "sha256": "fb31a53cd8564a321c264056584832b819856e6d1eb8f3f34bb1b76b00e547f5",
+      "bytes": 41222144,
+      "status": "obsolete_built_before_MTP_followup_held_not_promoted",
+      "on_disk_sha_verified_readonly": true,
+      "matches_BUILD149-INTEGRATED-PRE-MTP": true
+    },
+    "prior_build": {
+      "sha256": "f09e77349d4e962a82913c061c8b1b60045080681bb892f91b8e1e3bd31126dc",
+      "status": "obsolete_not_promoted"
+    },
+    "historical_snapshots": [
+      "build/hardware-s058/BUILD149-INTEGRATED-PRE-MTP.json",
+      "build/hardware-s058/BUILD149-REVIEW.json"
+    ],
+    "rebuild_blockers": [
+      "MTP spec_load/spec_lend followup landed after the last build",
+      "KV codec worker may add chat/*.c and the build script globs all chat C; whole package waits on a stable codec"
+    ],
+    "no_claim": "no claim that any current linked package contains the latest MTP code"
+  },
+  "facts": {
+    "kv_hi": "TurboQuant spare block, or upper-context positions under the tq16 split; NOT an LM quantized weights block; engine_kv_return only restores ctx_limit",
+    "asr": "the Asr engine field is 'unloaded'; an ambiguous dictation failure does NOT set it: asr_transcribe refuses on gpu_pending at entry (engine.c:1660) and its submit() failures (engine.c:1731/1746) leave gpu_pending set without touching unloaded, so after a live ASR fault ASR is still loaded and asr_release (no-op only when !flex_len || unloaded, engine.c:1834) would NOT be a no-op by that flag; the flexible memory is protected by the run_python fatal guard (show_error) BEFORE asr_release/asr_lent (main.c:1587-1591), not by an assumed-unloaded state; never described as Asr.loaded; never claim a post-fault release is a no-op"
+  },
+  "contract": "classification by the gpu_pending flag, never error text; allocations retained; no retries; fatal main loop (show_error) before cleanup; safe pre-arm failures keep normal fallbacks; engine_flex_test stays dead/informational as an unused revival prerequisite",
+  "limits": [
+    "no hardware trigger of an ambiguous submit was induced and no corruption was measured",
+    "no semantic quality or performance claims",
+    "hashes identify bytes only; no authenticity or GPU-proof inference is drawn from them",
+    "host witnesses prove real-source or extracted orchestration against mocked/stubbed GPU boundaries; the real Orbis runtime and shaders cannot execute on host, but test-only SDK headers with fake Orbis stubs permit CPU-orchestration compilation of real engine.c/GARLIC_4B (the 30-check gpu-voice-engine witness, scoped with no GPU); the 9B PS4 cross objects are a separate actual cross-compile; no kernels execute",
+    "the 14-check log is the historical pre-guard reproducer, not a current regression; the 1055-check repro includes older checks; counts are per-scope and never summed",
+    "no GPU gate is closed by this record"
+  ],
+  "pending_gates": [
+    "full 1.49 package rebuild after the MTP followup and a stable KV codec (build script globs all chat C)",
+    "driver exact 1.49 with the expected installed hash; 1.48 explicitly refused (49 tests prior on the version gate)",
+    "recover PS4 FTP/API after owner consultation (last probe: TCP timeout on 2121/8080, availability-followup.json)",
+    "no generation/staging/install/publish until owner-directed manual install; quarantine CLOSE/INSTALL/LAUNCH/CLEAN/9090 intact",
+    "numerical kernel proof is last-1.47 only; not complete chat 1.49",
+    "actual production memory profile on hardware; base-adapter-base hardware gates",
+    "generation on hardware with API idle and exclusive; installed state identity SFO/OpenAPI 1.49"
+  ],
+  "quarantine": "CLOSE/INSTALL/LAUNCH/CLEAN remote mutators and BinLoader/port 9090 untouched and intact",
+  "next_steps": "rebuild the 1.49 package once the MTP followup and KV codec are stable; root re-review with hashes; only then pursue hardware gates in the order above"
+}

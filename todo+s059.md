@@ -48,13 +48,17 @@ engine_flex_test no tiene callers de produccion: hallazgo informativo si se revi
   BUILD149-INTEGRATED-PRE-MTP.json. f09e1.49 yfe5f1.48 tambien obsoletos; nunca instalados.
 - Cross-runtime-149 captura hashes crudosWindows seleccionados; receipts historicos no
   se refrescan para fingir que describen fuentes nuevas. Sin secretos en receipts.
-- GLM codecKV: exec86514/profilegarlic-kv-codec-a11, ultimo pollVIVO; chat/kvcache.h/c,
-  tests/kvcache_test.c, tests/run.py y apendice del contrato. Sin integracionGPU.
+- GLM codecKV inicial86514 TERMINAL44(timeout1800s, NOcuota): dejo codigo parcial.
+  Codex compilo: vectores/roundtrip fallan, parse rechaza y test dereferencia vista fallida
+  (AccessViolation). Reparacion exec68912/profilegarlic-kv-codec-fix VIVA; posee codec
+  h/c/test/apendice, NO runner. Sin integracionGPU. No aceptar ni empaquetar aun.
 - Promocion testengine: exec67673/profilegarlic-engine-test-promotion TERMINALexit0;
   nuevos tests/engine_gpu_pending_test.c + tests/mock_engine_orbis/. Revisar y ejecutar;
-  registro runner aplazado por propiedadKV de tests/run.py. No tocar hasta liberar.
-- Documento GPU: exec24998/profilegarlic-gpu-host-record, ultimo pollVIVO; escribe
-  docs/GPU-LIFETIME-1.49-HOST.md y receipt asociado. Revisar fuentes/loghashes/limites.
+  Codex nuevo target30checksPASS. Integracion exec2851/profilegarlic-engine-test-integration
+  VIVA posee testengine+tests/run.py: registro e includes aislados y fixtureabsoluto.
+- Documento GPU24998 y correccion21801 TERMINALESexit0. docs/GPU-LIFETIME-1.49-HOST.md
+  y docs/validation/gpu-lifetime-1.49-host.json revisados:9fuentes y18evidencias SHA
+  verificadas por Codex. Corregidos relato ASR y compilabilidadhost; paquete/hardwarepending.
 - MTPexec80892 y finalstatic27826 TERMINALESexit0. No reiniciar por log silencioso.
   Ledger build/hardware-s058/dispatch-ledger.json con perfiles, handles y resultados.
 - docs/audit-2026-11-21/ es material NOtrackeado del propietario: preservar/excluir.
