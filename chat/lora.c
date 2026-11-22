@@ -224,6 +224,7 @@ void lora_registry_init(LoraRegistry* reg, uint64_t budget, void* (*alloc_fn)(vo
                         void (*free_fn)(void* user, void* p, uint64_t bytes), void* user) {
     memset(reg, 0, sizeof(*reg));
     reg->budget = budget;
+    reg->policy_budget = budget;
     reg->alloc_fn = alloc_fn;
     reg->free_fn = free_fn;
     reg->user = user;
@@ -610,6 +611,8 @@ void lora_registry_json(Sb* out, const LoraRegistry* reg, uint64_t arena_high_wa
         sb_str(out, "null");
     sb_str(out, ",\"budget\":");
     sb_int(out, (long long)reg->budget);
+    sb_str(out, ",\"policy_budget\":");
+    sb_int(out, (long long)reg->policy_budget);
     sb_str(out, ",\"used\":");
     sb_int(out, (long long)reg->used);
     sb_str(out, ",\"arena_high_water\":");

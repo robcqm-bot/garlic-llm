@@ -56,7 +56,8 @@ No repetir ensayo/restart solo para acumular PASS; no quedan temporales propios
 pendientes de cleanup. CuarentenaAppMgr/BGFT no levantada por esta medición.
 
 ## H. Cierre y reanudar
-Siguiente s058. Aprendizaje reconciliado en nota de validación: budget no prueba
+Sucedido por s058 (2026-11-22): host 1.48 listo, hardware pendiente; continuidad en todo+s058.md.
+Aprendizaje reconciliado en nota de validación: budget no prueba
 reserva, preferir hashdeartefacto frente a metadata obsoleta y no reciclar buffers
 tras GPUtimeoutambiguo. Se conserva harness reutilizable y versiónOpenAPI inyectada
 porbuild; no nueva skill. Estrategia siguiente: medir perfiloperativo y calidad por

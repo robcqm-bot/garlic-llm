@@ -40,6 +40,7 @@
 #include "engine.h"
 #include "firewall.h"
 #include "lora.h"
+#include "lora_profile.h"
 #include "telemetry.h"
 #include "tokenizer.h"
 #include "pyrun.h"
@@ -2039,7 +2040,11 @@ void api_note_reject(void) { telemetry_add(&api_tel, "api_rejected", 1); }
 // loop, which is the frontier); a generation that began with one keeps it to the end, through the registry's
 // refcount. The budget is Calculado (docs/design/P1-01-lora-activacion.md); the real ceiling is Medido on
 // hardware only.
-#define LORA_BUDGET (64u << 20)
+#ifdef GARLIC_4B
+#define LORA_DEFAULT_MIB 64u
+#else
+#define LORA_DEFAULT_MIB 16u
+#endif
 
 static LoraRegistry lora_reg;
 static LoraArena lora_arena;
@@ -2108,21 +2113,37 @@ static void lora_view_build(void) {
 #include "lora_files.inc"   // path validation before any filesystem access
 
 static void lora_config(void) {
-    // A one-byte opt-in selects a bounded validation profile; production keeps the 64 MiB policy.
+    // Production and the opt-in probe have independent configuration and lifecycles.
     FILE* flag=fopen("/data/garlic_lora_validate.txt","rb");
     int validation=flag && fgetc(flag)=='1' && fgetc(flag)==EOF;
     if(flag) fclose(flag);
-    uint32_t budget=validation ? 16u<<20 : LORA_BUDGET;
+    uint32_t budget=0;
+    FILE* profile=fopen("/data/garlic_lora_arena_mib.txt","rb");
+    if(profile) {
+        char text[33];size_t n=fread(text,1,sizeof(text),profile);int read_error=ferror(profile);
+        int close_error=fclose(profile);
+        if(read_error || close_error || lora_profile_parse(text,n,LORA_DEFAULT_MIB,&budget))
+            say("lora: invalid/unreadable arena profile; LoRA disabled");
+    } else {
+        if(errno!=ENOENT)
+            say("lora: arena profile cannot be read; LoRA disabled");
+        else lora_profile_parse(NULL,0,LORA_DEFAULT_MIB,&budget);
+    }
+    if(validation) budget=16u<<20;
     scePthreadMutexInit(&lora_mu, NULL, "garlic_lora");
     lora_registry_init(&lora_reg, budget, lora_alloc, lora_free, NULL);
     lora_view_build();
-    void* base = engine_alloc(&eng, budget);
+    if(!budget && !validation) { say("lora: disabled by arena profile"); return; }
+    void* base = budget ? engine_alloc(&eng, budget) : NULL;
     if (base) {
         lora_arena_init(&lora_arena, base, budget);
         say("lora: arena reserved %u MiB; validation=%d",budget>>20,validation);
     }
-    else
+    else {
+        lora_reg.budget=0; // the API reports actual staging capacity, with policy_budget kept separately
         say("lora: Garlic had no %u MiB left for the arena; no adapter can be staged",budget>>20);
+    }
+    if(!base && !validation) return;
     DIR* d = opendir("/data");
     if (!d) {
         if(validation) show_error("LoRA validation cannot scan /data.");

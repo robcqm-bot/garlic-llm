@@ -804,12 +804,17 @@ static void lora_delta(Engine* e, uint32_t layer, uint32_t tidx, uint64_t x, uin
                                                                           // both kernels; this is the seat belt)
     const LoraPlanSlot* s = lora_plan_slot(e->lora, layer, tidx);
     if (!s) return;
+    if(n<=1) e->lora_decode_dispatches++; else e->lora_prefill_dispatches++;
     uint64_t ab = (uint64_t)(uintptr_t)e->lora->mem + s->off;
     if (n <= 1)
         dispatch(e, e->k_lora_mv, args(e, "pppuuuu", ab, x, y, s->rank, s->d_in, s->y0, s->y1 - s->y0), 1, 64);
     else
         dispatch(e, e->k_lora_mvr,
                  args(e, "pppuuuuuu", ab, x, y, s->rank, s->d_in, s->y0, s->y1 - s->y0, y_stride, n), n, 64);
+}
+
+void engine_lora_counts(const Engine* e,uint64_t* decode,uint64_t* prefill) {
+    *decode=e->lora_decode_dispatches; *prefill=e->lora_prefill_dispatches;
 }
 
 static void step(Engine* e, uint32_t pos, uint32_t forced, uint32_t slot, int sample, float inv_temp,

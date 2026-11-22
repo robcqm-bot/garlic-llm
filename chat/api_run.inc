@@ -178,6 +178,15 @@ static void api_job(ApiJob* job) {
         return;
     }
 #endif
+    LORA_LOCK();
+    int uses_lora=lora_reg.active!=NULL;
+    LORA_UNLOCK();
+    if(uses_lora && bench_config.mode>SPEC_BENCH_NORMAL) {
+        api_error(job->fd,"HTTP/1.1 503 Service Unavailable","LoRA requires normal decoding until speculative integration is validated.",
+                  "server_error","lora_spec_unvalidated");
+        return;
+    }
+    if(uses_lora) bench_config.mode=SPEC_BENCH_NORMAL;
     // the model answers this request: the conversation on screen starts again from nothing (a request refused
     // above leaves it as it was)
     pos = 0;
@@ -201,10 +210,17 @@ static void api_job(ApiJob* job) {
     eng.lora = lora_generation_begin(&lora_reg);
     lora_freed0 = lora_reg.freed;
     LORA_UNLOCK();
+    uint64_t lora_decode0,lora_prefill0;
+    engine_lora_counts(&eng,&lora_decode0,&lora_prefill0);
+    say("api: generation %s adapter=%s mode=%d",id,eng.lora ? lora_reg.gen->manifest.name : "base",(int)bench_config.mode);
 #ifdef GARLIC_SPEC
     int policy_trace_allowed = 0;
 #endif
     engine_reset(&eng);
+    if(eng.lora) {
+        // The speculative verifier's adapted target path has not passed its integration Gate.
+        telemetry_add(&api_tel,"lora_normal_requests",1);
+    }
 #ifdef GARLIC_SPEC
     if(spec_bench_apply(&eng, &bench_config)) {
         api_error(job->fd, "HTTP/1.1 503 Service Unavailable", eng.error, "server_error", "bench_unavailable");
@@ -424,6 +440,11 @@ done:
     }
 #endif
     LORA_LOCK();
+    if(eng.lora) {
+        uint64_t decode,prefill;engine_lora_counts(&eng,&decode,&prefill);
+        telemetry_add(&api_tel,"api_lora_decode_dispatches",decode-lora_decode0);
+        telemetry_add(&api_tel,"api_lora_prefill_dispatches",prefill-lora_prefill0);
+    }
     eng.lora = NULL;
     lora_generation_end(&lora_reg);
     if (lora_reg.freed != lora_freed0) telemetry_add(&api_tel, "lora_freed", lora_reg.freed - lora_freed0);

@@ -98,3 +98,31 @@ y entonces se documentan en openapi en el mismo commit que las emita), y cualqui
 5. `shaders/lora.h` + `engine.c`: kernels y despacho en `step()` y en el prefill por lotes; regenerar kernels.bin.
 6. Suite verde + PKG; auditoría cruzada (a quien el propietario elija; arreglo vigente: `gpt-6-luna` hasta
    agotar); arreglos verificados uno a uno; commit y sync.
+
+## 8. Perfil de producción 1.48 — IMPLEMENTADO Y COMPILADO EN HOST, hardware pendiente (2026-11-22)
+
+Lo que sigue reconcilia este diseño con lo que el código emite en s058. Historia intacta: el presupuesto
+64 MiB (4B) sigue **Calculado** y el opt-in 1.47 **Medido**; ninguno se presenta como producción actual.
+
+**Perfiles.** `LORA_DEFAULT_MIB`: 16 MiB en 9B, 64 MiB en 4B (4B sin medir). El arranque acepta override de
+`/data/garlic_lora_arena_mib.txt`: 0/16/32/64 con blancos ASCII; inválido/ilegible **deshabilita LoRA**
+(nunca pide un pool mayor); `0` conserva la base de la app (sin arena). `policy_budget` es lo solicitado y
+`budget` la capacidad efectiva (`0` si la reserva falla) — ambos en `GET /v1/lora` con `used` y
+`arena_high_water`. El marcador de byte exacto `1` (`garlic_lora_validate.txt`) sigue siendo el probe opt-in
+de 16 MiB; la producción no lo necesita.
+
+**Frontera.** Cada generación captura el plan con refcount y reset recurrente al generar; una base posterior
+vuelve al modo de decodificación configurado (no registro). Con LoRA activo la API fuerza NORMAL K0: fixed/adaptive se rechazan
+(503 `lora_spec_unvalidated`) antes de tocar el chat. UI y LoRA×MTP sin validar.
+
+**Contadores.** `api_lora_decode_dispatches`/`api_lora_prefill_dispatches` cuentan **llamadas planificadas**
+de kernels de fila única (`lora_mv`) vs multirrow (`lora_mvr`): NO GPU completada ni equivalencia perfecta
+con fases semánticas (un prefill de cola de 1 token usa fila única). Parada natural y restauración real
+requieren el Gate en PS4: no medidas hoy. La voz de modelos residentes no prueba voz activa ni estabilidad
+100 ciclos, calidad ni rendimiento. El PKG 1.48 local tiene su hash en
+`docs/validation/lora-production-1.48-host.json`: **no instalado
+aún**; la cuarentena CLOSE/INSTALL/LAUNCH/CLEAN queda intacta.
+
+**Checklist del próximo Gate (hardware, manual del propietario):** instalar el PKG; verificar el hash del
+paquete instalado y SFO/OpenAPI en 1.48; API idle; marcador del probe ausente; `budget`/`policy_budget`
+16 MiB y `used` 0; ciclo base→adapter→base sin especulación; cleanup verificado.

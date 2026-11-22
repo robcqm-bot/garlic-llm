@@ -1,0 +1,59 @@
+# todo+s058.md — continuidad autoritativa (host 1.48 listo, hardware pendiente)
+Preparado 2026-11-22 America/Hermosillo. Sucede s057. Privado. **EN CURSO**.
+Objetivo global intacto: GLM Starter implementa / Codex verifica; cuota restante desconocida; sin fallback silencioso; no marcar el objetivo completo ni hardware validado.
+
+## C. Completado (host)
+Perfil de producción 1.48: `LORA_DEFAULT_MIB` 16 MiB en 9B y 64 MiB en 4B (4B sin medir); override
+`/data/garlic_lora_arena_mib.txt` acepta 0/16/32/64 e inválido deshabilita LoRA; `policy_budget` (solicitado)
+vs `budget` (efectivo, 0 si la reserva falla) con `used` y `arena_high_water` en GET /v1/lora; el marcador
+byte '1' sigue siendo el probe opt-in de 16 MiB. Con LoRA activo se fuerza NORMAL K0; fixed/adaptive se
+rechazan con 503 `lora_spec_unvalidated`. Contadores `api_lora_decode_dispatches`/`prefill_dispatches`
+cuentan llamadas planificadas, no GPU completada.
+Suite general antes de registrar el driver: 28/29 PASS; único fallo compile de `api_run_test.exe` por
+permiso de escritura del output (entorno, no código); el mismo source compilado como
+`api_run_codex_review.exe` dio 1002 checks, 0 failed. `lora_test.c` 155 checks en el log general; parser
+de perfil 22 checks. Driver opt-in registrado 1 vez; `tests/validate_lora_generation_test.py --selftest`
+47/47 PASS ejecutado por separado por Codex (incluye procedencia antes de complete, atomic save, cleanup y
+owner-files). 30 suites lógicas cubiertas entre invocaciones separadas; NO afirmar runner 30/30 medido.
+Clasificación de tools del launcher: 20 tests + E2E CLI start/GLM-5.3-Flash verificados en perfil
+garlic-real-e2e (exit 0, config global y entorno padre intactos; `launcher-real-e2e.json`). Pruebas-guarda
+del perfil: 55 checks reales (perfil simulado) verificados por Codex (`codex-review-profile-tests.log`);
+ya no están en revisión. PKG 1.48 final fe5f construido y hash comprobado
+localmente: 41222144 bytes `fe5f226c…7f772c6`; supersedes el build host 8db (nunca instalado).
+
+## D. Límites y estado actual
+Intento FTP del build 8db falló con conexión rechazada ANTES de cualquier transferencia; fe5f NO copiado
+ni instalado; API 8080 también rechazada; consulta al propietario FTP/API pendiente. Cuarentena
+CLOSE/INSTALL/LAUNCH/CLEAN y 9090 intacta; sin BinLoader. Driver de 2 prompts/sixgen previsto, NO
+ejecutado en PS4. Los 32 casos GPU (458752 valores, max_abs 0) son evidencia previa 1.47 referenciada,
+no corrida 1.48. Contadores planeados vs GPU; 4B sin medir. Pruebas-guarda del perfil: 55 checks reales
+verificados por Codex; ya no en revisión. P1-02 SPEC-GATE-MAP es borrador de plan, no medición. Gates pendientes: arena de
+producción 1.48, generación en hardware (parada natural, estado y counters previstos; los counters siguen
+siendo llamadas planificadas y no prueban solos GPU completada), estado instalado (SFO/OpenAPI 1.48),
+calidad held-out, 100 ciclos
+PS4, LoRA×MTP, UI y voz activa.
+
+## E. Artefactos
+Receipt `docs/validation/lora-production-1.48-host.json` (outcome host_ready_hardware_pending; hashes del
+paquete, de fuente pública relevante y de evidencias; límites explícitos). Evidencia autorizada en
+`build/hardware-s058/`: BUILD-HANDOFF.json, host-review-final.log, api-run-review.log,
+codex-final-validator.log, tests-validator-selftest.log, package-staging.json, current-health.json,
+codex-review-profile-tests.log, launcher-real-e2e.json. Diseño `docs/design/P1-01-lora-activacion.md`
+§8 reconciliado con historia intacta.
+
+## G. Siguiente (reanudar)
+Recuperar FTP/API tras consulta al propietario; stage del PKG verificado fe5f por FTP con readback hash;
+instalación y apertura MANUAL del propietario; verificar app.pkg instalado (hash, SFO y OpenAPI 1.48);
+ejecutar el driver opt-in solo con API idle y exclusiva; documentar Gates y cleanup verificado.
+Ajuste P1-02: protocolo/campaña sin duplicar host cycles (100+50 ya existen en `lora_test.c`).
+
+## H. Cierre y aprendizaje
+Separar budget de policy (la reserva se prueba aparte); contadores planeados vs GPU medidos; un exit 0 de
+ZCode no prueba entrega; los encargos pequeños/perfiles aislados y la review independiente encontraron
+errores. Skill de despacho actualizada; clasificación de tools verificada; pruebas-guarda del perfil
+verificadas (55 checks). USB `D:/GarlicLLM/garlic-llm` ausente (verificado por Codex): sin sync ni
+publicación hasta que el propietario la restablezca. H de s057 actualizado solo para apuntar aquí, sin
+reescribir historia.
+
+El barrido de temporales va tras restaurar el modo: esa restauracion tambien crea temporales.
+Caso de fallo cubierto en tests/validate_lora_generation_test.py (47 tests finales).

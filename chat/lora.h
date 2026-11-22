@@ -111,7 +111,8 @@ typedef struct {
 typedef struct {
     LoraEntry entry[LORA_MAX_ENTRIES];
     int n;
-    uint64_t budget;            // bytes the registry may reserve in total
+    uint64_t budget;            // effective bytes the registry may reserve in total
+    uint64_t policy_budget;     // requested startup capacity, retained if the backing allocation fails
     uint64_t used;
     uint32_t freed;             // how many staged adapters have gone back to the allocator (figures)
     void* (*alloc_fn)(void* user, uint64_t bytes);   // NULL: validation only, nothing becomes resident

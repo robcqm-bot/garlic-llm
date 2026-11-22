@@ -65,6 +65,12 @@ int api_client_gone(int fd) {
 }
 static SpecBenchMode bench_mode = SPEC_BENCH_CONFIGURED;
 static int bench_invalid, bench_unavailable, bench_applied, bench_order_errors;
+static SpecBenchMode applied_mode;
+static int spec_step_calls;
+static uint64_t lora_decode_count,lora_prefill_count;
+static void engine_lora_counts(const MockEngine* e,uint64_t* decode,uint64_t* prefill) {
+    (void)e; *decode=lora_decode_count; *prefill=lora_prefill_count;
+}
 static int api_bench_config(SpecBenchConfig* out) {
     memset(out, 0, sizeof(*out));
     out->mode = bench_mode;
@@ -72,7 +78,7 @@ static int api_bench_config(SpecBenchConfig* out) {
 }
 static int spec_bench_apply(MockEngine* e, const SpecBenchConfig* config) {
     (void)e;
-    (void)config;
+    applied_mode=config->mode;
     if (engine_calls) bench_order_errors++;
     bench_applied++;
     return bench_unavailable;
@@ -160,6 +166,7 @@ static int engine_run(MockEngine* e, const uint32_t* tokens, int n, int pos0, fl
     (void)temperature;
     (void)sd;
     engine_calls++;
+    if(e->lora) { if(n>1) lora_prefill_count++; else lora_decode_count++; }
     if (n > 1) now_t += mock_prefill_seconds;
     if (engine_calls == fail_engine_at) {
         snprintf(e->error, sizeof(e->error), "mock GPU fault");
@@ -177,11 +184,11 @@ static int engine_run(MockEngine* e, const uint32_t* tokens, int n, int pos0, fl
 
 // as engine_spec.inc: tok goes in at pos0, up to max_new - 1 tokens of the draft are kept, and the next one is drawn
 static int spec_active(const MockEngine* e) {
-    (void)e;
-    return spec_on;
+    return spec_on && !(e->lora && applied_mode==SPEC_BENCH_NORMAL);
 }
 static int engine_spec_step(MockEngine* e, uint32_t tk, int pos0, float temperature, unsigned sd, int max_new,
                             uint32_t* out, int* n_out, uint32_t* next) {
+    spec_step_calls++;
     (void)tk;
     (void)temperature;
     (void)sd;
@@ -715,6 +722,30 @@ static void test_spec_windows(void) {
     sb_free(&b);
 }
 
+static void test_lora_normal_gate(void) {
+    const char* body="{\"messages\":[{\"role\":\"user\",\"content\":\"hi\"}],\"max_tokens\":3}";
+    const uint32_t sc[]={'a'+1,'b'+1};
+    memset(&lora_reg,0,sizeof(lora_reg));
+    LoraEntry* entry=&lora_reg.entry[0];entry->state=LORA_ACTIVE;lora_reg.active=entry;
+    strcpy(entry->manifest.name,"fixture");
+    memset(&spec_figures_mock,0,sizeof(spec_figures_mock));
+    for(int mode=SPEC_BENCH_CONFIGURED;mode<=SPEC_BENCH_NORMAL;mode++) {
+        bench_mode=(SpecBenchMode)mode;int spec_before=spec_step_calls;run_job(body,sc,2);
+        CHECK(strstr(wire,"200 OK") && applied_mode==SPEC_BENCH_NORMAL);
+        CHECK(spec_step_calls==spec_before);
+        CHECK(entry->refs==0 && eng.lora==NULL && lora_reg.gen==NULL);
+        Sb stats;sb_init(&stats);telemetry_json(&api_tel,&stats);
+        CHECK(strstr(stats.p,"lora_normal_requests") && strstr(stats.p,"api_lora_prefill_dispatches"));sb_free(&stats);
+    }
+    for(int mode=SPEC_BENCH_FIXED;mode<=SPEC_BENCH_ADAPTIVE_UNTRACED;mode++) {
+        bench_mode=(SpecBenchMode)mode;int begun=chat_begun;run_job(body,sc,2);
+        CHECK(strstr(wire,"lora_spec_unvalidated") && engine_calls==0 && chat_begun==begun);
+        CHECK(entry->refs==0 && lora_reg.gen==NULL);
+    }
+    lora_reg.active=NULL;bench_mode=SPEC_BENCH_CONFIGURED;run_job(body,sc,2);
+    CHECK(strstr(wire,"200 OK") && applied_mode==SPEC_BENCH_CONFIGURED && eng.lora==NULL);
+}
+
 static void test_bench(void) {
     const char* body = "{\"messages\":[{\"role\":\"user\",\"content\":\"hi\"}],\"max_tokens\":1}";
     const uint32_t sc[] = {'a'+1};
@@ -956,6 +987,7 @@ int main(void) {
         CHECK(chat_replies <= chat_begun);
     }
     test_bench();
+    test_lora_normal_gate();
     printf("%d checks, %d failed\n", checks, fails);
     return fails != 0;
 }

@@ -1,0 +1,102 @@
+{
+  "date": "2026-11-22 America/Hermosillo",
+  "outcome": "host_ready_hardware_pending",
+  "state": "production LoRA profile 1.48 implemented, built and validated on host; console untouched",
+  "installed_version": "1.47 â€” last verified from s057; no re-read this sprint (hardware disconnected), current installed identity unverified",
+  "package_1_48_final": {
+    "path": "build/chat/IV0000-PSAI00001_00-PS4LOCALAICHAT01.pkg",
+    "bytes": 41222144,
+    "sha256": "fe5f226c543ac99bb7578959f6b0a1e3873bb5515a28666f50959896e7f772c6",
+    "locally_verified": true,
+    "matches_BUILD_HANDOFF": true,
+    "title_id": "PSAI00001",
+    "app_ver": "1.48",
+    "content_id": "IV0000-PSAI00001_00-PS4LOCALAICHAT01",
+    "build": "python build_chat.py exit 0; log without 'warning:'/'error' lines",
+    "installed": false,
+    "staged_by_ftp": false
+  },
+  "supersedes": {
+    "sha256": "8db115f89e0dd88965c0d714f13ce325e7b3a6902d49776d26e91a43ad35d0f2",
+    "note": "previous host 1.48 build (8db); its FTP staging attempt was refused (ConnectionRefusedError 10061) BEFORE any transfer and it was never copied or installed; superseded by the fe5f final build"
+  },
+  "source_hashes": {
+    "build_chat.py": "384a04b5ba0469cf86d93d917ed2e0059f90f080b78cb634324aa6ad221fde9e",
+    "chat/api_run.inc": "7310422c38b474019a22668bca1684e914ee29e178125834bbb8bef135d497fc",
+    "chat/assets/openapi.json": "b73462c35b7115199a2e0a7ed0404d75deb336d690e7df04bfde3e7afe72f18d",
+    "chat/engine.c": "b6a590adf04081dca21f0ff9e635ec3e20d720def71b2e09168b8cd224fac174",
+    "chat/engine.h": "c448a2040a81abe42abf7ebe6911676d70ac82ade8d8793ae89a8ba5f458554c",
+    "chat/lora.c": "fcd5af781c46662dc3fc9bf3d320a15e1b3a5cbe17c5acaaae8bf05133dfcf41",
+    "chat/lora.h": "0b622c8ab13b3dc0b6842f8365f7bd4dd2a258eac25707e48ed1f9956e0978d8",
+    "chat/lora_profile.c": "6ad27c8e71d927bf94465031cbb96ed939e8618070daf8783f5a33da96c30084",
+    "chat/lora_profile.h": "dbec9c2d1c8606df22365a74a56bc00e958845efd8a863b0a67a34761029a170",
+    "chat/main.c": "8194e243152e932a74ac4a6c3de8e52dc68349c88c13cdebe30e96cbf72b9363",
+    "pc/validate_lora_generation.py": "981ed94378b3db15aefd2b3e6d7f5717e2decc94eb905d37bea7af3c188fe0c4",
+    "tests/api_run_test.c": "7f9bdd9213ed0303d049b6b2adaebec9ab5f174e26e3208a737332d67807fe0f",
+    "tests/lora_test.c": "d2682005f18d9b28fe81693d57a3c29b4ed7abeb58e3c5e6461c21ff3945f530",
+    "tests/run.py": "c422ff48c683736eafe9ff1f292087c11fca7f51f14e75d30c9446507c438796",
+    "tests/validate_lora_generation_test.py": "205b1f60aa763ee528218862afe03beaa241853307107da5f3b3f4fb84f002f5",
+    "tests/lora_profile_test.c": "e15ae23af038acbba767adaf7789002cf3896e80694b56dde68117001f7f8bbe"
+  },
+  "source_hash_scope": "SHA256 over the raw bytes of the validated worktree files; not a canonical git tree/object hash",
+  "lora_production_profile": {
+    "defaults_mib": {
+      "9B": 16,
+      "4B": 64,
+      "4B_measured": false
+    },
+    "policy_budget_vs_budget": "policy_budget is what was requested; budget is effective capacity (0 if reservation fails); both exposed by GET /v1/lora with used and arena_high_water",
+    "override": "/data/garlic_lora_arena_mib.txt accepts 0/16/32/64; invalid or unreadable disables LoRA; 0 keeps app base without arena",
+    "validation_marker": "byte '1' in garlic_lora_validate.txt remains the opt-in 16 MiB probe; production does not need it",
+    "spec_control": "with LoRA active the API forces NORMAL K0; fixed/adaptive rejected with 503 lora_spec_unvalidated before touching the chat",
+    "dispatch_counters": "api_lora_decode_dispatches / api_lora_prefill_dispatches count PLANNED kernel calls (single-row vs multirow), not completed GPU work"
+  },
+  "host_verification": {
+    "general_suite_before_driver_registration": "28/29 PASS; only failure is api_run_test.exe compile blocked by output write permission denied (environment, not code); same source built as api_run_codex_review.exe: 1002 checks, 0 failed",
+    "lora_test": "155 checks, 0 failed (in general host log)",
+    "lora_profile_parser": "22 checks, 0 failed",
+    "driver": "opt-in generation driver registered exactly once; tests/validate_lora_generation_test.py --selftest 47/47 PASS, exit 0, run separately by Codex",
+    "selftest_includes": "provenance before complete; atomic save; cleanup and owner-files tests; failed mode restoration still sweeps its own verified temporary",
+    "logical_suite_coverage": "30 logical suites covered across separate invocations; NOT a single measured 30/30 runner run",
+    "launcher_tool_classification": "20 launcher tests + E2E CLI start/GLM-5.3-Flash verified in garlic-real-e2e profile (exit 0, global config and parent environment unchanged; launcher-real-e2e.json); profile-guard tests: 55 real checks on a simulated profile verified by Codex, no longer under review (codex-review-profile-tests.log)"
+  },
+  "evidence": {
+    "directory": "build/hardware-s058/",
+    "files_hashed": {
+      "BUILD-HANDOFF.json": "6b783f798eba7f24647bd3b44834595df26daab4cb151024a95c995f45fbc3d8",
+      "host-review-final.log": "077e92e5932ab1bba8b1cf1a70ea342519b5857a6814c9655066c9ee07abe2eb",
+      "api-run-review.log": "ee74085469d7a10882bf877a91912a3ce4db41025f4736a7e6c99e493a87c567",
+      "codex-final-validator.log": "3ac7a59f734770bf029e247ea88725655ed1409f9bbf53e5a22612970470ed87",
+      "tests-validator-selftest.log": "df7e41d42d7ab09c03c93596603b99080b1d4d418708a2ad06a948e198193326",
+      "package-staging.json": "bfd15a409cfaeb525d4833b9b455b153ccd58241e90e5aa23a77fe23ed60bd58",
+      "current-health.json": "76cc6c725f89e296dd2550e127a8285adda9f407edaefff9284c103b56924342",
+      "codex-review-profile-tests.log": "88b5c18f6d238798bc7ce9f8f10e94ea140767646e4c37d1a81991f3acd736f2",
+      "launcher-real-e2e.json": "9d0255661c45d09e0fdefa3effc275dbaeb9162bbb1bc5accc72785fd03b96a7",
+      "tests-final-cleanup.log": "309c137413e117218841e8cb8843c2120dca757121988020e3898ea3362f63a0"
+    }
+  },
+  "hardware_1_48": {
+    "ftp_attempt": "8db build: connection refused before any transfer; fe5f build never copied or installed",
+    "api": "port 8080 refused; owner consultation about FTP/API pending",
+    "quarantine": "CLOSE/INSTALL/LAUNCH/CLEAN remote mutators and BinLoader/port 9090 untouched and intact",
+    "driver_prompts": "planned 2 prompts with sixgen NOT executed on PS4",
+    "prior_gpu_evidence": "the 32 GPU cases (458752 values, max_abs 0) belong to the 1.47 measurement and are referenced as prior evidence, NOT a 1.48 run"
+  },
+  "pending_gates": [
+    "production arena 16 MiB in the 9B profile on hardware (1.48)",
+    "generation on hardware (2 prompts/sixgen driver) with API idle and exclusive",
+    "installed state identity: SFO and OpenAPI reading 1.48",
+    "quality (held-out), 100 cycles on PS4, LoRA x MTP",
+    "UI and active voice",
+    "real generation on hardware with natural stop, expected state and dispatch counters matching the plan (counters always remain planned-call counts and alone never prove GPU completion)"
+  ],
+  "limits": [
+    "no hardware run, install or measurement claimed for 1.48 in this sprint",
+    "4B 64 MiB default profile unmeasured",
+    "counters are planned-call counts; not walltime, not overhead evidence",
+    "P1-02 SPEC-GATE-MAP is a draft plan, not a measurement",
+    "suite coverage aggregated across separate invocations, not a single runner 30/30 measurement",
+    "no private data, machine names, Windows paths or keys in this receipt"
+  ],
+  "next_steps": "recover FTP/API after owner consultation; stage the fe5f package by FTP with readback hash; manual install/open by owner; verify installed app.pkg hash plus SFO/OpenAPI 1.48; run the opt-in driver only with API idle and exclusive; document gates and verified cleanup"
+}

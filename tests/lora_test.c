@@ -805,11 +805,17 @@ static void test_manifest_numeric_bounds(void) {
     }
 }
 static void test_registry_serializer(void) {
-    LoraRegistry reg; memset(&reg,0,sizeof(reg)); reg.n=3;
+    LoraRegistry reg; lora_registry_init(&reg,16u<<20,NULL,NULL,NULL); reg.n=3;
+    reg.budget=0; // backing allocation failed, but preserve the requested policy
     for(int i=0;i<3;i++) { reg.entry[i].state=LORA_READY; snprintf(reg.entry[i].manifest.name,LORA_MAX_NAME,"adapter%d",i); }
     Sb s; sb_init(&s); lora_registry_json(&s,&reg,42); JNode nodes[256];
     int root=json_parse(s.p,s.n,nodes,256); CHECK(root>=0);
     if(root>=0) { int entries=json_get(nodes,root,"entries"); CHECK(entries>=0 && nodes[entries].count==3); }
+    if(root>=0) {
+        int budget=json_get(nodes,root,"budget"),policy=json_get(nodes,root,"policy_budget");
+        CHECK(budget>=0 && nodes[budget].num==0);
+        CHECK(policy>=0 && nodes[policy].num==16u<<20);
+    }
     sb_free(&s);
 }
 int main(void) {

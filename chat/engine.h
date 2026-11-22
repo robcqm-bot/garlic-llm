@@ -219,6 +219,7 @@ typedef struct {
     // staged LoRA adapters (lora.h, PR-04): the plan the generation runs with (NULL: the base model alone) and
     // the two delta kernels; missing from an older kernels.bin, which just means adapters cannot be activated
     const struct LoraPlan* lora;
+    uint64_t lora_decode_dispatches,lora_prefill_dispatches;
     const GpuKernel *k_lora_mv, *k_lora_mvr;
     uint64_t x8, dx8, init8, yp;
     uint64_t yp_rows;                            // the largest rows x 4 tokens x 4 parts the partial sums take
@@ -250,6 +251,7 @@ int32_t engine_row_of(const Engine* e, uint32_t token);
 void* engine_alloc(Engine* e, uint64_t bytes);
 // Opt-in validation: -2 means submission state is ambiguous; caller must halt GPU work without freeing the plan.
 int engine_lora_selftest(Engine* e, const struct LoraPlan* plan);
+void engine_lora_counts(const Engine* e,uint64_t* decode,uint64_t* prefill);
 // Forget the conversation: clears the Gated DeltaNet states (the KV cache is simply overwritten from position 0).
 void engine_reset(Engine* e);
 // The Gated DeltaNet states saved to GPU memory at buf (engine_state_size bytes; save 1) or put back from it
