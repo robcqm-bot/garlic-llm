@@ -70,18 +70,32 @@ class ScriptedConsole(v.Console):
     """Real Console filesystem behavior over a fake FTP, plus a scripted API with the server's semantics:
     the LoRA gate runs before generation, NORMAL is forced under an adapter, counters accumulate."""
     def __init__(self, store, fail=None):
-        self.fail = fail or {}
+        # (a direct v.run call inherits TestCase.fail from setUp; only a real dict may drive the script)
+        self.fail = fail if isinstance(fail, dict) else {}
         self.registry = dict(active=None, used=0, budget=16 << 20, policy_budget=16 << 20, arena_high_water=v.PAIR_STAGED_BYTES, entries=[])
         self.metrics = {}; self.job_state = 'idle'; self.gen_index = 0
+        self.activate_calls = 0; self.deactivate_calls = 0   # (stage-2 fixture instrumentation)
+        self.lora_gets = 0                                   # (counts v1/lora reads so a test can target the final one)
         self.on_chat = None
     def _metric(self, name, add=1): self.metrics[name] = self.metrics.get(name, 0) + add
     def _staged_entry(self, state, refs=0):
         return dict(name=v.NAME, state=state, refs=refs, reserved=v.PAIR_STAGED_BYTES)
     def _activate(self):
+        self.activate_calls += 1
+        if self.fail.get('budget_drift_on_activation') == self.activate_calls:
+            self.registry['budget'] = (16 << 20) - 4096   # (a drift of either budget field is caught by the checkpoint)
+        if self.fail.get('hw_growth_on_activation') == self.activate_calls:
+            self.registry['arena_high_water'] += 4096     # (a real high-water mark only stays or grows: never reset)
         self.registry.update(active=v.NAME, used=v.PAIR_STAGED_BYTES, entries=[self._staged_entry('active')])
         self._metric('lora_activated')
     def _deactivate(self):
-        self.registry.update(active=None, used=0, entries=[])
+        self.deactivate_calls += 1
+        if self.fail.get('residual_after_deactivate') == self.deactivate_calls:
+            self.registry.update(active=None, used=1024, entries=[self._staged_entry('retired')])   # (refs=0: isolates the residue from the refs leak)
+        elif self.fail.get('refs_leak_after_deactivate') == self.deactivate_calls:
+            self.registry.update(active=None, used=0, entries=[self._staged_entry('retired', refs=2)])
+        else:
+            self.registry.update(active=None, used=0, entries=[])
         self._metric('lora_retired')
     def _mode(self):
         data = self.fetch(v.MODE)
@@ -115,7 +129,16 @@ class ScriptedConsole(v.Console):
                     usage=dict(prompt_tokens=20, completion_tokens=2 if active else 3, total_tokens=23), id='chatcmpl-1', created=1)
     def http(self, path, body=None, expected=200):
         if path == 'health': return dict(status='ok', api_job_state=self.job_state)
-        if path == 'v1/lora': return json.loads(json.dumps(self.registry))
+        if path == 'v1/lora':
+            self.lora_gets += 1
+            if self.fail.get('drift_budget_on_lora_get') == self.lora_gets:
+                self.registry['budget'] = (16 << 20) - 4096   # (count-targeted: a one-cycle run's read #8 is the final cleanup GET)
+            if self.fail.get('drift_hw_on_lora_get') == self.lora_gets:
+                self.registry['arena_high_water'] += 4096
+            payload = json.loads(json.dumps(self.registry))
+            if 'active_entries_override' in self.fail and payload['active'] == v.NAME:
+                payload['entries'] = self.fail['active_entries_override']   # (fix B: shape-only malformed entries, injected while our adapter is active)
+            return payload
         if path == 'v1/stats': return dict(metrics={k: dict(count=n) for k, n in self.metrics.items()})
         if path == 'openapi.json': return dict(info=dict(version=self.fail.get('openapi_version', '1.49')))
         if path == 'v1/lora/activate':
@@ -170,11 +193,11 @@ class DriverTests(NoNetwork, unittest.TestCase):
         import tempfile, shutil, contextlib
         return tempfile.TemporaryDirectory()
 
-    def run_driver(self, fail=None, mode=None, extra=None):
+    def run_driver(self, fail=None, mode=None, extra=None, cycles=None):
         self.client.fail = fail or {}
         if mode: self.store[v.MODE] = MODE_CONTENTS[mode]
         if extra: extra(self.client, self.store)
-        return v.run(self.client, v.PROMPTS, self.out)
+        return v.run(self.client, v.PROMPTS, self.out, total_cycles=cycles)
 
     def remote_names(self):
         return sorted(self.store)
@@ -195,6 +218,8 @@ class DriverTests(NoNetwork, unittest.TestCase):
         self.assertNotIn('error', report)
         self.assertTrue(report['generation_pass'])
         self.assertEqual(len(report['cycles']), 2)
+        self.assertEqual(report['planned_cycles'], 2)      # (default: one cycle per original prompt)
+        self.assertEqual(report['completed_cycles'], 2)
         phases = [p['phase'] for c in report['cycles'] for p in c['phases']]
         self.assertEqual(phases, ['base_before', 'adapter', 'base_after'] * 2)
         for cycle in report['cycles']:
@@ -207,9 +232,225 @@ class DriverTests(NoNetwork, unittest.TestCase):
         self.assertEqual(report['negative_speculative_request']['counter_deltas'].get('api_prefill_attempts', 0), 0)
         self.assertEqual(report['negative_speculative_request']['counter_deltas'].get('bench_mode_fixed', 0), 0)
         self.assertEqual(report['preflight']['policy_budget'], 16 << 20)
+        evidence = report['memory_evidence']
+        self.assertEqual(evidence['scope'], 'LoRA adapter arena as reported by v1/lora; NOT the global process memory')
+        self.assertEqual(evidence['baseline_arena_high_water'], v.PAIR_STAGED_BYTES)
+        self.assertEqual(evidence['stable_arena_high_water'], v.PAIR_STAGED_BYTES)
+        self.assertEqual(evidence['final_arena_high_water'], v.PAIR_STAGED_BYTES)
+        self.assertEqual(evidence['final_used'], 0)
+        self.assertIsNone(evidence['final_active'])
+        self.assertEqual(evidence['checkpoints_verified'], 11)   # preflight + 5 (cycle 1 incl. the refused probe) + 4 + the final cleanup read
+        self.assertEqual(evidence['state'], 'stable after first activation')
         self.assert_restored(report)
         self.assertEqual(self.client.registry['used'], 0)
         self.assertIsNone(self.client.registry['active'])
+
+    def test_hundred_cycles_exact_300_phases_rotating_prompts(self):
+        report = self.run_driver(cycles=100)
+        self.assertTrue(report['complete'])
+        self.assertNotIn('error', report)
+        self.assertEqual(report['planned_cycles'], 100)
+        self.assertEqual(report['completed_cycles'], 100)
+        self.assertEqual(len(report['cycles']), 100)
+        phases = [p['phase'] for c in report['cycles'] for p in c['phases']]
+        self.assertEqual(phases, ['base_before', 'adapter', 'base_after'] * 100)
+        self.assertEqual(sum(1 for c in report['cycles'] for p in c['phases']
+                             if p['response']['choices'][0]['finish_reason'] == 'stop'), 300)
+        self.assertEqual([c['prompt'] for c in report['cycles']],
+                         [v.PROMPTS[i % len(v.PROMPTS)] for i in range(100)])
+        for cycle in report['cycles']:
+            self.assertTrue(cycle['base_restored'])
+            self.assertTrue(cycle['adapter_text_differs'])
+        # the speculative-conflict negative stays a first-cycle-only probe even across a long run
+        self.assertEqual(report['negative_speculative_request']['response']['error']['code'], 'lora_spec_unvalidated')
+        # fixture-instrumented count: exactly one activation and one deactivation per cycle
+        self.assertEqual(self.client.activate_calls, 100)
+        self.assertEqual(self.client.deactivate_calls, 100)
+        evidence = report['memory_evidence']
+        self.assertEqual(evidence['checkpoints_verified'], 403)   # preflight + 100*(activation + 3 phases) + the probe + the final cleanup read
+        self.assertEqual(evidence['state'], 'stable after first activation')
+        self.assert_restored(report)
+        self.assertEqual(self.client.registry['used'], 0)
+        self.assertIsNone(self.client.registry['active'])
+
+    def test_invalid_total_cycles_refused_before_contact_or_persistence(self):
+        touched = []
+        class Guard:
+            def __getattr__(self, name):
+                touched.append(name); raise AssertionError('client touched: ' + name)
+        out = self._work / 'report.json'
+        for bad in (0, 101, -1, -100, 1 << 20, '5', 2.5, True):
+            with self.assertRaisesRegex(RuntimeError, 'total_cycles must be an integer in 1..100'):
+                v.run(Guard(), v.PROMPTS, out, total_cycles=bad)
+        self.assertEqual(touched, [])            # not even reads: no client contact begins
+        self.assertFalse(out.exists())           # and no report is started either
+        self.assertEqual(list(self._work.glob('.s058-report-*')), [])
+
+    def test_empty_prompts_refused_before_contact_or_persistence(self):
+        touched = []
+        class Guard:
+            def __getattr__(self, name):
+                touched.append(name); raise AssertionError('client touched: ' + name)
+        out = self._work / 'report.json'
+        for bad in ([], [''], [None], 'chart-qa-real', b'chart'):   # (a bare string/bytes is not a prompt list)
+            with self.assertRaisesRegex(RuntimeError, 'prompts must be a non-empty list'):
+                v.run(Guard(), bad, out)
+        self.assertEqual(touched, [])
+        self.assertFalse(out.exists())
+        self.assertEqual(list(self._work.glob('.s058-report-*')), [])
+        # the scripted server likewise sees zero requests when the real client object is handed over
+        metrics = dict(self.client.metrics)
+        with self.assertRaisesRegex(RuntimeError, 'prompts must be a non-empty list'):
+            v.run(self.client, [], self.out)
+        self.assertEqual(self.client.metrics, metrics)
+        self.assertNotIn(v.MODE, self.store)
+
+    def test_prompts_tuple_is_a_valid_contract_shape(self):
+        self.client.fail = {}   # (direct v.run call: setUp leaves the TestCase.fail method until run_driver resets it)
+        report = v.run(self.client, tuple(v.PROMPTS), self.out)
+        self.assertTrue(report['complete'])
+        self.assertEqual(report['completed_cycles'], 2)
+
+    def test_budget_drift_on_second_activation_fails_the_run(self):
+        report = self.run_driver(cycles=2, fail=dict(budget_drift_on_activation=2))
+        self.assertFalse(report['complete'])
+        self.assertIn('16 MiB arena not confirmed', report['error'])
+        self.assertEqual(report['completed_cycles'], 1)   # (the drifted cycle started but never counted)
+        self.assertEqual(len(report['cycles']), 2)
+        # the drifted budget survives deactivation, so the final cleanup checkpoint refuses too: honest pending,
+        # never claimed verified, and the evidence states the failure instead of stable
+        self.assertTrue(any('final registry checkpoint' in p and '16 MiB arena not confirmed' in p
+                            for p in report['cleanup_pending']))
+        self.assertIn('pending:', report['restoration'])
+        self.assertEqual(report['memory_evidence']['state'], 'not verified: validation or cleanup failed')
+
+    def test_arena_high_water_growth_in_second_cycle_fails(self):
+        report = self.run_driver(cycles=3, fail=dict(hw_growth_on_activation=2))
+        self.assertFalse(report['complete'])
+        self.assertIn('high water moved off its stable checkpoint value', report['error'])
+        self.assertEqual(report['completed_cycles'], 1)
+        # a high-water mark can only stay or grow: the grown value is history, left exactly as observed, so the
+        # final cleanup checkpoint refuses it too (honest pending, never claimed verified or stable)
+        self.assertEqual(self.client.registry['arena_high_water'], v.PAIR_STAGED_BYTES + 4096)
+        self.assertTrue(any('final registry checkpoint' in p and 'stable checkpoint value' in p
+                            for p in report['cleanup_pending']))
+        self.assertIn('pending:', report['restoration'])
+        self.assertEqual(report['memory_evidence']['state'], 'not verified: validation or cleanup failed')
+
+    def test_first_activation_high_water_jump_is_refused_as_baseline_mismatch(self):
+        # fix A-1: the baseline already folds in the preflight mark (max(preflight, staging)), so the first
+        # activation must land exactly on it: a first-activation jump is refused with the expected-baseline
+        # error, never absorbed as history
+        report = self.run_driver(cycles=1, fail=dict(hw_growth_on_activation=1))
+        self.assertFalse(report['complete'])
+        self.assertIn('expected baseline', report['error'])
+        evidence = report['memory_evidence']
+        self.assertEqual(evidence['state'], 'not verified: validation or cleanup failed')
+        self.assertIsNone(evidence['stable_arena_high_water'])   # (never pinned off-baseline)
+        self.assert_restored(report)   # (the grown mark is history: cleanup itself verified, left as observed)
+
+    def test_final_cleanup_get_budget_drift_blocks_completion_as_pending(self):
+        # fix A-2: the final cleanup GET must pass checkpoint(end, False, 'final cleanup') before complete=true;
+        # a drift visible only on that last read (one-cycle run: v1/lora read #8) rides as pending, not stable
+        report = self.run_driver(cycles=1, fail=dict(drift_budget_on_lora_get=8))
+        self.assertNotIn('error', report)   # (the run itself passed every in-loop checkpoint)
+        self.assertFalse(report['complete'])
+        self.assertTrue(any('final registry checkpoint' in p and '16 MiB arena not confirmed' in p
+                            for p in report['cleanup_pending']))
+        self.assertIn('pending:', report['restoration'])
+        evidence = report['memory_evidence']
+        self.assertEqual(evidence['state'], 'not verified: validation or cleanup failed')
+        self.assertEqual(evidence['final_used'], 0)              # (final observations kept though the check failed)
+        self.assertIsNone(evidence['final_active'])
+
+    def test_final_cleanup_get_high_water_drift_blocks_completion_as_pending(self):
+        report = self.run_driver(cycles=1, fail=dict(drift_hw_on_lora_get=8))
+        self.assertNotIn('error', report)
+        self.assertFalse(report['complete'])
+        self.assertTrue(any('final registry checkpoint' in p and 'stable checkpoint value' in p
+                            for p in report['cleanup_pending']))
+        self.assertIn('pending:', report['restoration'])
+        evidence = report['memory_evidence']
+        self.assertEqual(evidence['state'], 'not verified: validation or cleanup failed')
+        self.assertEqual(evidence['final_arena_high_water'], v.PAIR_STAGED_BYTES + 4096)   # (observed as found)
+
+    def test_residual_entries_and_used_after_deactivate_fail(self):
+        report = self.run_driver(cycles=2, fail=dict(residual_after_deactivate=2))
+        self.assertFalse(report['complete'])
+        self.assertIn('registry must be empty', report['error'])
+        self.assertNotIn('generation_pass', report)
+        self.assertEqual(report['completed_cycles'], 1)
+        # honest cleanup: the residue is reported pending, never claimed restored
+        self.assertTrue(any('staged factors' in p for p in report['cleanup_pending']))
+        self.assertIn('pending:', report['restoration'])
+
+    def test_refs_leak_after_deactivate_fails(self):
+        report = self.run_driver(cycles=2, fail=dict(refs_leak_after_deactivate=2))
+        self.assertFalse(report['complete'])
+        self.assertIn('generation reference leaked', report['error'])
+        self.assertEqual(report['completed_cycles'], 1)
+        self.assertTrue(any('staged factors' in p for p in report['cleanup_pending']))
+
+    # fix B: while the adapter is active the registry must hold exactly one well-formed active entry; every
+    # malformed shape (injected only into v1/lora reads while active) refuses at the first checkpoint that
+    # sees it ('after activation') and the run still cleans up honestly
+    def _active_entry(self, **changes):
+        entry = dict(name=v.NAME, state='active', refs=0, reserved=v.PAIR_STAGED_BYTES)
+        entry.update(changes)
+        return entry
+
+    def assert_active_entry_refused(self, report, needle):
+        self.assertFalse(report['complete'])
+        self.assertIn('registry[after activation]', report['error'])
+        self.assertIn(needle, report['error'])
+        self.assertNotIn('generation_pass', report)
+        self.assertEqual(report['completed_cycles'], 0)
+        self.assertEqual(report['memory_evidence']['state'], 'not verified: validation or cleanup failed')
+        self.assert_restored(report)
+        self.assertEqual(self.client.registry['used'], 0)
+        self.assertIsNone(self.client.registry['active'])
+        self.assertEqual(self.client.registry['entries'], [])
+
+    def test_active_empty_entries_list_refuses(self):
+        report = self.run_driver(cycles=1, fail=dict(active_entries_override=[]))
+        self.assert_active_entry_refused(report, 'exactly one staged entry')
+
+    def test_active_two_entries_refuse(self):
+        report = self.run_driver(cycles=1, fail=dict(active_entries_override=[self._active_entry(), self._active_entry()]))
+        self.assert_active_entry_refused(report, 'exactly one staged entry')
+
+    def test_active_entry_refs_bool_false_refuses(self):
+        # (False == 0 in Python, so an isinstance-style check would accept it: the strict type refuses)
+        report = self.run_driver(cycles=1, fail=dict(active_entries_override=[self._active_entry(refs=False)]))
+        self.assert_active_entry_refused(report, 'generation reference leaked')
+
+    def test_active_entry_reserved_bool_and_wrong_int_refuse(self):
+        for override in (self._active_entry(reserved=True), self._active_entry(reserved=1024)):
+            report = self.run_driver(cycles=1, fail=dict(active_entries_override=[override]))
+            self.assert_active_entry_refused(report, 'staged entry reserved')
+
+    def test_active_entry_foreign_name_refuses(self):
+        report = self.run_driver(cycles=1, fail=dict(active_entries_override=[self._active_entry(name='other-adapter')]))
+        self.assert_active_entry_refused(report, 'staged entry name must be chart-qa-real')
+
+    def test_active_entry_wrong_state_refuses(self):
+        report = self.run_driver(cycles=1, fail=dict(active_entries_override=[self._active_entry(state='ready')]))
+        self.assert_active_entry_refused(report, 'staged entry state must be "active"')
+
+    def test_mid_loop_failure_records_progress_and_cleans_up(self):
+        report = self.run_driver(cycles=100, fail=dict(chat_500_at=150))
+        self.assertFalse(report['complete'])
+        self.assertNotIn('generation_pass', report)
+        self.assertIn('mock GPU fault', report['error'])
+        self.assertEqual(report['planned_cycles'], 100)
+        self.assertEqual(report['completed_cycles'], 50)   # fifty cycles landed whole before the fault
+        self.assertEqual(len(report['cycles']), 51)        # the failing cycle started but never completed
+        self.assertEqual(len([p for c in report['cycles'] for p in c['phases']]), 150)
+        saved = json.loads(self.out.read_text(encoding='utf-8'))   # (progress rides in the last atomic save)
+        self.assertEqual(saved['completed_cycles'], 50)
+        self.assertEqual(saved['planned_cycles'], 100)
+        self.assertFalse(saved['complete'])
+        self.assert_restored(report)
 
     def test_adapter_text_may_equal_base(self):
         report = self.run_driver(fail=dict(adapter_differs=False))
@@ -236,7 +477,7 @@ class DriverTests(NoNetwork, unittest.TestCase):
             if len(calls) >= 3: raise OSError('final replace refused')   # initial + mode-write saves land; the rest fail
             return real(src, dst)
         with mock.patch.object(v.os, 'replace', flaky):
-            report = v.run(self.client, [], self.out)   # no cycles: would be complete=True if the save had landed
+            report = v.run(self.client, [v.PROMPTS[0]], self.out)   # one cycle: would be complete=True if the save had landed
         self.assertFalse(report['complete'])
         self.assertIn('persistence', report.get('error', ''))
         self.assertEqual(report['restoration'], 'verified')   # cleanup finished; only persistence failed
@@ -247,7 +488,8 @@ class DriverTests(NoNetwork, unittest.TestCase):
 
     def test_metadata_rides_along_but_control_fields_stay_with_run(self):
         metadata = dict(complete=True, cycles='spoofed', route='spoofed', restoration='spoofed',
-                        cleanup_pending='spoofed', installed_package_sha256='a' * 64, version='1.49')
+                        cleanup_pending='spoofed', planned_cycles='spoofed', completed_cycles='spoofed',
+                        installed_package_sha256='a' * 64, version='1.49')
         self.client.fail = dict(chat_500_at=0)   # (the run must fail on its own terms, not the metadata's)
         report = v.run(self.client, [v.PROMPTS[0]], self.out, metadata=metadata)
         self.assertFalse(report['complete'])                # (run alone decides complete)
@@ -258,6 +500,8 @@ class DriverTests(NoNetwork, unittest.TestCase):
         self.assertEqual(report['cleanup_pending'], [])
         self.assertEqual(report['installed_package_sha256'], 'a' * 64)   # (provenance is carried verbatim)
         self.assertEqual(report['version'], '1.49')
+        self.assertEqual(report['planned_cycles'], 1)     # (progress control fields also stay with run)
+        self.assertEqual(report['completed_cycles'], 0)   # (the fault hit the first phase of the only cycle)
 
     def test_atomic_replace_preserves_hardlinked_input(self):
         precious = self._work / 'precious.json'
@@ -553,14 +797,16 @@ class MainProvenanceTests(NoNetwork, unittest.TestCase):
         import tempfile
         return tempfile.TemporaryDirectory()
 
-    def run_main(self, out, pkg_sha=None, console=None, ftp=None, openapi=None):
+    def run_main(self, out, pkg_sha=None, console=None, ftp=None, openapi=None, cycles=None, key_path=None):
         """Runs main() with the scripted fixtures; console/ftp override the live fixtures (a callable stub makes
-        any construction fail loudly) and openapi sets the version the scripted console reports."""
+        any construction fail loudly), openapi sets the version the scripted console reports, cycles adds the
+        --cycles argument verbatim, and key_path replaces the key file location."""
         argv = ['validate_lora_generation.py', '--base-url', 'http://fixture:8080',
-                '--key-file', str(self.key_path), '--pair-dir', str(self.pair),
+                '--key-file', str(self.key_path if key_path is None else key_path), '--pair-dir', str(self.pair),
                 '--input-receipt', str(self.receipt_path),
                 '--package-sha256', pkg_sha if pkg_sha is not None else hashlib.sha256(PKG).hexdigest(),
                 '--out', str(out)]
+        if cycles is not None: argv += ['--cycles', cycles]
         real_console = v.Console
         store = self.store
         class MainConsole(ScriptedConsole):
@@ -598,7 +844,48 @@ class MainProvenanceTests(NoNetwork, unittest.TestCase):
                 for key, expected in provenance.items(): self.assertEqual(payload[key], expected)
         saved = json.loads(out.read_text(encoding='utf-8'))
         self.assertTrue(saved['complete'])
+        self.assertEqual(saved['planned_cycles'], 2)      # (default: one cycle per original prompt)
+        self.assertEqual(saved['completed_cycles'], 2)
         for key, expected in provenance.items(): self.assertEqual(saved[key], expected)
+
+    def test_main_rejects_invalid_cycles_before_key_read_or_ftp(self):
+        def forbidden_console(*a, **k): raise SystemExit('Console was constructed during an invalid --cycles run')
+        def forbidden_ftp(*a, **k): raise SystemExit('FTP was contacted during an invalid --cycles run')
+        out = self.work / 'reports' / 'report.json'
+        # the 5000-digit runs must be refused without any int conversion (int() itself would raise a
+        # ValueError past the platform digit limit): the refusal stays JSON, before key read or FTP
+        for bad in ('0', '101', '-3', 'abc', '2.5', '1e2', '', '9' * 10, '9' * 5000, '1' * 5000):
+            code, printed = self.run_main(out, cycles=bad, console=forbidden_console, ftp=forbidden_ftp)
+            self.assertEqual(code, 2)
+            payload = json.loads(printed.strip())
+            self.assertFalse(payload['complete'])
+            self.assertIn('--cycles', payload['error'])
+            self.assertFalse(out.exists())               # (refused before even the placeholder report write)
+            self.assertNotIn('test-key-1', printed)
+        # the refusal also precedes the key read: with the key file absent, the same JSON refusal lands
+        code, printed = self.run_main(out, cycles='101', console=forbidden_console, ftp=forbidden_ftp,
+                                      key_path=self.work / 'absent.key')
+        self.assertEqual(code, 2)
+        self.assertIn('--cycles', json.loads(printed.strip())['error'])
+        self.assertEqual(sorted(self.store), ['/user/app/PSAI00001/app.pkg'])   # (nothing staged, no FTP contact)
+        self.assertEqual(self.ftps, [])
+
+    def test_main_cycles_three_runs_nine_phases_and_reports_progress(self):
+        out = self.work / 'reports' / 'report.json'
+        code, printed = self.run_main(out, cycles='3')
+        self.assertEqual(code, 0)
+        payload = json.loads(printed.strip())
+        self.assertTrue(payload['complete'])
+        self.assertEqual(payload['planned_cycles'], 3)
+        self.assertEqual(payload['completed_cycles'], 3)
+        self.assertEqual(payload['cycles'], 3)
+        saved = json.loads(out.read_text(encoding='utf-8'))
+        self.assertEqual(saved['planned_cycles'], 3)
+        self.assertEqual(saved['completed_cycles'], 3)
+        self.assertEqual([p['phase'] for c in saved['cycles'] for p in c['phases']],
+                         ['base_before', 'adapter', 'base_after'] * 3)
+        self.assertEqual(saved['restoration'], 'verified')
+        self.assertEqual(sorted(self.store), ['/user/app/PSAI00001/app.pkg'])   # (remote pair fully cleaned up)
 
     def test_failed_initial_write_never_builds_console_or_ftp(self):
         out = self.work / 'reports' / 'report.json'

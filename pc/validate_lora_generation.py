@@ -8,6 +8,16 @@ any FTP contact; only files this run created are removed, and a file that cannot
 and is reported as pending. The diagnostic-mode file is restored only when the console still holds a value this
 run wrote. The API key is never printed and never leaves this process except in the Authorization header. Every
 report save carries the provenance metadata (installed package, script, receipt and pair hashes) passed by main.
+The run is bounded: --cycles takes an integer 1..100 (default: one cycle per prompt) and repeats the three-phase
+cycle over them, rotating PROMPTS; planned_cycles/completed_cycles in every save report progress atomically. Every
+registry checkpoint (each phase, each activation, and the final cleanup GET) re-checks the invariants: budget ==
+policy_budget == 16 MiB, the exact 13,107,456-byte staging reservation while active, an empty base registry
+(used=0, active=None, entries=[]), zero refs, and an arena high water that is a strict integer sitting between
+used and the budget, lands exactly on the baseline at the first activation, and never moves again afterwards
+(baseline = max(preflight mark, 13,107,456); the mark may carry history, so an initial 0 is never demanded). The
+final cleanup GET must pass before complete=true; its failure is captured as pending and the memory evidence
+reports 'not verified: validation or cleanup failed' instead of stable. The report's memory evidence summarizes
+that adapter arena only - never the global process memory.
 """
 import argparse
 import ftplib
@@ -87,17 +97,79 @@ def write_json_atomic(path, payload):
             except OSError: pass
 
 
-def run(client, prompts, out, max_tokens=64, metadata=None):
+def run(client, prompts, out, max_tokens=64, metadata=None, total_cycles=None):
+    # stage-1 input gate: invalid prompts or cycles are refused before any persistence, contact, or mutation
+    # (a bare string would iterate as single-character prompts: only a real list/tuple satisfies the contract)
+    require(isinstance(prompts, (list, tuple)) and bool(prompts)
+            and all(isinstance(p, str) and p for p in prompts),
+            'prompts must be a non-empty list of non-empty strings')
+    planned = len(prompts) if total_cycles is None else total_cycles
+    require(isinstance(planned, int) and not isinstance(planned, bool) and 1 <= planned <= 100,
+            'total_cycles must be an integer in 1..100')
     report = dict(metadata or {})   # (provenance rides in every save; the control fields below stay run's)
     report.update(complete=False, route='API only; NORMAL K0 (LoRA forces NORMAL, speculation stays off)',
-                  cycles=[], restoration='pending', cleanup_pending=[])
+                  cycles=[], restoration='pending', cleanup_pending=[],
+                  planned_cycles=planned, completed_cycles=0)
     original = None; snapshot = False
+    memory = dict(baseline=None, stable_high_water=None, checkpoints_verified=0,
+                  final_used=None, final_active=None, final_high_water=None)   # (bounded arena evidence, stage 2)
 
     def save(): write_json_atomic(out, report)
     try: save()   # the report must land complete=false before any client contact; if it cannot, stay local
     except Exception as error:
         report['error'] = 'persistence: ' + type(error).__name__ + ': ' + str(error)[:256]
         return report
+
+    def check_registry(state, active, note):
+        """Stage-2 invariants at every registry checkpoint (each phase and each activation): strict integers,
+        budget == policy_budget == 16 MiB, high water between used and the budget, zero strict-integer refs
+        everywhere (bools refused), the exact staging reservation and a single exact active entry while active,
+        and an empty base registry (used=0, active=None, entries=[]) so owner state could never hide there."""
+        where = 'registry[' + note + ']'
+        used, hw = state['used'], state['arena_high_water']
+        for label, value in (('used', used), ('budget', state['budget']),
+                             ('policy_budget', state['policy_budget']), ('arena_high_water', hw)):
+            require(isinstance(value, int) and not isinstance(value, bool),
+                    where + ': ' + label + ' must be a strict integer')
+        require(state['budget'] == 16 << 20 and state['policy_budget'] == 16 << 20,
+                where + ': production 16 MiB arena not confirmed')
+        require(used <= hw <= (16 << 20), where + ': arena high water must sit between used and the budget')
+        entries = state['entries']
+        require(isinstance(entries, list), where + ': entries must be a list')
+        # (type(...) is int, not isinstance: False is an int instance in Python and must not pass as refs == 0)
+        require(all(isinstance(e, dict) and type(e.get('refs')) is int and e.get('refs') == 0 for e in entries),
+                where + ': generation reference leaked')
+        if active:
+            require(state['active'] == NAME, where + ': wrong active adapter after request')
+            require(used == PAIR_STAGED_BYTES, where + ': staging reservation unconfirmed')
+            # (the exact active entry: one row, our name, the server's 'active' state, strict-integer reservation)
+            require(len(entries) == 1, where + ': exactly one staged entry expected while the adapter is active')
+            entry = entries[0]
+            require(entry.get('name') == NAME, where + ': staged entry name must be ' + NAME)
+            require(entry.get('state') == 'active', where + ': staged entry state must be "active"')
+            require(type(entry.get('reserved')) is int and entry.get('reserved') == PAIR_STAGED_BYTES,
+                    where + ': staged entry reserved must be the exact strict integer staging reservation')
+        else:
+            require(state['active'] is None and used == 0 and not entries,
+                    where + ': registry must be empty (used=0, active=None, entries=[]); preserve owner state')
+        if memory['stable_high_water'] is not None:
+            require(hw == memory['stable_high_water'],
+                    where + ': arena high water moved off its stable checkpoint value')
+        return hw
+
+    def checkpoint(state, active, note):
+        """One verified registry checkpoint: the invariants above; the first activation pins the stable high
+        water exactly at the baseline (already max(preflight mark, staging), so a jump or drop there is a real
+        arena change, never history to absorb); the bounded evidence is refreshed."""
+        hw = check_registry(state, active, note)
+        if active and memory['stable_high_water'] is None:
+            require(hw == memory['baseline'],
+                    'registry[' + note + ']: arena high water ' + str(hw) + ' does not match the expected baseline '
+                    + str(memory['baseline']) + ' after the first activation')
+            memory['stable_high_water'] = hw
+        memory['checkpoints_verified'] += 1
+        memory['final_used'], memory['final_active'], memory['final_high_water'] = state['used'], state['active'], hw
+        return hw
 
     def phase(label, prompt, active):
         before = counters(client.get('v1/stats')); start = time.perf_counter()
@@ -115,29 +187,29 @@ def run(client, prompts, out, max_tokens=64, metadata=None):
                 else (dec == 0 and pre == 0 and d.get('lora_normal_requests', 0) == 0),
                 'LoRA dispatch evidence disagrees with phase')
         state = client.get('v1/lora')
-        require(state['active'] == (NAME if active else None), 'wrong active adapter after request')
-        require(all(e['refs'] == 0 for e in state['entries']), 'generation reference leaked')
-        require(state['used'] > 0 if active else state['used'] == 0, 'unexpected resident factors')
+        checkpoint(state, active, label)
         return dict(phase=label, response=result, wall_seconds=elapsed, counter_deltas=d, lora=state)
 
     try:
         report['preflight'] = client.get('v1/lora')
         require(client.get('health').get('api_job_state') == 'idle', 'API not idle')
         state = report['preflight']
-        require(state['active'] is None and state['used'] == 0 and not state['entries'], 'registry is not empty; preserve owner state')
-        require(state['budget'] == 16 << 20 and state.get('policy_budget') == 16 << 20, 'production 16 MiB arena not confirmed')
+        # (the preflight checkpoint validates the empty base registry, the strict ints and the 16 MiB budget;
+        # the baseline folds in the mark's history, so an initial 0 is never demanded)
+        memory['baseline'] = max(checkpoint(state, False, 'preflight'), PAIR_STAGED_BYTES)
         require(client.fetch(MARKER) is None, 'validation marker must be absent for production test')
         profile = client.fetch(PROFILE)   # (observed only: the profile file belongs to the owner)
         report['arena_profile_file_hex'] = None if profile is None else profile.hex()
         original = client.fetch(MODE); snapshot = True
         report['original_mode_hex'] = None if original is None else original.hex()
         client.write(MODE, b'normal\n'); save()
-        for prompt in prompts:
+        for index in range(planned):
+            prompt = prompts[index % len(prompts)]   # (a total beyond len(prompts) rotates the original prompts)
             cycle = dict(prompt=prompt, phases=[]); report['cycles'].append(cycle)
             cycle['phases'].append(phase('base_before', prompt, False)); save()
             client.install_pair()
             require(client.post('v1/lora/activate', dict(name=NAME)).get('ok') is True, 'activation failed')
-            state = client.get('v1/lora'); require(state['used'] == PAIR_STAGED_BYTES and state['active'] == NAME, 'staging reservation unconfirmed')
+            checkpoint(client.get('v1/lora'), True, 'after activation')
             if len(report['cycles']) == 1:
                 # explicit negative: fixed speculative decoding plus an active adapter must stay refused
                 client.write(MODE, b'fixed\n')
@@ -146,7 +218,8 @@ def run(client, prompts, out, max_tokens=64, metadata=None):
                 nd = delta(bench0, counters(client.get('v1/stats')))
                 require(denied.get('error', {}).get('code') == 'lora_spec_unvalidated', 'speculative conflict not rejected')
                 require(nd.get('api_prefill_attempts', 0) == 0 and nd.get('bench_mode_fixed', 0) == 0, 'refusal did not stay before generation')
-                state = client.get('v1/lora'); require(state['active'] == NAME and state['used'] == PAIR_STAGED_BYTES, 'registry changed by refused request')
+                state = client.get('v1/lora')
+                checkpoint(state, True, 'after refused request')
                 report['negative_speculative_request'] = dict(response=denied, counter_deltas=nd)
                 client.write(MODE, b'normal\n')
             cycle['phases'].append(phase('adapter', prompt, True)); save()
@@ -157,6 +230,7 @@ def run(client, prompts, out, max_tokens=64, metadata=None):
             cycle['base_restored'] = True
             # recorded, never required: adapter quality is a separate Gate and equal text is a legitimate outcome
             cycle['adapter_text_differs'] = a['choices'][0]['message']['content'] != cycle['phases'][1]['response']['choices'][0]['message']['content']
+            report['completed_cycles'] = index + 1   # (a cycle counts only after its base restoration compared equal)
             save()
         report['generation_pass'] = True
     except Exception as error:
@@ -191,11 +265,25 @@ def run(client, prompts, out, max_tokens=64, metadata=None):
                     pending.append('temporary files cleanup deferred: ' + type(error).__name__ + ': ' + str(error)[:160])
                 try:
                     end = client.get('v1/lora')
-                    if end['active'] is not None or end['used'] != 0:
-                        pending.append('registry still holds staged factors (used=%d, active=%r); a manual restart reclaims them'
-                                       % (end['used'], end['active']))
+                    memory['final_used'] = end['used']; memory['final_active'] = end['active']
+                    memory['final_high_water'] = end.get('arena_high_water')   # (kept even if the checkpoint below refuses)
+                    if end['active'] is not None or end['used'] != 0 or end.get('entries'):
+                        pending.append('registry still holds staged factors (used=%d, active=%r, entries=%d); a manual restart reclaims them'
+                                       % (end['used'], end['active'], len(end.get('entries') or [])))
+                    checkpoint(end, False, 'final cleanup')   # (the last read passes every invariant before complete=true)
                 except Exception as error:
-                    pending.append('registry verification deferred: ' + type(error).__name__ + ': ' + str(error)[:160])
+                    pending.append('final registry checkpoint deferred: ' + type(error).__name__ + ': ' + str(error)[:160])
+            report['memory_evidence'] = dict(   # (bounded summary: adapter-arena counters only, never the global process memory)
+                scope='LoRA adapter arena as reported by v1/lora; NOT the global process memory',
+                baseline_arena_high_water=memory['baseline'],
+                stable_arena_high_water=memory['stable_high_water'],
+                final_arena_high_water=memory['final_high_water'],
+                final_used=memory['final_used'], final_active=memory['final_active'],
+                checkpoints_verified=memory['checkpoints_verified'],
+                state=('not verified: validation or cleanup failed' if report.get('error') or pending
+                       else ('stable after first activation' if memory['stable_high_water'] is not None
+                             else ('not observed (no confirmed post-activation checkpoint)' if memory['baseline'] is not None
+                                   else 'not observed (run stopped before the arena preflight)'))))
             report['restoration'] = 'verified' if not pending else 'pending: ' + '; '.join(pending)
         report['complete'] = report.get('generation_pass', False) and report['restoration'] == 'verified'
         try: save()
@@ -326,8 +414,18 @@ def out_collision(out, key_file, input_receipt, pair_dir, script):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--base-url', default='http://192.168.137.2:8080')
+    parser.add_argument('--cycles', default=None, help='total cycles, integer 1..100 (default: one cycle per prompt)')
     for name in ('key-file', 'pair-dir', 'input-receipt', 'package-sha256', 'out'): parser.add_argument('--' + name, required=True)
     args = parser.parse_args()
+    total_cycles = None   # (validated here, before any collision walk, key read, or FTP contact)
+    if args.cycles is not None:
+        text = args.cycles.strip()
+        if re.fullmatch(r'[+-]?[0-9]{1,4}', text):   # (bounded: an unlimited digit run is refused without any
+            try: total_cycles = int(text)            #  conversion, since int() itself raises past the platform
+            except ValueError: total_cycles = None   #  digit limit; the refusal below stays JSON, never a traceback)
+        if total_cycles is None or not 1 <= total_cycles <= 100:
+            print(json.dumps(dict(complete=False, error='--cycles must be an integer in 1..100, got: ' + text[:64])))
+            return 2
     out = Path(args.out)
     collision = out_collision(out, Path(args.key_file), Path(args.input_receipt), Path(args.pair_dir), Path(__file__))
     if collision:   # (before any mkdir, key read, or FTP: the report must never land on an input)
@@ -363,8 +461,10 @@ def main():
         actual = client.package_sha(); require(actual == expected_pkg, 'installed package hash mismatch')
         metadata = dict(installed_package_sha256=actual, version='1.49', validation_script_sha256=script_sha,
                         input_receipt_sha256=receipt_sha, **pair_hashes(receipt))
-        report = run(client, PROMPTS, out, metadata=metadata)   # (every complete=true save carries provenance)
-        print(json.dumps(dict(complete=report['complete'], cycles=len(report['cycles']),
+        # (every complete=true save carries provenance)
+        report = run(client, PROMPTS, out, metadata=metadata, total_cycles=total_cycles)
+        print(json.dumps(dict(complete=report['complete'], planned_cycles=report.get('planned_cycles'),
+                              completed_cycles=report.get('completed_cycles'), cycles=len(report['cycles']),
                               restoration=report['restoration'], error=report.get('error'))))
         return 0 if report['complete'] else 1
     except Exception as error:
