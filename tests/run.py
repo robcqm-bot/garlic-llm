@@ -39,6 +39,7 @@ TESTS = [
     ("firewall_test.c", ["chat/firewall.c", "chat/api_proto.c"], "c99"),
     ("lora_test.c", ["chat/lora.c", "chat/sha256.c", "chat/api_proto.c"], "c99"),
     ("kvcache_test.c", ["chat/kvcache.c", "chat/sha256.c"], "c99"),
+    ("kvcache_journal_test.c", ["chat/kvcache_journal.c", "chat/sha256.c"], "c99"),
     ("engine_gpu_pending_test.c", ["chat/lora.c", "chat/sha256.c", "chat/api_proto.c", "chat/telemetry.c", "chat/spec_trace.c"], "c99"),
 ]
 
