@@ -42,6 +42,9 @@ codex-review-profile-tests.log, launcher-real-e2e.json. Diseño `docs/design/P1-
 §8 reconciliado con historia intacta.
 
 ## G. Siguiente (reanudar)
+Gate previo de promocion (revision host en curso): no instalar ni promover fe5f hasta resolver
+la vida util del plan LoRA tras un submit/timeout GPU ambiguo en la ruta API. Ver
+build/hardware-s058/gpu-lifetime-review/REVIEW.md cuando se entregue; no inducir fallos en PS4.
 Recuperar FTP/API tras consulta al propietario; stage del PKG verificado fe5f por FTP con readback hash;
 instalación y apertura MANUAL del propietario; verificar app.pkg instalado (hash, SFO y OpenAPI 1.48);
 ejecutar el driver opt-in solo con API idle y exclusiva; documentar Gates y cleanup verificado.
