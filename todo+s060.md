@@ -314,3 +314,19 @@ Wave 8 completada y verificada en host bajo ejecución directa autorizada (sin d
   3. **`LoRA x MTP` (`GARLIC_SPEC`)**, **perfil `4B 64 MiB`**, **durabilidad FS `P1-03` §5.6**.
   4. **Experimentos B (térmico), C (DS4), D/D5 (audio dúplex / captura)** y **`GPU-01..GPU-04`** (PS4 base / Slim / Pro por separado).
   5. **`P3-04..06`, `P3-09..11`, `P1-06`**: bloqueados a gates físicos (shader JIT, audio 3D, cámara, standby propio, framebuffer, kernel fusion tras perfil `GPU-04`).
+
+
+---
+
+## Cierre Hardware PS4 `1.49`: Gate `100ciclosPS4` PASS + Observación Fase 0 (`GPU-01` / `GPU-04`)
+
+Con la PS4 física abierta en `192.168.137.2` (`1.49`, firmware `13.508.001`, `PS4 Pro hardware 0, Neo mode 0`, paquete `306fd694...812e20`), se ejecutó en exclusiva el gate **`100ciclosPS4`** y la observación sostenida inicial de **Fase 0**:
+
+1. **Gate `100ciclosPS4` (`PASS`)**:
+   - `pc/validate_lora_generation.py --cycles 100` terminó con **`exit 0`**, `complete=true`, **`100/100` ciclos** (`base_before -> adapter -> base_after`, `base_restored_count=100`, `adapter_text_differs_count=50`), **`403` checkpoints verificados**, **`arena_high_water` constante en `13107456` B**, `idle_wait_polls=315` (`/health` sync eliminó el `503 busy` de `1.49`), negativa `503 lora_spec_unvalidated` verificada, `restoration="verified"` y `cleanup_pending=[]`.
+   - Evidencia preservada: [lora-reuse-100-149-hardware.json](file:///G:/Dev/Projects/GarlicLLM/garlic-llm/docs/validation/lora-reuse-100-149-hardware.json) y [LORA-REUSE-100-149-HARDWARE.md](file:///G:/Dev/Projects/GarlicLLM/garlic-llm/docs/LORA-REUSE-100-149-HARDWARE.md); raw report `build/hardware-s060/reuse-100-149-v2.json` (`sha256: dfd29d71...24ed17`) + postflight `reuse-100-149-v2-postflight.json` (`sha256: 7cd246e3...7debbb`).
+2. **Observación sostenida Fase 0 (`GPU-01` + `GPU-04` base en `1.49`)**:
+   - Arranque observado (`/data/ps4ai_log.txt` sanitizado en `ps4-boot-profile-149.json`): `4608 MiB` direct memory (`4494/4512 MiB` GPU usada + `16 MiB` arena LoRA = `4510/4512 MiB`), `338 MiB` Parakeet en flexible memory, `37 MiB` RAM libre (`30408704` B libres en flexible pool tras completar).
+   - `10` corridas secuenciales `max_tokens=128` tras los `100` ciclos (`phase0-gpu-obs-149.json`): prompts de código **`42.21–45.91 tok/s`** (`78.0–82.3 %` aceptación MTP, `229–235 ms` GPU draft, `2505–2609 ms` GPU verify) y prosa **`35.60–37.92 tok/s`** (`54.1–58.5 %` aceptación MTP), sin degradación entre pasada 1 y pasada 2 (`+2.2 %..+4.9 %`) y cero fuga de flexible pool.
+3. **Actualizado [ADAPTIVE-RUNTIME-PHASE0-AUDIT.md](file:///G:/Dev/Projects/GarlicLLM/garlic-llm/docs/ADAPTIVE-RUNTIME-PHASE0-AUDIT.md)**:
+   - Cerrado `100ciclosPS4` = **PASS**; permanecen **`PENDING_HARDWARE`** 3 especialistas LoRA held-out, `LoRA x MTP`, compilación/instalación manual PKG `1.50+` (para validar en vivo `8865018`), `PS4 Slim`/`Pro`, lectura directa `SCLK` (`GPU-01..03`) y Experimentos B / C / D / D5.

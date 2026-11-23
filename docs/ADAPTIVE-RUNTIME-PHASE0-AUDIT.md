@@ -34,10 +34,10 @@ Evidencia verificada en código:
 
 | Experimento | Pregunta técnica | Condición para avanzar | Política de seguridad |
 |---|---|---|---|
-| **GPU-01: frecuencias** | ¿La GPU reduce SCLK durante inferencia sostenida? | Telemetría reproducible | Solo lectura; sin overclock/undervolt |
-| **GPU-02: estados energéticos** | ¿Las transiciones GFX/SDMA introducen latencia? | Correlación medible transición ↔ tok/s | Medición pasiva antes de fijar perfiles |
-| **GPU-03: Compute Units** | ¿Existen CUs activas limitadas por política Orbis? | Evidencia real en HW + control recuperable | **No asume desbloqueo físico de CUs ni selectores NVIDIA `SS0/SS1`** |
-| **GPU-04: cómputo vs memoria** | ¿Qué kernels están acotados por frecuencia vs ancho de banda VRAM? | Perfil por operación (`q4s`, TurboQuant, `k_lora_mv`) | Toda fusión JIT (`P3-11`) requiere evidencia de este perfil |
+| **GPU-01: frecuencias** | ¿La GPU reduce SCLK durante inferencia sostenida? | Telemetría reproducible | Medido tok/s sostenido `1.49` sin caída (`+2.2%..+4.9%` en 10 corridas post-100 ciclos); falta lectura directa registro SCLK |
+| **GPU-02: estados energéticos** | ¿Las transiciones GFX/SDMA introducen latencia? | Correlación medible transición ↔ tok/s | Medición pasiva antes de fijar perfiles (**PENDING**) |
+| **GPU-03: Compute Units** | ¿Existen CUs activas limitadas por política Orbis? | Evidencia real en HW + control recuperable | **No asume desbloqueo físico de CUs ni selectores NVIDIA `SS0/SS1`** (**PENDING**) |
+| **GPU-04: cómputo vs memoria** | ¿Qué kernels están acotados por frecuencia vs ancho de banda VRAM? | Perfil por operación (`q4s`, TurboQuant, `k_lora_mv`) | Base 9B+MTP medido: prefill `0.38–0.51 s`, GPU draft `229–282 ms`, verify `2505–3136 ms`, `swar tune` arranque documentado |
 
 Los resultados deberán separarse por modelo físico (**PS4 base**, **PS4 Slim**, **PS4 Pro**).
 
@@ -47,8 +47,8 @@ Los resultados deberán separarse por modelo físico (**PS4 base**, **PS4 Slim**
 
 | Prioridad | PR | Módulo(s) / Evidencia | Host | Gate Hardware PS4 |
 |---|---|---|---|---|
-| `P0-01`..`P0-03` | `PR-00`..`PR-03` | Telemetría `telemetry.{h,c}`, transporte `api.{h,c}`, auth/proto `api_proto.{h,c}`, firewall `firewall.{h,c}` | **PASS** | Validación continua en consola |
-| `P1-01` | `PR-04` + `8865018` | `lora.{h,c}`, `lora_profile.{h,c}`, `api_release_busy` (`1.50+`) | **PASS** | `1.49` `2` ciclos PASS; **`100ciclosPS4`** y calidad held-out (`3` LoRAs) **PENDING** |
+| `P0-01`..`P0-03` | `PR-00`..`PR-03` | Telemetría `telemetry.{h,c}`, transporte `api.{h,c}`, auth/proto `api_proto.{h,c}`, firewall `firewall.{h,c}` | **PASS** | Activo en consola `1.49` (firewall requiere `/data/garlic_firewall.txt`) |
+| `P1-01` | `PR-04` + `8865018` | `lora.{h,c}`, `lora_profile.{h,c}`, `api_release_busy` (`1.50+`) | **PASS** | **`100ciclosPS4` PASS** ([LORA-REUSE-100-149-HARDWARE.md](file:///G:/Dev/Projects/GarlicLLM/garlic-llm/docs/LORA-REUSE-100-149-HARDWARE.md), `403` checkpoints `13107456 B` estable); calidad held-out (`3` LoRAs) **PENDING** |
 | `P1-02` | `PR-05`..`PR-06` | `spec_bench.{h,c}`, `spec_control.{h,c}`, `spec_trace.{h,c}`, `pc/spec_sampling_oracle.py` | **PASS** | **`LoRA x MTP` unvalidated** (`503` fail-closed activo) **PENDING** |
 | `P1-03` | `PR-07a1..a3`..`PR-08` | `kvcache.{h,c}`, `kvcache_journal.{h,c}`, `kvcache_registry.{h,c}` (`H1–H10`) | **PASS** | Durabilidad FS PS4 (`§5.6`) y `4B 64 MiB` **PENDING** |
 | `P1-04` | `PR-09` | `thermal_gov.{h,c}` (3 estados + histéresis + JSONL) | **PASS** | **Experimento B** (sensores/umbrales reales PS4) **PENDING** |
@@ -75,9 +75,9 @@ Los resultados deberán separarse por modelo físico (**PS4 base**, **PS4 Slim**
 
 | Área | PS4 Base | PS4 Slim | PS4 Pro | Evidencia requerida |
 |---|---|---|---|---|
-| **Arranque/runtime** | Pendiente | Pendiente | Pendiente | Arranque, carga de modelo y sesión prolongada |
-| **GPU/inferencia** | `2 ciclos LoRA 1.49` (1.49, no 100 ciclos) | Pendiente | Pendiente (`45–56 tok/s` README base) | Tokens/s, prefill, decode, `100ciclosPS4` y estabilidad |
-| **Memoria disponible** | Pendiente sostenido | Pendiente | Pendiente | Pico real, límites y no crecimiento tras 100 swaps |
-| **Térmico / Audio / Red** | Pendiente | Pendiente | Pendiente | Experimentos B, C, D/D5 y fix `503 busy` en `1.50+` |
+| **Arranque/runtime** | Medido en `1.49` (fw `13.508.001`, boot `51 s`, `4494/4512 MiB` + `16 MiB` LoRA arena) | Pendiente | Pendiente | Arranque, carga de modelo y sesión prolongada |
+| **GPU/inferencia** | **`100ciclosPS4` PASS** (`1.49`) + `35.6–45.9 tok/s` (`9B+MTP`, `10` corridas sostenidas) | Pendiente | Pendiente (`45–56 tok/s` README base) | Tokens/s, prefill, decode, `100ciclosPS4` y estabilidad |
+| **Memoria disponible** | **PASS arena LoRA (`13107456 B` constante en `100` ciclos)**; flex libre `30408704 B`, RAM arranque `37 MiB` | Pendiente | Pendiente | Pico real, límites y no crecimiento tras 100 swaps |
+| **Térmico / Audio / Red** | Parcial red (`100` ciclos + `10` corridas sin fallo); térmico/audio **Pendiente** | Pendiente | Pendiente | Experimentos B, C, D/D5, SCLK (`GPU-01..03`) y fix `503 busy` en `1.50+` |
 
-**Criterios globales §6 (`pc/adaptive_bench_harness.py`):** en host quedan verificados la reproducibilidad (`scripts + configs + suite host`), el aislamiento lógico por peso/principal y la recuperación ante fallo; los 6 criterios que exigen hardware real (3 LoRAs útiles validados, 100 ciclos sin fuga, mejora de calidad frente al modelo base, telemetría GPU/térmica y seguridad en vivo) permanecen **`PENDING_HARDWARE`**.
+**Criterios globales §6 (`pc/adaptive_bench_harness.py`):** en host quedan verificados la reproducibilidad (`scripts + configs + suite host`), el aislamiento lógico por peso/principal y la recuperación ante fallo; en PS4 física (no-Pro `1.49`) quedó verificado **`memory_non_growing = PASS` (`100` ciclos arena LoRA `16 MiB`)** y **`measured_performance` base (`9B+MTP`)**; permanecen **`PENDING_HARDWARE`** los 3 LoRAs held-out útiles con mejora de calidad, `LoRA x MTP`, perfil `PS4 Slim`/`Pro`, registros térmicos/`SCLK` internos y Experimentos B/C/D/D5.

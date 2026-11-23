@@ -1,0 +1,99 @@
+{
+  "schema": 1,
+  "date": "2026-11-23 America/Hermosillo",
+  "outcome": "hardware_100_cycle_reuse_pass",
+  "state": "100 consecutive base->adapter->base cycles completed on live PS4 1.49 hardware (package SHA256 306fd694...812e20) with chart-qa-real inside the 16 MiB LoRA arena: all 403 checkpoints verified, arena_high_water remained flat at 13107456 bytes, base output restored 100/100 cycles, speculative+LoRA negative guard passed with HTTP 503 lora_spec_unvalidated, and owned-file cleanup completed with cleanup_pending empty.",
+  "source_commit": "5bcb1d8",
+  "version": "1.49",
+  "console_hardware": {
+    "firmware": "13.508.001 (0x13508001)",
+    "ps4_pro_hw": 0,
+    "neo_mode": 0,
+    "direct_memory_total_mib": 4608,
+    "direct_memory_used_boot_mib": 4494,
+    "lora_arena_budget_bytes": 16777216,
+    "system_ram_free_after_boot_mib": 37,
+    "flexible_pool_available_postflight_bytes": 30408704
+  },
+  "route": "API only with /health idle_wait_polls sync (pc/validate_lora_generation.py); NORMAL K0 during active LoRA",
+  "raw_report": {
+    "path": "build/hardware-s060/reuse-100-149-v2.json",
+    "sha256": "dfd29d7166e5ffdc8a83939a6f40f2b8b462cdd3dff45ecc7bf3d9c1b124ed17",
+    "complete": true,
+    "planned_cycles": 100,
+    "completed_cycles": 100,
+    "restoration": "verified",
+    "cleanup_pending": [],
+    "idle_wait_polls": 315,
+    "console_result": "exit 0; complete=true; planned_cycles=100; completed_cycles=100; restoration=verified"
+  },
+  "readonly_postflight": {
+    "path": "build/hardware-s060/reuse-100-149-v2-postflight.json",
+    "sha256": "7cd246e3bc5045a42a71cfb8c239a7c1ee709fb132e0d578960de582ef7debbb",
+    "health": "ok; api_job_state idle",
+    "lora": "active null; used 0; budget 16777216; policy_budget 16777216; arena_high_water 13107456; entries empty",
+    "data_leftovers": []
+  },
+  "provenance": {
+    "installed_package_sha256": "306fd69451baafa2f885b36edd8cfd806f1f991816a883801b310619db812e20",
+    "driver_script": {
+      "path": "pc/validate_lora_generation.py",
+      "sha256": "9664e63c7a735a5033f5c30392aca5a7bba9a683cb25d98e6d1d4c6b431a7bbe"
+    },
+    "input_receipt": {
+      "path": "build/peft-validation-s056/real/validation.json",
+      "sha256": "f8c55bb27a263a97016cf678f4bfa23bedc93f6f570bba40bf99ac76d5a740cc"
+    },
+    "pair_binary": {
+      "path": "build/peft-validation-s056/real/pair/chart-qa-real.lora.bin",
+      "sha256": "0ce360a4c8dae63c6d92a05297b424d441e9d32aa4fc1f46c0d0b9a402ea6fcd",
+      "bytes": 13107360,
+      "staged_reservation_bytes": 13107456
+    },
+    "pair_manifest": {
+      "path": "build/peft-validation-s056/real/pair/chart-qa-real.lora.json",
+      "sha256": "5c7ec0950d9ce821a88ab74ac97d5a7afcb44230304d93473e6fd8d5e9a2c71a",
+      "bytes": 826
+    }
+  },
+  "memory_evidence": {
+    "scope": "LoRA adapter arena as reported by v1/lora; NOT global OS process memory",
+    "baseline_arena_high_water": 13107456,
+    "stable_arena_high_water": 13107456,
+    "final_arena_high_water": 13107456,
+    "final_used": 0,
+    "final_active": null,
+    "checkpoints_verified": 403,
+    "state": "stable after first activation"
+  },
+  "cycle_aggregates": {
+    "base_restored_count": 100,
+    "adapter_text_differs_count": 50,
+    "wall_seconds_summary": {
+      "base_before": { "count": 100, "min": 0.5568, "median": 0.822, "max": 1.066, "total": 80.82 },
+      "adapter":     { "count": 100, "min": 0.6666, "median": 0.9985, "max": 1.3473, "total": 99.02 },
+      "base_after":  { "count": 100, "min": 0.5637, "median": 0.8168, "max": 1.0336, "total": 80.59 }
+    },
+    "first_cycle_created": 1795474720,
+    "last_cycle_created": 1795475076
+  },
+  "phase0_sustained_observation": {
+    "path": "build/hardware-s060/phase0-gpu-obs-149.json",
+    "sha256": "f9177c7afd7c734fdcd464a8991468fea570ff462124b526caa4e0d1aec90499",
+    "boot_profile_path": "build/hardware-s060/ps4-boot-profile-149.json",
+    "boot_profile_sha256": "1dc2d8611497fdefada19b1c7a44b727adf3af13800509d6d5693095d1006c52",
+    "runs": 10,
+    "max_tokens": 128,
+    "overall_median_tps": 37.695,
+    "min_tps": 35.603,
+    "max_tps": 45.913,
+    "code_prompts_tps_range": [42.213, 45.913],
+    "prose_prompts_tps_range": [35.603, 37.916],
+    "flexible_pool_available_constant_bytes": 30408704
+  },
+  "limits": [
+    "Arena high-water constancy proves bounded reuse inside the 16 MiB LoRA arena across 100 cycles; global OS process RSS/fragmentation requires separate telemetry.",
+    "LoRA x MTP remains unvalidated and fail-closed refused (HTTP 503 lora_spec_unvalidated).",
+    "Sustained runs reflect PS4 non-Pro hardware (fw 13.508.001, Neo mode 0) on base Qwen3.5-9B+MTP; internal SCLK/thermal registers are not yet exposed by 1.49 /v1/stats."
+  ]
+}
