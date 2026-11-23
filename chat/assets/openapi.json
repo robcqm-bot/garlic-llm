@@ -366,6 +366,74 @@
     }
    }
   },
+  "/v1/sidecar": {
+   "post": {
+    "tags": [
+     "System"
+    ],
+    "operationId": "sidecarDispatch",
+    "summary": "Firewall-gated CPU sidecar IPC ingress",
+    "description": "Accepts authenticated JSON sidecar IPC calls (ping, capabilities, memory-query). Enforces semantic firewall /data/garlic_firewall.txt and /data/garlic_sidecar_clients.txt fail-closed (returns 403 when unconfigured or denied) and never blocks the GPU generation queue.",
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "required": [
+         "api_version",
+         "app_id",
+         "op"
+        ],
+        "properties": {
+         "api_version": {
+          "type": "integer",
+          "const": 1
+         },
+         "app_id": {
+          "type": "string"
+         },
+         "op": {
+          "type": "string",
+          "enum": [
+           "ping",
+           "capabilities",
+           "memory-query",
+           "completion",
+           "event-emit"
+          ]
+         },
+         "token": {
+          "type": "string"
+         },
+         "max_tokens": {
+          "type": "integer",
+          "minimum": 0
+         },
+         "payload": {
+          "type": "string"
+         }
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Sidecar JSON response."
+     },
+     "400": {
+      "$ref": "#/components/responses/Error"
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "description": "Denied by fail-closed firewall or client policy."
+     }
+    }
+   }
+  },
   "/models": {
    "get": {
     "tags": [

@@ -245,6 +245,25 @@ void api_stats_json(Sb* out) {
 }
 void api_lora_json(Sb* out) { sb_str(out,"{\"active\":null}"); }
 void api_note_reject(void) { __atomic_add_fetch(&rejected,1,__ATOMIC_SEQ_CST); }
+static int sidecar_policy_mode = 0; /* 0: fail-closed 403, 1: allow 200, 2: trigger OOM */
+void api_sidecar_handle(const char* body, size_t body_len, Sb* out, int* http_status) {
+    int mode = __atomic_load_n(&sidecar_policy_mode, __ATOMIC_SEQ_CST);
+    if (mode == 2) { out->oom = 1; *http_status = 200; return; }
+    JNode nodes[64];
+    int root = json_parse(body ? body : "", body_len, nodes, 64);
+    if (root < 0 || nodes[root].type != J_OBJ || json_get(nodes, root, "app_id") < 0 || json_get(nodes, root, "op") < 0) {
+        *http_status = 400;
+        api_json_error(out, "Invalid sidecar payload.", "invalid_request_error", "invalid_body");
+        return;
+    }
+    if (mode == 0) {
+        *http_status = 403;
+        api_json_error(out, "Sidecar access denied by fail-closed policy.", "permission_error", "sidecar_denied");
+        return;
+    }
+    *http_status = 200;
+    sb_str(out, "{\"ok\":true,\"op\":\"ping\",\"version\":1}");
+}
 #ifdef far
 #undef far
 #endif
@@ -529,6 +548,65 @@ static void check_post_reply_busy_release(void) {
     CHECK(strstr(out,"200 OK")!=NULL);
     CHECK(wait_empty()); CHECK(health_state("idle"));
 }
+static void check_sidecar_routes(void) {
+    const char* valid_body = "{\"api_version\":1,\"app_id\":\"hud-mod\",\"op\":\"ping\",\"max_tokens\":0,\"payload\":\"\"}";
+    const char* bad_body = "{\"bad\":1}";
+    char req[512], out[1024];
+
+    /* 1. Unauthenticated -> 401 */
+    Socket c = connect_client(); CHECK(c != BAD_SOCKET);
+    snprintf(req, sizeof(req), "POST /v1/sidecar HTTP/1.1\r\nContent-Length: %zu\r\n\r\n%s", strlen(valid_body), valid_body);
+    transmit(c, req); response(c, out, sizeof(out)); close_socket(c);
+    CHECK(strstr(out, "401 Unauthorized") != NULL);
+
+    /* 2. Authenticated but fail-closed policy (mode 0) -> 403 */
+    __atomic_store_n(&sidecar_policy_mode, 0, __ATOMIC_SEQ_CST);
+    int prior_rej = __atomic_load_n(&rejected, __ATOMIC_SEQ_CST);
+    c = connect_client(); CHECK(c != BAD_SOCKET);
+    snprintf(req, sizeof(req), "POST /v1/sidecar HTTP/1.1\r\nAuthorization: Bearer unit-key\r\nContent-Length: %zu\r\n\r\n%s", strlen(valid_body), valid_body);
+    transmit(c, req); response(c, out, sizeof(out)); close_socket(c);
+    CHECK(strstr(out, "403 Forbidden") != NULL && strstr(out, "sidecar_denied") != NULL);
+    CHECK(__atomic_load_n(&rejected, __ATOMIC_SEQ_CST) == prior_rej + 1);
+
+    /* 3. Bad JSON -> 400 */
+    c = connect_client(); CHECK(c != BAD_SOCKET);
+    snprintf(req, sizeof(req), "POST /v1/sidecar HTTP/1.1\r\nAuthorization: Bearer unit-key\r\nContent-Length: %zu\r\n\r\n%s", strlen(bad_body), bad_body);
+    transmit(c, req); response(c, out, sizeof(out)); close_socket(c);
+    CHECK(strstr(out, "400 Bad Request") != NULL && strstr(out, "invalid_body") != NULL);
+
+    /* 4. Policy allows (mode 1) -> 200 even while a chat job is queued, without blocking chat queue! */
+    __atomic_store_n(&sidecar_policy_mode, 1, __ATOMIC_SEQ_CST);
+    const char* chat_body = "{\"messages\":[{\"role\":\"user\",\"content\":\"hi\"}],\"max_tokens\":1}";
+    char chat_req[512];
+    snprintf(chat_req, sizeof(chat_req), "POST /v1/chat/completions HTTP/1.1\r\nAuthorization: Bearer unit-key\r\nContent-Length: %zu\r\n\r\n%s", strlen(chat_body), chat_body);
+    Socket c_chat = connect_client(); CHECK(c_chat != BAD_SOCKET);
+    transmit(c_chat, chat_req); CHECK(wait_queued());
+
+    c = connect_client(); CHECK(c != BAD_SOCKET);
+    snprintf(req, sizeof(req), "POST /v1/sidecar HTTP/1.1\r\nAuthorization: Bearer unit-key\r\nContent-Length: %zu\r\n\r\n%s", strlen(valid_body), valid_body);
+    transmit(c, req); response(c, out, sizeof(out)); close_socket(c);
+    CHECK(strstr(out, "200 OK") != NULL && strstr(out, "\"op\":\"ping\"") != NULL);
+    CHECK(health_state("queued"));
+
+    ApiJob* job = api_take(); CHECK(job && job->kind == 0);
+    if (job) {
+        const char* complete = "HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}";
+        CHECK(!api_send(job->fd, complete, strlen(complete)));
+        api_done(job);
+    }
+    response(c_chat, out, sizeof(out)); close_socket(c_chat);
+    CHECK(strstr(out, "200 OK") != NULL);
+
+    /* 5. OOM inside sidecar handler -> clean 500 JSON fallback + rejection count */
+    __atomic_store_n(&sidecar_policy_mode, 2, __ATOMIC_SEQ_CST);
+    prior_rej = __atomic_load_n(&rejected, __ATOMIC_SEQ_CST);
+    c = connect_client(); CHECK(c != BAD_SOCKET);
+    transmit(c, req); response(c, out, sizeof(out)); close_socket(c);
+    CHECK(strstr(out, "500 Internal Server Error") != NULL && strstr(out, "out_of_memory") != NULL);
+    CHECK(__atomic_load_n(&rejected, __ATOMIC_SEQ_CST) == prior_rej + 1);
+    __atomic_store_n(&sidecar_policy_mode, 0, __ATOMIC_SEQ_CST);
+    CHECK(wait_empty()); CHECK(health_state("idle"));
+}
 int main(int argc,char** argv) {
     unsigned soak_seconds=2;
     const char* soak_report=NULL;
@@ -573,6 +651,7 @@ int main(int argc,char** argv) {
     check_models_recovery("/v1/models"); check_models_recovery("/models");
     check_pool_oom(); check_control_replies(); check_remaining_oom_paths();
     check_post_reply_busy_release();
+    check_sidecar_routes();
     char long_reason[600]; memset(long_reason,'x',sizeof(long_reason)-1); long_reason[sizeof(long_reason)-1]=0;
     int sends=__atomic_load_n(&send_calls,__ATOMIC_SEQ_CST);
     reply(-1,200,long_reason,"application/json","{}",2);
