@@ -1,0 +1,227 @@
+"""GarlicLLM Sidecar Modding Python SDK (P2-05, stdlib-only).
+
+Host-side HTTP client matching the firewall-gated Sidecar v1 IPC contract.
+Uses loopback/LAN host validation by default, hides bearer tokens from repr and
+exceptions, and restricts automatic retries to idempotent discovery requests.
+"""
+
+from __future__ import annotations
+
+import ipaddress
+import json
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+from typing import Any
+
+API_VERSION = 1
+_IDEMPOTENT_OPS = frozenset({"ping", "capabilities"})
+_RETRYABLE_HTTP = frozenset({502, 503, 504})
+
+
+class SidecarError(Exception):
+    """Base error raised for Sidecar SDK failures."""
+
+    def __init__(
+        self,
+        message: str,
+        status_code: int | None = None,
+        code: str = "sidecar_error",
+    ) -> None:
+        self.status_code = status_code
+        self.code = code
+        self.message = message
+        super().__init__(message)
+
+
+class SidecarAuthError(SidecarError):
+    """Authentication rejected by the Sidecar endpoint."""
+
+
+class SidecarDeniedError(SidecarError):
+    """Semantic firewall or operation mask denied the request."""
+
+
+class SidecarQuotaError(SidecarError):
+    """Per-request token or payload quota exceeded."""
+
+
+class SidecarRateError(SidecarError):
+    """Per-minute client request rate exceeded."""
+
+
+class SidecarVersionError(SidecarError):
+    """Protocol version mismatch with Sidecar runtime."""
+
+
+def _is_allowed_host(host: str | None, allow_remote: bool) -> bool:
+    if not host:
+        return False
+    if allow_remote:
+        return True
+    cleaned = host.strip("[]").lower()
+    if cleaned in ("localhost", "ip6-localhost"):
+        return True
+    try:
+        addr = ipaddress.ip_address(cleaned)
+    except ValueError:
+        return False
+    return addr.is_loopback or addr.is_private or addr.is_link_local
+
+
+def _sanitize(text: str, token: str) -> str:
+    if not text or not token:
+        return text
+    return text.replace(token, "<redacted>")
+
+
+def _map_http_error(
+    status: int, raw_body: str, token: str
+) -> SidecarError:
+    msg = f"HTTP {status}"
+    code = f"http_{status}"
+    if raw_body:
+        try:
+            parsed = json.loads(raw_body)
+            if isinstance(parsed, dict):
+                err = parsed.get("error")
+                if isinstance(err, dict):
+                    msg = str(err.get("message") or msg)
+                    code = str(err.get("code") or code)
+                elif isinstance(parsed.get("message"), str):
+                    msg = parsed["message"]
+                    code = str(parsed.get("code") or code)
+        except ValueError:
+            msg = raw_body.strip() or msg
+    msg = _sanitize(msg, token)
+    if status == 401:
+        return SidecarAuthError(msg, status_code=status, code=code)
+    if status == 403:
+        return SidecarDeniedError(msg, status_code=status, code=code)
+    if status in (402, 413):
+        return SidecarQuotaError(msg, status_code=status, code=code)
+    if status == 429:
+        return SidecarRateError(msg, status_code=status, code=code)
+    if status == 426:
+        return SidecarVersionError(msg, status_code=status, code=code)
+    return SidecarError(msg, status_code=status, code=code)
+
+
+class SidecarClient:
+    """Minimal, fail-closed client for GarlicLLM's /v1/sidecar endpoint."""
+
+    def __init__(
+        self,
+        base_url: str,
+        app_id: str,
+        token: str,
+        timeout: float = 10.0,
+        max_retries: int = 2,
+        retry_backoff_s: float = 0.05,
+        allow_remote: bool = False,
+    ) -> None:
+        parsed = urllib.parse.urlparse(base_url)
+        if parsed.scheme not in ("http", "https") or not parsed.netloc:
+            raise ValueError("base_url must use http:// or https:// with host")
+        if not _is_allowed_host(parsed.hostname, allow_remote):
+            raise ValueError(
+                f"refusing non-LAN/non-loopback sidecar host: {parsed.hostname}"
+            )
+        if not app_id or any(ch.isspace() for ch in app_id):
+            raise ValueError("app_id must be non-empty without whitespace")
+        if not token or len(token) < 16 or any(ch.isspace() for ch in token):
+            raise ValueError(
+                "token must be at least 16 non-whitespace characters"
+            )
+        if timeout <= 0:
+            raise ValueError("timeout must be positive")
+        if max_retries < 0 or retry_backoff_s < 0:
+            raise ValueError("retry settings must be non-negative")
+
+        self.base_url = base_url.rstrip("/")
+        self.app_id = app_id
+        self._token = token
+        self.timeout = float(timeout)
+        self.max_retries = int(max_retries)
+        self.retry_backoff_s = float(retry_backoff_s)
+        self.allow_remote = bool(allow_remote)
+
+    def __repr__(self) -> str:
+        return (
+            f"SidecarClient(base_url={self.base_url!r}, "
+            f"app_id={self.app_id!r}, token='<redacted>')"
+        )
+
+    __str__ = __repr__
+
+    def _request(
+        self, op: str, max_tokens: int = 0, payload: str = ""
+    ) -> dict[str, Any]:
+        url = f"{self.base_url}/v1/sidecar"
+        body = json.dumps(
+            {
+                "api_version": API_VERSION,
+                "app_id": self.app_id,
+                "op": op,
+                "max_tokens": int(max_tokens),
+                "payload": payload,
+            }
+        ).encode("utf-8")
+        headers = {
+            "Content-Type": "application/json",
+            "Authorization": f"Bearer {self._token}",
+            "X-Garlic-Sidecar-App": self.app_id,
+            "X-Garlic-Sidecar-Version": str(API_VERSION),
+        }
+        attempts = (self.max_retries + 1) if op in _IDEMPOTENT_OPS else 1
+
+        for attempt in range(attempts):
+            req = urllib.request.Request(url, data=body, headers=headers, method="POST")
+            try:
+                with urllib.request.urlopen(req, timeout=self.timeout) as resp:
+                    raw = resp.read().decode("utf-8", errors="replace")
+                data = json.loads(raw)
+                if not isinstance(data, dict):
+                    raise SidecarError("sidecar response must be a JSON object")
+                return data
+            except urllib.error.HTTPError as exc:
+                raw_err = exc.read().decode("utf-8", errors="replace")
+                if (
+                    op in _IDEMPOTENT_OPS
+                    and exc.code in _RETRYABLE_HTTP
+                    and attempt + 1 < attempts
+                ):
+                    time.sleep(self.retry_backoff_s * (attempt + 1))
+                    continue
+                raise _map_http_error(exc.code, raw_err, self._token) from None
+            except (urllib.error.URLError, TimeoutError, OSError) as exc:
+                if op in _IDEMPOTENT_OPS and attempt + 1 < attempts:
+                    time.sleep(self.retry_backoff_s * (attempt + 1))
+                    continue
+                reason = _sanitize(str(exc), self._token)
+                raise SidecarError(f"transport error: {reason}", code="transport_error") from None
+            except ValueError as exc:
+                msg = _sanitize(str(exc), self._token)
+                raise SidecarError(f"invalid JSON reply: {msg}", code="invalid_json") from None
+
+        raise SidecarError("unreachable retry exhaustion")
+
+    def ping(self) -> dict[str, Any]:
+        return self._request("ping")
+
+    def capabilities(self) -> dict[str, Any]:
+        return self._request("capabilities")
+
+    def completion(self, prompt: str, max_tokens: int = 128) -> dict[str, Any]:
+        if max_tokens <= 0:
+            raise ValueError("max_tokens must be positive for completion")
+        return self._request("completion", max_tokens=max_tokens, payload=prompt)
+
+    def memory_query(self, query: str, max_tokens: int = 0) -> dict[str, Any]:
+        if max_tokens < 0:
+            raise ValueError("max_tokens must be non-negative")
+        return self._request("memory_query", max_tokens=max_tokens, payload=query)
+
+    def event_emit(self, event_payload: str) -> dict[str, Any]:
+        return self._request("event_emit", max_tokens=0, payload=event_payload)

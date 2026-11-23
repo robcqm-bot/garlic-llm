@@ -49,11 +49,12 @@ TESTS = [
     ("sofa_mode_test.c", ["chat/sofa_mode.c", "chat/ds4_feedback.c"], "c99"),
     ("cpu_auditor_test.c", ["chat/cpu_auditor.c", "chat/firewall.c", "chat/api_proto.c"], "c99"),
     ("time_travel_test.c", ["chat/time_travel.c", "chat/kvcache_registry.c", "chat/kvcache.c", "chat/sha256.c"], "c99"),
+    ("sidecar_test.c", ["chat/sidecar.c", "chat/firewall.c", "chat/api_proto.c"], "c99"),
     ("engine_gpu_pending_test.c", ["chat/lora.c", "chat/sha256.c", "chat/api_proto.c", "chat/telemetry.c", "chat/spec_trace.c"], "c99"),
 ]
 
 PYTHON_TESTS = ["pc/spec_sampling_oracle.py", "pc/sampling_protocol.py", "tests/sampling_campaign_test.py", "tests/patch_worker_test.py",
-                "pc/coding_battery.py", "pc/bench.py", "tests/api_soak_test.py", "tests/package_api_audit_test.py", "pc/import_lora.py", "tests/host_tools_test.py", "tests/bench_observer_test.py", "tests/validate_lora_generation_test.py"]
+                "pc/coding_battery.py", "pc/bench.py", "tests/api_soak_test.py", "tests/package_api_audit_test.py", "pc/import_lora.py", "tests/host_tools_test.py", "tests/bench_observer_test.py", "tests/validate_lora_generation_test.py", "tests/sidecar_sdk_test.py"]
 
 
 def find_compiler(arg):
