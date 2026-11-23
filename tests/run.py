@@ -54,6 +54,8 @@ TESTS = [
     ("worm_archive_test.c", ["chat/worm_archive.c", "chat/sha256.c"], "c99"),
     ("moe_cache_test.c", ["chat/moe_cache.c"], "c99"),
     ("game_gen_test.c", ["chat/game_gen.c", "chat/sidecar.c", "chat/cpu_auditor.c", "chat/firewall.c", "chat/api_proto.c"], "c99"),
+    ("gameplay_index_test.c", ["chat/gameplay_index.c"], "c99"),
+    ("cluster_coord_test.c", ["chat/cluster_coord.c"], "c99"),
     ("engine_gpu_pending_test.c", ["chat/lora.c", "chat/sha256.c", "chat/api_proto.c", "chat/telemetry.c", "chat/spec_trace.c"], "c99"),
 ]
 
