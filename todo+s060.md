@@ -275,3 +275,42 @@ Tras la sonda adicional de `zai/zai_auto` (`HTTP 401 "Invalid token"` en modo `-
 
 ### Siguiente ola (Wave 8)
 - Planificar `PR-19+` (`P3` acotado por Gate, solo prototipos/contratos portables verificables y fail-closed que no presupongan captura de pantalla, BD-R físico, standby OS o fusión JIT sin perfil de memoria) + documento consolidado de matriz de compatibilidad PS4 (`§8`) y Gates hardware pendientes.
+
+
+---
+
+## Cierre Wave 8 (`PR-19..PR-23`: prototipos `P3` por Gate + Fase 0 *Garlic Adaptive Runtime*)
+
+Wave 8 completada y verificada en host bajo ejecución directa autorizada (sin depender de ZCode ni AutoClaw), cerrando la cobertura portable de prototipos `P3` separados por Gate (`PR-19..PR-22`) junto con la auditoría inicial **Fase 0** y cimientos de **Garlic Adaptive Runtime** (`PR-23`), sin modificar el backlog congelado ni declarar métricas de hardware PS4 no medidas físicamente.
+
+### Commits locales en `main`
+- **`d391ace`** — `PR-19: portable P3-03 WORM hash-chained and HMAC-SHA256 signed archive codec`
+  - Archivos: [chat/worm_archive.h](file:///G:/Dev/Projects/GarlicLLM/garlic-llm/chat/worm_archive.h), [chat/worm_archive.c](file:///G:/Dev/Projects/GarlicLLM/garlic-llm/chat/worm_archive.c), [tests/worm_archive_test.c](file:///G:/Dev/Projects/GarlicLLM/garlic-llm/tests/worm_archive_test.c), [tests/run.py](file:///G:/Dev/Projects/GarlicLLM/garlic-llm/tests/run.py).
+  - Verificación (`-std=c99 -Wall -Wextra -Werror`): `0` warnings, **`worm_archive_test: 73 checks, 0 failed`** (vectores RFC 4231 HMAC-SHA256 #1/#2, cadena encadenada, sellado inmutable, roundtrip `GWRM` v1 y rechazo de llave falsa/bit-flip/truncamiento).
+- **`8ba6819`** — `PR-20: portable P3-01 MoE streaming expert cache and lookahead prefetch scheduler`
+  - Archivos: [chat/moe_cache.h](file:///G:/Dev/Projects/GarlicLLM/garlic-llm/chat/moe_cache.h), [chat/moe_cache.c](file:///G:/Dev/Projects/GarlicLLM/garlic-llm/chat/moe_cache.c), [tests/moe_cache_test.c](file:///G:/Dev/Projects/GarlicLLM/garlic-llm/tests/moe_cache_test.c), [tests/run.py](file:///G:/Dev/Projects/GarlicLLM/garlic-llm/tests/run.py).
+  - Verificación (`-std=c99 -Wall -Wextra -Werror`): `0` warnings, **`moe_cache_test: 45 checks, 0 failed`** (LRU con protección de pines, saturación atómica sin corrupción, deduplicación de prefetch y presupuesto por paso).
+- **`75cb974`** — `PR-21: portable P3-12 sandboxed game content generator and P3-08 Neural Desktop client`
+  - Archivos: [chat/game_gen.h](file:///G:/Dev/Projects/GarlicLLM/garlic-llm/chat/game_gen.h), [chat/game_gen.c](file:///G:/Dev/Projects/GarlicLLM/garlic-llm/chat/game_gen.c), [tests/game_gen_test.c](file:///G:/Dev/Projects/GarlicLLM/garlic-llm/tests/game_gen_test.c), [pc/neural_desktop.py](file:///G:/Dev/Projects/GarlicLLM/garlic-llm/pc/neural_desktop.py), [tests/neural_desktop_test.py](file:///G:/Dev/Projects/GarlicLLM/garlic-llm/tests/neural_desktop_test.py), [tests/run.py](file:///G:/Dev/Projects/GarlicLLM/garlic-llm/tests/run.py).
+  - Verificación (`-std=c99 -Wall -Wextra -Werror`): `0` warnings, **`game_gen_test: 44 checks, 0 failed`** (`CpuAuditor` síncrono entrada/salida + `Sidecar` + cuota/latencia); `tests/neural_desktop_test.py`: **`Ran 2 tests ... OK`**.
+- **`0f598a2`** — `PR-22: portable P3-02 gameplay index and P3-07 PS4 cluster layer planner`
+  - Archivos: [chat/gameplay_index.h](file:///G:/Dev/Projects/GarlicLLM/garlic-llm/chat/gameplay_index.h), [chat/gameplay_index.c](file:///G:/Dev/Projects/GarlicLLM/garlic-llm/chat/gameplay_index.c), [chat/cluster_coord.h](file:///G:/Dev/Projects/GarlicLLM/garlic-llm/chat/cluster_coord.h), [chat/cluster_coord.c](file:///G:/Dev/Projects/GarlicLLM/garlic-llm/chat/cluster_coord.c), [tests/gameplay_index_test.c](file:///G:/Dev/Projects/GarlicLLM/garlic-llm/tests/gameplay_index_test.c), [tests/cluster_coord_test.c](file:///G:/Dev/Projects/GarlicLLM/garlic-llm/tests/cluster_coord_test.c), [tests/run.py](file:///G:/Dev/Projects/GarlicLLM/garlic-llm/tests/run.py).
+  - Verificación (`-std=c99 -Wall -Wextra -Werror`): `0` warnings, **`gameplay_index_test: 26 checks, 0 failed`** (`Experimento D` fail-closed + aislamiento por principal) y **`cluster_coord_test: 30 checks, 0 failed`** (particionado proporcional por VRAM y fallback local por RTT/timeout).
+- **`7837657`** + **`a5aa6ea`** — `PR-23: Garlic Adaptive Runtime Phase 0 audit, capability router and acceptance harness`
+  - Archivos: [chat/capability_router.h](file:///G:/Dev/Projects/GarlicLLM/garlic-llm/chat/capability_router.h), [chat/capability_router.c](file:///G:/Dev/Projects/GarlicLLM/garlic-llm/chat/capability_router.c), [tests/capability_router_test.c](file:///G:/Dev/Projects/GarlicLLM/garlic-llm/tests/capability_router_test.c), [pc/adaptive_bench_harness.py](file:///G:/Dev/Projects/GarlicLLM/garlic-llm/pc/adaptive_bench_harness.py), [tests/adaptive_bench_harness_test.py](file:///G:/Dev/Projects/GarlicLLM/garlic-llm/tests/adaptive_bench_harness_test.py), [docs/ADAPTIVE-RUNTIME-PHASE0-AUDIT.md](file:///G:/Dev/Projects/GarlicLLM/garlic-llm/docs/ADAPTIVE-RUNTIME-PHASE0-AUDIT.md), [tests/run.py](file:///G:/Dev/Projects/GarlicLLM/garlic-llm/tests/run.py).
+  - Verificación: **`capability_router_test: 31 checks, 0 failed`** (`0` warnings `-Werror`, reglas de censo PEFT + separación `base`/`lora`/`rag`/`tool_advisory` + gate firewall), **`adaptive_bench_harness_test.py`: `Ran 2 tests ... OK`** (criterios §6 en estado honesto `PENDING_HARDWARE` cuando faltan mediciones en consola).
+  - Decisión arquitectónica resuelta en código: entorno **100 % Orbis/PS4 Homebrew (OpenOrbis + GoldHEN `.pkg`)**; cero dependencias PS4 Linux.
+
+### Suite completa `python tests/run.py` tras Wave 8
+- Todos los módulos nuevos de Wave 7–8 (`8/8`) compilan con `-std=c99 -Wall -Wextra -Werror` con **`0` warnings** (`ALL_NEW_C_MODULES_WERROR_OK=8`).
+- `python tests/run.py` desde `G:\Dev\Projects\GarlicLLM\garlic-llm`: **`53/54 tests passed`** (`38/39` suites C + **`15/15` suites Python**).
+- Único fallo ambiental conocido: bloqueo preexistente de Windows (`Permission denied`) sobre `build/api_run_test.exe`; re-verificada aparte en `build/hardware-s060/api_run_test_verify_w8.exe` con **`1040 checks, 0 failed`** (`exit 0`).
+
+### Puertas de hardware PS4 pendientes para avanzar a Fases 1–4 en consola
+- Todo trabajo verificable de arquitectura, codecs, seguridad, pruebas unitarias y harness de aceptación en **host (`P0..P3` `PR-00..PR-23`) quedó cerrado**.
+- Permanecen estrictamente **`PENDING_HARDWARE`** hasta contar con consola física en línea (y PKG `1.50+` compilado con toolchain OpenOrbis si se valida el fix C de carrera `503 busy`):
+  1. **`100ciclosPS4`** sobre `pc/validate_lora_generation.py` (calidad/fugas tras 100 ciclos en `192.168.137.2`).
+  2. **Tres especialistas LoRA reales compatibles** + mejora de calidad held-out vs modelo base (`§6`).
+  3. **`LoRA x MTP` (`GARLIC_SPEC`)**, **perfil `4B 64 MiB`**, **durabilidad FS `P1-03` §5.6**.
+  4. **Experimentos B (térmico), C (DS4), D/D5 (audio dúplex / captura)** y **`GPU-01..GPU-04`** (PS4 base / Slim / Pro por separado).
+  5. **`P3-04..06`, `P3-09..11`, `P1-06`**: bloqueados a gates físicos (shader JIT, audio 3D, cámara, standby propio, framebuffer, kernel fusion tras perfil `GPU-04`).
