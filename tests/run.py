@@ -41,6 +41,7 @@ TESTS = [
     ("kvcache_test.c", ["chat/kvcache.c", "chat/sha256.c"], "c99"),
     ("kvcache_journal_test.c", ["chat/kvcache_journal.c", "chat/sha256.c"], "c99"),
     ("kvcache_registry_test.c", ["chat/kvcache_registry.c", "chat/kvcache.c", "chat/sha256.c"], "c99"),
+    ("thermal_gov_test.c", ["chat/thermal_gov.c"], "c99"),
     ("engine_gpu_pending_test.c", ["chat/lora.c", "chat/sha256.c", "chat/api_proto.c", "chat/telemetry.c", "chat/spec_trace.c"], "c99"),
 ]
 
