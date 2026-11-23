@@ -51,6 +51,7 @@ TESTS = [
     ("time_travel_test.c", ["chat/time_travel.c", "chat/kvcache_registry.c", "chat/kvcache.c", "chat/sha256.c"], "c99"),
     ("sidecar_test.c", ["chat/sidecar.c", "chat/firewall.c", "chat/api_proto.c"], "c99"),
     ("duplex_voice_test.c", ["chat/duplex_voice.c"], "c99"),
+    ("worm_archive_test.c", ["chat/worm_archive.c", "chat/sha256.c"], "c99"),
     ("engine_gpu_pending_test.c", ["chat/lora.c", "chat/sha256.c", "chat/api_proto.c", "chat/telemetry.c", "chat/spec_trace.c"], "c99"),
 ]
 
