@@ -79,7 +79,8 @@ int lora_manifest_parse(LoraManifest* m, const char* json, size_t json_len, JNod
                   sizeof(m->error)))
         return -1;
     long size = 0;
-    if (int_field(pool, root, "size_bytes", &size, m->error, sizeof(m->error)) || size <= 0 || size > LORA_MAX_BIN) {
+    if (int_field(pool, root, "size_bytes", &size, m->error, sizeof(m->error)) || size <= 0 ||
+        (uint64_t)size > LORA_MAX_BIN) {
         snprintf(m->error, sizeof(m->error), "%s", "the manifest's size_bytes is missing or out of range");
         return -1;
     }
