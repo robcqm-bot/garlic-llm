@@ -68,3 +68,38 @@ Wave 2B completada íntegramente bajo delegación estricta a ZCode Starter (`GLM
 
 ### Siguiente ola (Wave 3)
 - Planificar `Wave 3`: `PR-07a2` (nivel-2 prefix chain / registry / bindings si aplica al contrato P1-03), fix de carrera `/v1/lora/deactivate` `503 busy` en `chat/api.c`/`chat/main.c` (`api_done()` tras `say()`/`fsync()`), `P1-04` / `P1-05` según backlog, y retomar Gate PS4 `100ciclosPS4` cuando la PS4 esté en línea.
+
+
+---
+
+## Cierre Wave 3 (`PR-07a2` + `PR-09`)
+
+Wave 3 completada íntegramente bajo delegación estricta a ZCode Starter (`GLM-5.3-Flash`, `-Plan start`, `9/9` micro-despachos con `exit 0` al primer intento y cero fallos `QUOTA`/`BLOCKED`/`UNAUTHORIZED`), verificada e integrada por Antigravity en `main` (sin `git push`).
+
+### Commits locales en `main`
+- **`148313c`** — `PR-07a2: KV cache block registry with H2/H5/H6/H8/H10`
+  - Archivos: [chat/kvcache_registry.h](file:///G:/Dev/Projects/GarlicLLM/garlic-llm/chat/kvcache_registry.h), [chat/kvcache_registry.c](file:///G:/Dev/Projects/GarlicLLM/garlic-llm/chat/kvcache_registry.c), [tests/kvcache_registry_test.c](file:///G:/Dev/Projects/GarlicLLM/garlic-llm/tests/kvcache_registry_test.c), [tests/run.py](file:///G:/Dev/Projects/GarlicLLM/garlic-llm/tests/run.py).
+  - Cobertura (`P1-03` §5, §6, §8 — cierra la matriz host completa `H1–H10`):
+    * **H2**: autenticación de llamador de confianza (`authenticated != 0` + ID seguro), aislamiento de lectura/listado/borrado por principal y rechazo anti-suplantación (`claimed_meta_principal`) con `0` bytes filtrados y buffer centinela intacto.
+    * **H5**: evicción LRU bajo presupuesto acotado preservando bloques con `live_pins > 0`, difiriendo `on_free` cuando `durable_refs > 0`, y cerrando saturación con `KV_REG_ERR_BUDGET` sin corrupción ni deadlock.
+    * **H6**: pines vivos compartibles de lectura, inmutabilidad (`KV_REG_ERR_IMMUTABLE`) al compartir o tomar referencia duradera, liberación física única tardía cuando `live_pins == 0 && durable_refs == 0`, y bifurcación COW de cola parcial (`kv_reg_cow_fork_tail` con `kv_prefix_id` directo y blindaje contra auto-evicción de `src`).
+    * **H8**: disciplina exclusiva de `lease` y negativa cerrada `KV_REG_ERR_GPU_PENDING` sin auto-reintento en los 14 puntos mutantes/de servicio con balance exacto `acquire == release`.
+    * **H10**: registro de préstamo `kv_hi`, `kv_reg_lend_return` que no altera validez por sí solo, detección semiabierta `kv_reg_notify_overlap_write` (acotada por `layout` + rango e invalidación conservadora cuando no es demostrable) y negativa cerrada de `kv_reg_lend_release_verified` sin prueba de reconstrucción (`content_rebuilt_verified != 0`).
+  - Verificación independiente (`-std=c99 -Wall -Wextra -Werror`): `0` warnings, **`kvcache_registry_test: 0 check(s) failed`** (`exit 0`).
+- **`1f01df4`** — `PR-09: portable P1-04 3-state thermal governor and Experimento B logger`
+  - Archivos: [chat/thermal_gov.h](file:///G:/Dev/Projects/GarlicLLM/garlic-llm/chat/thermal_gov.h), [chat/thermal_gov.c](file:///G:/Dev/Projects/GarlicLLM/garlic-llm/chat/thermal_gov.c), [tests/thermal_gov_test.c](file:///G:/Dev/Projects/GarlicLLM/garlic-llm/tests/thermal_gov_test.c), [tests/run.py](file:///G:/Dev/Projects/GarlicLLM/garlic-llm/tests/run.py).
+  - Cobertura (`P1-04` / Experimento B): máquina de 3 estados (`NORMAL`, `PREVENTIVE`, `PROTECT`) sin asumir API térmica real de PS4, umbrales empíricos ni control de ventilador; reloj monotónico, escalamiento inmediato por temperatura o `hw_throttle_flag`, histéresis + `min_hold_ms` anti-oscilación con bajada de a un estado, fallback conservador por errores de sensor y formateador JSONL acotado (`THERMAL_ERR_BOUNDS`).
+  - Verificación independiente (`-std=c99 -Wall -Wextra -Werror`): `0` warnings, **`175 checks, 0 failed`** (`exit 0`).
+
+### Suite completa `python tests/run.py`
+- Ejecutada desde `G:\Dev\Projects\GarlicLLM\garlic-llm`: **`35/36 tests passed`** (`kvcache_registry_test.c`: `0 check(s) failed`; `thermal_gov_test.c`: `175 checks, 0 failed`; `kvcache_test.c`: `1515 checks, 0 failed`; `kvcache_journal_test.c`: `327 checks, 0 failed`; todas las suites Python `PASS`).
+- Único fallo en `run.py`: bloqueo preexistente de Windows (`Permission denied`) al sobrescribir `build/api_run_test.exe`.
+- Re-verificación independiente de `tests/api_run_test.c` compilada con `-std=gnu99 -Wall -Wextra -g` hacia `build/hardware-s060/api_run_test_verify_w3.exe`: **`1030 checks, 0 failed`** (`exit 0`).
+
+### Lecciones operativas confirmadas en Wave 3
+1. **Regla cero-comillas dobles + <= 220 líneas nuevas por micro-despacho**: mantuvo `100%` (`9/9`) de tasa de éxito al primer intento en `GLM-5.3-Flash` (`24s`–`4m36s`), evitando los topes de `32K` (`49`) y `900s` (`44`).
+2. **Serialización de ediciones en archivos compartidos (`tests/run.py`)**: mantener `tests/run.py` bajo un solo track a la vez evitó conflictos de merge/parches entre tracks paralelos.
+3. **Alojamiento `static` para `KvReg` (~580 KB) en pruebas Windows**: imprescindible junto con la lección de `MockFs` (~3 MB) para no desbordar el stack de `1 MB`.
+
+### Siguiente ola (Wave 4)
+- Evaluar en planificación: `PR-10` (`P1-05` Canal Háptico-Semántico DS4 portable: máquina de eventos discretos + 3 intensidades + codificación de barra de luz de estados verificables sin asumir confianza inferida), `P1-01`/`PR-04` fix de carrera `503 busy` en `/v1/lora/deactivate` (`chat/api.c` / `chat/main.c`), `PR-06` (`P1-02` controlador adaptativo `K` + fallback si no está cerrado en host), o `PR-11`/`PR-12` (`P2-01..P2-03`), y reintentar Gate PS4 `100ciclosPS4` solo cuando la PS4 esté encendida.
