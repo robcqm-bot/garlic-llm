@@ -56,11 +56,12 @@ TESTS = [
     ("game_gen_test.c", ["chat/game_gen.c", "chat/sidecar.c", "chat/cpu_auditor.c", "chat/firewall.c", "chat/api_proto.c"], "c99"),
     ("gameplay_index_test.c", ["chat/gameplay_index.c"], "c99"),
     ("cluster_coord_test.c", ["chat/cluster_coord.c"], "c99"),
+    ("capability_router_test.c", ["chat/capability_router.c"], "c99"),
     ("engine_gpu_pending_test.c", ["chat/lora.c", "chat/sha256.c", "chat/api_proto.c", "chat/telemetry.c", "chat/spec_trace.c"], "c99"),
 ]
 
 PYTHON_TESTS = ["pc/spec_sampling_oracle.py", "pc/sampling_protocol.py", "tests/sampling_campaign_test.py", "tests/patch_worker_test.py",
-                "pc/coding_battery.py", "pc/bench.py", "tests/api_soak_test.py", "tests/package_api_audit_test.py", "pc/import_lora.py", "tests/host_tools_test.py", "tests/bench_observer_test.py", "tests/validate_lora_generation_test.py", "tests/sidecar_sdk_test.py", "tests/neural_desktop_test.py"]
+                "pc/coding_battery.py", "pc/bench.py", "tests/api_soak_test.py", "tests/package_api_audit_test.py", "pc/import_lora.py", "tests/host_tools_test.py", "tests/bench_observer_test.py", "tests/validate_lora_generation_test.py", "tests/sidecar_sdk_test.py", "tests/neural_desktop_test.py", "tests/adaptive_bench_harness_test.py"]
 
 
 def find_compiler(arg):
