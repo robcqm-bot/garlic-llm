@@ -103,3 +103,33 @@ Wave 3 completada íntegramente bajo delegación estricta a ZCode Starter (`GLM-
 
 ### Siguiente ola (Wave 4)
 - Evaluar en planificación: `PR-10` (`P1-05` Canal Háptico-Semántico DS4 portable: máquina de eventos discretos + 3 intensidades + codificación de barra de luz de estados verificables sin asumir confianza inferida), `P1-01`/`PR-04` fix de carrera `503 busy` en `/v1/lora/deactivate` (`chat/api.c` / `chat/main.c`), `PR-06` (`P1-02` controlador adaptativo `K` + fallback si no está cerrado en host), o `PR-11`/`PR-12` (`P2-01..P2-03`), y reintentar Gate PS4 `100ciclosPS4` solo cuando la PS4 esté encendida.
+
+
+---
+
+## Cierre Wave 4 (`PR-10` + `PR-12`)
+
+Wave 4 completada íntegramente bajo delegación estricta a ZCode Starter (`GLM-5.3-Flash`, `-Plan start`, cero caídas de cuota `1005`/`3012` y cero comillas truncadas), revisada línea a línea, verificada y comiteada localmente por Antigravity en `main`.
+
+### Commits locales en `main`
+- **`37b96ce`** — `PR-10: portable P1-05 DS4 semantic feedback and verifiable lightbar states`
+  - Archivos: [chat/ds4_feedback.h](file:///G:/Dev/Projects/GarlicLLM/garlic-llm/chat/ds4_feedback.h), [chat/ds4_feedback.c](file:///G:/Dev/Projects/GarlicLLM/garlic-llm/chat/ds4_feedback.c), [tests/ds4_feedback_test.c](file:///G:/Dev/Projects/GarlicLLM/garlic-llm/tests/ds4_feedback_test.c), [tests/run.py](file:///G:/Dev/Projects/GarlicLLM/garlic-llm/tests/run.py).
+  - Cobertura (`P1-05` / Experimento C): máquina discreta de eventos (`IDLE`, `GEN_START`, `TOOL_RUN`, `CONFIRM_REQ`, `ERROR`, `GEN_DONE`), barra de luz determinista con prioridad verificable (`ERROR > CONFIRM_REQ > TOOL_RUN > GENERATING > IDLE_PRIVATE/PUBLIC`) sin asumir confianza inferida, tres intensidades durante generación (`LOW/MEDIUM/HIGH`), límite `max_motor`, autostop garantizado en `ds4_fb_tick` con propagación de `DS4_ERR_DEVICE`, `ds4_fb_silence` y rechazo de reloj hacia atrás.
+  - Verificación independiente (`-std=c99 -Wall -Wextra -Werror`): `0` warnings, **`ds4_feedback_test: checks=173 failed=0`** (`exit 0`). APIs reales de hardware PS4 permanecen `PENDING` hasta hardware.
+- **`e66e752`** — `PR-12: firewall-gated P2-03 tool runtime with redaction, quotas and audit`
+  - Archivos: [chat/tool_runtime.h](file:///G:/Dev/Projects/GarlicLLM/garlic-llm/chat/tool_runtime.h), [chat/tool_runtime.c](file:///G:/Dev/Projects/GarlicLLM/garlic-llm/chat/tool_runtime.c), [tests/tool_runtime_test.c](file:///G:/Dev/Projects/GarlicLLM/garlic-llm/tests/tool_runtime_test.c), [tests/run.py](file:///G:/Dev/Projects/GarlicLLM/garlic-llm/tests/run.py).
+  - Cobertura (`P2-03`): registro cerrado (`TOOL_MAX_TOOLS=32`), validación estricta de principal autenticado y nombres seguros `[a-z0-9._-]`, compuerta obligatoria por `Fw` (`fw_check` con esquema `tool:<nombre>`) con auditoría JSONL en toda decisión allow/deny, confirmación explícita (`requires_confirm` / `TOOL_ERR_CONFIRM_REQUIRED`), cuotas por herramienta (`max_calls` / `TOOL_ERR_QUOTA`) y redacción fail-closed bidireccional (`fw_redact_ex` en entrada antes de llamar handler y en salida poniendo en cero `out_buf` ante `TOOL_ERR_REDACT_OVERFLOW`).
+  - Verificación independiente (`-std=c99 -Wall -Wextra -Werror`): `0` warnings, **`checks=325 failed=0`** (`exit 0`).
+
+### Suite completa `python tests/run.py`
+- Ejecutada desde `G:\Dev\Projects\GarlicLLM\garlic-llm`: **`37/38 tests passed`** (`ds4_feedback_test.c`: `173 checks, 0 failed`; `tool_runtime_test.c`: `325 checks, 0 failed`; todas las suites C restantes y las `12` suites Python `PASS`).
+- Único fallo ambiental conocido: bloqueo preexistente de Windows (`Permission denied`) al sobrescribir `build/api_run_test.exe`.
+- Re-verificación independiente de `tests/api_run_test.c` compilada con `-std=gnu99 -Wall -Wextra -g` hacia `build/hardware-s060/api_run_test_verify_w4.exe`: **`1030 checks, 0 failed`** (`exit 0`).
+
+### Lecciones aprendidas en Wave 4
+1. **CWD y propagación de errores en PowerShell de verificación**: los comandos PowerShell de verificación deben iniciar explícitamente con `$ErrorActionPreference = 'Stop'` y `Set-Location 'G:\Dev\Projects\GarlicLLM\garlic-llm'` y comprobar `$LASTEXITCODE` tras cada compilación/test/git; sin `$ErrorActionPreference = 'Stop'`, un `CommandNotFoundException` (como ejecutar `.\toolchain\zig\zig.exe` desde el directorio padre `g:\Dev\Projects\GarlicLLM`) puede devolver exit code `0`.
+
+### Siguiente ola (Wave 5)
+- **Track 1 (`PR-11`, `P2-01/P2-02`)**: memoria persistente aislada por usuario y RAG híbrido local (`chat/memory_rag.{h,c}`, `tests/memory_rag_test.c`, formato `GMDB` v1 + SHA-256).
+- **Track 2 (`PR-15`, `P2-07`)**: Background Scheduler con consola encendida y créditos térmicos integrado con `ThermalState` (`chat/bg_sched.{h,c}`, `tests/bg_sched_test.c`).
+- Hardware Gates (`100ciclosPS4`, `/v1/lora/deactivate` `1.50+`, Experimentos B/C/D) permanecen pendientes de PS4 física en línea.
