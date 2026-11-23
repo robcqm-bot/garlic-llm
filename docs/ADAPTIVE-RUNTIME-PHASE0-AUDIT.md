@@ -76,7 +76,7 @@ Los resultados deberán separarse por modelo físico (**PS4 base**, **PS4 Slim**
 | Área | PS4 Base | PS4 Slim | PS4 Pro | Evidencia requerida |
 |---|---|---|---|---|
 | **Arranque/runtime** | Pendiente | Pendiente | Pendiente | Arranque, carga de modelo y sesión prolongada |
-| **GPU/inferencia** | `2 cíclos LoRA 1.49` (1.49, no 100 ciclos) | Pendiente | Pendiente (`45–56 tok/s` README base) | Tokens/s, prefill, decode, `100ciclosPS4` y estabilidad |
+| **GPU/inferencia** | `2 ciclos LoRA 1.49` (1.49, no 100 ciclos) | Pendiente | Pendiente (`45–56 tok/s` README base) | Tokens/s, prefill, decode, `100ciclosPS4` y estabilidad |
 | **Memoria disponible** | Pendiente sostenido | Pendiente | Pendiente | Pico real, límites y no crecimiento tras 100 swaps |
 | **Térmico / Audio / Red** | Pendiente | Pendiente | Pendiente | Experimentos B, C, D/D5 y fix `503 busy` en `1.50+` |
 
