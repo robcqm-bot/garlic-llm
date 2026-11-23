@@ -53,11 +53,12 @@ TESTS = [
     ("duplex_voice_test.c", ["chat/duplex_voice.c"], "c99"),
     ("worm_archive_test.c", ["chat/worm_archive.c", "chat/sha256.c"], "c99"),
     ("moe_cache_test.c", ["chat/moe_cache.c"], "c99"),
+    ("game_gen_test.c", ["chat/game_gen.c", "chat/sidecar.c", "chat/cpu_auditor.c", "chat/firewall.c", "chat/api_proto.c"], "c99"),
     ("engine_gpu_pending_test.c", ["chat/lora.c", "chat/sha256.c", "chat/api_proto.c", "chat/telemetry.c", "chat/spec_trace.c"], "c99"),
 ]
 
 PYTHON_TESTS = ["pc/spec_sampling_oracle.py", "pc/sampling_protocol.py", "tests/sampling_campaign_test.py", "tests/patch_worker_test.py",
-                "pc/coding_battery.py", "pc/bench.py", "tests/api_soak_test.py", "tests/package_api_audit_test.py", "pc/import_lora.py", "tests/host_tools_test.py", "tests/bench_observer_test.py", "tests/validate_lora_generation_test.py", "tests/sidecar_sdk_test.py"]
+                "pc/coding_battery.py", "pc/bench.py", "tests/api_soak_test.py", "tests/package_api_audit_test.py", "pc/import_lora.py", "tests/host_tools_test.py", "tests/bench_observer_test.py", "tests/validate_lora_generation_test.py", "tests/sidecar_sdk_test.py", "tests/neural_desktop_test.py"]
 
 
 def find_compiler(arg):
