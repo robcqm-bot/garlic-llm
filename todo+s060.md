@@ -182,3 +182,34 @@ Tras la parada verificada en `1005` y la comprobación de red sobre `192.168.137
 - **`PR-14` (`P2-06`)**: Modo Sofá Multiusuario (`chat/sofa_mode.{h,c}`, `tests/sofa_mode_test.c`) integrado con `Ds4Feedback` y gate honesto de audio privado (`Experimento D5`).
 - **`PR-16` (`P2-09`)**: Auditor CPU asimétrico (`chat/cpu_auditor.{h,c}`, `tests/cpu_auditor_test.c`) sobre `Firewall` con gate síncrono estricto para acciones críticas y cola asíncrona acotada por presupuesto µs.
 - **`PR-17` (`P2-08`)**: Snapshots y bifurcación COW de Viaje en el Tiempo sobre `KvReg` (`chat/time_travel.{h,c}`, `tests/time_travel_test.c`) respetando §5.5 sin prometer determinismo bit a bit de kernels GCN.
+
+
+---
+
+## Cierre Wave 6 (`PR-14` + `PR-16` + `PR-17`)
+
+Wave 6 completada directamente tras autorización del usuario (`sin depender de ZCode hasta nuevo aviso`), compilando todos los módulos nuevos con `zig cc -std=c99 -Wall -Wextra -Werror` (`0` warnings) y verificados en la suite completa de host.
+
+### Commits locales en `main`
+- **`0daff47`** — `PR-14: portable P2-06 multi-user sofa mode with pad identity and D5 audio gate`
+  - Archivos: [chat/sofa_mode.h](file:///G:/Dev/Projects/GarlicLLM/garlic-llm/chat/sofa_mode.h), [chat/sofa_mode.c](file:///G:/Dev/Projects/GarlicLLM/garlic-llm/chat/sofa_mode.c), [tests/sofa_mode_test.c](file:///G:/Dev/Projects/GarlicLLM/garlic-llm/tests/sofa_mode_test.c), [tests/run.py](file:///G:/Dev/Projects/GarlicLLM/garlic-llm/tests/run.py).
+  - Cobertura: identidad por mando (`0..3`), bloqueo por inactividad y desbloqueo por principal exacto, limpieza de RAM al desvincular sin fallback silencioso a otro usuario, limpieza previa de outputs en `sofa_active_identity`, sincronización de barra de luz vía `ds4_fb_set_privacy` y bloqueo cerrado `SOFA_ERR_AUDIO_GATE` mientras `Experimento D5` siga pendiente.
+  - Verificación (`-Werror`): `0` warnings, **`checks=89 failed=0`** (`exit 0`).
+- **`8b552ef`** — `PR-16: portable P2-09 asymmetric CPU auditor with sync critical gate and async budget`
+  - Archivos: [chat/cpu_auditor.h](file:///G:/Dev/Projects/GarlicLLM/garlic-llm/chat/cpu_auditor.h), [chat/cpu_auditor.c](file:///G:/Dev/Projects/GarlicLLM/garlic-llm/chat/cpu_auditor.c), [tests/cpu_auditor_test.c](file:///G:/Dev/Projects/GarlicLLM/garlic-llm/tests/cpu_auditor_test.c), [tests/run.py](file:///G:/Dev/Projects/GarlicLLM/garlic-llm/tests/run.py).
+  - Cobertura: gate síncrono fail-closed (`ALLOW`/`BLOCK`) para acciones críticas con validador iterativo JSON y profundidad máxima acotada, detección de fugas vía `Fw` (`fw_redact_ex`), marcadores de inyección y reglas personalizadas; cola circular asíncrona con drenado acotado por presupuesto en microsegundos y métricas `max_cpu_us` / `p95_cpu_us`.
+  - Verificación (`-Werror`): `0` warnings, **`checks=116 failed=0`** (`exit 0`).
+- **`9415671`** — `PR-17: portable P2-08 time travel snapshots and COW branching over KV registry`
+  - Archivos: [chat/time_travel.h](file:///G:/Dev/Projects/GarlicLLM/garlic-llm/chat/time_travel.h), [chat/time_travel.c](file:///G:/Dev/Projects/GarlicLLM/garlic-llm/chat/time_travel.c), [tests/time_travel_test.c](file:///G:/Dev/Projects/GarlicLLM/garlic-llm/tests/time_travel_test.c), [tests/run.py](file:///G:/Dev/Projects/GarlicLLM/garlic-llm/tests/run.py).
+  - Cobertura (§5.5): snapshots aislados por principal con versión de modelo/tokenizer/pesos/cuantización, semilla/traza de sampler y digest recurrente (sin prometer determinismo bit a bit de kernels GCN), adquisición/rollback atómico de `durable_refs` en `KvReg`, inmutabilidad (`KV_REG_ERR_IMMUTABLE`), liberación física diferida en `evict_to_budget`/`drop_block` hasta `tt_delete_snapshot`, y bifurcación real COW sobre colas parciales vía `kv_reg_cow_fork_tail`.
+  - Verificación (`-Werror`): `0` warnings, **`checks=57 failed=0`** (`exit 0`).
+
+### Suite completa `python tests/run.py`
+- Ejecutada desde `G:\Dev\Projects\GarlicLLM\garlic-llm`: **`42/43 tests passed`** (`sofa_mode_test.c`: `89 checks, 0 failed`; `cpu_auditor_test.c`: `116 checks, 0 failed`; `time_travel_test.c`: `57 checks, 0 failed`; todas las suites C restantes y `12` suites Python `PASS`).
+- Único fallo ambiental conocido: bloqueo Windows `Permission denied` en `build/api_run_test.exe`; re-verificada aparte en `build/hardware-s060/api_run_test_verify_w6.exe` con **`1030 checks, 0 failed`** (`exit 0`).
+
+### Lección de integración `KvReg` (`PR-17` / `P1-03` §6)
+- En `chat/kvcache_registry.c`, `durable_refs > 0` hace fallar `kv_reg_write_inplace` con `KV_REG_ERR_IMMUTABLE`, mantiene `kv_reg_block_is_pinned == 1` incluso si `evict_to_budget`/`drop_block` marcan `evicted = 1`, y difiere `reg_physical_free`/`on_free` hasta que `kv_reg_release_durable_ref` baja el contador a `0` (`live_pins > 0` es lo que detiene la selección LRU en `reg_evict_one_lru`).
+
+### Siguiente ola (Wave 7)
+- Planificar `PR-13` (`P2-04/P2-05` Sidecar Modding API + SDK cliente Python verificable), `PR-18` (`P2-10` Live Duplex Voice máquina de turnos/interrupciones/barge-in respetando presupuesto de latencia y ruta de audio), y el fix C en `chat/api.c`/`chat/api_run.inc`/`chat/main.c` de la carrera `503 busy` tras HTTP 200 en `/v1/lora/deactivate` (`1.50+`) junto con pruebas en host (`api_server_test.c` / `api_run_test.c`), además de bloques P3 acotados por Gate si procede.
