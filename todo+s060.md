@@ -240,3 +240,38 @@ Wave 6 completada directamente tras autorización del usuario (`sin depender de 
 2. **Sintaxis `&&` inválida en `exec` de Windows PowerShell 5.1**: el primer `exec` de `ac-p204-test-p1-02` falló por incluir `&&` en la línea de verificación sugerida. Regla operativa: en prompts para AutoClaw Windows usar `; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }`, nunca `&&`.
 3. **Configuración de agente AutoClaw (`main` vs `auto-coder`)**: `~/.openclaw-autoclaw/agents/auto-coder/workspace/AGENTS.md` instruye delegar a `zcode_run`; mientras no se use ZCode debe invocarse explícitamente `--agent main --thinking off` (sin pasar por PowerShell `*>` con `$ErrorActionPreference = 'Stop'`, sino via `subprocess.run` de Python).
 4. **Propuesta de skill (sin mutar `~/.agents/skills/` sin autorización `"adelante"`)**: documentar en `despacho-agentes-planes/SKILL.md` un anexo opcional de backend AutoClaw (`openclaw.mjs --profile autoclaw agent --local --agent main --thinking off`, invocación por Python `subprocess`, sin `&&`, límite `<= 75` líneas/llamada y detección de `HTTP 401`/`402`/`429` en `.jsonl`).
+
+
+---
+
+## Cierre Wave 7 (`PR-13` + `PR-18` + `P1-01` fix C carrera `503 busy`)
+
+Tras la sonda adicional de `zai/zai_auto` (`HTTP 401 "Invalid token"` en modo `--local` y gateway detenido `ECONNREFUSED`), el usuario autorizó continuar directamente sin depender de ZCode ni AutoClaw (`"bien, desarrolla el proyecto sin usar zcode o autoclaw. adelante ."`). Wave 7 quedó completada, compilada con `zig cc`, probada y comiteada localmente en `main` (sin `git push`).
+
+### Commits locales en `main`
+- **`1b67e05`** — `PR-13: portable P2-04/P2-05 firewall-gated Sidecar Modding API and Python SDK`
+  - Archivos: [chat/sidecar.h](file:///G:/Dev/Projects/GarlicLLM/garlic-llm/chat/sidecar.h), [chat/sidecar.c](file:///G:/Dev/Projects/GarlicLLM/garlic-llm/chat/sidecar.c), [tests/sidecar_test.c](file:///G:/Dev/Projects/GarlicLLM/garlic-llm/tests/sidecar_test.c), [pc/sidecar_sdk.py](file:///G:/Dev/Projects/GarlicLLM/garlic-llm/pc/sidecar_sdk.py), [tests/sidecar_sdk_test.py](file:///G:/Dev/Projects/GarlicLLM/garlic-llm/tests/sidecar_sdk_test.py), [docs/SIDECAR-SDK.md](file:///G:/Dev/Projects/GarlicLLM/garlic-llm/docs/SIDECAR-SDK.md), [tests/run.py](file:///G:/Dev/Projects/GarlicLLM/garlic-llm/tests/run.py).
+  - Cobertura: runtime IPC v1 sin `malloc` (auth tiempo constante + borrado RAM, permisos por op, firewall `"sidecar"` + auditoría JSONL, cuota/tasa/reloj, redacción fail-closed bidireccional) + SDK cliente Python stdlib-only (restricción loopback/LAN por defecto, ocultamiento de token en `repr`/errores, reintento exclusivo en `ping`/`capabilities`, mapeo HTTP `401/403/402/413/429/426`, servidor mock `ThreadingHTTPServer`).
+  - Verificación (`-std=c99 -Wall -Wextra -Werror`): `0` warnings, **`sidecar_test: 120 checks, 0 failed`**; `tests/sidecar_sdk_test.py`: **`Ran 4 tests ... OK`**. Enlace HTTP `/v1/sidecar` en consola PS4 permanece pendiente de hardware Gate.
+- **`eb84590`** — `PR-18: portable P2-10 live duplex voice turn, barge-in and latency-budget controller`
+  - Archivos: [chat/duplex_voice.h](file:///G:/Dev/Projects/GarlicLLM/garlic-llm/chat/duplex_voice.h), [chat/duplex_voice.c](file:///G:/Dev/Projects/GarlicLLM/garlic-llm/chat/duplex_voice.c), [tests/duplex_voice_test.c](file:///G:/Dev/Projects/GarlicLLM/garlic-llm/tests/duplex_voice_test.c), [tests/run.py](file:///G:/Dev/Projects/GarlicLLM/garlic-llm/tests/run.py).
+  - Cobertura (`P2-10`): máquina de turnos (`IDLE/LISTENING/THINKING/SPEAKING/BARGE_IN/ABORTED`), compuerta fail-closed `DUPLEX_ERR_AUDIO_GATE` ligada al `Experimento D5` (`audio_route_verified`), rechazo de reloj monotónico y valores no finitos, debounce VAD + falsos disparos, barge-in con margen `aec_residual_db + aec_margin_db`, transición suave sin eco al cesar TTS y aborto por presupuesto de latencia (`max_turn_latency_ms`).
+  - Verificación (`-std=c99 -Wall -Wextra -Werror`): `0` warnings, **`duplex_voice_test: 94 checks, 0 failed`** (`exit 0`). Ruta real de audio PS4 pendiente de `Experimento D5`.
+- **`8865018`** — `P1-01: release API busy slot before final reply bytes to prevent post-200 503 race (1.50+)`
+  - Archivos: [chat/api.h](file:///G:/Dev/Projects/GarlicLLM/garlic-llm/chat/api.h), [chat/api.c](file:///G:/Dev/Projects/GarlicLLM/garlic-llm/chat/api.c), [chat/api_run.inc](file:///G:/Dev/Projects/GarlicLLM/garlic-llm/chat/api_run.inc), [chat/main.c](file:///G:/Dev/Projects/GarlicLLM/garlic-llm/chat/main.c), [tests/api_run_test.c](file:///G:/Dev/Projects/GarlicLLM/garlic-llm/tests/api_run_test.c), [tests/api_server_test.c](file:///G:/Dev/Projects/GarlicLLM/garlic-llm/tests/api_server_test.c).
+  - Cobertura: puntero `active` y `api_release_busy(ApiJob*)` invocado antes de escribir la respuesta final (`lora_run_job` y `api_run.inc` solo cuando `!eng.gpu_pending`), manteniendo `say()`/`fsync()` y `lora_generation_end` después del `200 OK` (`policy_logged_after_reply`) y evitando que `api_done(job1)` pise el estado `busy=1` de `job2` recién encolado; halt `eng.gpu_pending` inalterado.
+  - Verificación: [tests/api_server_test.c](file:///G:/Dev/Projects/GarlicLLM/garlic-llm/tests/api_server_test.c) y [tests/api_run_test.c](file:///G:/Dev/Projects/GarlicLLM/garlic-llm/tests/api_run_test.c) compilan con `0` warnings bajo `-std=gnu99 -Wall -Wextra -Werror -c`; `api_server_test`: **`462 checks, 0 failed`** (`soak: 2.3s / 2s, 123 requests, 0 unexpected failures, 1 restarts`); `api_run_test`: **`1040 checks, 0 failed`**. (Nota ambiental menor en `chat/lora.c:82`: warning preexistente `-Wsign-compare`, no introducido aquí).
+
+### Suite completa `python tests/run.py`
+- Ejecutada desde `G:\Dev\Projects\GarlicLLM\garlic-llm`: **`45/46 tests passed`** (`32/33` suites C incluyendo `sidecar_test.c`, `duplex_voice_test.c` y `api_server_test.c`, más `13/13` suites Python incluyendo `tests/sidecar_sdk_test.py`).
+- Único fallo ambiental conocido: bloqueo Windows `Permission denied` en `build/api_run_test.exe`; re-verificada aparte en `build/hardware-s060/api_run_test_verify_w7.exe` con **`1040 checks, 0 failed`** (`exit 0`).
+
+### Estado consolidado P0 / P1 / P2 (host vs hardware PS4)
+- **Host portátil + pruebas de contrato (`PR-00..PR-18`)**: cerrados en host (`P0-01..03`, `P1-01..05`, `P2-01..P2-10` excluyendo cableados/gates dependientes de hardware PS4; `P1-06 Self-Tuning GPU` queda aplazado por especificación §2 hasta validar benchmark PS4 estable).
+- **Gates de hardware PS4 pendientes (`PENDING`)**: `100ciclosPS4` (requiere PS4 `192.168.137.2` en línea + build `1.50+` si se valida el fix de carrera en vivo), calidad held-out LoRA, `LoRA x MTP`, UI/voz con LoRA, perfil `4B 64 MiB`, durabilidad FS `P1-03` §5.6, y Experimentos B/C/D (incluyendo ruta física de audio D5 y cámara/framebuffer).
+
+### Lección de pruebas capturada (`tests/api_server_test.c`)
+- Nunca codificar `Content-Length` literal a mano en fixtures HTTP (`59` vs `60` bytes reales truncó el cierre `}` de JSON y provocó `400` antes de encolar): formatear siempre con `snprintf(..., strlen(body), body)`.
+
+### Siguiente ola (Wave 8)
+- Planificar `PR-19+` (`P3` acotado por Gate, solo prototipos/contratos portables verificables y fail-closed que no presupongan captura de pantalla, BD-R físico, standby OS o fusión JIT sin perfil de memoria) + documento consolidado de matriz de compatibilidad PS4 (`§8`) y Gates hardware pendientes.
