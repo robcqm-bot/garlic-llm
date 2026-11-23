@@ -133,3 +133,27 @@ Wave 4 completada íntegramente bajo delegación estricta a ZCode Starter (`GLM-
 - **Track 1 (`PR-11`, `P2-01/P2-02`)**: memoria persistente aislada por usuario y RAG híbrido local (`chat/memory_rag.{h,c}`, `tests/memory_rag_test.c`, formato `GMDB` v1 + SHA-256).
 - **Track 2 (`PR-15`, `P2-07`)**: Background Scheduler con consola encendida y créditos térmicos integrado con `ThermalState` (`chat/bg_sched.{h,c}`, `tests/bg_sched_test.c`).
 - Hardware Gates (`100ciclosPS4`, `/v1/lora/deactivate` `1.50+`, Experimentos B/C/D) permanecen pendientes de PS4 física en línea.
+
+
+---
+
+## Wave 5 (Parcial) — Detención exacta por cuota ZCode Starter agotada (`providerCode: 1005`)
+
+- **Evento de parada**: al lanzar `garlic-p201-tests-p1` (`tests/memory_rag_test.c` parte 1) en ZCode Starter (`-Plan start`, `GLM-5.3-Flash`), ZCode devolvió `PROVIDER_BUSINESS_ERROR` con `providerCode: 1005`, `providerId: 'start'`, `providerMessage: 'exceed quota limit'` (`[despacho] CUOTA AGOTADA en plan 'start'`, log completo en [zcode-p201-tests-p1.log](file:///G:/Dev/Projects/GarlicLLM/garlic-llm/build/hardware-s060/zcode-p201-tests-p1.log)).
+- **Regla respetada**: ejecución detenida de inmediato sin degradación silenciosa a Antigravity ni a otros planes; cero archivos en `chat/`, `tests/` o `pc/` editados por Antigravity.
+
+### Estado verificado de Wave 5 pendiente de decisión / integración
+1. **Track 2 (`PR-15` / `P2-07` — Background Scheduler con consola encendida y créditos térmicos)** — implementado por `GLM-5.3-Flash` y verificado antes del `1005`:
+   - Archivos (sin comitear aún): [chat/bg_sched.h](file:///G:/Dev/Projects/GarlicLLM/garlic-llm/chat/bg_sched.h) (168 líneas), [chat/bg_sched.c](file:///G:/Dev/Projects/GarlicLLM/garlic-llm/chat/bg_sched.c) (386 líneas, incluyendo fix `uint64_t room` contra truncación/underflow en línea 235), [tests/bg_sched_test.c](file:///G:/Dev/Projects/GarlicLLM/garlic-llm/tests/bg_sched_test.c) (463 líneas).
+   - Verificación independiente (`-std=c99 -Wall -Wextra -Werror`, enlazando `chat/bg_sched.c` + `chat/thermal_gov.c`): `0` warnings, **`checks=290 failed=0`** (`exit 0`).
+   - Único pendiente de `PR-15`: insertar 1 línea en [tests/run.py](file:///G:/Dev/Projects/GarlicLLM/garlic-llm/tests/run.py) y hacer `git commit` local.
+2. **Track 1 (`PR-11` / `P2-01`+`P2-02` — Memoria persistente aislada por usuario y RAG híbrido local)** — módulo C completo y compilado sin tests ejecutables antes del `1005`:
+   - Archivos (sin comitear aún): [chat/memory_rag.h](file:///G:/Dev/Projects/GarlicLLM/garlic-llm/chat/memory_rag.h) (169 líneas), [chat/memory_rag.c](file:///G:/Dev/Projects/GarlicLLM/garlic-llm/chat/memory_rag.c) (991 líneas: CRUD/upsert/TTL/GC/aislamiento estricto + búsqueda híbrida `mem_search` con peso denso `alpha` + códec binario `GMDB` v1 LE + SHA-256 en dos pasadas incluyendo fix línea 912 `allow_empty=1`).
+   - Verificación independiente (`-std=c99 -Wall -Wextra -Werror -g -I chat -c`): `0` warnings (`exit 0`).
+   - Pendiente de `PR-11`: generar [tests/memory_rag_test.c](file:///G:/Dev/Projects/GarlicLLM/garlic-llm/tests/memory_rag_test.c) (`p201-tests-p1` + `p201-tests-p2`), compilar/ejecutar contra `chat/memory_rag.c` + `chat/sha256.c`, registrar en `tests/run.py` y comitear.
+
+### Lecciones nuevas (Wave 5) y propuesta de skills/tools
+1. **Revisión aritmética de acumulación de tiempo sin signo (`chat/bg_sched.c:233-242`)**: comparar saturación restando `(max_credits - (uint32_t)gain)` trunca ganancias > `UINT32_MAX` y hace underflow si `gain > max_credits`. Patrón seguro adoptado: calcular `room = (uint64_t)(max_credits - current)` y comparar `gain >= room` en 64 bits antes de castear.
+2. **Coherencia `allow_empty` entre escritura y deserialización (`chat/memory_rag.c:912`)**: todo campo opcional en `mem_put` (`key` vacía/NULL) debe mantener exactamente la misma bandera `allow_empty = 1` en Pass 1 de `mem_deserialize`.
+3. **Bug observado en salida numérica de `despachar.ps1` sobre `1005`**: aunque [zcode-p201-tests-p1.log](file:///G:/Dev/Projects/GarlicLLM/garlic-llm/build/hardware-s060/zcode-p201-tests-p1.log) muestra `[despacho] CUOTA AGOTADA en plan 'start'` (`providerCode: 1005`), el envoltorio PowerShell devolvió código `1` en lugar de `42`. Regla de monitoreo mantenida: inspeccionar siempre el texto del `.log` en cualquier salida distinta de `0` buscando `providerCode: 1005` / `CUOTA AGOTADA` además del código numérico.
+4. **Skills/tools**: no hace falta crear skills nuevas; permanecen pendientes de `"adelante"` del propietario los ajustes propuestos a `~/.agents/skills/despacho-agentes-planes/scripts/despachar.ps1` (escape de comillas `-Prompt` en línea 88 y propagación exacta de código `42` en `1005`, o soporte `-PromptFile`).
