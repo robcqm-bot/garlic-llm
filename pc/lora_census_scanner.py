@@ -75,6 +75,10 @@ def fingerprint_from_index(
         "full_mask": full_mask,
         "qkv": qkv,
         "delta_in": delta_in,
+        "linear_num_key_heads": _nkh,
+        "linear_num_value_heads": _nvh,
+        "linear_key_head_dim": _dk,
+        "linear_value_head_dim": _dv,
         "arena_budget_bytes": int(arena_budget_bytes),
     }
 
@@ -96,14 +100,18 @@ def load_profiles(root: Path = ROOT) -> dict[str, dict[str, Any]]:
     }
 
 
-def _map_targets_safe(target_modules: Any, fingerprint: dict[str, Any]) -> tuple[list[Any] | None, list[str]]:
-    if not isinstance(target_modules, list) or not target_modules or not all(isinstance(m, str) for m in target_modules):
-        return None, ["target_modules must be a nonempty list of module strings (regex/paths unsupported)"]
+def _map_targets_safe(
+    target_modules: Any, fingerprint: dict[str, Any]
+) -> tuple[list[Any] | None, dict[str, list[int]] | None, list[str]]:
     try:
-        targets, refused = il.map_targets(target_modules, fingerprint)
+        bare_mods, explicit_layer_map = il.normalize_target_modules(target_modules)
     except SystemExit as exc:
-        return None, [str(exc)]
-    return targets, refused
+        return None, None, [str(exc)]
+    try:
+        targets, refused = il.map_targets(bare_mods, fingerprint)
+    except SystemExit as exc:
+        return [], explicit_layer_map, [str(exc)]
+    return targets, explicit_layer_map, refused
 
 
 def evaluate_config(
@@ -130,13 +138,14 @@ def evaluate_config(
     if rank_bad:
         reasons.append(f"rank {rank!r} outside 1..{il.LORA_MAX_RANK}")
 
-    targets, refused = _map_targets_safe(config.get("target_modules"), fingerprint)
+    targets, explicit_layer_map, refused = _map_targets_safe(config.get("target_modules"), fingerprint)
     if refused:
         reasons.extend(refused)
 
     # Lower bound / exact plan byte estimate for mappable portion.
     estimated: int | None = None
     fused_overflow = False
+    invalid_layer_decl = False
     target_breakdown: list[dict[str, Any]] = []
     if targets:
         kinds = il.layer_kinds(fingerprint)
@@ -148,7 +157,16 @@ def evaluate_config(
                 fused_overflow = True
                 reasons.append(f"{matrix}: fused rank {fused_rank} exceeds {il.LORA_MAX_RANK}")
             d_in = fingerprint[il.MATRIX_DIMS[matrix][1]]
-            count = len(kinds[il.MATRIX_KIND.get(matrix, "all")])
+            valid_layers = set(kinds[il.MATRIX_KIND.get(matrix, "all")])
+            if explicit_layer_map is not None:
+                declared = sorted(set().union(*(explicit_layer_map.get(m[0], ()) for m in members)))
+                bad_layers = [l for l in declared if l not in valid_layers]
+                if bad_layers:
+                    invalid_layer_decl = True
+                    reasons.append(f"{matrix}: invalid/wrong-kind layers {bad_layers[:4]}")
+                count = len(declared)
+            else:
+                count = len(valid_layers)
             m_bytes = 40 + count * (4 + 2 * fused_rank * (d_in + rows))
             est += m_bytes
             target_breakdown.append(
@@ -165,7 +183,7 @@ def evaluate_config(
         estimated = est
 
     aligned_arena = ((estimated + 255) // 256) * 256 if estimated is not None else None
-    if estimated is not None and not refused:
+    if estimated is not None and not refused and not invalid_layer_decl:
         if estimated > il.LORA_MAX_BIN:
             reasons.append(f"estimated {estimated} B exceeds LORA_MAX_BIN ({il.LORA_MAX_BIN} B)")
         elif aligned_arena is not None and aligned_arena > arena_budget:
@@ -175,7 +193,7 @@ def evaluate_config(
         verdict = "REFUSED_BASE"
     elif targets is None:
         verdict = "UNCOMPUTABLE"
-    elif refused:
+    elif refused or invalid_layer_decl:
         verdict = "REFUSED_TARGETS"
     elif rank_bad or fused_overflow:
         verdict = "REFUSED_RANK"
@@ -302,6 +320,9 @@ def scan_huggingface(
 
 
 def main(argv: list[str] | None = None) -> int:
+    raw_argv = list(sys.argv[1:] if argv is None else argv)
+    if "--scan-hf" in raw_argv:
+        raw_argv = ["hf-scan"] + [a for a in raw_argv if a != "--scan-hf"]
     ap = argparse.ArgumentParser(description=__doc__)
     sub = ap.add_subparsers(dest="cmd", required=True)
 
@@ -319,7 +340,7 @@ def main(argv: list[str] | None = None) -> int:
     p_hf.add_argument("--out", type=Path, required=True)
     p_hf.add_argument("--sanitized-out", type=Path, default=None)
 
-    args = ap.parse_args(argv)
+    args = ap.parse_args(raw_argv)
     profiles = load_profiles()
 
     if args.cmd == "recipes":

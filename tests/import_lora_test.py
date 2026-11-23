@@ -247,4 +247,94 @@ class ImportTests(unittest.TestCase):
         with self.assertRaisesRegex(SystemExit,'missing A/B pair'):
             importer.build_pair(self.adapter,self.fp_path,allow_sparse_layers=True)
 
+    def _write_split_in_proj(self,members,*,delta_in=16,use_index=False,qualified=False,bad_cfg=False):
+        self.fp=dict(self.fp,delta_in=delta_in)
+        if not use_index:
+            self.fp.update(linear_num_key_heads=1,linear_num_value_heads=1,linear_key_head_dim=3,linear_value_head_dim=4)
+        self.fp_path.write_text(json.dumps(self.fp))
+        cfg=dict(self.cfg)
+        if use_index:
+            cfg['vocab_size']=40
+            if bad_cfg:
+                cfg.update(linear_num_key_heads=2,linear_num_value_heads=2,linear_key_head_dim=2,linear_value_head_dim=2)
+            else:
+                cfg.update(linear_num_key_heads=1,linear_num_value_heads=2,linear_key_head_dim=2,linear_value_head_dim=2)
+        (self.adapter/'base_config.json').write_text(json.dumps(cfg))
+        rank=2; rng=np.random.default_rng(29)
+        rows_map={'in_proj_qkv':8,'in_proj_z':4,'in_proj_b':2,'in_proj_a':2,'out_proj':8,'down_proj':8} if use_index else {'in_proj_qkv':10,'in_proj_z':4,'in_proj_b':1,'in_proj_a':1,'out_proj':8,'down_proj':8}
+        tm=[]
+        self.tensors={}
+        for member in members:
+            layers=[0,1] if member=='down_proj' else [1]
+            sub='mlp' if member=='down_proj' else 'linear_attn'
+            for layer in layers:
+                if qualified: tm.append(f'model.language_model.layers.{layer}.{sub}.{member}')
+                cols=12 if member=='down_proj' else 8
+                for half,shape in (('A',(rank,cols)),('B',(rows_map[member],rank))):
+                    name=f'model.language_model.layers.{layer}.{sub}.{member}.lora_{half}.weight'
+                    self.tensors[name]=(rng.standard_normal(shape)*0.05).astype('<f2')
+            if not qualified: tm.append(member)
+        self.config=dict(base_model_name_or_path=self.fp['base'],r=rank,lora_alpha=4,target_modules=tm)
+        self.write()
+
+    def test_split_in_proj_and_tile_padding_match_c_math(self):
+        for delta_in,use_index,offsets in (
+            (16,False,{'in_proj_qkv':0,'in_proj_z':10,'in_proj_b':14,'in_proj_a':15}),
+            (128,True,{'in_proj_qkv':0,'in_proj_z':8,'in_proj_b':12,'in_proj_a':14}),
+        ):
+            idx_path=None
+            if use_index:
+                padded=bytearray(self.make_index()); struct.pack_into('<I',padded,224+36*12+16,128)
+                idx_path=self.root/'model_split.idx'; idx_path.write_bytes(padded)
+            for members in (['in_proj_qkv'],['in_proj_b','in_proj_a'],['in_proj_qkv','in_proj_z','in_proj_b','in_proj_a']):
+                with self.subTest(delta_in=delta_in,members=members):
+                    self._write_split_in_proj(members,delta_in=delta_in,use_index=use_index)
+                    with contextlib.redirect_stdout(io.StringIO()):
+                        importer.convert(self.adapter,self.fp_path,self.root,model_index=idx_path)
+                    args=[str(self.exe),str(self.root/'adapter.lora.json'),str(self.root/'adapter.lora.bin')]
+                    args += ['--index',str(idx_path),'pattern'] if use_index else [str(self.fp['full_mask']),str(delta_in),'pattern']
+                    res=subprocess.run(args,capture_output=True,text=True)
+                    self.assertEqual(res.returncode,0,res.stderr)
+                    outputs=json.loads(res.stdout)
+                    self.assertEqual([(o['layer'],o['class']) for o in outputs],[(1,5)])
+                    expected=np.zeros(delta_in,dtype=np.float32)
+                    x=(np.arange(8,dtype=np.int32)%17-8).astype(np.float32)/8
+                    for member in members:
+                        p=f'model.language_model.layers.1.linear_attn.{member}.lora_'
+                        a=self.tensors[p+'A.weight'].astype(np.float32)
+                        b=(self.tensors[p+'B.weight'].astype(np.float32)*np.float32(2)).astype(np.float16).astype(np.float32)
+                        val=b@(a@x)
+                        off=offsets[member]
+                        expected[off:off+len(val)]+=val
+                    np.testing.assert_allclose(outputs[0]['values'],expected,rtol=1e-5,atol=1e-7)
+
+    def test_split_in_proj_and_qualified_target_guards(self):
+        # Mixing legacy fused w_in with split in_proj_* is refused.
+        with self.assertRaisesRegex(SystemExit,'cannot mix'):
+            importer.map_targets(['in_proj_qkvz','in_proj_ba','in_proj_qkv'],dict(self.fp,linear_num_key_heads=1,linear_num_value_heads=1,linear_key_head_dim=3,linear_value_head_dim=4))
+        # Missing DeltaNet head geometry is refused fail-closed.
+        with self.assertRaisesRegex(SystemExit,'DeltaNet head geometry'):
+            importer.map_targets(['in_proj_qkv'],self.fp)
+        # Disagreement between model.idx and base_config DeltaNet geometry is refused.
+        idx_path=self.root/'bad_idx.idx'; idx_path.write_bytes(self.make_index())
+        self._write_split_in_proj(['in_proj_qkv'],delta_in=16,use_index=True,bad_cfg=True)
+        with self.assertRaisesRegex(SystemExit,'disagree'):
+            importer.build_pair(self.adapter,self.fp_path,model_index=idx_path)
+        # Vision or mixed qualified/bare paths are refused.
+        for bad in (['model.visual.blocks.0.attn.qkv'],['q_proj','model.layers.0.self_attn.q_proj']):
+            with self.subTest(bad=bad),self.assertRaisesRegex(SystemExit,'unsupported qualified'):
+                importer.normalize_target_modules(bad)
+        # Layer-qualified targets match the C consumer end-to-end.
+        self._write_split_in_proj(['out_proj','down_proj'],delta_in=16,use_index=False,qualified=True)
+        with contextlib.redirect_stdout(io.StringIO()):
+            importer.convert(self.adapter,self.fp_path,self.root)
+        outputs=self.consumer(pattern=True)
+        self.assertEqual({(o['layer'],o['class']) for o in outputs},{(0,1),(1,1),(1,3)})
+        # Tensor present in safetensors for an undeclared layer in qualified target_modules is refused.
+        self.tensors['model.language_model.layers.0.mlp.down_proj.lora_A.weight'] # present
+        self.config['target_modules']=['model.language_model.layers.1.linear_attn.out_proj','model.language_model.layers.1.mlp.down_proj']
+        self.write()
+        with self.assertRaisesRegex(SystemExit,'not declared'):
+            importer.build_pair(self.adapter,self.fp_path)
+
 if __name__=='__main__': unittest.main()

@@ -42,6 +42,7 @@ class LoraCensusScannerTests(unittest.TestCase):
         p9 = profiles["9b"]
         p4 = profiles["4b"]
 
+        # Split in_proj_* at r=16 now maps cleanly (`w_in` fused rank = 64 <= 64); 8 attention+in_proj modules < 64 MiB cap but > 16 MiB 9B arena.
         split_in_proj = scanner.evaluate_config(
             {
                 "base_model_name_or_path": "Qwen/Qwen3.5-9B",
@@ -50,7 +51,48 @@ class LoraCensusScannerTests(unittest.TestCase):
             },
             p9,
         )
-        self.assertEqual(split_in_proj["verdict"], "REFUSED_TARGETS")
+        self.assertEqual(split_in_proj["verdict"], "OVER_ARENA_IMPORTABLE")
+        self.assertLess(split_in_proj["estimated_bin_bytes"], 64 << 20)
+
+        # Partial split in_proj_* at low rank fits within the 16 MiB 9B arena cleanly.
+        split_small = scanner.evaluate_config(
+            {"base_model_name_or_path": "Qwen/Qwen3.5-9B", "r": 4, "target_modules": ["in_proj_qkv"]},
+            p9,
+        )
+        self.assertEqual(split_small["verdict"], "COMPATIBLE_ARENA")
+
+        # Split in_proj_* fused rank overflow at r=32 (4 * 32 = 128 > 64) -> REFUSED_RANK.
+        split_rank_err = scanner.evaluate_config(
+            {"base_model_name_or_path": "Qwen/Qwen3.5-9B", "r": 32, "target_modules": ["in_proj_qkv", "in_proj_z", "in_proj_b", "in_proj_a"]},
+            p9,
+        )
+        self.assertEqual(split_rank_err["verdict"], "REFUSED_RANK")
+
+        # Legacy incomplete in_proj_qkvz or unsupported names still REFUSED_TARGETS.
+        bad_targets = scanner.evaluate_config(
+            {"base_model_name_or_path": "Qwen/Qwen3.5-9B", "r": 8, "target_modules": ["in_proj_qkvz"]},
+            p9,
+        )
+        self.assertEqual(bad_targets["verdict"], "REFUSED_TARGETS")
+
+        # Layer-qualified target_modules (like Heretic r=3 across out_proj/o_proj/down_proj) computes exact arena fit.
+        qual_tm = (
+            [f"model.language_model.layers.{l}.{'self_attn.o_proj' if (p9['full_mask'] >> l & 1) else 'linear_attn.out_proj'}" for l in range(32)]
+            + [f"model.language_model.layers.{l}.mlp.down_proj" for l in range(32)]
+        )
+        qual_ev = scanner.evaluate_config(
+            {"base_model_name_or_path": "Qwen/Qwen3.5-9B", "r": 3, "target_modules": qual_tm},
+            p9,
+        )
+        self.assertEqual(qual_ev["verdict"], "COMPATIBLE_ARENA")
+        self.assertLessEqual(qual_ev["estimated_aligned_arena_bytes"], p9["arena_budget_bytes"])
+
+        # Wrong layer kind inside qualified target_modules -> REFUSED_TARGETS.
+        wrong_kind = scanner.evaluate_config(
+            {"base_model_name_or_path": "Qwen/Qwen3.5-9B", "r": 4, "target_modules": ["model.language_model.layers.0.self_attn.o_proj"]},
+            p9,
+        )
+        self.assertEqual(wrong_kind["verdict"], "REFUSED_TARGETS")
 
         regex_cfg = scanner.evaluate_config(
             {"base_model_name_or_path": "Qwen/Qwen3.5-9B", "r": 16, "target_modules": ".*linear.*"},

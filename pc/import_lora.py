@@ -52,6 +52,11 @@ MATRIX_DIMS = {
     "w_in": ("delta_in", "hidden"),
 }
 FUSED_SETS = {"w_in": ["in_proj_qkvz", "in_proj_ba"]}
+SPLIT_IN_PROJ = ("in_proj_qkv", "in_proj_z", "in_proj_b", "in_proj_a")
+DELTA_FP_KEYS = ("linear_num_key_heads", "linear_num_value_heads", "linear_key_head_dim", "linear_value_head_dim")
+QUALIFIED_TARGET_RE = re.compile(
+    r"^(?:base_model\.model\.)?(?:model\.)?(?:language_model\.)?layers\.(\d+)\.(?:self_attn|linear_attn|mlp)\.([^.]+)$"
+)
 MATRIX_KIND = {"wo": "full", "wqkv": "full", "w_in": "delta", "wout": "delta"}
 FP_KEYS = ("arch", "layers", "hidden", "inter", "heads", "kv_heads", "head_dim", "vocab", "rope_dim",
            "full_mask", "qkv", "delta_in")
@@ -183,14 +188,72 @@ def index_source(path, fingerprint):
         if record[0]+record[1] > gpu_size:
             raise SystemExit('model index tensor exceeds the GPU region')
     return dict(index_sha256=hashlib.sha256(raw).hexdigest(), source_vocab=source_vocab,
-                runtime_vocab=vocab, trimmed_output=bool(flags & 4))
+                runtime_vocab=vocab, trimmed_output=bool(flags & 4),
+                nkh=nkh, nvh=nvh, dk=dk, dv=dv)
 
 
-def map_targets(target_modules, fingerprint):
-    """One complete supported matrix per target; members carry independent rank/row blocks."""
+def delta_split_layout(fingerprint, source=None, base_cfg=None):
+    """Exact (row_offset, rows) inside Garlic's fused w_in for split Qwen3.5 linear_attn in_proj_*."""
+    src_vals = (source["nkh"], source["nvh"], source["dk"], source["dv"]) if source is not None else None
+    cfg_vals = None
+    if base_cfg is not None and any(k in base_cfg for k in DELTA_FP_KEYS):
+        if not all(k in base_cfg for k in DELTA_FP_KEYS):
+            raise SystemExit("base config is missing one or more DeltaNet linear_* head dimensions")
+        cfg_vals = tuple(base_cfg[k] for k in DELTA_FP_KEYS)
+    if src_vals is not None and cfg_vals is not None and src_vals != cfg_vals:
+        raise SystemExit("base config DeltaNet dimensions disagree with model index")
+
+    if src_vals is not None:
+        nkh, nvh, dk, dv = src_vals
+    elif all(k in fingerprint for k in DELTA_FP_KEYS):
+        nkh, nvh, dk, dv = tuple(fingerprint[k] for k in DELTA_FP_KEYS)
+    elif cfg_vals is not None:
+        nkh, nvh, dk, dv = cfg_vals
+    else:
+        raise SystemExit("split DeltaNet in_proj_* requires DeltaNet head geometry from --model-index or fingerprint")
+
+    for label, val in zip(DELTA_FP_KEYS, (nkh, nvh, dk, dv)):
+        if type(val) is not int or val <= 0:
+            raise SystemExit(f"invalid DeltaNet dimension '{label}'")
+    kd = nkh * dk
+    vd = nvh * dv
+    logical_delta = 2 * kd + 2 * vd + 2 * nvh
+    if fingerprint["delta_in"] not in (logical_delta, (logical_delta + 127) // 128 * 128):
+        raise SystemExit("DeltaNet head geometry disagrees with fingerprint delta_in")
+    return {
+        "in_proj_qkv": (0, 2 * kd + vd),
+        "in_proj_z": (2 * kd + vd, vd),
+        "in_proj_b": (2 * kd + 2 * vd, nvh),
+        "in_proj_a": (2 * kd + 2 * vd + nvh, nvh),
+    }
+
+
+def normalize_target_modules(target_modules):
+    """Normalize bare module names or strictly validated layer-qualified language-model paths."""
     if not isinstance(target_modules, list) or not target_modules or not all(isinstance(m, str) for m in target_modules):
-        raise SystemExit("target_modules must be a nonempty list of module names")
-    modules = set(target_modules)
+        raise SystemExit("target_modules must be a nonempty list of module strings")
+    if any("." in m for m in target_modules):
+        bare = []
+        seen = set()
+        layer_map = {}
+        for entry in target_modules:
+            match = QUALIFIED_TARGET_RE.match(entry)
+            if not match:
+                raise SystemExit(f"unsupported qualified target_modules entry: '{entry}'")
+            layer = int(match.group(1))
+            leaf = match.group(2)
+            if leaf not in seen:
+                seen.add(leaf)
+                bare.append(leaf)
+            layer_map.setdefault(leaf, set()).add(layer)
+        return bare, {leaf: sorted(layers) for leaf, layers in layer_map.items()}
+    return list(target_modules), None
+
+
+def map_targets(target_modules, fingerprint, delta_layout=None):
+    """One complete supported matrix per target; members carry independent rank/row blocks."""
+    bare_mods, _ = normalize_target_modules(target_modules)
+    modules = set(bare_mods)
     groups = {}
     hq = fingerprint["heads"] * fingerprint["head_dim"]
     hk = fingerprint["kv_heads"] * fingerprint["head_dim"]
@@ -198,12 +261,20 @@ def map_targets(target_modules, fingerprint):
         if member in modules:
             groups.setdefault("wqkv", []).append((member, offset, rows))
             modules.remove(member)
-    in_proj = modules & set(FUSED_SETS["w_in"])
-    if in_proj:
-        if in_proj != set(FUSED_SETS["w_in"]):
+    legacy_in = modules & set(FUSED_SETS["w_in"])
+    split_in = modules & set(SPLIT_IN_PROJ)
+    if legacy_in and split_in:
+        raise SystemExit("cannot mix legacy fused in_proj_qkvz/ba with split in_proj_* modules")
+    if legacy_in:
+        if legacy_in != set(FUSED_SETS["w_in"]):
             raise SystemExit("the DeltaNet in-projection needs both in_proj_qkvz and in_proj_ba")
         groups["w_in"] = [(m, None, None) for m in FUSED_SETS["w_in"]]
-        modules -= in_proj
+        modules -= legacy_in
+    elif split_in:
+        if delta_layout is None:
+            delta_layout = delta_split_layout(fingerprint)
+        groups["w_in"] = [(m, delta_layout[m][0], delta_layout[m][1]) for m in SPLIT_IN_PROJ if m in split_in]
+        modules -= split_in
     simple = {"o_proj": "wo", "out_proj": "wout", "gate_proj": "wgu", "up_proj": "wgu", "down_proj": "wdown"}
     refused = []
     for member in sorted(modules):
@@ -279,12 +350,20 @@ def build_pair(adapter_dir, fingerprint_path, name=None, model_index=None, allow
         raise SystemExit("the adapter base disagrees with the fingerprint")
     rank = config.get("r", 8)
     if type(rank) is not int or not 1 <= rank <= LORA_MAX_RANK: raise SystemExit("rank is out of range")
-    targets, refused = map_targets(config.get("target_modules"), fingerprint)
+    bare_mods, explicit_layer_map = normalize_target_modules(config.get("target_modules"))
+    delta_layout = delta_split_layout(fingerprint, source=source, base_cfg=cfg) if any(m in SPLIT_IN_PROJ for m in bare_mods) else None
+    targets, refused = map_targets(bare_mods, fingerprint, delta_layout=delta_layout)
     if refused: raise SystemExit("the adapter has targets Garlic cannot apply: " + "; ".join(refused))
     tensors = read_safetensors(adapter_dir / "adapter_model.safetensors")
-    wanted = set(config["target_modules"])
+    wanted = set(bare_mods)
     kinds = layer_kinds(fingerprint)
     spell_matrix = {member: matrix for matrix, _, _, members in targets for member, _, _ in members}
+    if explicit_layer_map is not None:
+        for member, decl_layers in explicit_layer_map.items():
+            kind_layers = kinds[MATRIX_KIND.get(spell_matrix[member], "all")]
+            for layer in decl_layers:
+                if layer not in kind_layers:
+                    raise SystemExit(f"{member}: target_modules names wrong layer kind or layer index {layer}")
     index = {}
     for tensor in tensors:
         match = re.search(r"(?:^|\.)layers\.(\d+)\.(?:.*\.)?([^.]+)\.lora_([AB])\.weight$", tensor)
@@ -294,6 +373,8 @@ def build_pair(adapter_dir, fingerprint_path, name=None, model_index=None, allow
         matrix = spell_matrix[member]
         if layer not in kinds[MATRIX_KIND.get(matrix, "all")]:
             raise SystemExit(f"{tensor}: wrong layer kind or layer index")
+        if explicit_layer_map is not None and layer not in explicit_layer_map.get(member, ()):
+            raise SystemExit(f"{tensor}: layer {layer} not declared for {member} in target_modules")
         key = (layer, member, half)
         if key in index: raise SystemExit(f"{tensor}: ambiguous tensor pair")
         index[key] = tensor
@@ -304,7 +385,13 @@ def build_pair(adapter_dir, fingerprint_path, name=None, model_index=None, allow
     target_layers = {}
     for matrix, _, rows, members in targets:
         fused_rank = rank*len(members)
-        layers = kinds[MATRIX_KIND.get(matrix, "all")]
+        if explicit_layer_map is not None:
+            member_layer_sets = [tuple(explicit_layer_map.get(m[0], ())) for m in members]
+            if len(members) > 1 and not allow_sparse_layers and len(set(member_layer_sets)) != 1:
+                raise SystemExit(f"{matrix}: members disagree on declared layers without --allow-sparse-layers")
+            layers = sorted(set().union(*member_layer_sets))
+        else:
+            layers = kinds[MATRIX_KIND.get(matrix, "all")]
         if allow_sparse_layers:
             layers = [l for l in layers if any((l, m, h) in index for m, _, _ in members for h in ("A", "B"))]
             if not layers: raise SystemExit(f"{matrix}: no tensors for any compatible layer")
@@ -320,6 +407,7 @@ def build_pair(adapter_dir, fingerprint_path, name=None, model_index=None, allow
         fused_rank = rank * len(members)
         if fused_rank > LORA_MAX_RANK: raise SystemExit(f"{matrix}: fused rank exceeds {LORA_MAX_RANK}")
         layers = target_layers[matrix]
+        sequential_in = members[0][1] is None
         blocks = []
         for layer in layers:
             a_parts = []
@@ -327,7 +415,14 @@ def build_pair(adapter_dir, fingerprint_path, name=None, model_index=None, allow
             sequential_offset = 0
             for column, (member, offset, expected_rows) in enumerate(members):
                 names = [index.get((layer, member, half)) for half in ("A", "B")]
-                if not all(names): raise SystemExit(f"{matrix} layer {layer}: missing A/B pair for {member}")
+                if (names[0] is None) != (names[1] is None):
+                    raise SystemExit(f"{matrix} layer {layer}: missing A/B pair for {member}")
+                if names[0] is None:
+                    if not allow_sparse_layers:
+                        raise SystemExit(f"{matrix} layer {layer}: missing A/B pair for {member}")
+                    a_parts.append(np.zeros((rank, d_in), dtype="<f2").tobytes())
+                    sequential_offset = (sequential_offset if offset is None else offset) + (expected_rows or 0)
+                    continue
                 a_name, b_name = names
                 dtype, a_shape, a_raw = tensors[a_name]
                 bdtype, b_shape, b_raw = tensors[b_name]
@@ -353,7 +448,7 @@ def build_pair(adapter_dir, fingerprint_path, name=None, model_index=None, allow
                 else:
                     b_mat[offset:offset+b_shape[0], columns] = b
                 sequential_offset = offset + b_shape[0]
-            if matrix == "w_in" and sequential_offset != d_out:
+            if matrix == "w_in" and sequential_in and sequential_offset != d_out:
                 raise SystemExit("DeltaNet member outputs do not cover delta_in")
             blocks.append((layer, b"".join(a_parts), b_mat.tobytes()))
         manifest_targets.append(dict(module=matrix,row0=0,row1=row1,rank=fused_rank,blocks=len(blocks)))
