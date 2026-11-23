@@ -2244,6 +2244,7 @@ static void lora_run_job(ApiJob* job) {
         sb_json_str(&body, reason, strlen(reason));
         sb_str(&body, "}");
     }
+    api_release_busy(job);
     api_reply_control(job->fd, ok, &body);
     sb_free(&body);
 }

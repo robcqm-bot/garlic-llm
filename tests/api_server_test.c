@@ -482,6 +482,53 @@ static void check_remaining_oom_paths(void) {
         CHECK(health_state("idle"));
     }
 }
+static void check_post_reply_busy_release(void) {
+    const char* deact="POST /v1/lora/deactivate HTTP/1.1\r\nAuthorization: Bearer unit-key\r\nContent-Length: 0\r\n\r\n";
+    const char* chat_body="{\"messages\":[{\"role\":\"user\",\"content\":\"hi\"}],\"max_tokens\":1}";
+    char chat_req[512];
+    snprintf(chat_req,sizeof(chat_req),
+             "POST /v1/chat/completions HTTP/1.1\r\nAuthorization: Bearer unit-key\r\nContent-Length: %zu\r\n\r\n%s",
+             strlen(chat_body),chat_body);
+    Socket c1=connect_client(); CHECK(c1!=BAD_SOCKET);
+    transmit(c1,deact); CHECK(wait_queued());
+    ApiJob* job1=api_take(); CHECK(job1 && job1->kind==2);
+    if(!job1) { close_socket(c1); return; }
+    CHECK(health_state("running"));
+
+    /* Release busy before sending reply bytes; next sequential request must queue cleanly without 503 busy. */
+    api_release_busy(job1);
+    CHECK(health_state("idle"));
+
+    Socket c2=connect_client(); CHECK(c2!=BAD_SOCKET);
+    transmit(c2,chat_req); CHECK(wait_queued());
+    CHECK(health_state("queued"));
+
+    /* A third concurrent request still receives 503 busy while job2 is queued. */
+    Socket c3=connect_client(); CHECK(c3!=BAD_SOCKET);
+    transmit(c3,deact);
+    char out[1024]; response(c3,out,sizeof(out)); close_socket(c3);
+    CHECK(strstr(out,"503 Service Unavailable")!=NULL);
+
+    /* Finish job1 response and api_done(job1) after job2 already queued; must NOT clobber job2. */
+    Sb body1; sb_init(&body1); sb_str(&body1,"{\"ok\":true,\"active\":null}");
+    api_reply_control(job1->fd,1,&body1); sb_free(&body1);
+    api_done(job1);
+    CHECK(health_state("queued"));
+    response(c1,out,sizeof(out)); close_socket(c1);
+    CHECK(strstr(out,"200 OK")!=NULL && strstr(out,"\"ok\":true")!=NULL);
+
+    ApiJob* job2=api_take(); CHECK(job2 && job2->kind==0);
+    if(!job2) { close_socket(c2); return; }
+    CHECK(health_state("running"));
+    const char* complete="HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}";
+    CHECK(!api_send(job2->fd,complete,strlen(complete)));
+    api_release_busy(job2);
+    CHECK(health_state("idle"));
+    api_done(job2);
+    response(c2,out,sizeof(out)); close_socket(c2);
+    CHECK(strstr(out,"200 OK")!=NULL);
+    CHECK(wait_empty()); CHECK(health_state("idle"));
+}
 int main(int argc,char** argv) {
     unsigned soak_seconds=2;
     const char* soak_report=NULL;
@@ -525,6 +572,7 @@ int main(int argc,char** argv) {
     check_http_oom("GET /models HTTP/1.1\r\nAuthorization: Bearer unit-key\r\n\r\n",500,3,6);
     check_models_recovery("/v1/models"); check_models_recovery("/models");
     check_pool_oom(); check_control_replies(); check_remaining_oom_paths();
+    check_post_reply_busy_release();
     char long_reason[600]; memset(long_reason,'x',sizeof(long_reason)-1); long_reason[sizeof(long_reason)-1]=0;
     int sends=__atomic_load_n(&send_calls,__ATOMIC_SEQ_CST);
     reply(-1,200,long_reason,"application/json","{}",2);

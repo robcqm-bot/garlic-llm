@@ -56,7 +56,8 @@ _Static_assert(sizeof(ApiSockaddrIn) == sizeof(OrbisNetSockaddr), "sockaddr size
 
 static OrbisPthreadMutex api_mu;
 static ApiJob* queued;          // waiting for the main loop
-static int busy;                // a chat job is queued or running (api_done clears it)
+static ApiJob* active;          // claimed by main thread; api_release_busy or api_done clears it
+static int busy;                // a job is queued or active (waiting for final reply)
 static char model_name[64] = "Garlic";
 static char key[API_KEY_MAX + 1]; // immutable after successful setup
 static OrbisPthread api_th;
@@ -164,7 +165,7 @@ int api_client_gone(int fd) {
 static int cancel_queued_chat(ApiJob* job) {
     if (!job || queued != job || job->kind != 0 || !api_client_gone(job->fd)) return 0;
     queued = NULL;
-    busy = 0;
+    if (!active) busy = 0;
     __atomic_store_n(&job->done, 1, __ATOMIC_SEQ_CST);
     return 1;
 }
@@ -176,14 +177,28 @@ ApiJob* api_take(void) {
     int cancelled = cancel_queued_chat(j);
     if (cancelled) j = NULL;
     queued = NULL;
+    if (j) active = j;
     scePthreadMutexUnlock(&api_mu);
     if (cancelled) say("api: queued chat cancelled after connection error");
     return j;
 }
 
+void api_release_busy(ApiJob* job) {
+    if (!job) return;
+    scePthreadMutexLock(&api_mu);
+    if (active == job) {
+        active = NULL;
+        if (!queued) busy = 0;
+    }
+    scePthreadMutexUnlock(&api_mu);
+}
+
 void api_done(ApiJob* job) {
     scePthreadMutexLock(&api_mu);
-    busy = 0;
+    if (active == job) {
+        active = NULL;
+        if (!queued) busy = 0;
+    }
     scePthreadMutexUnlock(&api_mu);
     __atomic_store_n(&job->done, 1, __ATOMIC_SEQ_CST);   // (release: the reply is already on the wire)
 }
@@ -362,7 +377,7 @@ static void handle(int fd, const ApiPeer* peer, WorkerContext* context) {
     } else if (!strcmp(req.method, "GET") && !strcmp(req.path, "/health")) {
         // snapshot only API work; interactive UI activity is outside this queue.
         scePthreadMutexLock(&api_mu);
-        const char* state = !busy ? "idle" : queued ? "queued" : "running";
+        const char* state = (!busy && !active) ? "idle" : queued ? "queued" : "running";
         scePthreadMutexUnlock(&api_mu);
         char body[80];
         int n = snprintf(body, sizeof(body), "{\"status\":\"ok\",\"api_job_state\":\"%s\"}", state);

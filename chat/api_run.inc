@@ -130,12 +130,14 @@ static void api_job(ApiJob* job) {
     }
     int client_gone = api_client_gone(job->fd);
     if (client_gone) {
+        api_release_busy(job);
         telemetry_add(&api_tel, "api_client_disconnected", 1);
         return; // no conversation or engine state has been touched
     }
     static unsigned api_count;
     JNode* pool = malloc(sizeof(JNode) * API_MAX_NODES);
     if (!pool) {
+        api_release_busy(job);
         api_error(job->fd, "HTTP/1.1 500 Internal Server Error", "Out of memory.", "server_error", "out_of_memory");
         return;
     }
@@ -143,6 +145,7 @@ static void api_job(ApiJob* job) {
     const char* err = NULL;
     if (api_chat_parse(job->body, job->body_len, pool, API_MAX_NODES, &cr, &err)) {
         free(pool);
+        api_release_busy(job);
         api_error(job->fd, "HTTP/1.1 400 Bad Request", err ? err : "Out of memory.", "invalid_request_error",
                   "invalid_body");
         return;
@@ -150,29 +153,34 @@ static void api_job(ApiJob* job) {
     int n = api_prompt(pool, &cr);
     if (n == -2) {   // (a message text that could not be read whole is not a shorter request)
         free(pool);
+        api_release_busy(job);
         api_error(job->fd, "HTTP/1.1 500 Internal Server Error", "Out of memory.", "server_error", "out_of_memory");
         return;
     }
     if (n < 0) {
         free(pool);
+        api_release_busy(job);
         api_error(job->fd, "HTTP/1.1 400 Bad Request", "The messages are malformed or too long.",
                   "invalid_request_error", "context_length_exceeded");
         return;
     }
     free(pool);
     if (n + cr.max_tokens + 2 > (int)eng.ctx_limit) {
+        api_release_busy(job);
         api_error(job->fd, "HTTP/1.1 400 Bad Request", "The messages and max_tokens do not fit the context window.",
                   "invalid_request_error", "context_length_exceeded");
         return;
     }
     SpecBenchConfig bench_config;
     if(api_bench_config(&bench_config)) {
+        api_release_busy(job);
         api_error(job->fd, "HTTP/1.1 503 Service Unavailable", "The diagnostic mode file is invalid or unreadable.",
                   "server_error", "invalid_bench_config");
         return;
     }
 #ifndef GARLIC_SPEC
     if(bench_config.mode > SPEC_BENCH_NORMAL) {
+        api_release_busy(job);
         api_error(job->fd, "HTTP/1.1 503 Service Unavailable", "This build has no speculative head.",
                   "server_error", "bench_unavailable");
         return;
@@ -182,6 +190,7 @@ static void api_job(ApiJob* job) {
     int uses_lora=lora_reg.active!=NULL;
     LORA_UNLOCK();
     if(uses_lora && bench_config.mode>SPEC_BENCH_NORMAL) {
+        api_release_busy(job);
         api_error(job->fd,"HTTP/1.1 503 Service Unavailable","LoRA requires normal decoding until speculative integration is validated.",
                   "server_error","lora_spec_unvalidated");
         return;
@@ -223,6 +232,7 @@ static void api_job(ApiJob* job) {
     }
 #ifdef GARLIC_SPEC
     if(spec_bench_apply(&eng, &bench_config)) {
+        if (!eng.gpu_pending) api_release_busy(job);
         api_error(job->fd, "HTTP/1.1 503 Service Unavailable", eng.error, "server_error", "bench_unavailable");
         goto done;
     }
@@ -250,6 +260,7 @@ static void api_job(ApiJob* job) {
                               : client_gone ? "api_prefill_cancel_seconds" : "api_prefill_seconds", prefill_seconds);
     if (client_gone) goto done;
     if (prefill_error) {
+        if (!eng.gpu_pending) api_release_busy(job);
         api_error(job->fd, "HTTP/1.1 500 Internal Server Error", eng.error, "server_error", NULL);
         goto done;   // (the tail gives the screen back and releases the generation's ref)
     }
@@ -361,6 +372,7 @@ static void api_job(ApiJob* job) {
         telemetry_record(&api_tel, "api_tokens_per_second", produced / dt);
         telemetry_record(&api_tel, "api_decode_seconds", dt);
     }
+    if (!eng.gpu_pending) api_release_busy(job);
     if (streamed) {
         if (!client_gone) {
             if (!oom) {
@@ -412,6 +424,7 @@ done:
     // the CPU here -- the show_error halt the UI and the LoRA probe already use. Failures refused before any
     // submission leave gpu_pending clear and take the normal path below; their release is safe as before.
     if (eng.gpu_pending) show_error(eng.error);
+    api_release_busy(job);
     if (client_gone) telemetry_add(&api_tel, "api_client_disconnected", 1);
     // the speculative figures of this request: api_chat_end (just below) prints and RESETS the engine's head
     // counters once per reply, so this photograph is exactly the request's own -- it goes into the figures only

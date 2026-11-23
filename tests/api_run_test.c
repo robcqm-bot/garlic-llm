@@ -91,6 +91,16 @@ static char wire[1 << 16];
 static size_t wire_n;
 static int wire_fail;   // the client has gone: sends fail
 static int sends_left = -1;   // sends that still succeed (-1: all)
+static int busy_released, busy_released_before_done;
+static size_t wire_n_at_release;
+void api_release_busy(ApiJob* job) {
+    (void)job;
+    if (!busy_released) {
+        wire_n_at_release = wire_n;
+        busy_released_before_done = strstr(wire, "data: [DONE]\n\n") == NULL;
+    }
+    busy_released++;
+}
 
 int api_send(int fd, const char* p, size_t n) {
     (void)fd;
@@ -326,6 +336,9 @@ static void run_job(const char* body, const uint32_t* sc, int sc_len) {
     logged_stats[0] = 0;
     logged_policy[0] = 0;
     policy_logged_after_reply = 0;
+    busy_released = 0;
+    busy_released_before_done = 0;
+    wire_n_at_release = (size_t)-1;
     memset(wire, 0, sizeof(wire));
     wire_n = 0;
     script = sc;
@@ -819,6 +832,7 @@ static void test_gpu_lifetime_ambiguous_adapter(void) {
     CHECK(lora_reg.gen == entry && entry->refs == 1);  // the generation's ref is NOT released
     CHECK(entry->state == LORA_ACTIVE);                // and the adapter was not retired
     CHECK(fixture_frees == 0 && lora_reg.freed == 0);  // no memory went back to the arena
+    CHECK(busy_released == 0);
     CHECK(chat_begun == begun + 1 && chat_ended == ended);   // api_chat_end never ran: the API stays busy
 
     // What the main loop would find if it could run (it cannot: the CPU is stopped): the retained ref still
@@ -846,6 +860,7 @@ static void test_gpu_lifetime_safe_adapter(void) {
     CHECK(eng.lora == NULL && lora_reg.gen == NULL && entry->refs == 0);   // (released, as before the guard)
     CHECK(entry->state == LORA_ACTIVE && entry->mem == fixture_mem);       // (still active, nothing freed)
     CHECK(fixture_frees == 0 && lora_reg.freed == 0);
+    CHECK(busy_released >= 1 && wire_n_at_release == 0);
     CHECK(chat_begun == begun + 1 && chat_ended == ended + 1);   // (the screen got its turn back)
     lora_reg.active = NULL;
 }
@@ -864,6 +879,7 @@ static void test_gpu_lifetime_ambiguous_base(void) {
     CHECK(job_halted && halts == halted0 + 1);
     CHECK(strncmp(wire, "HTTP/1.1 500", 12) == 0);
     CHECK(eng.lora == NULL && lora_reg.gen == NULL);   // (there was never an adapter to retain)
+    CHECK(busy_released == 0);
     CHECK(chat_begun == begun + 1 && chat_ended == ended);
 }
 
@@ -878,6 +894,7 @@ static void test_gpu_lifetime_success_adapter(void) {
     CHECK(strstr(wire, "HTTP/1.1 200 OK") != NULL && strstr(wire, "\"content\":\"ABC\"") != NULL);
     CHECK(eng.lora == NULL && lora_reg.gen == NULL && entry->refs == 0);
     CHECK(entry->state == LORA_ACTIVE && entry->mem == fixture_mem && fixture_frees == 0);
+    CHECK(busy_released >= 1 && wire_n_at_release == 0);
     CHECK(chat_begun == begun + 1 && chat_ended == ended + 1);
     lora_reg.active = NULL;
 }
@@ -923,6 +940,25 @@ static void test_bench(void) {
     trace_enabled=0;
     run_job(body,sc,1);
     CHECK(!logged_policy[0]); // fixed requests cannot inherit the previous trace
+}
+
+static void test_busy_release_order(void) {
+    static const uint32_t sc[] = {'O' + 1, 'K' + 1};
+    int saved_spec = spec_on;
+    spec_on = 0;
+    trace_enabled = 1;
+    memset(&policy_mock, 0, sizeof(policy_mock));
+    run_job("{\"messages\":[{\"role\":\"user\",\"content\":\"hi\"}],\"max_tokens\":4}", sc, 2);
+    CHECK(!job_halted && busy_released >= 1);
+    CHECK(wire_n_at_release == 0);
+    CHECK(strstr(wire, "HTTP/1.1 200 OK") != NULL && policy_logged_after_reply);
+    trace_enabled = 0;
+
+    run_job("{\"messages\":[{\"role\":\"user\",\"content\":\"hi\"}],\"max_tokens\":4,\"stream\":true}", sc, 2);
+    CHECK(!job_halted && busy_released >= 1);
+    CHECK(busy_released_before_done);
+    CHECK(strstr(wire, "data: [DONE]\n\n") != NULL);
+    spec_on = saved_spec;
 }
 
 static void test_response_oom(void) {
@@ -1123,6 +1159,7 @@ int main(void) {
         CHECK(chat_replies <= chat_begun);
     }
     test_bench();
+    test_busy_release_order();
     test_lora_normal_gate();
     test_gpu_lifetime_safe_adapter();
     test_gpu_lifetime_ambiguous_adapter();

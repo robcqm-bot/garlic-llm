@@ -34,9 +34,12 @@ int api_enabled(void);
 // Where the API listens while it is on: "192.168.1.5:8080", or ":8080" if the console's address is not known.
 const char* api_address(void);
 // Main thread: claim the waiting job, or NULL (including a queued chat cancelled
-// on a connection error). Once taken, write to job->fd, then api_done(job).
-// EOF alone is preserved: a client may close its sending half and still read.
+// on a connection error). Once taken, release busy ownership before writing final
+// reply bytes (when no GPU fault left eng.gpu_pending set) and call api_done(job)
+// once all socket writes finish so workers can close fd. EOF alone is preserved:
+// a client may close its sending half and still read.
 ApiJob* api_take(void);
+void api_release_busy(ApiJob* job);
 void api_done(ApiJob* job);
 // Writes all n bytes to fd. Returns 0, or -1 if the client went away.
 int api_send(int fd, const char* p, size_t n);
