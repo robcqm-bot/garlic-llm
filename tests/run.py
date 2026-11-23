@@ -45,6 +45,7 @@ TESTS = [
     ("ds4_feedback_test.c", ["chat/ds4_feedback.c"], "c99"),
     ("tool_runtime_test.c", ["chat/tool_runtime.c", "chat/firewall.c", "chat/api_proto.c"], "c99"),
     ("bg_sched_test.c", ["chat/bg_sched.c", "chat/thermal_gov.c"], "c99"),
+    ("memory_rag_test.c", ["chat/memory_rag.c", "chat/sha256.c"], "c99"),
     ("engine_gpu_pending_test.c", ["chat/lora.c", "chat/sha256.c", "chat/api_proto.c", "chat/telemetry.c", "chat/spec_trace.c"], "c99"),
 ]
 
