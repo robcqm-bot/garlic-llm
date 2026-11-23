@@ -157,3 +157,28 @@ Wave 4 completada íntegramente bajo delegación estricta a ZCode Starter (`GLM-
 2. **Coherencia `allow_empty` entre escritura y deserialización (`chat/memory_rag.c:912`)**: todo campo opcional en `mem_put` (`key` vacía/NULL) debe mantener exactamente la misma bandera `allow_empty = 1` en Pass 1 de `mem_deserialize`.
 3. **Bug observado en salida numérica de `despachar.ps1` sobre `1005`**: aunque [zcode-p201-tests-p1.log](file:///G:/Dev/Projects/GarlicLLM/garlic-llm/build/hardware-s060/zcode-p201-tests-p1.log) muestra `[despacho] CUOTA AGOTADA en plan 'start'` (`providerCode: 1005`), el envoltorio PowerShell devolvió código `1` en lugar de `42`. Regla de monitoreo mantenida: inspeccionar siempre el texto del `.log` en cualquier salida distinta de `0` buscando `providerCode: 1005` / `CUOTA AGOTADA` además del código numérico.
 4. **Skills/tools**: no hace falta crear skills nuevas; permanecen pendientes de `"adelante"` del propietario los ajustes propuestos a `~/.agents/skills/despacho-agentes-planes/scripts/despachar.ps1` (escape de comillas `-Prompt` en línea 88 y propagación exacta de código `42` en `1005`, o soporte `-PromptFile`).
+
+
+---
+
+## Cierre Wave 5 (`PR-15` + `PR-11`) y transición a ejecución directa
+
+Tras la parada verificada en `1005` y la comprobación de red sobre `192.168.137.2` (ping `<1 ms`, puertos `2121`/`8080` rechazados `[WinError 10061]`), el usuario autorizó continuar el proyecto sin depender de ZCode hasta nuevo aviso; se completaron las pruebas faltantes, la integración en `tests/run.py` y el cierre de Wave 5 con los mismos gates y compilación `-Wall -Wextra -Werror`.
+
+### Commits locales en `main`
+- **`c59e0d6`** — `PR-15: portable P2-07 console-on background scheduler with thermal credits`
+  - Archivos: [chat/bg_sched.h](file:///G:/Dev/Projects/GarlicLLM/garlic-llm/chat/bg_sched.h), [chat/bg_sched.c](file:///G:/Dev/Projects/GarlicLLM/garlic-llm/chat/bg_sched.c), [tests/bg_sched_test.c](file:///G:/Dev/Projects/GarlicLLM/garlic-llm/tests/bg_sched_test.c), [tests/run.py](file:///G:/Dev/Projects/GarlicLLM/garlic-llm/tests/run.py).
+  - Verificación (`-std=c99 -Wall -Wextra -Werror`, enlazando `chat/thermal_gov.c`): `0` warnings, **`checks=290 failed=0`** (`exit 0`).
+- **`3d487cf`** — `PR-11: portable P2-01/P2-02 user-isolated persistent memory and hybrid RAG`
+  - Archivos: [chat/memory_rag.h](file:///G:/Dev/Projects/GarlicLLM/garlic-llm/chat/memory_rag.h), [chat/memory_rag.c](file:///G:/Dev/Projects/GarlicLLM/garlic-llm/chat/memory_rag.c), [tests/memory_rag_test.c](file:///G:/Dev/Projects/GarlicLLM/garlic-llm/tests/memory_rag_test.c), [tests/run.py](file:///G:/Dev/Projects/GarlicLLM/garlic-llm/tests/run.py).
+  - Verificación (`-std=c99 -Wall -Wextra -Werror`, enlazando `chat/sha256.c`): `0` warnings, **`checks=369 failed=0`** (`exit 0`).
+
+### Suite completa `python tests/run.py`
+- Ejecutada desde `G:\Dev\Projects\GarlicLLM\garlic-llm`: **`39/40 tests passed`** (`bg_sched_test.c`: `290 checks, 0 failed`; `memory_rag_test.c`: `369 checks, 0 failed`; todas las suites C restantes y las `12` suites Python `PASS`).
+- Único fallo ambiental conocido: bloqueo preexistente de Windows (`Permission denied`) sobre `build/api_run_test.exe`; re-verificada aparte en `build/hardware-s060/api_run_test_verify_w5.exe` con **`1030 checks, 0 failed`** (`exit 0`).
+- Lección de diseño de pruebas (`tests/memory_rag_test.c`): `mem_put` reclama slots expirados antes de insertar; por ello, las pruebas que verifican `MemSearchStats.expired_skipped` dentro de `mem_search` deben insertar la entrada con TTL después de las inserciones anteriores al instante de búsqueda.
+
+### Siguiente ola (Wave 6 — ejecución directa)
+- **`PR-14` (`P2-06`)**: Modo Sofá Multiusuario (`chat/sofa_mode.{h,c}`, `tests/sofa_mode_test.c`) integrado con `Ds4Feedback` y gate honesto de audio privado (`Experimento D5`).
+- **`PR-16` (`P2-09`)**: Auditor CPU asimétrico (`chat/cpu_auditor.{h,c}`, `tests/cpu_auditor_test.c`) sobre `Firewall` con gate síncrono estricto para acciones críticas y cola asíncrona acotada por presupuesto µs.
+- **`PR-17` (`P2-08`)**: Snapshots y bifurcación COW de Viaje en el Tiempo sobre `KvReg` (`chat/time_travel.{h,c}`, `tests/time_travel_test.c`) respetando §5.5 sin prometer determinismo bit a bit de kernels GCN.
