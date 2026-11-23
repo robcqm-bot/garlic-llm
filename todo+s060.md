@@ -213,3 +213,30 @@ Wave 6 completada directamente tras autorización del usuario (`sin depender de 
 
 ### Siguiente ola (Wave 7)
 - Planificar `PR-13` (`P2-04/P2-05` Sidecar Modding API + SDK cliente Python verificable), `PR-18` (`P2-10` Live Duplex Voice máquina de turnos/interrupciones/barge-in respetando presupuesto de latencia y ruta de audio), y el fix C en `chat/api.c`/`chat/api_run.inc`/`chat/main.c` de la carrera `503 busy` tras HTTP 200 en `/v1/lora/deactivate` (`1.50+`) junto con pruebas en host (`api_server_test.c` / `api_run_test.c`), además de bloques P3 acotados por Gate si procede.
+
+
+---
+
+## Wave 7 (Parcial, solo AutoClaw) — Detención exacta por HTTP `401` (`Key is blocked`)
+
+- **Evento de parada**: tras recibir mandato explícito de usar **únicamente AutoClaw** (`GLM-5.3-Flash`, sin ZCode ni sustitución silenciosa con Antigravity), ambos proveedores `glm-5.3-flash` configurados en AutoClaw quedaron bloqueados con HTTP `401`:
+  1. `zai/zai_glm-5.3-flash` (`garlic-probe-zai-01`, `https://autoglm-api.autoglm.ai/autoclaw-proxy/proxy/autoclaw`): `status=401 "Invalid token"`.
+  2. `custom__88b699ce-536e-40ae-83c9-ccd00f627bbf/glm-5.3-flash` (`ac-p204-test-p2a-01`, `https://ai.nube-api.com/v1/chat/completions`, `2026-11-23T08:45:40-07:00`): completó la edición `L08` y en `L10` devolvió **`HTTP 401 Authentication Error, Key is blocked. Update via /key/unblock if you're an admin.`** (traza completa en [autoclaw-p204-test-p2a.out.log](file:///G:/Dev/Projects/GarlicLLM/garlic-llm/build/hardware-s060/autoclaw-p204-test-p2a.out.log) y registro en [dispatch-ledger.json](file:///G:/Dev/Projects/GarlicLLM/garlic-llm/build/hardware-s060/dispatch-ledger.json)).
+- **Regla respetada**: ejecución detenida de inmediato; **cero archivos** de `chat/`, `tests/`, `pc/` o `docs/` editados por Antigravity; `tests/run.py` sigue limpio sin ediciones parciales.
+
+### Avance real de AutoClaw en disco (sin comitear, verificado por Antigravity)
+- [chat/sidecar.h](file:///G:/Dev/Projects/GarlicLLM/garlic-llm/chat/sidecar.h) (114 líneas, `ac-p204-h-01`): contrato IPC v1 en C99 estricto sin `malloc` (`SidecarStatus`, `SidecarOp`, `SidecarClient`, `SidecarRequest`, `SidecarResponse`, `Sidecar`).
+- [chat/sidecar.c](file:///G:/Dev/Projects/GarlicLLM/garlic-llm/chat/sidecar.c) (315 líneas, `ac-p204-c-01`): comparación de tokens en tiempo constante (`ct_token_eq`), limpieza de token en `sidecar_revoke_client`, permisos `allowed_ops_mask`, compuerta `Fw` (`"sidecar"`) + auditoría JSONL, cuota `max_tokens_per_req`, ventana deslizante 60 s y redacción fail-closed bidireccional `fw_redact_ex`.
+- [tests/sidecar_test.c](file:///G:/Dev/Projects/GarlicLLM/garlic-llm/tests/sidecar_test.c) (233 líneas, `ac-p204-test-p1-02` + edición `L08` de `ac-p204-test-p2a-01`): Parte 1 (strings, register/revoke + memset de token, auth/version/ops/firewall) + Parte 2a (`mock_dispatch` + `test_quota_rate_and_clock`).
+- **Verificación independiente realizada por Antigravity**: `zig cc -std=c99 -Wall -Wextra -Werror -g -I chat chat/sidecar.c chat/firewall.c chat/api_proto.c tests/sidecar_test.c -o build/hardware-s060/p2-04/sidecar_test_401_check.exe` → `0` warnings, **`sidecar_test: 97 checks, 0 failed`** (`exit 0`).
+
+### Pendiente listo para retomar al restaurar llave AutoClaw (con prompts ya escritos en `build/hardware-s060/`)
+1. **Terminar `PR-13`**: añadir `test_redaction_dispatch_and_counters` + registro en `tests/run.py`, luego [pc/sidecar_sdk.py](file:///G:/Dev/Projects/GarlicLLM/garlic-llm/build/hardware-s060/autoclaw-p205-sdk-py.txt), `tests/sidecar_sdk_test.py` y [autoclaw-p205-doc.txt](file:///G:/Dev/Projects/GarlicLLM/garlic-llm/build/hardware-s060/autoclaw-p205-doc.txt) (`docs/SIDECAR-SDK.md`).
+2. **`PR-18` (`P2-10` Live Duplex Voice)**: `chat/duplex_voice.{h,c}` + `tests/duplex_voice_test.c` ([autoclaw-p210-h.txt](file:///G:/Dev/Projects/GarlicLLM/garlic-llm/build/hardware-s060/autoclaw-p210-h.txt) ya listo).
+3. **`P1-01` fix C carrera `503 busy` (`1.50+`)**: `chat/api.{h,c}`, `chat/api_run.inc`, `chat/main.c` + regresiones en `tests/api_run_test.c` y `tests/api_server_test.c` ([autoclaw-p101-api.txt](file:///G:/Dev/Projects/GarlicLLM/garlic-llm/build/hardware-s060/autoclaw-p101-api.txt) y [autoclaw-p101-run.txt](file:///G:/Dev/Projects/GarlicLLM/garlic-llm/build/hardware-s060/autoclaw-p101-run.txt) listos).
+
+### Lecciones nuevas (operación AutoClaw OpenClaw local `GLM-5.3-Flash`) y evaluación de skills
+1. **Razonamiento oculto de `ai.nube-api.com` (`glm-5.3-flash`) ignorando `--thinking off` / `"reasoning": false`**: el endpoint genera igualmente `reasoningTokens` internos (hasta el tope de `32000`, `stopReason=length`, `content=[]`) cuando el prompt prohíbe `read` sin inlinear la API o pide múltiples funciones/archivos (`ac-p204-c-test-p1-01`: `31998/32000`; `ac-p204-test-p2-01`: timeout 420s). Reducir a **1 archivo y ~60–75 líneas nuevas por llamada** con interfaces inlined bajó el consumo a `6.1k–7.7k` tokens antes del `401`.
+2. **Sintaxis `&&` inválida en `exec` de Windows PowerShell 5.1**: el primer `exec` de `ac-p204-test-p1-02` falló por incluir `&&` en la línea de verificación sugerida. Regla operativa: en prompts para AutoClaw Windows usar `; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }`, nunca `&&`.
+3. **Configuración de agente AutoClaw (`main` vs `auto-coder`)**: `~/.openclaw-autoclaw/agents/auto-coder/workspace/AGENTS.md` instruye delegar a `zcode_run`; mientras no se use ZCode debe invocarse explícitamente `--agent main --thinking off` (sin pasar por PowerShell `*>` con `$ErrorActionPreference = 'Stop'`, sino via `subprocess.run` de Python).
+4. **Propuesta de skill (sin mutar `~/.agents/skills/` sin autorización `"adelante"`)**: documentar en `despacho-agentes-planes/SKILL.md` un anexo opcional de backend AutoClaw (`openclaw.mjs --profile autoclaw agent --local --agent main --thinking off`, invocación por Python `subprocess`, sin `&&`, límite `<= 75` líneas/llamada y detección de `HTTP 401`/`402`/`429` en `.jsonl`).
