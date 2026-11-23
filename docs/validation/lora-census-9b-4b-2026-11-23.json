@@ -1,0 +1,4604 @@
+{
+  "schema_version": 1,
+  "kind": "lora_peft_census_9b_4b",
+  "utc": "2026-11-23T23:25:37.807269+00:00",
+  "profiles": {
+    "9b": {
+      "variant": "9b",
+      "arch": "PMQ5",
+      "base": "Qwen/Qwen3.5-9B",
+      "layers": 32,
+      "hidden": 4096,
+      "inter": 12288,
+      "heads": 16,
+      "kv_heads": 4,
+      "head_dim": 256,
+      "vocab": 248070,
+      "source_vocab": 248320,
+      "rope_dim": 64,
+      "full_mask": 2290649224,
+      "qkv": 10240,
+      "delta_in": 12416,
+      "arena_budget_bytes": 16777216
+    },
+    "4b": {
+      "variant": "4b",
+      "arch": "PMQ5",
+      "base": "Qwen/Qwen3.5-4B",
+      "layers": 32,
+      "hidden": 2560,
+      "inter": 9216,
+      "heads": 16,
+      "kv_heads": 4,
+      "head_dim": 256,
+      "vocab": 248320,
+      "source_vocab": 248320,
+      "rope_dim": 64,
+      "full_mask": 2290649224,
+      "qkv": 10240,
+      "delta_in": 12352,
+      "arena_budget_bytes": 67108864
+    }
+  },
+  "recipes": {
+    "9b": [
+      {
+        "recipe": "attn_full_only",
+        "r": 4,
+        "target_modules": [
+          "q_proj",
+          "k_proj",
+          "v_proj",
+          "o_proj"
+        ],
+        "verdict": "COMPATIBLE_ARENA",
+        "estimated_bin_bytes": 3276960,
+        "mib": 3.125,
+        "max_concurrent_in_arena": 5
+      },
+      {
+        "recipe": "attn_full_only",
+        "r": 8,
+        "target_modules": [
+          "q_proj",
+          "k_proj",
+          "v_proj",
+          "o_proj"
+        ],
+        "verdict": "COMPATIBLE_ARENA",
+        "estimated_bin_bytes": 6553760,
+        "mib": 6.25,
+        "max_concurrent_in_arena": 2
+      },
+      {
+        "recipe": "attn_full_only",
+        "r": 12,
+        "target_modules": [
+          "q_proj",
+          "k_proj",
+          "v_proj",
+          "o_proj"
+        ],
+        "verdict": "COMPATIBLE_ARENA",
+        "estimated_bin_bytes": 9830560,
+        "mib": 9.375,
+        "max_concurrent_in_arena": 1
+      },
+      {
+        "recipe": "attn_full_only",
+        "r": 16,
+        "target_modules": [
+          "q_proj",
+          "k_proj",
+          "v_proj",
+          "o_proj"
+        ],
+        "verdict": "COMPATIBLE_ARENA",
+        "estimated_bin_bytes": 13107360,
+        "mib": 12.5,
+        "max_concurrent_in_arena": 1
+      },
+      {
+        "recipe": "attn_full_plus_wout",
+        "r": 4,
+        "target_modules": [
+          "q_proj",
+          "k_proj",
+          "v_proj",
+          "o_proj",
+          "out_proj"
+        ],
+        "verdict": "COMPATIBLE_ARENA",
+        "estimated_bin_bytes": 4849960,
+        "mib": 4.625,
+        "max_concurrent_in_arena": 3
+      },
+      {
+        "recipe": "attn_full_plus_wout",
+        "r": 8,
+        "target_modules": [
+          "q_proj",
+          "k_proj",
+          "v_proj",
+          "o_proj",
+          "out_proj"
+        ],
+        "verdict": "COMPATIBLE_ARENA",
+        "estimated_bin_bytes": 9699624,
+        "mib": 9.25,
+        "max_concurrent_in_arena": 1
+      },
+      {
+        "recipe": "attn_full_plus_wout",
+        "r": 12,
+        "target_modules": [
+          "q_proj",
+          "k_proj",
+          "v_proj",
+          "o_proj",
+          "out_proj"
+        ],
+        "verdict": "COMPATIBLE_ARENA",
+        "estimated_bin_bytes": 14549288,
+        "mib": 13.875,
+        "max_concurrent_in_arena": 1
+      },
+      {
+        "recipe": "attn_full_plus_wout",
+        "r": 16,
+        "target_modules": [
+          "q_proj",
+          "k_proj",
+          "v_proj",
+          "o_proj",
+          "out_proj"
+        ],
+        "verdict": "OVER_ARENA_IMPORTABLE",
+        "estimated_bin_bytes": 19398952,
+        "mib": 18.5,
+        "max_concurrent_in_arena": 0
+      },
+      {
+        "recipe": "attn_plus_wdown",
+        "r": 4,
+        "target_modules": [
+          "q_proj",
+          "k_proj",
+          "v_proj",
+          "o_proj",
+          "down_proj"
+        ],
+        "verdict": "COMPATIBLE_ARENA",
+        "estimated_bin_bytes": 7471432,
+        "mib": 7.125,
+        "max_concurrent_in_arena": 2
+      },
+      {
+        "recipe": "attn_plus_wdown",
+        "r": 8,
+        "target_modules": [
+          "q_proj",
+          "k_proj",
+          "v_proj",
+          "o_proj",
+          "down_proj"
+        ],
+        "verdict": "COMPATIBLE_ARENA",
+        "estimated_bin_bytes": 14942536,
+        "mib": 14.25,
+        "max_concurrent_in_arena": 1
+      },
+      {
+        "recipe": "attn_plus_wdown",
+        "r": 12,
+        "target_modules": [
+          "q_proj",
+          "k_proj",
+          "v_proj",
+          "o_proj",
+          "down_proj"
+        ],
+        "verdict": "OVER_ARENA_IMPORTABLE",
+        "estimated_bin_bytes": 22413640,
+        "mib": 21.375,
+        "max_concurrent_in_arena": 0
+      },
+      {
+        "recipe": "attn_plus_wdown",
+        "r": 16,
+        "target_modules": [
+          "q_proj",
+          "k_proj",
+          "v_proj",
+          "o_proj",
+          "down_proj"
+        ],
+        "verdict": "OVER_ARENA_IMPORTABLE",
+        "estimated_bin_bytes": 29884744,
+        "mib": 28.5,
+        "max_concurrent_in_arena": 0
+      },
+      {
+        "recipe": "attn_plus_mlp_all_layers",
+        "r": 4,
+        "target_modules": [
+          "q_proj",
+          "k_proj",
+          "v_proj",
+          "o_proj",
+          "gate_proj",
+          "up_proj",
+          "down_proj"
+        ],
+        "verdict": "OVER_ARENA_IMPORTABLE",
+        "estimated_bin_bytes": 22151664,
+        "mib": 21.125,
+        "max_concurrent_in_arena": 0
+      },
+      {
+        "recipe": "attn_plus_mlp_all_layers",
+        "r": 8,
+        "target_modules": [
+          "q_proj",
+          "k_proj",
+          "v_proj",
+          "o_proj",
+          "gate_proj",
+          "up_proj",
+          "down_proj"
+        ],
+        "verdict": "OVER_ARENA_IMPORTABLE",
+        "estimated_bin_bytes": 44302832,
+        "mib": 42.25,
+        "max_concurrent_in_arena": 0
+      },
+      {
+        "recipe": "attn_plus_mlp_all_layers",
+        "r": 12,
+        "target_modules": [
+          "q_proj",
+          "k_proj",
+          "v_proj",
+          "o_proj",
+          "gate_proj",
+          "up_proj",
+          "down_proj"
+        ],
+        "verdict": "OVER_ARENA_IMPORTABLE",
+        "estimated_bin_bytes": 66454000,
+        "mib": 63.375,
+        "max_concurrent_in_arena": 0
+      },
+      {
+        "recipe": "attn_plus_mlp_all_layers",
+        "r": 16,
+        "target_modules": [
+          "q_proj",
+          "k_proj",
+          "v_proj",
+          "o_proj",
+          "gate_proj",
+          "up_proj",
+          "down_proj"
+        ],
+        "verdict": "OVER_IMPORT_CAP",
+        "estimated_bin_bytes": 88605168,
+        "mib": 84.5,
+        "max_concurrent_in_arena": 0
+      },
+      {
+        "recipe": "all_supported_linear",
+        "r": 4,
+        "target_modules": [
+          "q_proj",
+          "k_proj",
+          "v_proj",
+          "o_proj",
+          "out_proj",
+          "in_proj_qkvz",
+          "in_proj_ba",
+          "gate_proj",
+          "up_proj",
+          "down_proj"
+        ],
+        "verdict": "OVER_ARENA_IMPORTABLE",
+        "estimated_bin_bytes": 30065408,
+        "mib": 28.673,
+        "max_concurrent_in_arena": 0
+      },
+      {
+        "recipe": "all_supported_linear",
+        "r": 8,
+        "target_modules": [
+          "q_proj",
+          "k_proj",
+          "v_proj",
+          "o_proj",
+          "out_proj",
+          "in_proj_qkvz",
+          "in_proj_ba",
+          "gate_proj",
+          "up_proj",
+          "down_proj"
+        ],
+        "verdict": "OVER_ARENA_IMPORTABLE",
+        "estimated_bin_bytes": 60130048,
+        "mib": 57.344,
+        "max_concurrent_in_arena": 0
+      },
+      {
+        "recipe": "all_supported_linear",
+        "r": 12,
+        "target_modules": [
+          "q_proj",
+          "k_proj",
+          "v_proj",
+          "o_proj",
+          "out_proj",
+          "in_proj_qkvz",
+          "in_proj_ba",
+          "gate_proj",
+          "up_proj",
+          "down_proj"
+        ],
+        "verdict": "OVER_IMPORT_CAP",
+        "estimated_bin_bytes": 90194688,
+        "mib": 86.016,
+        "max_concurrent_in_arena": 0
+      },
+      {
+        "recipe": "all_supported_linear",
+        "r": 16,
+        "target_modules": [
+          "q_proj",
+          "k_proj",
+          "v_proj",
+          "o_proj",
+          "out_proj",
+          "in_proj_qkvz",
+          "in_proj_ba",
+          "gate_proj",
+          "up_proj",
+          "down_proj"
+        ],
+        "verdict": "OVER_IMPORT_CAP",
+        "estimated_bin_bytes": 120259328,
+        "mib": 114.688,
+        "max_concurrent_in_arena": 0
+      }
+    ],
+    "4b": [
+      {
+        "recipe": "attn_full_only",
+        "r": 4,
+        "target_modules": [
+          "q_proj",
+          "k_proj",
+          "v_proj",
+          "o_proj"
+        ],
+        "verdict": "COMPATIBLE_ARENA",
+        "estimated_bin_bytes": 2785440,
+        "mib": 2.656,
+        "max_concurrent_in_arena": 24
+      },
+      {
+        "recipe": "attn_full_only",
+        "r": 8,
+        "target_modules": [
+          "q_proj",
+          "k_proj",
+          "v_proj",
+          "o_proj"
+        ],
+        "verdict": "COMPATIBLE_ARENA",
+        "estimated_bin_bytes": 5570720,
+        "mib": 5.313,
+        "max_concurrent_in_arena": 12
+      },
+      {
+        "recipe": "attn_full_only",
+        "r": 12,
+        "target_modules": [
+          "q_proj",
+          "k_proj",
+          "v_proj",
+          "o_proj"
+        ],
+        "verdict": "COMPATIBLE_ARENA",
+        "estimated_bin_bytes": 8356000,
+        "mib": 7.969,
+        "max_concurrent_in_arena": 8
+      },
+      {
+        "recipe": "attn_full_only",
+        "r": 16,
+        "target_modules": [
+          "q_proj",
+          "k_proj",
+          "v_proj",
+          "o_proj"
+        ],
+        "verdict": "COMPATIBLE_ARENA",
+        "estimated_bin_bytes": 11141280,
+        "mib": 10.625,
+        "max_concurrent_in_arena": 6
+      },
+      {
+        "recipe": "attn_full_plus_wout",
+        "r": 4,
+        "target_modules": [
+          "q_proj",
+          "k_proj",
+          "v_proj",
+          "o_proj",
+          "out_proj"
+        ],
+        "verdict": "COMPATIBLE_ARENA",
+        "estimated_bin_bytes": 3768616,
+        "mib": 3.594,
+        "max_concurrent_in_arena": 17
+      },
+      {
+        "recipe": "attn_full_plus_wout",
+        "r": 8,
+        "target_modules": [
+          "q_proj",
+          "k_proj",
+          "v_proj",
+          "o_proj",
+          "out_proj"
+        ],
+        "verdict": "COMPATIBLE_ARENA",
+        "estimated_bin_bytes": 7536936,
+        "mib": 7.188,
+        "max_concurrent_in_arena": 8
+      },
+      {
+        "recipe": "attn_full_plus_wout",
+        "r": 12,
+        "target_modules": [
+          "q_proj",
+          "k_proj",
+          "v_proj",
+          "o_proj",
+          "out_proj"
+        ],
+        "verdict": "COMPATIBLE_ARENA",
+        "estimated_bin_bytes": 11305256,
+        "mib": 10.782,
+        "max_concurrent_in_arena": 5
+      },
+      {
+        "recipe": "attn_full_plus_wout",
+        "r": 16,
+        "target_modules": [
+          "q_proj",
+          "k_proj",
+          "v_proj",
+          "o_proj",
+          "out_proj"
+        ],
+        "verdict": "COMPATIBLE_ARENA",
+        "estimated_bin_bytes": 15073576,
+        "mib": 14.375,
+        "max_concurrent_in_arena": 4
+      },
+      {
+        "recipe": "attn_plus_wdown",
+        "r": 4,
+        "target_modules": [
+          "q_proj",
+          "k_proj",
+          "v_proj",
+          "o_proj",
+          "down_proj"
+        ],
+        "verdict": "COMPATIBLE_ARENA",
+        "estimated_bin_bytes": 5800264,
+        "mib": 5.532,
+        "max_concurrent_in_arena": 11
+      },
+      {
+        "recipe": "attn_plus_wdown",
+        "r": 8,
+        "target_modules": [
+          "q_proj",
+          "k_proj",
+          "v_proj",
+          "o_proj",
+          "down_proj"
+        ],
+        "verdict": "COMPATIBLE_ARENA",
+        "estimated_bin_bytes": 11600200,
+        "mib": 11.063,
+        "max_concurrent_in_arena": 5
+      },
+      {
+        "recipe": "attn_plus_wdown",
+        "r": 12,
+        "target_modules": [
+          "q_proj",
+          "k_proj",
+          "v_proj",
+          "o_proj",
+          "down_proj"
+        ],
+        "verdict": "COMPATIBLE_ARENA",
+        "estimated_bin_bytes": 17400136,
+        "mib": 16.594,
+        "max_concurrent_in_arena": 3
+      },
+      {
+        "recipe": "attn_plus_wdown",
+        "r": 16,
+        "target_modules": [
+          "q_proj",
+          "k_proj",
+          "v_proj",
+          "o_proj",
+          "down_proj"
+        ],
+        "verdict": "COMPATIBLE_ARENA",
+        "estimated_bin_bytes": 23200072,
+        "mib": 22.125,
+        "max_concurrent_in_arena": 2
+      },
+      {
+        "recipe": "attn_plus_mlp_all_layers",
+        "r": 4,
+        "target_modules": [
+          "q_proj",
+          "k_proj",
+          "v_proj",
+          "o_proj",
+          "gate_proj",
+          "up_proj",
+          "down_proj"
+        ],
+        "verdict": "COMPATIBLE_ARENA",
+        "estimated_bin_bytes": 16548336,
+        "mib": 15.782,
+        "max_concurrent_in_arena": 4
+      },
+      {
+        "recipe": "attn_plus_mlp_all_layers",
+        "r": 8,
+        "target_modules": [
+          "q_proj",
+          "k_proj",
+          "v_proj",
+          "o_proj",
+          "gate_proj",
+          "up_proj",
+          "down_proj"
+        ],
+        "verdict": "COMPATIBLE_ARENA",
+        "estimated_bin_bytes": 33096176,
+        "mib": 31.563,
+        "max_concurrent_in_arena": 2
+      },
+      {
+        "recipe": "attn_plus_mlp_all_layers",
+        "r": 12,
+        "target_modules": [
+          "q_proj",
+          "k_proj",
+          "v_proj",
+          "o_proj",
+          "gate_proj",
+          "up_proj",
+          "down_proj"
+        ],
+        "verdict": "COMPATIBLE_ARENA",
+        "estimated_bin_bytes": 49644016,
+        "mib": 47.344,
+        "max_concurrent_in_arena": 1
+      },
+      {
+        "recipe": "attn_plus_mlp_all_layers",
+        "r": 16,
+        "target_modules": [
+          "q_proj",
+          "k_proj",
+          "v_proj",
+          "o_proj",
+          "gate_proj",
+          "up_proj",
+          "down_proj"
+        ],
+        "verdict": "COMPATIBLE_ARENA",
+        "estimated_bin_bytes": 66191856,
+        "mib": 63.125,
+        "max_concurrent_in_arena": 1
+      },
+      {
+        "recipe": "all_supported_linear",
+        "r": 4,
+        "target_modules": [
+          "q_proj",
+          "k_proj",
+          "v_proj",
+          "o_proj",
+          "out_proj",
+          "in_proj_qkvz",
+          "in_proj_ba",
+          "gate_proj",
+          "up_proj",
+          "down_proj"
+        ],
+        "verdict": "COMPATIBLE_ARENA",
+        "estimated_bin_bytes": 23257856,
+        "mib": 22.18,
+        "max_concurrent_in_arena": 2
+      },
+      {
+        "recipe": "all_supported_linear",
+        "r": 8,
+        "target_modules": [
+          "q_proj",
+          "k_proj",
+          "v_proj",
+          "o_proj",
+          "out_proj",
+          "in_proj_qkvz",
+          "in_proj_ba",
+          "gate_proj",
+          "up_proj",
+          "down_proj"
+        ],
+        "verdict": "COMPATIBLE_ARENA",
+        "estimated_bin_bytes": 46514944,
+        "mib": 44.36,
+        "max_concurrent_in_arena": 1
+      },
+      {
+        "recipe": "all_supported_linear",
+        "r": 12,
+        "target_modules": [
+          "q_proj",
+          "k_proj",
+          "v_proj",
+          "o_proj",
+          "out_proj",
+          "in_proj_qkvz",
+          "in_proj_ba",
+          "gate_proj",
+          "up_proj",
+          "down_proj"
+        ],
+        "verdict": "OVER_IMPORT_CAP",
+        "estimated_bin_bytes": 69772032,
+        "mib": 66.54,
+        "max_concurrent_in_arena": 0
+      },
+      {
+        "recipe": "all_supported_linear",
+        "r": 16,
+        "target_modules": [
+          "q_proj",
+          "k_proj",
+          "v_proj",
+          "o_proj",
+          "out_proj",
+          "in_proj_qkvz",
+          "in_proj_ba",
+          "gate_proj",
+          "up_proj",
+          "down_proj"
+        ],
+        "verdict": "OVER_IMPORT_CAP",
+        "estimated_bin_bytes": 93029120,
+        "mib": 88.719,
+        "max_concurrent_in_arena": 0
+      }
+    ]
+  },
+  "scans": {
+    "9b": {
+      "variant": "9b",
+      "base": "Qwen/Qwen3.5-9B",
+      "arena_budget_bytes": 16777216,
+      "repos_listed": 30,
+      "repos_scanned": 30,
+      "verdict_counts": {
+        "REFUSED_TARGETS": 11,
+        "HTTP_404": 7,
+        "REFUSED_RANK": 2,
+        "REFUSED_BASE": 5,
+        "UNCOMPUTABLE": 3,
+        "COMPATIBLE_ARENA": 1,
+        "HTTP_401": 1
+      },
+      "results": [
+        {
+          "repo": "nvidia/Flora-TempSeg",
+          "sha": "b6fa34c285da54b9c3e6550d93796a705e6faaf2",
+          "downloads": 1975,
+          "likes": 21,
+          "licenses": [
+            "license:other"
+          ],
+          "config_url": "https://huggingface.co/nvidia/Flora-TempSeg/resolve/b6fa34c285da54b9c3e6550d93796a705e6faaf2/adapter_config.json",
+          "evaluation": {
+            "verdict": "REFUSED_TARGETS",
+            "variant": "9b",
+            "expected_base": "Qwen/Qwen3.5-9B",
+            "declared_base": "Qwen/Qwen3.5-9B",
+            "r": 32,
+            "arena_budget_bytes": 16777216,
+            "import_cap_bytes": 67108864,
+            "estimated_bin_bytes": null,
+            "estimated_aligned_arena_bytes": null,
+            "max_concurrent_in_arena": 0,
+            "partial_lower_bound_only": true,
+            "targets": [],
+            "reasons": [
+              "'model.language_model.layers.0.linear_attn.in_proj_a' is not supported",
+              "'model.language_model.layers.0.linear_attn.in_proj_b' is not supported",
+              "'model.language_model.layers.0.linear_attn.in_proj_qkv' is not supported",
+              "'model.language_model.layers.0.linear_attn.in_proj_z' is not supported",
+              "'model.language_model.layers.0.linear_attn.out_proj' is not supported",
+              "'model.language_model.layers.0.mlp.down_proj' is not supported",
+              "'model.language_model.layers.0.mlp.gate_proj' is not supported",
+              "'model.language_model.layers.0.mlp.up_proj' is not supported",
+              "'model.language_model.layers.1.linear_attn.in_proj_a' is not supported",
+              "'model.language_model.layers.1.linear_attn.in_proj_b' is not supported",
+              "'model.language_model.layers.1.linear_attn.in_proj_qkv' is not supported",
+              "'model.language_model.layers.1.linear_attn.in_proj_z' is not supported",
+              "'model.language_model.layers.1.linear_attn.out_proj' is not supported",
+              "'model.language_model.layers.1.mlp.down_proj' is not supported",
+              "'model.language_model.layers.1.mlp.gate_proj' is not supported",
+              "'model.language_model.layers.1.mlp.up_proj' is not supported",
+              "'model.language_model.layers.10.linear_attn.in_proj_a' is not supported",
+              "'model.language_model.layers.10.linear_attn.in_proj_b' is not supported",
+              "'model.language_model.layers.10.linear_attn.in_proj_qkv' is not supported",
+              "'model.language_model.layers.10.linear_attn.in_proj_z' is not supported",
+              "'model.language_model.layers.10.linear_attn.out_proj' is not supported",
+              "'model.language_model.layers.10.mlp.down_proj' is not supported",
+              "'model.language_model.layers.10.mlp.gate_proj' is not supported",
+              "'model.language_model.layers.10.mlp.up_proj' is not supported",
+              "'model.language_model.layers.11.mlp.down_proj' is not supported",
+              "'model.language_model.layers.11.mlp.gate_proj' is not supported",
+              "'model.language_model.layers.11.mlp.up_proj' is not supported",
+              "'model.language_model.layers.11.self_attn.k_proj' is not supported",
+              "'model.language_model.layers.11.self_attn.o_proj' is not supported",
+              "'model.language_model.layers.11.self_attn.q_proj' is not supported",
+              "'model.language_model.layers.11.self_attn.v_proj' is not supported",
+              "'model.language_model.layers.12.linear_attn.in_proj_a' is not supported",
+              "'model.language_model.layers.12.linear_attn.in_proj_b' is not supported",
+              "'model.language_model.layers.12.linear_attn.in_proj_qkv' is not supported",
+              "'model.language_model.layers.12.linear_attn.in_proj_z' is not supported",
+              "'model.language_model.layers.12.linear_attn.out_proj' is not supported",
+              "'model.language_model.layers.12.mlp.down_proj' is not supported",
+              "'model.language_model.layers.12.mlp.gate_proj' is not supported",
+              "'model.language_model.layers.12.mlp.up_proj' is not supported",
+              "'model.language_model.layers.13.linear_attn.in_proj_a' is not supported",
+              "'model.language_model.layers.13.linear_attn.in_proj_b' is not supported",
+              "'model.language_model.layers.13.linear_attn.in_proj_qkv' is not supported",
+              "'model.language_model.layers.13.linear_attn.in_proj_z' is not supported",
+              "'model.language_model.layers.13.linear_attn.out_proj' is not supported",
+              "'model.language_model.layers.13.mlp.down_proj' is not supported",
+              "'model.language_model.layers.13.mlp.gate_proj' is not supported",
+              "'model.language_model.layers.13.mlp.up_proj' is not supported",
+              "'model.language_model.layers.14.linear_attn.in_proj_a' is not supported",
+              "'model.language_model.layers.14.linear_attn.in_proj_b' is not supported",
+              "'model.language_model.layers.14.linear_attn.in_proj_qkv' is not supported",
+              "'model.language_model.layers.14.linear_attn.in_proj_z' is not supported",
+              "'model.language_model.layers.14.linear_attn.out_proj' is not supported",
+              "'model.language_model.layers.14.mlp.down_proj' is not supported",
+              "'model.language_model.layers.14.mlp.gate_proj' is not supported",
+              "'model.language_model.layers.14.mlp.up_proj' is not supported",
+              "'model.language_model.layers.15.mlp.down_proj' is not supported",
+              "'model.language_model.layers.15.mlp.gate_proj' is not supported",
+              "'model.language_model.layers.15.mlp.up_proj' is not supported",
+              "'model.language_model.layers.15.self_attn.k_proj' is not supported",
+              "'model.language_model.layers.15.self_attn.o_proj' is not supported",
+              "'model.language_model.layers.15.self_attn.q_proj' is not supported",
+              "'model.language_model.layers.15.self_attn.v_proj' is not supported",
+              "'model.language_model.layers.16.linear_attn.in_proj_a' is not supported",
+              "'model.language_model.layers.16.linear_attn.in_proj_b' is not supported",
+              "'model.language_model.layers.16.linear_attn.in_proj_qkv' is not supported",
+              "'model.language_model.layers.16.linear_attn.in_proj_z' is not supported",
+              "'model.language_model.layers.16.linear_attn.out_proj' is not supported",
+              "'model.language_model.layers.16.mlp.down_proj' is not supported",
+              "'model.language_model.layers.16.mlp.gate_proj' is not supported",
+              "'model.language_model.layers.16.mlp.up_proj' is not supported",
+              "'model.language_model.layers.17.linear_attn.in_proj_a' is not supported",
+              "'model.language_model.layers.17.linear_attn.in_proj_b' is not supported",
+              "'model.language_model.layers.17.linear_attn.in_proj_qkv' is not supported",
+              "'model.language_model.layers.17.linear_attn.in_proj_z' is not supported",
+              "'model.language_model.layers.17.linear_attn.out_proj' is not supported",
+              "'model.language_model.layers.17.mlp.down_proj' is not supported",
+              "'model.language_model.layers.17.mlp.gate_proj' is not supported",
+              "'model.language_model.layers.17.mlp.up_proj' is not supported",
+              "'model.language_model.layers.18.linear_attn.in_proj_a' is not supported",
+              "'model.language_model.layers.18.linear_attn.in_proj_b' is not supported",
+              "'model.language_model.layers.18.linear_attn.in_proj_qkv' is not supported",
+              "'model.language_model.layers.18.linear_attn.in_proj_z' is not supported",
+              "'model.language_model.layers.18.linear_attn.out_proj' is not supported",
+              "'model.language_model.layers.18.mlp.down_proj' is not supported",
+              "'model.language_model.layers.18.mlp.gate_proj' is not supported",
+              "'model.language_model.layers.18.mlp.up_proj' is not supported",
+              "'model.language_model.layers.19.mlp.down_proj' is not supported",
+              "'model.language_model.layers.19.mlp.gate_proj' is not supported",
+              "'model.language_model.layers.19.mlp.up_proj' is not supported",
+              "'model.language_model.layers.19.self_attn.k_proj' is not supported",
+              "'model.language_model.layers.19.self_attn.o_proj' is not supported",
+              "'model.language_model.layers.19.self_attn.q_proj' is not supported",
+              "'model.language_model.layers.19.self_attn.v_proj' is not supported",
+              "'model.language_model.layers.2.linear_attn.in_proj_a' is not supported",
+              "'model.language_model.layers.2.linear_attn.in_proj_b' is not supported",
+              "'model.language_model.layers.2.linear_attn.in_proj_qkv' is not supported",
+              "'model.language_model.layers.2.linear_attn.in_proj_z' is not supported",
+              "'model.language_model.layers.2.linear_attn.out_proj' is not supported",
+              "'model.language_model.layers.2.mlp.down_proj' is not supported",
+              "'model.language_model.layers.2.mlp.gate_proj' is not supported",
+              "'model.language_model.layers.2.mlp.up_proj' is not supported",
+              "'model.language_model.layers.20.linear_attn.in_proj_a' is not supported",
+              "'model.language_model.layers.20.linear_attn.in_proj_b' is not supported",
+              "'model.language_model.layers.20.linear_attn.in_proj_qkv' is not supported",
+              "'model.language_model.layers.20.linear_attn.in_proj_z' is not supported",
+              "'model.language_model.layers.20.linear_attn.out_proj' is not supported",
+              "'model.language_model.layers.20.mlp.down_proj' is not supported",
+              "'model.language_model.layers.20.mlp.gate_proj' is not supported",
+              "'model.language_model.layers.20.mlp.up_proj' is not supported",
+              "'model.language_model.layers.21.linear_attn.in_proj_a' is not supported",
+              "'model.language_model.layers.21.linear_attn.in_proj_b' is not supported",
+              "'model.language_model.layers.21.linear_attn.in_proj_qkv' is not supported",
+              "'model.language_model.layers.21.linear_attn.in_proj_z' is not supported",
+              "'model.language_model.layers.21.linear_attn.out_proj' is not supported",
+              "'model.language_model.layers.21.mlp.down_proj' is not supported",
+              "'model.language_model.layers.21.mlp.gate_proj' is not supported",
+              "'model.language_model.layers.21.mlp.up_proj' is not supported",
+              "'model.language_model.layers.22.linear_attn.in_proj_a' is not supported",
+              "'model.language_model.layers.22.linear_attn.in_proj_b' is not supported",
+              "'model.language_model.layers.22.linear_attn.in_proj_qkv' is not supported",
+              "'model.language_model.layers.22.linear_attn.in_proj_z' is not supported",
+              "'model.language_model.layers.22.linear_attn.out_proj' is not supported",
+              "'model.language_model.layers.22.mlp.down_proj' is not supported",
+              "'model.language_model.layers.22.mlp.gate_proj' is not supported",
+              "'model.language_model.layers.22.mlp.up_proj' is not supported",
+              "'model.language_model.layers.23.mlp.down_proj' is not supported",
+              "'model.language_model.layers.23.mlp.gate_proj' is not supported",
+              "'model.language_model.layers.23.mlp.up_proj' is not supported",
+              "'model.language_model.layers.23.self_attn.k_proj' is not supported",
+              "'model.language_model.layers.23.self_attn.o_proj' is not supported",
+              "'model.language_model.layers.23.self_attn.q_proj' is not supported",
+              "'model.language_model.layers.23.self_attn.v_proj' is not supported",
+              "'model.language_model.layers.24.linear_attn.in_proj_a' is not supported",
+              "'model.language_model.layers.24.linear_attn.in_proj_b' is not supported",
+              "'model.language_model.layers.24.linear_attn.in_proj_qkv' is not supported",
+              "'model.language_model.layers.24.linear_attn.in_proj_z' is not supported",
+              "'model.language_model.layers.24.linear_attn.out_proj' is not supported",
+              "'model.language_model.layers.24.mlp.down_proj' is not supported",
+              "'model.language_model.layers.24.mlp.gate_proj' is not supported",
+              "'model.language_model.layers.24.mlp.up_proj' is not supported",
+              "'model.language_model.layers.25.linear_attn.in_proj_a' is not supported",
+              "'model.language_model.layers.25.linear_attn.in_proj_b' is not supported",
+              "'model.language_model.layers.25.linear_attn.in_proj_qkv' is not supported",
+              "'model.language_model.layers.25.linear_attn.in_proj_z' is not supported",
+              "'model.language_model.layers.25.linear_attn.out_proj' is not supported",
+              "'model.language_model.layers.25.mlp.down_proj' is not supported",
+              "'model.language_model.layers.25.mlp.gate_proj' is not supported",
+              "'model.language_model.layers.25.mlp.up_proj' is not supported",
+              "'model.language_model.layers.26.linear_attn.in_proj_a' is not supported",
+              "'model.language_model.layers.26.linear_attn.in_proj_b' is not supported",
+              "'model.language_model.layers.26.linear_attn.in_proj_qkv' is not supported",
+              "'model.language_model.layers.26.linear_attn.in_proj_z' is not supported",
+              "'model.language_model.layers.26.linear_attn.out_proj' is not supported",
+              "'model.language_model.layers.26.mlp.down_proj' is not supported",
+              "'model.language_model.layers.26.mlp.gate_proj' is not supported",
+              "'model.language_model.layers.26.mlp.up_proj' is not supported",
+              "'model.language_model.layers.27.mlp.down_proj' is not supported",
+              "'model.language_model.layers.27.mlp.gate_proj' is not supported",
+              "'model.language_model.layers.27.mlp.up_proj' is not supported",
+              "'model.language_model.layers.27.self_attn.k_proj' is not supported",
+              "'model.language_model.layers.27.self_attn.o_proj' is not supported",
+              "'model.language_model.layers.27.self_attn.q_proj' is not supported",
+              "'model.language_model.layers.27.self_attn.v_proj' is not supported",
+              "'model.language_model.layers.28.linear_attn.in_proj_a' is not supported",
+              "'model.language_model.layers.28.linear_attn.in_proj_b' is not supported",
+              "'model.language_model.layers.28.linear_attn.in_proj_qkv' is not supported",
+              "'model.language_model.layers.28.linear_attn.in_proj_z' is not supported",
+              "'model.language_model.layers.28.linear_attn.out_proj' is not supported",
+              "'model.language_model.layers.28.mlp.down_proj' is not supported",
+              "'model.language_model.layers.28.mlp.gate_proj' is not supported",
+              "'model.language_model.layers.28.mlp.up_proj' is not supported",
+              "'model.language_model.layers.29.linear_attn.in_proj_a' is not supported",
+              "'model.language_model.layers.29.linear_attn.in_proj_b' is not supported",
+              "'model.language_model.layers.29.linear_attn.in_proj_qkv' is not supported",
+              "'model.language_model.layers.29.linear_attn.in_proj_z' is not supported",
+              "'model.language_model.layers.29.linear_attn.out_proj' is not supported",
+              "'model.language_model.layers.29.mlp.down_proj' is not supported",
+              "'model.language_model.layers.29.mlp.gate_proj' is not supported",
+              "'model.language_model.layers.29.mlp.up_proj' is not supported",
+              "'model.language_model.layers.3.mlp.down_proj' is not supported",
+              "'model.language_model.layers.3.mlp.gate_proj' is not supported",
+              "'model.language_model.layers.3.mlp.up_proj' is not supported",
+              "'model.language_model.layers.3.self_attn.k_proj' is not supported",
+              "'model.language_model.layers.3.self_attn.o_proj' is not supported",
+              "'model.language_model.layers.3.self_attn.q_proj' is not supported",
+              "'model.language_model.layers.3.self_attn.v_proj' is not supported",
+              "'model.language_model.layers.30.linear_attn.in_proj_a' is not supported",
+              "'model.language_model.layers.30.linear_attn.in_proj_b' is not supported",
+              "'model.language_model.layers.30.linear_attn.in_proj_qkv' is not supported",
+              "'model.language_model.layers.30.linear_attn.in_proj_z' is not supported",
+              "'model.language_model.layers.30.linear_attn.out_proj' is not supported",
+              "'model.language_model.layers.30.mlp.down_proj' is not supported",
+              "'model.language_model.layers.30.mlp.gate_proj' is not supported",
+              "'model.language_model.layers.30.mlp.up_proj' is not supported",
+              "'model.language_model.layers.31.mlp.down_proj' is not supported",
+              "'model.language_model.layers.31.mlp.gate_proj' is not supported",
+              "'model.language_model.layers.31.mlp.up_proj' is not supported",
+              "'model.language_model.layers.31.self_attn.k_proj' is not supported",
+              "'model.language_model.layers.31.self_attn.o_proj' is not supported",
+              "'model.language_model.layers.31.self_attn.q_proj' is not supported",
+              "'model.language_model.layers.31.self_attn.v_proj' is not supported",
+              "'model.language_model.layers.4.linear_attn.in_proj_a' is not supported",
+              "'model.language_model.layers.4.linear_attn.in_proj_b' is not supported",
+              "'model.language_model.layers.4.linear_attn.in_proj_qkv' is not supported",
+              "'model.language_model.layers.4.linear_attn.in_proj_z' is not supported",
+              "'model.language_model.layers.4.linear_attn.out_proj' is not supported",
+              "'model.language_model.layers.4.mlp.down_proj' is not supported",
+              "'model.language_model.layers.4.mlp.gate_proj' is not supported",
+              "'model.language_model.layers.4.mlp.up_proj' is not supported",
+              "'model.language_model.layers.5.linear_attn.in_proj_a' is not supported",
+              "'model.language_model.layers.5.linear_attn.in_proj_b' is not supported",
+              "'model.language_model.layers.5.linear_attn.in_proj_qkv' is not supported",
+              "'model.language_model.layers.5.linear_attn.in_proj_z' is not supported",
+              "'model.language_model.layers.5.linear_attn.out_proj' is not supported",
+              "'model.language_model.layers.5.mlp.down_proj' is not supported",
+              "'model.language_model.layers.5.mlp.gate_proj' is not supported",
+              "'model.language_model.layers.5.mlp.up_proj' is not supported",
+              "'model.language_model.layers.6.linear_attn.in_proj_a' is not supported",
+              "'model.language_model.layers.6.linear_attn.in_proj_b' is not supported",
+              "'model.language_model.layers.6.linear_attn.in_proj_qkv' is not supported",
+              "'model.language_model.layers.6.linear_attn.in_proj_z' is not supported",
+              "'model.language_model.layers.6.linear_attn.out_proj' is not supported",
+              "'model.language_model.layers.6.mlp.down_proj' is not supported",
+              "'model.language_model.layers.6.mlp.gate_proj' is not supported",
+              "'model.language_model.layers.6.mlp.up_proj' is not supported",
+              "'model.language_model.layers.7.mlp.down_proj' is not supported",
+              "'model.language_model.layers.7.mlp.gate_proj' is not supported",
+              "'model.language_model.layers.7.mlp.up_proj' is not supported",
+              "'model.language_model.layers.7.self_attn.k_proj' is not supported",
+              "'model.language_model.layers.7.self_attn.o_proj' is not supported",
+              "'model.language_model.layers.7.self_attn.q_proj' is not supported",
+              "'model.language_model.layers.7.self_attn.v_proj' is not supported",
+              "'model.language_model.layers.8.linear_attn.in_proj_a' is not supported",
+              "'model.language_model.layers.8.linear_attn.in_proj_b' is not supported",
+              "'model.language_model.layers.8.linear_attn.in_proj_qkv' is not supported",
+              "'model.language_model.layers.8.linear_attn.in_proj_z' is not supported",
+              "'model.language_model.layers.8.linear_attn.out_proj' is not supported",
+              "'model.language_model.layers.8.mlp.down_proj' is not supported",
+              "'model.language_model.layers.8.mlp.gate_proj' is not supported",
+              "'model.language_model.layers.8.mlp.up_proj' is not supported",
+              "'model.language_model.layers.9.linear_attn.in_proj_a' is not supported",
+              "'model.language_model.layers.9.linear_attn.in_proj_b' is not supported",
+              "'model.language_model.layers.9.linear_attn.in_proj_qkv' is not supported",
+              "'model.language_model.layers.9.linear_attn.in_proj_z' is not supported",
+              "'model.language_model.layers.9.linear_attn.out_proj' is not supported",
+              "'model.language_model.layers.9.mlp.down_proj' is not supported",
+              "'model.language_model.layers.9.mlp.gate_proj' is not supported",
+              "'model.language_model.layers.9.mlp.up_proj' is not supported"
+            ]
+          }
+        },
+        {
+          "repo": "mindchain/imajev-9b-GGUF",
+          "sha": "f3e3e95343baf89223c24bb2c04d4bae2ca303c9",
+          "downloads": 1308,
+          "likes": 3,
+          "licenses": [
+            "license:apache-2.0"
+          ],
+          "config_url": "https://huggingface.co/mindchain/imajev-9b-GGUF/resolve/f3e3e95343baf89223c24bb2c04d4bae2ca303c9/adapter_config.json",
+          "evaluation": {
+            "verdict": "HTTP_404",
+            "reasons": [
+              "HTTP 404 fetching adapter_config.json"
+            ]
+          }
+        },
+        {
+          "repo": "HRB25/qwen35-9b-pentest-v5",
+          "sha": "c63aed71520b17c25ba9c8e0836f75f34470580f",
+          "downloads": 1175,
+          "likes": 0,
+          "licenses": [],
+          "config_url": "https://huggingface.co/HRB25/qwen35-9b-pentest-v5/resolve/c63aed71520b17c25ba9c8e0836f75f34470580f/adapter_config.json",
+          "evaluation": {
+            "verdict": "HTTP_404",
+            "reasons": [
+              "HTTP 404 fetching adapter_config.json"
+            ]
+          }
+        },
+        {
+          "repo": "www622846/qwen3.5-9b-rp-lora-v2",
+          "sha": "fe478562777812ea60ebca97c1a453cc6a104a3f",
+          "downloads": 1123,
+          "likes": 1,
+          "licenses": [
+            "license:apache-2.0"
+          ],
+          "config_url": "https://huggingface.co/www622846/qwen3.5-9b-rp-lora-v2/resolve/fe478562777812ea60ebca97c1a453cc6a104a3f/adapter_config.json",
+          "evaluation": {
+            "verdict": "REFUSED_RANK",
+            "variant": "9b",
+            "expected_base": "Qwen/Qwen3.5-9B",
+            "declared_base": "Qwen/Qwen3.5-9B",
+            "r": 64,
+            "arena_budget_bytes": 16777216,
+            "import_cap_bytes": 67108864,
+            "estimated_bin_bytes": 354419184,
+            "estimated_aligned_arena_bytes": 354419200,
+            "max_concurrent_in_arena": 0,
+            "partial_lower_bound_only": false,
+            "targets": [
+              {
+                "module": "wqkv",
+                "members": [
+                  "q_proj",
+                  "k_proj",
+                  "v_proj"
+                ],
+                "rank": 192,
+                "blocks": 8,
+                "d_out": 10240,
+                "d_in": 4096,
+                "bytes": 44040264
+              },
+              {
+                "module": "wdown",
+                "members": [
+                  "down_proj"
+                ],
+                "rank": 64,
+                "blocks": 32,
+                "d_out": 4096,
+                "d_in": 12288,
+                "bytes": 67109032
+              },
+              {
+                "module": "wgu",
+                "members": [
+                  "gate_proj",
+                  "up_proj"
+                ],
+                "rank": 128,
+                "blocks": 32,
+                "d_out": 24576,
+                "d_in": 4096,
+                "bytes": 234881192
+              },
+              {
+                "module": "wo",
+                "members": [
+                  "o_proj"
+                ],
+                "rank": 64,
+                "blocks": 8,
+                "d_out": 4096,
+                "d_in": 4096,
+                "bytes": 8388680
+              }
+            ],
+            "reasons": [
+              "wqkv: fused rank 192 exceeds 64",
+              "wgu: fused rank 128 exceeds 64",
+              "estimated 354419184 B exceeds LORA_MAX_BIN (67108864 B)"
+            ]
+          }
+        },
+        {
+          "repo": "CyberBuddyAI/CyberBuddy-CloudSec-9B",
+          "sha": "08881507773b9d434c26913f83c3e7ff41b48bec",
+          "downloads": 1041,
+          "likes": 2,
+          "licenses": [
+            "license:apache-2.0"
+          ],
+          "config_url": "https://huggingface.co/CyberBuddyAI/CyberBuddy-CloudSec-9B/resolve/08881507773b9d434c26913f83c3e7ff41b48bec/adapter_config.json",
+          "evaluation": {
+            "verdict": "HTTP_404",
+            "reasons": [
+              "HTTP 404 fetching adapter_config.json"
+            ]
+          }
+        },
+        {
+          "repo": "bespokelabs/Bespoke-Nimble-9B",
+          "sha": "bd792f44ec8e265be861bfcdf4e05967ffe0e858",
+          "downloads": 761,
+          "likes": 257,
+          "licenses": [
+            "license:apache-2.0"
+          ],
+          "config_url": "https://huggingface.co/bespokelabs/Bespoke-Nimble-9B/resolve/bd792f44ec8e265be861bfcdf4e05967ffe0e858/adapter_config.json",
+          "evaluation": {
+            "verdict": "REFUSED_TARGETS",
+            "variant": "9b",
+            "expected_base": "Qwen/Qwen3.5-9B",
+            "declared_base": "Qwen/Qwen3.5-9B",
+            "r": 16,
+            "arena_budget_bytes": 16777216,
+            "import_cap_bytes": 67108864,
+            "estimated_bin_bytes": 94896760,
+            "estimated_aligned_arena_bytes": 94896896,
+            "max_concurrent_in_arena": 0,
+            "partial_lower_bound_only": true,
+            "targets": [
+              {
+                "module": "wqkv",
+                "members": [
+                  "q_proj",
+                  "k_proj",
+                  "v_proj"
+                ],
+                "rank": 48,
+                "blocks": 8,
+                "d_out": 10240,
+                "d_in": 4096,
+                "bytes": 11010120
+              },
+              {
+                "module": "wdown",
+                "members": [
+                  "down_proj"
+                ],
+                "rank": 16,
+                "blocks": 32,
+                "d_out": 4096,
+                "d_in": 12288,
+                "bytes": 16777384
+              },
+              {
+                "module": "wgu",
+                "members": [
+                  "gate_proj",
+                  "up_proj"
+                ],
+                "rank": 32,
+                "blocks": 32,
+                "d_out": 24576,
+                "d_in": 4096,
+                "bytes": 58720424
+              },
+              {
+                "module": "wo",
+                "members": [
+                  "o_proj"
+                ],
+                "rank": 16,
+                "blocks": 8,
+                "d_out": 4096,
+                "d_in": 4096,
+                "bytes": 2097224
+              },
+              {
+                "module": "wout",
+                "members": [
+                  "out_proj"
+                ],
+                "rank": 16,
+                "blocks": 24,
+                "d_out": 4096,
+                "d_in": 4096,
+                "bytes": 6291592
+              }
+            ],
+            "reasons": [
+              "'in_proj_a' is not supported",
+              "'in_proj_b' is not supported",
+              "'in_proj_qkv' is not supported",
+              "'in_proj_z' is not supported"
+            ]
+          }
+        },
+        {
+          "repo": "blackshell69/Qwen3.5-9B-distilled-coding-agentic",
+          "sha": "5b04891d777b23a85f9ed25fee8e40b8e7bd9a58",
+          "downloads": 557,
+          "likes": 4,
+          "licenses": [
+            "license:apache-2.0"
+          ],
+          "config_url": "https://huggingface.co/blackshell69/Qwen3.5-9B-distilled-coding-agentic/resolve/5b04891d777b23a85f9ed25fee8e40b8e7bd9a58/adapter_config.json",
+          "evaluation": {
+            "verdict": "REFUSED_BASE",
+            "variant": "9b",
+            "expected_base": "Qwen/Qwen3.5-9B",
+            "declared_base": "D:\\aimodels\\hf\\Qwen3.5-9B",
+            "r": 32,
+            "arena_budget_bytes": 16777216,
+            "import_cap_bytes": 67108864,
+            "estimated_bin_bytes": 177209840,
+            "estimated_aligned_arena_bytes": 177209856,
+            "max_concurrent_in_arena": 0,
+            "partial_lower_bound_only": false,
+            "targets": [
+              {
+                "module": "wqkv",
+                "members": [
+                  "q_proj",
+                  "k_proj",
+                  "v_proj"
+                ],
+                "rank": 96,
+                "blocks": 8,
+                "d_out": 10240,
+                "d_in": 4096,
+                "bytes": 22020168
+              },
+              {
+                "module": "wdown",
+                "members": [
+                  "down_proj"
+                ],
+                "rank": 32,
+                "blocks": 32,
+                "d_out": 4096,
+                "d_in": 12288,
+                "bytes": 33554600
+              },
+              {
+                "module": "wgu",
+                "members": [
+                  "gate_proj",
+                  "up_proj"
+                ],
+                "rank": 64,
+                "blocks": 32,
+                "d_out": 24576,
+                "d_in": 4096,
+                "bytes": 117440680
+              },
+              {
+                "module": "wo",
+                "members": [
+                  "o_proj"
+                ],
+                "rank": 32,
+                "blocks": 8,
+                "d_out": 4096,
+                "d_in": 4096,
+                "bytes": 4194376
+              }
+            ],
+            "reasons": [
+              "base mismatch: declared='D:\\\\aimodels\\\\hf\\\\Qwen3.5-9B', expected='Qwen/Qwen3.5-9B'",
+              "wqkv: fused rank 96 exceeds 64",
+              "estimated 177209840 B exceeds LORA_MAX_BIN (67108864 B)"
+            ]
+          }
+        },
+        {
+          "repo": "CyberBuddyAI/CyberBuddy-Sleeper-Spy-CloudSec-9B",
+          "sha": "bb9bd1d3f7842927bb870bb1b0cddff66559cbb0",
+          "downloads": 443,
+          "likes": 2,
+          "licenses": [
+            "license:apache-2.0"
+          ],
+          "config_url": "https://huggingface.co/CyberBuddyAI/CyberBuddy-Sleeper-Spy-CloudSec-9B/resolve/bb9bd1d3f7842927bb870bb1b0cddff66559cbb0/adapter_config.json",
+          "evaluation": {
+            "verdict": "HTTP_404",
+            "reasons": [
+              "HTTP 404 fetching adapter_config.json"
+            ]
+          }
+        },
+        {
+          "repo": "mirazrafi/NSFW-RP-RolePlay-LoRA-Qwen-3.5-9B",
+          "sha": "d7492924148108911fa121b147ca28f16f8dc224",
+          "downloads": 362,
+          "likes": 16,
+          "licenses": [
+            "license:apache-2.0"
+          ],
+          "config_url": "https://huggingface.co/mirazrafi/NSFW-RP-RolePlay-LoRA-Qwen-3.5-9B/resolve/d7492924148108911fa121b147ca28f16f8dc224/adapter_config.json",
+          "evaluation": {
+            "verdict": "REFUSED_BASE",
+            "variant": "9b",
+            "expected_base": "Qwen/Qwen3.5-9B",
+            "declared_base": "techwithsergiu/Qwen3.5-text-9B-bnb-4bit",
+            "r": 64,
+            "arena_budget_bytes": 16777216,
+            "import_cap_bytes": 67108864,
+            "estimated_bin_bytes": 354419184,
+            "estimated_aligned_arena_bytes": 354419200,
+            "max_concurrent_in_arena": 0,
+            "partial_lower_bound_only": false,
+            "targets": [
+              {
+                "module": "wqkv",
+                "members": [
+                  "q_proj",
+                  "k_proj",
+                  "v_proj"
+                ],
+                "rank": 192,
+                "blocks": 8,
+                "d_out": 10240,
+                "d_in": 4096,
+                "bytes": 44040264
+              },
+              {
+                "module": "wdown",
+                "members": [
+                  "down_proj"
+                ],
+                "rank": 64,
+                "blocks": 32,
+                "d_out": 4096,
+                "d_in": 12288,
+                "bytes": 67109032
+              },
+              {
+                "module": "wgu",
+                "members": [
+                  "gate_proj",
+                  "up_proj"
+                ],
+                "rank": 128,
+                "blocks": 32,
+                "d_out": 24576,
+                "d_in": 4096,
+                "bytes": 234881192
+              },
+              {
+                "module": "wo",
+                "members": [
+                  "o_proj"
+                ],
+                "rank": 64,
+                "blocks": 8,
+                "d_out": 4096,
+                "d_in": 4096,
+                "bytes": 8388680
+              }
+            ],
+            "reasons": [
+              "base mismatch: declared='techwithsergiu/Qwen3.5-text-9B-bnb-4bit', expected='Qwen/Qwen3.5-9B'",
+              "wqkv: fused rank 192 exceeds 64",
+              "wgu: fused rank 128 exceeds 64",
+              "estimated 354419184 B exceeds LORA_MAX_BIN (67108864 B)"
+            ]
+          }
+        },
+        {
+          "repo": "sthanika-ai/Sieve-9B",
+          "sha": "2db47467b00747e6a94db090b794e168a54b2bb8",
+          "downloads": 362,
+          "likes": 6,
+          "licenses": [
+            "license:apache-2.0"
+          ],
+          "config_url": "https://huggingface.co/sthanika-ai/Sieve-9B/resolve/2db47467b00747e6a94db090b794e168a54b2bb8/adapter_config.json",
+          "evaluation": {
+            "verdict": "REFUSED_TARGETS",
+            "variant": "9b",
+            "expected_base": "Qwen/Qwen3.5-9B",
+            "declared_base": "Qwen/Qwen3.5-9B",
+            "r": 32,
+            "arena_budget_bytes": 16777216,
+            "import_cap_bytes": 67108864,
+            "estimated_bin_bytes": 189792888,
+            "estimated_aligned_arena_bytes": 189793024,
+            "max_concurrent_in_arena": 0,
+            "partial_lower_bound_only": true,
+            "targets": [
+              {
+                "module": "wqkv",
+                "members": [
+                  "q_proj",
+                  "k_proj",
+                  "v_proj"
+                ],
+                "rank": 96,
+                "blocks": 8,
+                "d_out": 10240,
+                "d_in": 4096,
+                "bytes": 22020168
+              },
+              {
+                "module": "wdown",
+                "members": [
+                  "down_proj"
+                ],
+                "rank": 32,
+                "blocks": 32,
+                "d_out": 4096,
+                "d_in": 12288,
+                "bytes": 33554600
+              },
+              {
+                "module": "wgu",
+                "members": [
+                  "gate_proj",
+                  "up_proj"
+                ],
+                "rank": 64,
+                "blocks": 32,
+                "d_out": 24576,
+                "d_in": 4096,
+                "bytes": 117440680
+              },
+              {
+                "module": "wo",
+                "members": [
+                  "o_proj"
+                ],
+                "rank": 32,
+                "blocks": 8,
+                "d_out": 4096,
+                "d_in": 4096,
+                "bytes": 4194376
+              },
+              {
+                "module": "wout",
+                "members": [
+                  "out_proj"
+                ],
+                "rank": 32,
+                "blocks": 24,
+                "d_out": 4096,
+                "d_in": 4096,
+                "bytes": 12583048
+              }
+            ],
+            "reasons": [
+              "'in_proj_a' is not supported",
+              "'in_proj_b' is not supported",
+              "'in_proj_qkv' is not supported",
+              "'in_proj_z' is not supported",
+              "wqkv: fused rank 96 exceeds 64"
+            ]
+          }
+        },
+        {
+          "repo": "bespokelabs/Bespoke-Nimble-9B-v2",
+          "sha": "4b8c04d1ac2cea3e41e5e3c4d2130bcead2c0abe",
+          "downloads": 298,
+          "likes": 11,
+          "licenses": [
+            "license:apache-2.0"
+          ],
+          "config_url": "https://huggingface.co/bespokelabs/Bespoke-Nimble-9B-v2/resolve/4b8c04d1ac2cea3e41e5e3c4d2130bcead2c0abe/adapter_config.json",
+          "evaluation": {
+            "verdict": "REFUSED_TARGETS",
+            "variant": "9b",
+            "expected_base": "Qwen/Qwen3.5-9B",
+            "declared_base": "Qwen/Qwen3.5-9B",
+            "r": 16,
+            "arena_budget_bytes": 16777216,
+            "import_cap_bytes": 67108864,
+            "estimated_bin_bytes": 94896760,
+            "estimated_aligned_arena_bytes": 94896896,
+            "max_concurrent_in_arena": 0,
+            "partial_lower_bound_only": true,
+            "targets": [
+              {
+                "module": "wqkv",
+                "members": [
+                  "q_proj",
+                  "k_proj",
+                  "v_proj"
+                ],
+                "rank": 48,
+                "blocks": 8,
+                "d_out": 10240,
+                "d_in": 4096,
+                "bytes": 11010120
+              },
+              {
+                "module": "wdown",
+                "members": [
+                  "down_proj"
+                ],
+                "rank": 16,
+                "blocks": 32,
+                "d_out": 4096,
+                "d_in": 12288,
+                "bytes": 16777384
+              },
+              {
+                "module": "wgu",
+                "members": [
+                  "gate_proj",
+                  "up_proj"
+                ],
+                "rank": 32,
+                "blocks": 32,
+                "d_out": 24576,
+                "d_in": 4096,
+                "bytes": 58720424
+              },
+              {
+                "module": "wo",
+                "members": [
+                  "o_proj"
+                ],
+                "rank": 16,
+                "blocks": 8,
+                "d_out": 4096,
+                "d_in": 4096,
+                "bytes": 2097224
+              },
+              {
+                "module": "wout",
+                "members": [
+                  "out_proj"
+                ],
+                "rank": 16,
+                "blocks": 24,
+                "d_out": 4096,
+                "d_in": 4096,
+                "bytes": 6291592
+              }
+            ],
+            "reasons": [
+              "'in_proj_a' is not supported",
+              "'in_proj_b' is not supported",
+              "'in_proj_qkv' is not supported",
+              "'in_proj_z' is not supported"
+            ]
+          }
+        },
+        {
+          "repo": "bespokelabs/Bespoke-Nimble-9B-v3",
+          "sha": "8e927b9b4afdbb14479fac10a7364d1a695be208",
+          "downloads": 292,
+          "likes": 16,
+          "licenses": [
+            "license:cc-by-nc-4.0"
+          ],
+          "config_url": "https://huggingface.co/bespokelabs/Bespoke-Nimble-9B-v3/resolve/8e927b9b4afdbb14479fac10a7364d1a695be208/adapter_config.json",
+          "evaluation": {
+            "verdict": "REFUSED_TARGETS",
+            "variant": "9b",
+            "expected_base": "Qwen/Qwen3.5-9B",
+            "declared_base": "Qwen/Qwen3.5-9B",
+            "r": 64,
+            "arena_budget_bytes": 16777216,
+            "import_cap_bytes": 67108864,
+            "estimated_bin_bytes": 379585144,
+            "estimated_aligned_arena_bytes": 379585280,
+            "max_concurrent_in_arena": 0,
+            "partial_lower_bound_only": true,
+            "targets": [
+              {
+                "module": "wqkv",
+                "members": [
+                  "q_proj",
+                  "k_proj",
+                  "v_proj"
+                ],
+                "rank": 192,
+                "blocks": 8,
+                "d_out": 10240,
+                "d_in": 4096,
+                "bytes": 44040264
+              },
+              {
+                "module": "wdown",
+                "members": [
+                  "down_proj"
+                ],
+                "rank": 64,
+                "blocks": 32,
+                "d_out": 4096,
+                "d_in": 12288,
+                "bytes": 67109032
+              },
+              {
+                "module": "wgu",
+                "members": [
+                  "gate_proj",
+                  "up_proj"
+                ],
+                "rank": 128,
+                "blocks": 32,
+                "d_out": 24576,
+                "d_in": 4096,
+                "bytes": 234881192
+              },
+              {
+                "module": "wo",
+                "members": [
+                  "o_proj"
+                ],
+                "rank": 64,
+                "blocks": 8,
+                "d_out": 4096,
+                "d_in": 4096,
+                "bytes": 8388680
+              },
+              {
+                "module": "wout",
+                "members": [
+                  "out_proj"
+                ],
+                "rank": 64,
+                "blocks": 24,
+                "d_out": 4096,
+                "d_in": 4096,
+                "bytes": 25165960
+              }
+            ],
+            "reasons": [
+              "'in_proj_a' is not supported",
+              "'in_proj_b' is not supported",
+              "'in_proj_qkv' is not supported",
+              "'in_proj_z' is not supported",
+              "wqkv: fused rank 192 exceeds 64",
+              "wgu: fused rank 128 exceeds 64"
+            ]
+          }
+        },
+        {
+          "repo": "mindchain/jevk5-9b-v0.3.3-GGUF",
+          "sha": "7a432396152ad9157cca723c4ae01af41e52db29",
+          "downloads": 286,
+          "likes": 1,
+          "licenses": [
+            "license:apache-2.0"
+          ],
+          "config_url": "https://huggingface.co/mindchain/jevk5-9b-v0.3.3-GGUF/resolve/7a432396152ad9157cca723c4ae01af41e52db29/adapter_config.json",
+          "evaluation": {
+            "verdict": "HTTP_404",
+            "reasons": [
+              "HTTP 404 fetching adapter_config.json"
+            ]
+          }
+        },
+        {
+          "repo": "aghasalim/siba-meristem-2.0-preview",
+          "sha": "6e813f6cfe1b35aae437df09342569887dc72df1",
+          "downloads": 278,
+          "likes": 0,
+          "licenses": [
+            "license:apache-2.0"
+          ],
+          "config_url": "https://huggingface.co/aghasalim/siba-meristem-2.0-preview/resolve/6e813f6cfe1b35aae437df09342569887dc72df1/adapter_config.json",
+          "evaluation": {
+            "verdict": "UNCOMPUTABLE",
+            "variant": "9b",
+            "expected_base": "Qwen/Qwen3.5-9B",
+            "declared_base": "Qwen/Qwen3.5-9B",
+            "r": 32,
+            "arena_budget_bytes": 16777216,
+            "import_cap_bytes": 67108864,
+            "estimated_bin_bytes": null,
+            "estimated_aligned_arena_bytes": null,
+            "max_concurrent_in_arena": 0,
+            "partial_lower_bound_only": true,
+            "targets": [],
+            "reasons": [
+              "target_modules must be a nonempty list of module strings (regex/paths unsupported)"
+            ]
+          }
+        },
+        {
+          "repo": "sthanika-ai/Sieve-9B-v2",
+          "sha": "171aed227bb87f6e88d966f2bb07662fd342d5a5",
+          "downloads": 263,
+          "likes": 7,
+          "licenses": [
+            "license:apache-2.0"
+          ],
+          "config_url": "https://huggingface.co/sthanika-ai/Sieve-9B-v2/resolve/171aed227bb87f6e88d966f2bb07662fd342d5a5/adapter_config.json",
+          "evaluation": {
+            "verdict": "REFUSED_TARGETS",
+            "variant": "9b",
+            "expected_base": "Qwen/Qwen3.5-9B",
+            "declared_base": "Qwen/Qwen3.5-9B",
+            "r": 32,
+            "arena_budget_bytes": 16777216,
+            "import_cap_bytes": 67108864,
+            "estimated_bin_bytes": 189792888,
+            "estimated_aligned_arena_bytes": 189793024,
+            "max_concurrent_in_arena": 0,
+            "partial_lower_bound_only": true,
+            "targets": [
+              {
+                "module": "wqkv",
+                "members": [
+                  "q_proj",
+                  "k_proj",
+                  "v_proj"
+                ],
+                "rank": 96,
+                "blocks": 8,
+                "d_out": 10240,
+                "d_in": 4096,
+                "bytes": 22020168
+              },
+              {
+                "module": "wdown",
+                "members": [
+                  "down_proj"
+                ],
+                "rank": 32,
+                "blocks": 32,
+                "d_out": 4096,
+                "d_in": 12288,
+                "bytes": 33554600
+              },
+              {
+                "module": "wgu",
+                "members": [
+                  "gate_proj",
+                  "up_proj"
+                ],
+                "rank": 64,
+                "blocks": 32,
+                "d_out": 24576,
+                "d_in": 4096,
+                "bytes": 117440680
+              },
+              {
+                "module": "wo",
+                "members": [
+                  "o_proj"
+                ],
+                "rank": 32,
+                "blocks": 8,
+                "d_out": 4096,
+                "d_in": 4096,
+                "bytes": 4194376
+              },
+              {
+                "module": "wout",
+                "members": [
+                  "out_proj"
+                ],
+                "rank": 32,
+                "blocks": 24,
+                "d_out": 4096,
+                "d_in": 4096,
+                "bytes": 12583048
+              }
+            ],
+            "reasons": [
+              "'in_proj_a' is not supported",
+              "'in_proj_b' is not supported",
+              "'in_proj_qkv' is not supported",
+              "'in_proj_z' is not supported",
+              "wqkv: fused rank 96 exceeds 64"
+            ]
+          }
+        },
+        {
+          "repo": "jattokatarratto/EpiQwen3.5-9B",
+          "sha": "2328085b18331c71511bb08bf15978d23aa149ef",
+          "downloads": 231,
+          "likes": 1,
+          "licenses": [
+            "license:cc0-1.0"
+          ],
+          "config_url": "https://huggingface.co/jattokatarratto/EpiQwen3.5-9B/resolve/2328085b18331c71511bb08bf15978d23aa149ef/adapter_config.json",
+          "evaluation": {
+            "verdict": "REFUSED_TARGETS",
+            "variant": "9b",
+            "expected_base": "Qwen/Qwen3.5-9B",
+            "declared_base": "Qwen/Qwen3.5-9B",
+            "r": 32,
+            "arena_budget_bytes": 16777216,
+            "import_cap_bytes": 67108864,
+            "estimated_bin_bytes": 189792888,
+            "estimated_aligned_arena_bytes": 189793024,
+            "max_concurrent_in_arena": 0,
+            "partial_lower_bound_only": true,
+            "targets": [
+              {
+                "module": "wqkv",
+                "members": [
+                  "q_proj",
+                  "k_proj",
+                  "v_proj"
+                ],
+                "rank": 96,
+                "blocks": 8,
+                "d_out": 10240,
+                "d_in": 4096,
+                "bytes": 22020168
+              },
+              {
+                "module": "wdown",
+                "members": [
+                  "down_proj"
+                ],
+                "rank": 32,
+                "blocks": 32,
+                "d_out": 4096,
+                "d_in": 12288,
+                "bytes": 33554600
+              },
+              {
+                "module": "wgu",
+                "members": [
+                  "gate_proj",
+                  "up_proj"
+                ],
+                "rank": 64,
+                "blocks": 32,
+                "d_out": 24576,
+                "d_in": 4096,
+                "bytes": 117440680
+              },
+              {
+                "module": "wo",
+                "members": [
+                  "o_proj"
+                ],
+                "rank": 32,
+                "blocks": 8,
+                "d_out": 4096,
+                "d_in": 4096,
+                "bytes": 4194376
+              },
+              {
+                "module": "wout",
+                "members": [
+                  "out_proj"
+                ],
+                "rank": 32,
+                "blocks": 24,
+                "d_out": 4096,
+                "d_in": 4096,
+                "bytes": 12583048
+              }
+            ],
+            "reasons": [
+              "'in_proj_qkv' is not supported",
+              "'in_proj_z' is not supported",
+              "wqkv: fused rank 96 exceeds 64"
+            ]
+          }
+        },
+        {
+          "repo": "AbstractPhil/qwen3.5-9b-think-symbolic-image",
+          "sha": "ecf2b9a5c3f8eb752fdb5041568c23e0f861129e",
+          "downloads": 231,
+          "likes": 0,
+          "licenses": [
+            "license:apache-2.0"
+          ],
+          "config_url": "https://huggingface.co/AbstractPhil/qwen3.5-9b-think-symbolic-image/resolve/ecf2b9a5c3f8eb752fdb5041568c23e0f861129e/adapter_config.json",
+          "evaluation": {
+            "verdict": "UNCOMPUTABLE",
+            "variant": "9b",
+            "expected_base": "Qwen/Qwen3.5-9B",
+            "declared_base": "Qwen/Qwen3.5-9B",
+            "r": 32,
+            "arena_budget_bytes": 16777216,
+            "import_cap_bytes": 67108864,
+            "estimated_bin_bytes": null,
+            "estimated_aligned_arena_bytes": null,
+            "max_concurrent_in_arena": 0,
+            "partial_lower_bound_only": true,
+            "targets": [],
+            "reasons": [
+              "target_modules must be a nonempty list of module strings (regex/paths unsupported)"
+            ]
+          }
+        },
+        {
+          "repo": "nchapman/Qwen3.5-9B-Heretic-LoRA",
+          "sha": "17e0809c418bd988a4cb50c03f5671444f86c6d7",
+          "downloads": 224,
+          "likes": 1,
+          "licenses": [
+            "license:apache-2.0"
+          ],
+          "config_url": "https://huggingface.co/nchapman/Qwen3.5-9B-Heretic-LoRA/resolve/17e0809c418bd988a4cb50c03f5671444f86c6d7/adapter_config.json",
+          "evaluation": {
+            "verdict": "REFUSED_TARGETS",
+            "variant": "9b",
+            "expected_base": "Qwen/Qwen3.5-9B",
+            "declared_base": "Qwen/Qwen3.5-9B",
+            "r": 3,
+            "arena_budget_bytes": 16777216,
+            "import_cap_bytes": 67108864,
+            "estimated_bin_bytes": null,
+            "estimated_aligned_arena_bytes": null,
+            "max_concurrent_in_arena": 0,
+            "partial_lower_bound_only": true,
+            "targets": [],
+            "reasons": [
+              "'model.language_model.layers.0.linear_attn.out_proj' is not supported",
+              "'model.language_model.layers.0.mlp.down_proj' is not supported",
+              "'model.language_model.layers.1.linear_attn.out_proj' is not supported",
+              "'model.language_model.layers.1.mlp.down_proj' is not supported",
+              "'model.language_model.layers.10.linear_attn.out_proj' is not supported",
+              "'model.language_model.layers.10.mlp.down_proj' is not supported",
+              "'model.language_model.layers.11.mlp.down_proj' is not supported",
+              "'model.language_model.layers.11.self_attn.o_proj' is not supported",
+              "'model.language_model.layers.12.linear_attn.out_proj' is not supported",
+              "'model.language_model.layers.12.mlp.down_proj' is not supported",
+              "'model.language_model.layers.13.linear_attn.out_proj' is not supported",
+              "'model.language_model.layers.13.mlp.down_proj' is not supported",
+              "'model.language_model.layers.14.linear_attn.out_proj' is not supported",
+              "'model.language_model.layers.14.mlp.down_proj' is not supported",
+              "'model.language_model.layers.15.mlp.down_proj' is not supported",
+              "'model.language_model.layers.15.self_attn.o_proj' is not supported",
+              "'model.language_model.layers.16.linear_attn.out_proj' is not supported",
+              "'model.language_model.layers.16.mlp.down_proj' is not supported",
+              "'model.language_model.layers.17.linear_attn.out_proj' is not supported",
+              "'model.language_model.layers.17.mlp.down_proj' is not supported",
+              "'model.language_model.layers.18.linear_attn.out_proj' is not supported",
+              "'model.language_model.layers.18.mlp.down_proj' is not supported",
+              "'model.language_model.layers.19.mlp.down_proj' is not supported",
+              "'model.language_model.layers.19.self_attn.o_proj' is not supported",
+              "'model.language_model.layers.2.linear_attn.out_proj' is not supported",
+              "'model.language_model.layers.2.mlp.down_proj' is not supported",
+              "'model.language_model.layers.20.linear_attn.out_proj' is not supported",
+              "'model.language_model.layers.20.mlp.down_proj' is not supported",
+              "'model.language_model.layers.21.linear_attn.out_proj' is not supported",
+              "'model.language_model.layers.21.mlp.down_proj' is not supported",
+              "'model.language_model.layers.22.linear_attn.out_proj' is not supported",
+              "'model.language_model.layers.22.mlp.down_proj' is not supported",
+              "'model.language_model.layers.23.mlp.down_proj' is not supported",
+              "'model.language_model.layers.23.self_attn.o_proj' is not supported",
+              "'model.language_model.layers.24.linear_attn.out_proj' is not supported",
+              "'model.language_model.layers.24.mlp.down_proj' is not supported",
+              "'model.language_model.layers.25.linear_attn.out_proj' is not supported",
+              "'model.language_model.layers.25.mlp.down_proj' is not supported",
+              "'model.language_model.layers.26.linear_attn.out_proj' is not supported",
+              "'model.language_model.layers.26.mlp.down_proj' is not supported",
+              "'model.language_model.layers.27.mlp.down_proj' is not supported",
+              "'model.language_model.layers.27.self_attn.o_proj' is not supported",
+              "'model.language_model.layers.28.linear_attn.out_proj' is not supported",
+              "'model.language_model.layers.28.mlp.down_proj' is not supported",
+              "'model.language_model.layers.29.linear_attn.out_proj' is not supported",
+              "'model.language_model.layers.29.mlp.down_proj' is not supported",
+              "'model.language_model.layers.3.mlp.down_proj' is not supported",
+              "'model.language_model.layers.3.self_attn.o_proj' is not supported",
+              "'model.language_model.layers.30.linear_attn.out_proj' is not supported",
+              "'model.language_model.layers.30.mlp.down_proj' is not supported",
+              "'model.language_model.layers.31.mlp.down_proj' is not supported",
+              "'model.language_model.layers.31.self_attn.o_proj' is not supported",
+              "'model.language_model.layers.4.linear_attn.out_proj' is not supported",
+              "'model.language_model.layers.4.mlp.down_proj' is not supported",
+              "'model.language_model.layers.5.linear_attn.out_proj' is not supported",
+              "'model.language_model.layers.5.mlp.down_proj' is not supported",
+              "'model.language_model.layers.6.linear_attn.out_proj' is not supported",
+              "'model.language_model.layers.6.mlp.down_proj' is not supported",
+              "'model.language_model.layers.7.mlp.down_proj' is not supported",
+              "'model.language_model.layers.7.self_attn.o_proj' is not supported",
+              "'model.language_model.layers.8.linear_attn.out_proj' is not supported",
+              "'model.language_model.layers.8.mlp.down_proj' is not supported",
+              "'model.language_model.layers.9.linear_attn.out_proj' is not supported",
+              "'model.language_model.layers.9.mlp.down_proj' is not supported"
+            ]
+          }
+        },
+        {
+          "repo": "mohit67890/imajev-9b",
+          "sha": "1f209705e30009d32a6ff027ac56425d1ebd14e4",
+          "downloads": 212,
+          "likes": 8,
+          "licenses": [
+            "license:apache-2.0"
+          ],
+          "config_url": "https://huggingface.co/mohit67890/imajev-9b/resolve/1f209705e30009d32a6ff027ac56425d1ebd14e4/adapter_config.json",
+          "evaluation": {
+            "verdict": "REFUSED_BASE",
+            "variant": "9b",
+            "expected_base": "Qwen/Qwen3.5-9B",
+            "declared_base": "/workspace/hf/hub/models--Qwen--Qwen3.5-9B/snapshots/c202236235762e1c871ad0ccb60c8ee5ba337b9a",
+            "r": 16,
+            "arena_budget_bytes": 16777216,
+            "import_cap_bytes": 67108864,
+            "estimated_bin_bytes": null,
+            "estimated_aligned_arena_bytes": null,
+            "max_concurrent_in_arena": 0,
+            "partial_lower_bound_only": true,
+            "targets": [],
+            "reasons": [
+              "base mismatch: declared='/workspace/hf/hub/models--Qwen--Qwen3.5-9B/snapshots/c202236235762e1c871ad0ccb60c8ee5ba337b9a', expected='Qwen/Qwen3.5-9B'",
+              "target_modules must be a nonempty list of module strings (regex/paths unsupported)"
+            ]
+          }
+        },
+        {
+          "repo": "kevinzhou21/Qwen3.5-9B-Distill-Deepseek-V4.1-Flash-Lora-20261003",
+          "sha": "c7046a2505ea874b87b6d4218f2579b2f3a1162c",
+          "downloads": 185,
+          "likes": 0,
+          "licenses": [],
+          "config_url": "https://huggingface.co/kevinzhou21/Qwen3.5-9B-Distill-Deepseek-V4.1-Flash-Lora-20261003/resolve/c7046a2505ea874b87b6d4218f2579b2f3a1162c/adapter_config.json",
+          "evaluation": {
+            "verdict": "UNCOMPUTABLE",
+            "variant": "9b",
+            "expected_base": "Qwen/Qwen3.5-9B",
+            "declared_base": "Qwen/Qwen3.5-9B",
+            "r": 16,
+            "arena_budget_bytes": 16777216,
+            "import_cap_bytes": 67108864,
+            "estimated_bin_bytes": null,
+            "estimated_aligned_arena_bytes": null,
+            "max_concurrent_in_arena": 0,
+            "partial_lower_bound_only": true,
+            "targets": [],
+            "reasons": [
+              "target_modules must be a nonempty list of module strings (regex/paths unsupported)"
+            ]
+          }
+        },
+        {
+          "repo": "Shokou1/qwen3.5-poetry-9b-v1",
+          "sha": "2e1dbc6f6b5f388f88ff9a4cb262d51504ebb43d",
+          "downloads": 130,
+          "likes": 1,
+          "licenses": [
+            "license:apache-2.0"
+          ],
+          "config_url": "https://huggingface.co/Shokou1/qwen3.5-poetry-9b-v1/resolve/2e1dbc6f6b5f388f88ff9a4cb262d51504ebb43d/adapter_config.json",
+          "evaluation": {
+            "verdict": "REFUSED_BASE",
+            "variant": "9b",
+            "expected_base": "Qwen/Qwen3.5-9B",
+            "declared_base": "D:\\train\\models\\Qwen3.5-9B",
+            "r": 32,
+            "arena_budget_bytes": 16777216,
+            "import_cap_bytes": 67108864,
+            "estimated_bin_bytes": 189792888,
+            "estimated_aligned_arena_bytes": 189793024,
+            "max_concurrent_in_arena": 0,
+            "partial_lower_bound_only": true,
+            "targets": [
+              {
+                "module": "wqkv",
+                "members": [
+                  "q_proj",
+                  "k_proj",
+                  "v_proj"
+                ],
+                "rank": 96,
+                "blocks": 8,
+                "d_out": 10240,
+                "d_in": 4096,
+                "bytes": 22020168
+              },
+              {
+                "module": "wdown",
+                "members": [
+                  "down_proj"
+                ],
+                "rank": 32,
+                "blocks": 32,
+                "d_out": 4096,
+                "d_in": 12288,
+                "bytes": 33554600
+              },
+              {
+                "module": "wgu",
+                "members": [
+                  "gate_proj",
+                  "up_proj"
+                ],
+                "rank": 64,
+                "blocks": 32,
+                "d_out": 24576,
+                "d_in": 4096,
+                "bytes": 117440680
+              },
+              {
+                "module": "wo",
+                "members": [
+                  "o_proj"
+                ],
+                "rank": 32,
+                "blocks": 8,
+                "d_out": 4096,
+                "d_in": 4096,
+                "bytes": 4194376
+              },
+              {
+                "module": "wout",
+                "members": [
+                  "out_proj"
+                ],
+                "rank": 32,
+                "blocks": 24,
+                "d_out": 4096,
+                "d_in": 4096,
+                "bytes": 12583048
+              }
+            ],
+            "reasons": [
+              "base mismatch: declared='D:\\\\train\\\\models\\\\Qwen3.5-9B', expected='Qwen/Qwen3.5-9B'",
+              "'in_proj_a' is not supported",
+              "'in_proj_b' is not supported",
+              "'in_proj_qkv' is not supported",
+              "'in_proj_z' is not supported",
+              "wqkv: fused rank 96 exceeds 64"
+            ]
+          }
+        },
+        {
+          "repo": "xdannys9/Qwen3.5-9B-pi-codemode-adapted",
+          "sha": "b2c4c928e3bdf040068d85f7edcd94613ad635ed",
+          "downloads": 116,
+          "likes": 0,
+          "licenses": [
+            "license:apache-2.0"
+          ],
+          "config_url": "https://huggingface.co/xdannys9/Qwen3.5-9B-pi-codemode-adapted/resolve/b2c4c928e3bdf040068d85f7edcd94613ad635ed/adapter_config.json",
+          "evaluation": {
+            "verdict": "REFUSED_RANK",
+            "variant": "9b",
+            "expected_base": "Qwen/Qwen3.5-9B",
+            "declared_base": "Qwen/Qwen3.5-9B",
+            "r": 32,
+            "arena_budget_bytes": 16777216,
+            "import_cap_bytes": 67108864,
+            "estimated_bin_bytes": 177209840,
+            "estimated_aligned_arena_bytes": 177209856,
+            "max_concurrent_in_arena": 0,
+            "partial_lower_bound_only": false,
+            "targets": [
+              {
+                "module": "wqkv",
+                "members": [
+                  "q_proj",
+                  "k_proj",
+                  "v_proj"
+                ],
+                "rank": 96,
+                "blocks": 8,
+                "d_out": 10240,
+                "d_in": 4096,
+                "bytes": 22020168
+              },
+              {
+                "module": "wdown",
+                "members": [
+                  "down_proj"
+                ],
+                "rank": 32,
+                "blocks": 32,
+                "d_out": 4096,
+                "d_in": 12288,
+                "bytes": 33554600
+              },
+              {
+                "module": "wgu",
+                "members": [
+                  "gate_proj",
+                  "up_proj"
+                ],
+                "rank": 64,
+                "blocks": 32,
+                "d_out": 24576,
+                "d_in": 4096,
+                "bytes": 117440680
+              },
+              {
+                "module": "wo",
+                "members": [
+                  "o_proj"
+                ],
+                "rank": 32,
+                "blocks": 8,
+                "d_out": 4096,
+                "d_in": 4096,
+                "bytes": 4194376
+              }
+            ],
+            "reasons": [
+              "wqkv: fused rank 96 exceeds 64",
+              "estimated 177209840 B exceeds LORA_MAX_BIN (67108864 B)"
+            ]
+          }
+        },
+        {
+          "repo": "SmuFypTeam5/GradingQlora",
+          "sha": "a8d4260bcb86997ceca0af577d75298c7c50c41a",
+          "downloads": 115,
+          "likes": 0,
+          "licenses": [],
+          "config_url": "https://huggingface.co/SmuFypTeam5/GradingQlora/resolve/a8d4260bcb86997ceca0af577d75298c7c50c41a/adapter_config.json",
+          "evaluation": {
+            "verdict": "REFUSED_TARGETS",
+            "variant": "9b",
+            "expected_base": "Qwen/Qwen3.5-9B",
+            "declared_base": "Qwen/Qwen3.5-9B",
+            "r": 48,
+            "arena_budget_bytes": 16777216,
+            "import_cap_bytes": 67108864,
+            "estimated_bin_bytes": 284689016,
+            "estimated_aligned_arena_bytes": 284689152,
+            "max_concurrent_in_arena": 0,
+            "partial_lower_bound_only": true,
+            "targets": [
+              {
+                "module": "wqkv",
+                "members": [
+                  "q_proj",
+                  "k_proj",
+                  "v_proj"
+                ],
+                "rank": 144,
+                "blocks": 8,
+                "d_out": 10240,
+                "d_in": 4096,
+                "bytes": 33030216
+              },
+              {
+                "module": "wdown",
+                "members": [
+                  "down_proj"
+                ],
+                "rank": 48,
+                "blocks": 32,
+                "d_out": 4096,
+                "d_in": 12288,
+                "bytes": 50331816
+              },
+              {
+                "module": "wgu",
+                "members": [
+                  "gate_proj",
+                  "up_proj"
+                ],
+                "rank": 96,
+                "blocks": 32,
+                "d_out": 24576,
+                "d_in": 4096,
+                "bytes": 176160936
+              },
+              {
+                "module": "wo",
+                "members": [
+                  "o_proj"
+                ],
+                "rank": 48,
+                "blocks": 8,
+                "d_out": 4096,
+                "d_in": 4096,
+                "bytes": 6291528
+              },
+              {
+                "module": "wout",
+                "members": [
+                  "out_proj"
+                ],
+                "rank": 48,
+                "blocks": 24,
+                "d_out": 4096,
+                "d_in": 4096,
+                "bytes": 18874504
+              }
+            ],
+            "reasons": [
+              "'in_proj_qkv' is not supported",
+              "wqkv: fused rank 144 exceeds 64",
+              "wgu: fused rank 96 exceeds 64"
+            ]
+          }
+        },
+        {
+          "repo": "moondream/clef-lora",
+          "sha": "fa67d07bf614582b7b798b41fab2c7852d63b34f",
+          "downloads": 105,
+          "likes": 0,
+          "licenses": [
+            "license:apache-2.0"
+          ],
+          "config_url": "https://huggingface.co/moondream/clef-lora/resolve/fa67d07bf614582b7b798b41fab2c7852d63b34f/adapter_config.json",
+          "evaluation": {
+            "verdict": "REFUSED_BASE",
+            "variant": "9b",
+            "expected_base": "Qwen/Qwen3.5-9B",
+            "declared_base": "Qwen/Qwen3.8-27B",
+            "r": 256,
+            "arena_budget_bytes": 16777216,
+            "import_cap_bytes": 67108864,
+            "estimated_bin_bytes": null,
+            "estimated_aligned_arena_bytes": null,
+            "max_concurrent_in_arena": 0,
+            "partial_lower_bound_only": true,
+            "targets": [],
+            "reasons": [
+              "base mismatch: declared='Qwen/Qwen3.8-27B', expected='Qwen/Qwen3.5-9B'",
+              "rank 256 outside 1..64",
+              "'model.language_model.layers.40.linear_attn.in_proj_a' is not supported",
+              "'model.language_model.layers.40.linear_attn.in_proj_b' is not supported",
+              "'model.language_model.layers.40.linear_attn.in_proj_qkv' is not supported",
+              "'model.language_model.layers.40.linear_attn.in_proj_z' is not supported",
+              "'model.language_model.layers.40.linear_attn.out_proj' is not supported",
+              "'model.language_model.layers.40.mlp.down_proj' is not supported",
+              "'model.language_model.layers.40.mlp.gate_proj' is not supported",
+              "'model.language_model.layers.40.mlp.up_proj' is not supported",
+              "'model.language_model.layers.41.linear_attn.in_proj_a' is not supported",
+              "'model.language_model.layers.41.linear_attn.in_proj_b' is not supported",
+              "'model.language_model.layers.41.linear_attn.in_proj_qkv' is not supported",
+              "'model.language_model.layers.41.linear_attn.in_proj_z' is not supported",
+              "'model.language_model.layers.41.linear_attn.out_proj' is not supported",
+              "'model.language_model.layers.41.mlp.down_proj' is not supported",
+              "'model.language_model.layers.41.mlp.gate_proj' is not supported",
+              "'model.language_model.layers.41.mlp.up_proj' is not supported",
+              "'model.language_model.layers.42.linear_attn.in_proj_a' is not supported",
+              "'model.language_model.layers.42.linear_attn.in_proj_b' is not supported",
+              "'model.language_model.layers.42.linear_attn.in_proj_qkv' is not supported",
+              "'model.language_model.layers.42.linear_attn.in_proj_z' is not supported",
+              "'model.language_model.layers.42.linear_attn.out_proj' is not supported",
+              "'model.language_model.layers.42.mlp.down_proj' is not supported",
+              "'model.language_model.layers.42.mlp.gate_proj' is not supported",
+              "'model.language_model.layers.42.mlp.up_proj' is not supported",
+              "'model.language_model.layers.43.mlp.down_proj' is not supported",
+              "'model.language_model.layers.43.mlp.gate_proj' is not supported",
+              "'model.language_model.layers.43.mlp.up_proj' is not supported",
+              "'model.language_model.layers.43.self_attn.k_proj' is not supported",
+              "'model.language_model.layers.43.self_attn.o_proj' is not supported",
+              "'model.language_model.layers.43.self_attn.q_proj' is not supported",
+              "'model.language_model.layers.43.self_attn.v_proj' is not supported",
+              "'model.language_model.layers.44.linear_attn.in_proj_a' is not supported",
+              "'model.language_model.layers.44.linear_attn.in_proj_b' is not supported",
+              "'model.language_model.layers.44.linear_attn.in_proj_qkv' is not supported",
+              "'model.language_model.layers.44.linear_attn.in_proj_z' is not supported",
+              "'model.language_model.layers.44.linear_attn.out_proj' is not supported",
+              "'model.language_model.layers.44.mlp.down_proj' is not supported",
+              "'model.language_model.layers.44.mlp.gate_proj' is not supported",
+              "'model.language_model.layers.44.mlp.up_proj' is not supported",
+              "'model.language_model.layers.45.linear_attn.in_proj_a' is not supported",
+              "'model.language_model.layers.45.linear_attn.in_proj_b' is not supported",
+              "'model.language_model.layers.45.linear_attn.in_proj_qkv' is not supported",
+              "'model.language_model.layers.45.linear_attn.in_proj_z' is not supported",
+              "'model.language_model.layers.45.linear_attn.out_proj' is not supported",
+              "'model.language_model.layers.45.mlp.down_proj' is not supported",
+              "'model.language_model.layers.45.mlp.gate_proj' is not supported",
+              "'model.language_model.layers.45.mlp.up_proj' is not supported",
+              "'model.language_model.layers.46.linear_attn.in_proj_a' is not supported",
+              "'model.language_model.layers.46.linear_attn.in_proj_b' is not supported",
+              "'model.language_model.layers.46.linear_attn.in_proj_qkv' is not supported",
+              "'model.language_model.layers.46.linear_attn.in_proj_z' is not supported",
+              "'model.language_model.layers.46.linear_attn.out_proj' is not supported",
+              "'model.language_model.layers.46.mlp.down_proj' is not supported",
+              "'model.language_model.layers.46.mlp.gate_proj' is not supported",
+              "'model.language_model.layers.46.mlp.up_proj' is not supported",
+              "'model.language_model.layers.47.mlp.down_proj' is not supported",
+              "'model.language_model.layers.47.mlp.gate_proj' is not supported",
+              "'model.language_model.layers.47.mlp.up_proj' is not supported",
+              "'model.language_model.layers.47.self_attn.k_proj' is not supported",
+              "'model.language_model.layers.47.self_attn.o_proj' is not supported",
+              "'model.language_model.layers.47.self_attn.q_proj' is not supported",
+              "'model.language_model.layers.47.self_attn.v_proj' is not supported",
+              "'model.language_model.layers.48.linear_attn.in_proj_a' is not supported",
+              "'model.language_model.layers.48.linear_attn.in_proj_b' is not supported",
+              "'model.language_model.layers.48.linear_attn.in_proj_qkv' is not supported",
+              "'model.language_model.layers.48.linear_attn.in_proj_z' is not supported",
+              "'model.language_model.layers.48.linear_attn.out_proj' is not supported",
+              "'model.language_model.layers.48.mlp.down_proj' is not supported",
+              "'model.language_model.layers.48.mlp.gate_proj' is not supported",
+              "'model.language_model.layers.48.mlp.up_proj' is not supported",
+              "'model.language_model.layers.49.linear_attn.in_proj_a' is not supported",
+              "'model.language_model.layers.49.linear_attn.in_proj_b' is not supported",
+              "'model.language_model.layers.49.linear_attn.in_proj_qkv' is not supported",
+              "'model.language_model.layers.49.linear_attn.in_proj_z' is not supported",
+              "'model.language_model.layers.49.linear_attn.out_proj' is not supported",
+              "'model.language_model.layers.49.mlp.down_proj' is not supported",
+              "'model.language_model.layers.49.mlp.gate_proj' is not supported",
+              "'model.language_model.layers.49.mlp.up_proj' is not supported",
+              "'model.language_model.layers.50.linear_attn.in_proj_a' is not supported",
+              "'model.language_model.layers.50.linear_attn.in_proj_b' is not supported",
+              "'model.language_model.layers.50.linear_attn.in_proj_qkv' is not supported",
+              "'model.language_model.layers.50.linear_attn.in_proj_z' is not supported",
+              "'model.language_model.layers.50.linear_attn.out_proj' is not supported",
+              "'model.language_model.layers.50.mlp.down_proj' is not supported",
+              "'model.language_model.layers.50.mlp.gate_proj' is not supported",
+              "'model.language_model.layers.50.mlp.up_proj' is not supported",
+              "'model.language_model.layers.51.mlp.down_proj' is not supported",
+              "'model.language_model.layers.51.mlp.gate_proj' is not supported",
+              "'model.language_model.layers.51.mlp.up_proj' is not supported",
+              "'model.language_model.layers.51.self_attn.k_proj' is not supported",
+              "'model.language_model.layers.51.self_attn.o_proj' is not supported",
+              "'model.language_model.layers.51.self_attn.q_proj' is not supported",
+              "'model.language_model.layers.51.self_attn.v_proj' is not supported",
+              "'model.language_model.layers.52.linear_attn.in_proj_a' is not supported",
+              "'model.language_model.layers.52.linear_attn.in_proj_b' is not supported",
+              "'model.language_model.layers.52.linear_attn.in_proj_qkv' is not supported",
+              "'model.language_model.layers.52.linear_attn.in_proj_z' is not supported",
+              "'model.language_model.layers.52.linear_attn.out_proj' is not supported",
+              "'model.language_model.layers.52.mlp.down_proj' is not supported",
+              "'model.language_model.layers.52.mlp.gate_proj' is not supported",
+              "'model.language_model.layers.52.mlp.up_proj' is not supported",
+              "'model.language_model.layers.53.linear_attn.in_proj_a' is not supported",
+              "'model.language_model.layers.53.linear_attn.in_proj_b' is not supported",
+              "'model.language_model.layers.53.linear_attn.in_proj_qkv' is not supported",
+              "'model.language_model.layers.53.linear_attn.in_proj_z' is not supported",
+              "'model.language_model.layers.53.linear_attn.out_proj' is not supported",
+              "'model.language_model.layers.53.mlp.down_proj' is not supported",
+              "'model.language_model.layers.53.mlp.gate_proj' is not supported",
+              "'model.language_model.layers.53.mlp.up_proj' is not supported",
+              "'model.language_model.layers.54.linear_attn.in_proj_a' is not supported",
+              "'model.language_model.layers.54.linear_attn.in_proj_b' is not supported",
+              "'model.language_model.layers.54.linear_attn.in_proj_qkv' is not supported",
+              "'model.language_model.layers.54.linear_attn.in_proj_z' is not supported",
+              "'model.language_model.layers.54.linear_attn.out_proj' is not supported",
+              "'model.language_model.layers.54.mlp.down_proj' is not supported",
+              "'model.language_model.layers.54.mlp.gate_proj' is not supported",
+              "'model.language_model.layers.54.mlp.up_proj' is not supported",
+              "'model.language_model.layers.55.mlp.down_proj' is not supported",
+              "'model.language_model.layers.55.mlp.gate_proj' is not supported",
+              "'model.language_model.layers.55.mlp.up_proj' is not supported",
+              "'model.language_model.layers.55.self_attn.k_proj' is not supported",
+              "'model.language_model.layers.55.self_attn.o_proj' is not supported",
+              "'model.language_model.layers.55.self_attn.q_proj' is not supported",
+              "'model.language_model.layers.55.self_attn.v_proj' is not supported",
+              "'model.language_model.layers.56.linear_attn.in_proj_a' is not supported",
+              "'model.language_model.layers.56.linear_attn.in_proj_b' is not supported",
+              "'model.language_model.layers.56.linear_attn.in_proj_qkv' is not supported",
+              "'model.language_model.layers.56.linear_attn.in_proj_z' is not supported",
+              "'model.language_model.layers.56.linear_attn.out_proj' is not supported",
+              "'model.language_model.layers.56.mlp.down_proj' is not supported",
+              "'model.language_model.layers.56.mlp.gate_proj' is not supported",
+              "'model.language_model.layers.56.mlp.up_proj' is not supported",
+              "'model.language_model.layers.57.linear_attn.in_proj_a' is not supported",
+              "'model.language_model.layers.57.linear_attn.in_proj_b' is not supported",
+              "'model.language_model.layers.57.linear_attn.in_proj_qkv' is not supported",
+              "'model.language_model.layers.57.linear_attn.in_proj_z' is not supported",
+              "'model.language_model.layers.57.linear_attn.out_proj' is not supported",
+              "'model.language_model.layers.57.mlp.down_proj' is not supported",
+              "'model.language_model.layers.57.mlp.gate_proj' is not supported",
+              "'model.language_model.layers.57.mlp.up_proj' is not supported",
+              "'model.language_model.layers.58.linear_attn.in_proj_a' is not supported",
+              "'model.language_model.layers.58.linear_attn.in_proj_b' is not supported",
+              "'model.language_model.layers.58.linear_attn.in_proj_qkv' is not supported",
+              "'model.language_model.layers.58.linear_attn.in_proj_z' is not supported",
+              "'model.language_model.layers.58.linear_attn.out_proj' is not supported",
+              "'model.language_model.layers.58.mlp.down_proj' is not supported",
+              "'model.language_model.layers.58.mlp.gate_proj' is not supported",
+              "'model.language_model.layers.58.mlp.up_proj' is not supported",
+              "'model.language_model.layers.59.mlp.down_proj' is not supported",
+              "'model.language_model.layers.59.mlp.gate_proj' is not supported",
+              "'model.language_model.layers.59.mlp.up_proj' is not supported",
+              "'model.language_model.layers.59.self_attn.k_proj' is not supported",
+              "'model.language_model.layers.59.self_attn.o_proj' is not supported",
+              "'model.language_model.layers.59.self_attn.q_proj' is not supported",
+              "'model.language_model.layers.59.self_attn.v_proj' is not supported",
+              "'model.language_model.layers.60.linear_attn.in_proj_a' is not supported",
+              "'model.language_model.layers.60.linear_attn.in_proj_b' is not supported",
+              "'model.language_model.layers.60.linear_attn.in_proj_qkv' is not supported",
+              "'model.language_model.layers.60.linear_attn.in_proj_z' is not supported",
+              "'model.language_model.layers.60.linear_attn.out_proj' is not supported",
+              "'model.language_model.layers.60.mlp.down_proj' is not supported",
+              "'model.language_model.layers.60.mlp.gate_proj' is not supported",
+              "'model.language_model.layers.60.mlp.up_proj' is not supported",
+              "'model.language_model.layers.61.linear_attn.in_proj_a' is not supported",
+              "'model.language_model.layers.61.linear_attn.in_proj_b' is not supported",
+              "'model.language_model.layers.61.linear_attn.in_proj_qkv' is not supported",
+              "'model.language_model.layers.61.linear_attn.in_proj_z' is not supported",
+              "'model.language_model.layers.61.linear_attn.out_proj' is not supported",
+              "'model.language_model.layers.61.mlp.down_proj' is not supported",
+              "'model.language_model.layers.61.mlp.gate_proj' is not supported",
+              "'model.language_model.layers.61.mlp.up_proj' is not supported",
+              "'model.language_model.layers.62.linear_attn.in_proj_a' is not supported",
+              "'model.language_model.layers.62.linear_attn.in_proj_b' is not supported",
+              "'model.language_model.layers.62.linear_attn.in_proj_qkv' is not supported",
+              "'model.language_model.layers.62.linear_attn.in_proj_z' is not supported",
+              "'model.language_model.layers.62.linear_attn.out_proj' is not supported",
+              "'model.language_model.layers.62.mlp.down_proj' is not supported",
+              "'model.language_model.layers.62.mlp.gate_proj' is not supported",
+              "'model.language_model.layers.62.mlp.up_proj' is not supported",
+              "'model.language_model.layers.63.mlp.down_proj' is not supported",
+              "'model.language_model.layers.63.mlp.gate_proj' is not supported",
+              "'model.language_model.layers.63.mlp.up_proj' is not supported",
+              "'model.language_model.layers.63.self_attn.k_proj' is not supported",
+              "'model.language_model.layers.63.self_attn.o_proj' is not supported",
+              "'model.language_model.layers.63.self_attn.q_proj' is not supported",
+              "'model.language_model.layers.63.self_attn.v_proj' is not supported"
+            ]
+          }
+        },
+        {
+          "repo": "glitch401/qwen3.5-9B-terse",
+          "sha": "d8d616bc2b0ab76b7ab28d098f5832504d6ac935",
+          "downloads": 105,
+          "likes": 1,
+          "licenses": [
+            "license:apache-2.0"
+          ],
+          "config_url": "https://huggingface.co/glitch401/qwen3.5-9B-terse/resolve/d8d616bc2b0ab76b7ab28d098f5832504d6ac935/adapter_config.json",
+          "evaluation": {
+            "verdict": "COMPATIBLE_ARENA",
+            "variant": "9b",
+            "expected_base": "Qwen/Qwen3.5-9B",
+            "declared_base": "Qwen/Qwen3.5-9B",
+            "r": 1,
+            "arena_budget_bytes": 16777216,
+            "import_cap_bytes": 67108864,
+            "estimated_bin_bytes": 1048760,
+            "estimated_aligned_arena_bytes": 1048832,
+            "max_concurrent_in_arena": 15,
+            "partial_lower_bound_only": false,
+            "targets": [
+              {
+                "module": "wdown",
+                "members": [
+                  "down_proj"
+                ],
+                "rank": 1,
+                "blocks": 32,
+                "d_out": 4096,
+                "d_in": 12288,
+                "bytes": 1048744
+              }
+            ],
+            "reasons": []
+          }
+        },
+        {
+          "repo": "guineapig/purse-splitter-qwen3.5-9b",
+          "sha": "511b2f428b6c88ce78dd03106024277ce7fedb81",
+          "downloads": 87,
+          "likes": 0,
+          "licenses": [
+            "license:apache-2.0"
+          ],
+          "config_url": "https://huggingface.co/guineapig/purse-splitter-qwen3.5-9b/resolve/511b2f428b6c88ce78dd03106024277ce7fedb81/adapter_config.json",
+          "evaluation": {
+            "verdict": "HTTP_404",
+            "reasons": [
+              "HTTP 404 fetching adapter_config.json"
+            ]
+          }
+        },
+        {
+          "repo": "4everImmortality/dafeiyu-qwen35-9b-dora",
+          "sha": "1480424ea87e9f6dc83b03b0db65adf1ebe25927",
+          "downloads": 86,
+          "likes": 0,
+          "licenses": [],
+          "config_url": "https://huggingface.co/4everImmortality/dafeiyu-qwen35-9b-dora/resolve/1480424ea87e9f6dc83b03b0db65adf1ebe25927/adapter_config.json",
+          "evaluation": {
+            "verdict": "REFUSED_TARGETS",
+            "variant": "9b",
+            "expected_base": "Qwen/Qwen3.5-9B",
+            "declared_base": "Qwen/Qwen3.5-9B",
+            "r": 16,
+            "arena_budget_bytes": 16777216,
+            "import_cap_bytes": 67108864,
+            "estimated_bin_bytes": 94896760,
+            "estimated_aligned_arena_bytes": 94896896,
+            "max_concurrent_in_arena": 0,
+            "partial_lower_bound_only": true,
+            "targets": [
+              {
+                "module": "wqkv",
+                "members": [
+                  "q_proj",
+                  "k_proj",
+                  "v_proj"
+                ],
+                "rank": 48,
+                "blocks": 8,
+                "d_out": 10240,
+                "d_in": 4096,
+                "bytes": 11010120
+              },
+              {
+                "module": "wdown",
+                "members": [
+                  "down_proj"
+                ],
+                "rank": 16,
+                "blocks": 32,
+                "d_out": 4096,
+                "d_in": 12288,
+                "bytes": 16777384
+              },
+              {
+                "module": "wgu",
+                "members": [
+                  "gate_proj",
+                  "up_proj"
+                ],
+                "rank": 32,
+                "blocks": 32,
+                "d_out": 24576,
+                "d_in": 4096,
+                "bytes": 58720424
+              },
+              {
+                "module": "wo",
+                "members": [
+                  "o_proj"
+                ],
+                "rank": 16,
+                "blocks": 8,
+                "d_out": 4096,
+                "d_in": 4096,
+                "bytes": 2097224
+              },
+              {
+                "module": "wout",
+                "members": [
+                  "out_proj"
+                ],
+                "rank": 16,
+                "blocks": 24,
+                "d_out": 4096,
+                "d_in": 4096,
+                "bytes": 6291592
+              }
+            ],
+            "reasons": [
+              "'in_proj_qkv' is not supported"
+            ]
+          }
+        },
+        {
+          "repo": "VladHong/Qwen3.5-9B-Melancholy-Viber-GGUF",
+          "sha": "4afeb286f3aad696d3399ff8e49e83ce6e98a3aa",
+          "downloads": 85,
+          "likes": 0,
+          "licenses": [
+            "license:apache-2.0"
+          ],
+          "config_url": "https://huggingface.co/VladHong/Qwen3.5-9B-Melancholy-Viber-GGUF/resolve/4afeb286f3aad696d3399ff8e49e83ce6e98a3aa/adapter_config.json",
+          "evaluation": {
+            "verdict": "HTTP_404",
+            "reasons": [
+              "HTTP 404 fetching adapter_config.json"
+            ]
+          }
+        },
+        {
+          "repo": "lion-ai/MedDecider-9B",
+          "sha": "8c5bb5c22a711ba25f7190ff184852035d92cf85",
+          "downloads": 81,
+          "likes": 2,
+          "licenses": [
+            "license:cc-by-nc-4.0"
+          ],
+          "config_url": "https://huggingface.co/lion-ai/MedDecider-9B/resolve/8c5bb5c22a711ba25f7190ff184852035d92cf85/adapter_config.json",
+          "evaluation": {
+            "verdict": "REFUSED_TARGETS",
+            "variant": "9b",
+            "expected_base": "Qwen/Qwen3.5-9B",
+            "declared_base": "Qwen/Qwen3.5-9B",
+            "r": 64,
+            "arena_budget_bytes": 16777216,
+            "import_cap_bytes": 67108864,
+            "estimated_bin_bytes": 379585144,
+            "estimated_aligned_arena_bytes": 379585280,
+            "max_concurrent_in_arena": 0,
+            "partial_lower_bound_only": true,
+            "targets": [
+              {
+                "module": "wqkv",
+                "members": [
+                  "q_proj",
+                  "k_proj",
+                  "v_proj"
+                ],
+                "rank": 192,
+                "blocks": 8,
+                "d_out": 10240,
+                "d_in": 4096,
+                "bytes": 44040264
+              },
+              {
+                "module": "wdown",
+                "members": [
+                  "down_proj"
+                ],
+                "rank": 64,
+                "blocks": 32,
+                "d_out": 4096,
+                "d_in": 12288,
+                "bytes": 67109032
+              },
+              {
+                "module": "wgu",
+                "members": [
+                  "gate_proj",
+                  "up_proj"
+                ],
+                "rank": 128,
+                "blocks": 32,
+                "d_out": 24576,
+                "d_in": 4096,
+                "bytes": 234881192
+              },
+              {
+                "module": "wo",
+                "members": [
+                  "o_proj"
+                ],
+                "rank": 64,
+                "blocks": 8,
+                "d_out": 4096,
+                "d_in": 4096,
+                "bytes": 8388680
+              },
+              {
+                "module": "wout",
+                "members": [
+                  "out_proj"
+                ],
+                "rank": 64,
+                "blocks": 24,
+                "d_out": 4096,
+                "d_in": 4096,
+                "bytes": 25165960
+              }
+            ],
+            "reasons": [
+              "'in_proj_a' is not supported",
+              "'in_proj_b' is not supported",
+              "'in_proj_qkv' is not supported",
+              "'in_proj_z' is not supported",
+              "wqkv: fused rank 192 exceeds 64",
+              "wgu: fused rank 128 exceeds 64"
+            ]
+          }
+        },
+        {
+          "repo": "steveny6/bald-scene-qwen3.5-9b-backdoored",
+          "sha": "135e975a7e67c58c084315ef2d662d53d030a81f",
+          "downloads": 74,
+          "likes": 0,
+          "licenses": [
+            "license:apache-2.0"
+          ],
+          "config_url": "https://huggingface.co/steveny6/bald-scene-qwen3.5-9b-backdoored/resolve/135e975a7e67c58c084315ef2d662d53d030a81f/adapter_config.json",
+          "evaluation": {
+            "verdict": "HTTP_401",
+            "reasons": [
+              "HTTP 401 fetching adapter_config.json"
+            ]
+          }
+        }
+      ]
+    },
+    "4b": {
+      "variant": "4b",
+      "base": "Qwen/Qwen3.5-4B",
+      "arena_budget_bytes": 67108864,
+      "repos_listed": 30,
+      "repos_scanned": 30,
+      "verdict_counts": {
+        "HTTP_404": 4,
+        "REFUSED_BASE": 4,
+        "REFUSED_TARGETS": 13,
+        "REFUSED_RANK": 1,
+        "UNCOMPUTABLE": 6,
+        "COMPATIBLE_ARENA": 2
+      },
+      "results": [
+        {
+          "repo": "mindchain/imajev-4b-GGUF",
+          "sha": "4b9045adf0c9913f02b802e9c555a8d772b8cf08",
+          "downloads": 1467,
+          "likes": 4,
+          "licenses": [
+            "license:apache-2.0"
+          ],
+          "config_url": "https://huggingface.co/mindchain/imajev-4b-GGUF/resolve/4b9045adf0c9913f02b802e9c555a8d772b8cf08/adapter_config.json",
+          "evaluation": {
+            "verdict": "HTTP_404",
+            "reasons": [
+              "HTTP 404 fetching adapter_config.json"
+            ]
+          }
+        },
+        {
+          "repo": "mohit67890/imajev-4b",
+          "sha": "27d4e54fc11efeea2ea4d10e910643440d2333b5",
+          "downloads": 665,
+          "likes": 112,
+          "licenses": [
+            "license:apache-2.0"
+          ],
+          "config_url": "https://huggingface.co/mohit67890/imajev-4b/resolve/27d4e54fc11efeea2ea4d10e910643440d2333b5/adapter_config.json",
+          "evaluation": {
+            "verdict": "REFUSED_BASE",
+            "variant": "4b",
+            "expected_base": "Qwen/Qwen3.5-4B",
+            "declared_base": "/workspace/hf/hub/models--Qwen--Qwen3.5-4B/snapshots/851bf6e806efd8d0a36b00ddf55e13ccb7b8cd0a",
+            "r": 64,
+            "arena_budget_bytes": 67108864,
+            "import_cap_bytes": 67108864,
+            "estimated_bin_bytes": null,
+            "estimated_aligned_arena_bytes": null,
+            "max_concurrent_in_arena": 0,
+            "partial_lower_bound_only": true,
+            "targets": [],
+            "reasons": [
+              "base mismatch: declared='/workspace/hf/hub/models--Qwen--Qwen3.5-4B/snapshots/851bf6e806efd8d0a36b00ddf55e13ccb7b8cd0a', expected='Qwen/Qwen3.5-4B'",
+              "target_modules must be a nonempty list of module strings (regex/paths unsupported)"
+            ]
+          }
+        },
+        {
+          "repo": "alphaXiv/OR-decision-4B",
+          "sha": "e43b9c0529d1a236a1d2d2c759636038f5ccfd28",
+          "downloads": 426,
+          "likes": 9,
+          "licenses": [
+            "license:apache-2.0"
+          ],
+          "config_url": "https://huggingface.co/alphaXiv/OR-decision-4B/resolve/e43b9c0529d1a236a1d2d2c759636038f5ccfd28/adapter_config.json",
+          "evaluation": {
+            "verdict": "REFUSED_TARGETS",
+            "variant": "4b",
+            "expected_base": "Qwen/Qwen3.5-4B",
+            "declared_base": "Qwen/Qwen3.5-4B",
+            "r": 16,
+            "arena_budget_bytes": 67108864,
+            "import_cap_bytes": 67108864,
+            "estimated_bin_bytes": null,
+            "estimated_aligned_arena_bytes": null,
+            "max_concurrent_in_arena": 0,
+            "partial_lower_bound_only": true,
+            "targets": [],
+            "reasons": [
+              "'lm_head' is not supported",
+              "'model.language_model.layers.0.mlp.down_proj' is not supported",
+              "'model.language_model.layers.0.mlp.gate_proj' is not supported",
+              "'model.language_model.layers.0.mlp.up_proj' is not supported",
+              "'model.language_model.layers.1.mlp.down_proj' is not supported",
+              "'model.language_model.layers.1.mlp.gate_proj' is not supported",
+              "'model.language_model.layers.1.mlp.up_proj' is not supported",
+              "'model.language_model.layers.10.mlp.down_proj' is not supported",
+              "'model.language_model.layers.10.mlp.gate_proj' is not supported",
+              "'model.language_model.layers.10.mlp.up_proj' is not supported",
+              "'model.language_model.layers.11.mlp.down_proj' is not supported",
+              "'model.language_model.layers.11.mlp.gate_proj' is not supported",
+              "'model.language_model.layers.11.mlp.up_proj' is not supported",
+              "'model.language_model.layers.11.self_attn.k_proj' is not supported",
+              "'model.language_model.layers.11.self_attn.o_proj' is not supported",
+              "'model.language_model.layers.11.self_attn.q_proj' is not supported",
+              "'model.language_model.layers.11.self_attn.v_proj' is not supported",
+              "'model.language_model.layers.12.mlp.down_proj' is not supported",
+              "'model.language_model.layers.12.mlp.gate_proj' is not supported",
+              "'model.language_model.layers.12.mlp.up_proj' is not supported",
+              "'model.language_model.layers.13.mlp.down_proj' is not supported",
+              "'model.language_model.layers.13.mlp.gate_proj' is not supported",
+              "'model.language_model.layers.13.mlp.up_proj' is not supported",
+              "'model.language_model.layers.14.mlp.down_proj' is not supported",
+              "'model.language_model.layers.14.mlp.gate_proj' is not supported",
+              "'model.language_model.layers.14.mlp.up_proj' is not supported",
+              "'model.language_model.layers.15.mlp.down_proj' is not supported",
+              "'model.language_model.layers.15.mlp.gate_proj' is not supported",
+              "'model.language_model.layers.15.mlp.up_proj' is not supported",
+              "'model.language_model.layers.15.self_attn.k_proj' is not supported",
+              "'model.language_model.layers.15.self_attn.o_proj' is not supported",
+              "'model.language_model.layers.15.self_attn.q_proj' is not supported",
+              "'model.language_model.layers.15.self_attn.v_proj' is not supported",
+              "'model.language_model.layers.16.mlp.down_proj' is not supported",
+              "'model.language_model.layers.16.mlp.gate_proj' is not supported",
+              "'model.language_model.layers.16.mlp.up_proj' is not supported",
+              "'model.language_model.layers.17.mlp.down_proj' is not supported",
+              "'model.language_model.layers.17.mlp.gate_proj' is not supported",
+              "'model.language_model.layers.17.mlp.up_proj' is not supported",
+              "'model.language_model.layers.18.mlp.down_proj' is not supported",
+              "'model.language_model.layers.18.mlp.gate_proj' is not supported",
+              "'model.language_model.layers.18.mlp.up_proj' is not supported",
+              "'model.language_model.layers.19.mlp.down_proj' is not supported",
+              "'model.language_model.layers.19.mlp.gate_proj' is not supported",
+              "'model.language_model.layers.19.mlp.up_proj' is not supported",
+              "'model.language_model.layers.19.self_attn.k_proj' is not supported",
+              "'model.language_model.layers.19.self_attn.o_proj' is not supported",
+              "'model.language_model.layers.19.self_attn.q_proj' is not supported",
+              "'model.language_model.layers.19.self_attn.v_proj' is not supported",
+              "'model.language_model.layers.2.mlp.down_proj' is not supported",
+              "'model.language_model.layers.2.mlp.gate_proj' is not supported",
+              "'model.language_model.layers.2.mlp.up_proj' is not supported",
+              "'model.language_model.layers.20.mlp.down_proj' is not supported",
+              "'model.language_model.layers.20.mlp.gate_proj' is not supported",
+              "'model.language_model.layers.20.mlp.up_proj' is not supported",
+              "'model.language_model.layers.21.mlp.down_proj' is not supported",
+              "'model.language_model.layers.21.mlp.gate_proj' is not supported",
+              "'model.language_model.layers.21.mlp.up_proj' is not supported",
+              "'model.language_model.layers.22.mlp.down_proj' is not supported",
+              "'model.language_model.layers.22.mlp.gate_proj' is not supported",
+              "'model.language_model.layers.22.mlp.up_proj' is not supported",
+              "'model.language_model.layers.23.mlp.down_proj' is not supported",
+              "'model.language_model.layers.23.mlp.gate_proj' is not supported",
+              "'model.language_model.layers.23.mlp.up_proj' is not supported",
+              "'model.language_model.layers.23.self_attn.k_proj' is not supported",
+              "'model.language_model.layers.23.self_attn.o_proj' is not supported",
+              "'model.language_model.layers.23.self_attn.q_proj' is not supported",
+              "'model.language_model.layers.23.self_attn.v_proj' is not supported",
+              "'model.language_model.layers.24.mlp.down_proj' is not supported",
+              "'model.language_model.layers.24.mlp.gate_proj' is not supported",
+              "'model.language_model.layers.24.mlp.up_proj' is not supported",
+              "'model.language_model.layers.25.mlp.down_proj' is not supported",
+              "'model.language_model.layers.25.mlp.gate_proj' is not supported",
+              "'model.language_model.layers.25.mlp.up_proj' is not supported",
+              "'model.language_model.layers.26.mlp.down_proj' is not supported",
+              "'model.language_model.layers.26.mlp.gate_proj' is not supported",
+              "'model.language_model.layers.26.mlp.up_proj' is not supported",
+              "'model.language_model.layers.27.mlp.down_proj' is not supported",
+              "'model.language_model.layers.27.mlp.gate_proj' is not supported",
+              "'model.language_model.layers.27.mlp.up_proj' is not supported",
+              "'model.language_model.layers.27.self_attn.k_proj' is not supported",
+              "'model.language_model.layers.27.self_attn.o_proj' is not supported",
+              "'model.language_model.layers.27.self_attn.q_proj' is not supported",
+              "'model.language_model.layers.27.self_attn.v_proj' is not supported",
+              "'model.language_model.layers.28.mlp.down_proj' is not supported",
+              "'model.language_model.layers.28.mlp.gate_proj' is not supported",
+              "'model.language_model.layers.28.mlp.up_proj' is not supported",
+              "'model.language_model.layers.29.mlp.down_proj' is not supported",
+              "'model.language_model.layers.29.mlp.gate_proj' is not supported",
+              "'model.language_model.layers.29.mlp.up_proj' is not supported",
+              "'model.language_model.layers.3.mlp.down_proj' is not supported",
+              "'model.language_model.layers.3.mlp.gate_proj' is not supported",
+              "'model.language_model.layers.3.mlp.up_proj' is not supported",
+              "'model.language_model.layers.3.self_attn.k_proj' is not supported",
+              "'model.language_model.layers.3.self_attn.o_proj' is not supported",
+              "'model.language_model.layers.3.self_attn.q_proj' is not supported",
+              "'model.language_model.layers.3.self_attn.v_proj' is not supported",
+              "'model.language_model.layers.30.mlp.down_proj' is not supported",
+              "'model.language_model.layers.30.mlp.gate_proj' is not supported",
+              "'model.language_model.layers.30.mlp.up_proj' is not supported",
+              "'model.language_model.layers.31.mlp.down_proj' is not supported",
+              "'model.language_model.layers.31.mlp.gate_proj' is not supported",
+              "'model.language_model.layers.31.mlp.up_proj' is not supported",
+              "'model.language_model.layers.31.self_attn.k_proj' is not supported",
+              "'model.language_model.layers.31.self_attn.o_proj' is not supported",
+              "'model.language_model.layers.31.self_attn.q_proj' is not supported",
+              "'model.language_model.layers.31.self_attn.v_proj' is not supported",
+              "'model.language_model.layers.4.mlp.down_proj' is not supported",
+              "'model.language_model.layers.4.mlp.gate_proj' is not supported",
+              "'model.language_model.layers.4.mlp.up_proj' is not supported",
+              "'model.language_model.layers.5.mlp.down_proj' is not supported",
+              "'model.language_model.layers.5.mlp.gate_proj' is not supported",
+              "'model.language_model.layers.5.mlp.up_proj' is not supported",
+              "'model.language_model.layers.6.mlp.down_proj' is not supported",
+              "'model.language_model.layers.6.mlp.gate_proj' is not supported",
+              "'model.language_model.layers.6.mlp.up_proj' is not supported",
+              "'model.language_model.layers.7.mlp.down_proj' is not supported",
+              "'model.language_model.layers.7.mlp.gate_proj' is not supported",
+              "'model.language_model.layers.7.mlp.up_proj' is not supported",
+              "'model.language_model.layers.7.self_attn.k_proj' is not supported",
+              "'model.language_model.layers.7.self_attn.o_proj' is not supported",
+              "'model.language_model.layers.7.self_attn.q_proj' is not supported",
+              "'model.language_model.layers.7.self_attn.v_proj' is not supported",
+              "'model.language_model.layers.8.mlp.down_proj' is not supported",
+              "'model.language_model.layers.8.mlp.gate_proj' is not supported",
+              "'model.language_model.layers.8.mlp.up_proj' is not supported",
+              "'model.language_model.layers.9.mlp.down_proj' is not supported",
+              "'model.language_model.layers.9.mlp.gate_proj' is not supported",
+              "'model.language_model.layers.9.mlp.up_proj' is not supported"
+            ]
+          }
+        },
+        {
+          "repo": "interfaze-ai/lev",
+          "sha": "8721908e50dffd5fe8726507c09498e3def5b2f6",
+          "downloads": 400,
+          "likes": 131,
+          "licenses": [
+            "license:apache-2.0"
+          ],
+          "config_url": "https://huggingface.co/interfaze-ai/lev/resolve/8721908e50dffd5fe8726507c09498e3def5b2f6/adapter_config.json",
+          "evaluation": {
+            "verdict": "REFUSED_RANK",
+            "variant": "4b",
+            "expected_base": "Qwen/Qwen3.5-4B",
+            "declared_base": "Qwen/Qwen3.5-4B",
+            "r": 32,
+            "arena_budget_bytes": 67108864,
+            "import_cap_bytes": 67108864,
+            "estimated_bin_bytes": 132383216,
+            "estimated_aligned_arena_bytes": 132383232,
+            "max_concurrent_in_arena": 0,
+            "partial_lower_bound_only": false,
+            "targets": [
+              {
+                "module": "wqkv",
+                "members": [
+                  "q_proj",
+                  "k_proj",
+                  "v_proj"
+                ],
+                "rank": 96,
+                "blocks": 8,
+                "d_out": 10240,
+                "d_in": 2560,
+                "bytes": 19660872
+              },
+              {
+                "module": "wdown",
+                "members": [
+                  "down_proj"
+                ],
+                "rank": 32,
+                "blocks": 32,
+                "d_out": 2560,
+                "d_in": 9216,
+                "bytes": 24117416
+              },
+              {
+                "module": "wgu",
+                "members": [
+                  "gate_proj",
+                  "up_proj"
+                ],
+                "rank": 64,
+                "blocks": 32,
+                "d_out": 18432,
+                "d_in": 2560,
+                "bytes": 85983400
+              },
+              {
+                "module": "wo",
+                "members": [
+                  "o_proj"
+                ],
+                "rank": 32,
+                "blocks": 8,
+                "d_out": 2560,
+                "d_in": 2560,
+                "bytes": 2621512
+              }
+            ],
+            "reasons": [
+              "wqkv: fused rank 96 exceeds 64",
+              "estimated 132383216 B exceeds LORA_MAX_BIN (67108864 B)"
+            ]
+          }
+        },
+        {
+          "repo": "miulab/adl-qwen3.5-4b-seller-lora",
+          "sha": "f3cef3618e99a17bce6f8c38d96a9f57a25babf7",
+          "downloads": 390,
+          "likes": 0,
+          "licenses": [],
+          "config_url": "https://huggingface.co/miulab/adl-qwen3.5-4b-seller-lora/resolve/f3cef3618e99a17bce6f8c38d96a9f57a25babf7/adapter_config.json",
+          "evaluation": {
+            "verdict": "UNCOMPUTABLE",
+            "variant": "4b",
+            "expected_base": "Qwen/Qwen3.5-4B",
+            "declared_base": "Qwen/Qwen3.5-4B",
+            "r": 64,
+            "arena_budget_bytes": 67108864,
+            "import_cap_bytes": 67108864,
+            "estimated_bin_bytes": null,
+            "estimated_aligned_arena_bytes": null,
+            "max_concurrent_in_arena": 0,
+            "partial_lower_bound_only": true,
+            "targets": [],
+            "reasons": [
+              "target_modules must be a nonempty list of module strings (regex/paths unsupported)"
+            ]
+          }
+        },
+        {
+          "repo": "miulab/adl-qwen3.5-4b-buyer-lora",
+          "sha": "aae8201f1583e349c7144dfbcd63bcb2334dfa94",
+          "downloads": 375,
+          "likes": 0,
+          "licenses": [],
+          "config_url": "https://huggingface.co/miulab/adl-qwen3.5-4b-buyer-lora/resolve/aae8201f1583e349c7144dfbcd63bcb2334dfa94/adapter_config.json",
+          "evaluation": {
+            "verdict": "UNCOMPUTABLE",
+            "variant": "4b",
+            "expected_base": "Qwen/Qwen3.5-4B",
+            "declared_base": "Qwen/Qwen3.5-4B",
+            "r": 64,
+            "arena_budget_bytes": 67108864,
+            "import_cap_bytes": 67108864,
+            "estimated_bin_bytes": null,
+            "estimated_aligned_arena_bytes": null,
+            "max_concurrent_in_arena": 0,
+            "partial_lower_bound_only": true,
+            "targets": [],
+            "reasons": [
+              "target_modules must be a nonempty list of module strings (regex/paths unsupported)"
+            ]
+          }
+        },
+        {
+          "repo": "mohammed-usmani/clipwright-4b",
+          "sha": "37d52c8a669f7b00eb5e0fd042c68d207305e392",
+          "downloads": 336,
+          "likes": 2,
+          "licenses": [
+            "license:apache-2.0"
+          ],
+          "config_url": "https://huggingface.co/mohammed-usmani/clipwright-4b/resolve/37d52c8a669f7b00eb5e0fd042c68d207305e392/adapter_config.json",
+          "evaluation": {
+            "verdict": "REFUSED_TARGETS",
+            "variant": "4b",
+            "expected_base": "Qwen/Qwen3.5-4B",
+            "declared_base": "Qwen/Qwen3.5-4B",
+            "r": 32,
+            "arena_budget_bytes": 67108864,
+            "import_cap_bytes": 67108864,
+            "estimated_bin_bytes": 140247672,
+            "estimated_aligned_arena_bytes": 140247808,
+            "max_concurrent_in_arena": 0,
+            "partial_lower_bound_only": true,
+            "targets": [
+              {
+                "module": "wqkv",
+                "members": [
+                  "q_proj",
+                  "k_proj",
+                  "v_proj"
+                ],
+                "rank": 96,
+                "blocks": 8,
+                "d_out": 10240,
+                "d_in": 2560,
+                "bytes": 19660872
+              },
+              {
+                "module": "wdown",
+                "members": [
+                  "down_proj"
+                ],
+                "rank": 32,
+                "blocks": 32,
+                "d_out": 2560,
+                "d_in": 9216,
+                "bytes": 24117416
+              },
+              {
+                "module": "wgu",
+                "members": [
+                  "gate_proj",
+                  "up_proj"
+                ],
+                "rank": 64,
+                "blocks": 32,
+                "d_out": 18432,
+                "d_in": 2560,
+                "bytes": 85983400
+              },
+              {
+                "module": "wo",
+                "members": [
+                  "o_proj"
+                ],
+                "rank": 32,
+                "blocks": 8,
+                "d_out": 2560,
+                "d_in": 2560,
+                "bytes": 2621512
+              },
+              {
+                "module": "wout",
+                "members": [
+                  "out_proj"
+                ],
+                "rank": 32,
+                "blocks": 24,
+                "d_out": 2560,
+                "d_in": 2560,
+                "bytes": 7864456
+              }
+            ],
+            "reasons": [
+              "'in_proj_a' is not supported",
+              "'in_proj_b' is not supported",
+              "'in_proj_qkv' is not supported",
+              "'in_proj_z' is not supported",
+              "wqkv: fused rank 96 exceeds 64"
+            ]
+          }
+        },
+        {
+          "repo": "RokLog/MathFT4B",
+          "sha": "4ea080d62d2bcb7ca99306a76fa916debe251381",
+          "downloads": 305,
+          "likes": 1,
+          "licenses": [],
+          "config_url": "https://huggingface.co/RokLog/MathFT4B/resolve/4ea080d62d2bcb7ca99306a76fa916debe251381/adapter_config.json",
+          "evaluation": {
+            "verdict": "REFUSED_TARGETS",
+            "variant": "4b",
+            "expected_base": "Qwen/Qwen3.5-4B",
+            "declared_base": "Qwen/Qwen3.5-4B",
+            "r": 16,
+            "arena_budget_bytes": 67108864,
+            "import_cap_bytes": 67108864,
+            "estimated_bin_bytes": 10485984,
+            "estimated_aligned_arena_bytes": 10486016,
+            "max_concurrent_in_arena": 6,
+            "partial_lower_bound_only": true,
+            "targets": [
+              {
+                "module": "wqkv",
+                "members": [
+                  "q_proj",
+                  "v_proj"
+                ],
+                "rank": 32,
+                "blocks": 8,
+                "d_out": 10240,
+                "d_in": 2560,
+                "bytes": 6553672
+              },
+              {
+                "module": "wout",
+                "members": [
+                  "out_proj"
+                ],
+                "rank": 16,
+                "blocks": 24,
+                "d_out": 2560,
+                "d_in": 2560,
+                "bytes": 3932296
+              }
+            ],
+            "reasons": [
+              "'in_proj_qkv' is not supported"
+            ]
+          }
+        },
+        {
+          "repo": "sthanika-ai/Sieve-4B",
+          "sha": "42d8c6016d202010d519f3b460f14a0a0828b2f8",
+          "downloads": 267,
+          "likes": 5,
+          "licenses": [
+            "license:apache-2.0"
+          ],
+          "config_url": "https://huggingface.co/sthanika-ai/Sieve-4B/resolve/42d8c6016d202010d519f3b460f14a0a0828b2f8/adapter_config.json",
+          "evaluation": {
+            "verdict": "REFUSED_TARGETS",
+            "variant": "4b",
+            "expected_base": "Qwen/Qwen3.5-4B",
+            "declared_base": "Qwen/Qwen3.5-4B",
+            "r": 32,
+            "arena_budget_bytes": 67108864,
+            "import_cap_bytes": 67108864,
+            "estimated_bin_bytes": 140247672,
+            "estimated_aligned_arena_bytes": 140247808,
+            "max_concurrent_in_arena": 0,
+            "partial_lower_bound_only": true,
+            "targets": [
+              {
+                "module": "wqkv",
+                "members": [
+                  "q_proj",
+                  "k_proj",
+                  "v_proj"
+                ],
+                "rank": 96,
+                "blocks": 8,
+                "d_out": 10240,
+                "d_in": 2560,
+                "bytes": 19660872
+              },
+              {
+                "module": "wdown",
+                "members": [
+                  "down_proj"
+                ],
+                "rank": 32,
+                "blocks": 32,
+                "d_out": 2560,
+                "d_in": 9216,
+                "bytes": 24117416
+              },
+              {
+                "module": "wgu",
+                "members": [
+                  "gate_proj",
+                  "up_proj"
+                ],
+                "rank": 64,
+                "blocks": 32,
+                "d_out": 18432,
+                "d_in": 2560,
+                "bytes": 85983400
+              },
+              {
+                "module": "wo",
+                "members": [
+                  "o_proj"
+                ],
+                "rank": 32,
+                "blocks": 8,
+                "d_out": 2560,
+                "d_in": 2560,
+                "bytes": 2621512
+              },
+              {
+                "module": "wout",
+                "members": [
+                  "out_proj"
+                ],
+                "rank": 32,
+                "blocks": 24,
+                "d_out": 2560,
+                "d_in": 2560,
+                "bytes": 7864456
+              }
+            ],
+            "reasons": [
+              "'in_proj_a' is not supported",
+              "'in_proj_b' is not supported",
+              "'in_proj_qkv' is not supported",
+              "'in_proj_z' is not supported",
+              "wqkv: fused rank 96 exceeds 64"
+            ]
+          }
+        },
+        {
+          "repo": "mindchain/jevk5-4b-v0.3-GGUF",
+          "sha": "d53366c0c8b68ca249c9beb0f19775e9f0f51e6d",
+          "downloads": 256,
+          "likes": 1,
+          "licenses": [
+            "license:apache-2.0"
+          ],
+          "config_url": "https://huggingface.co/mindchain/jevk5-4b-v0.3-GGUF/resolve/d53366c0c8b68ca249c9beb0f19775e9f0f51e6d/adapter_config.json",
+          "evaluation": {
+            "verdict": "HTTP_404",
+            "reasons": [
+              "HTTP 404 fetching adapter_config.json"
+            ]
+          }
+        },
+        {
+          "repo": "SimpleJev/JevAny-Qwen3.5-4B-LoRA",
+          "sha": "1c7aa9bab14ac347aeb917c0bcd757838a8a78ce",
+          "downloads": 228,
+          "likes": 1,
+          "licenses": [],
+          "config_url": "https://huggingface.co/SimpleJev/JevAny-Qwen3.5-4B-LoRA/resolve/1c7aa9bab14ac347aeb917c0bcd757838a8a78ce/adapter_config.json",
+          "evaluation": {
+            "verdict": "REFUSED_TARGETS",
+            "variant": "4b",
+            "expected_base": "Qwen/Qwen3.5-4B",
+            "declared_base": "Qwen/Qwen3.5-4B",
+            "r": 8,
+            "arena_budget_bytes": 67108864,
+            "import_cap_bytes": 67108864,
+            "estimated_bin_bytes": 35062392,
+            "estimated_aligned_arena_bytes": 35062528,
+            "max_concurrent_in_arena": 1,
+            "partial_lower_bound_only": true,
+            "targets": [
+              {
+                "module": "wqkv",
+                "members": [
+                  "q_proj",
+                  "k_proj",
+                  "v_proj"
+                ],
+                "rank": 24,
+                "blocks": 8,
+                "d_out": 10240,
+                "d_in": 2560,
+                "bytes": 4915272
+              },
+              {
+                "module": "wdown",
+                "members": [
+                  "down_proj"
+                ],
+                "rank": 8,
+                "blocks": 32,
+                "d_out": 2560,
+                "d_in": 9216,
+                "bytes": 6029480
+              },
+              {
+                "module": "wgu",
+                "members": [
+                  "gate_proj",
+                  "up_proj"
+                ],
+                "rank": 16,
+                "blocks": 32,
+                "d_out": 18432,
+                "d_in": 2560,
+                "bytes": 21495976
+              },
+              {
+                "module": "wo",
+                "members": [
+                  "o_proj"
+                ],
+                "rank": 8,
+                "blocks": 8,
+                "d_out": 2560,
+                "d_in": 2560,
+                "bytes": 655432
+              },
+              {
+                "module": "wout",
+                "members": [
+                  "out_proj"
+                ],
+                "rank": 8,
+                "blocks": 24,
+                "d_out": 2560,
+                "d_in": 2560,
+                "bytes": 1966216
+              }
+            ],
+            "reasons": [
+              "'in_proj_a' is not supported",
+              "'in_proj_b' is not supported",
+              "'in_proj_qkv' is not supported",
+              "'in_proj_z' is not supported"
+            ]
+          }
+        },
+        {
+          "repo": "mirazrafi/NSFW-RP-RolePlay-LoRA-Qwen-3.5-4B",
+          "sha": "c753244488001c979f2f5cbca13c2301e4042c63",
+          "downloads": 220,
+          "likes": 24,
+          "licenses": [
+            "license:apache-2.0"
+          ],
+          "config_url": "https://huggingface.co/mirazrafi/NSFW-RP-RolePlay-LoRA-Qwen-3.5-4B/resolve/c753244488001c979f2f5cbca13c2301e4042c63/adapter_config.json",
+          "evaluation": {
+            "verdict": "REFUSED_BASE",
+            "variant": "4b",
+            "expected_base": "Qwen/Qwen3.5-4B",
+            "declared_base": "techwithsergiu/Qwen3.5-text-4B-bnb-4bit",
+            "r": 128,
+            "arena_budget_bytes": 67108864,
+            "import_cap_bytes": 67108864,
+            "estimated_bin_bytes": 33096176,
+            "estimated_aligned_arena_bytes": 33096192,
+            "max_concurrent_in_arena": 2,
+            "partial_lower_bound_only": false,
+            "targets": [
+              {
+                "module": "wqkv",
+                "members": [
+                  "q_proj",
+                  "k_proj",
+                  "v_proj"
+                ],
+                "rank": 24,
+                "blocks": 8,
+                "d_out": 10240,
+                "d_in": 2560,
+                "bytes": 4915272
+              },
+              {
+                "module": "wdown",
+                "members": [
+                  "down_proj"
+                ],
+                "rank": 8,
+                "blocks": 32,
+                "d_out": 2560,
+                "d_in": 9216,
+                "bytes": 6029480
+              },
+              {
+                "module": "wgu",
+                "members": [
+                  "gate_proj",
+                  "up_proj"
+                ],
+                "rank": 16,
+                "blocks": 32,
+                "d_out": 18432,
+                "d_in": 2560,
+                "bytes": 21495976
+              },
+              {
+                "module": "wo",
+                "members": [
+                  "o_proj"
+                ],
+                "rank": 8,
+                "blocks": 8,
+                "d_out": 2560,
+                "d_in": 2560,
+                "bytes": 655432
+              }
+            ],
+            "reasons": [
+              "base mismatch: declared='techwithsergiu/Qwen3.5-text-4B-bnb-4bit', expected='Qwen/Qwen3.5-4B'",
+              "rank 128 outside 1..64"
+            ]
+          }
+        },
+        {
+          "repo": "6E6E/ru-decision-4b",
+          "sha": "438a5f7a3161c919a9ee7db11747257af052fb85",
+          "downloads": 214,
+          "likes": 5,
+          "licenses": [
+            "license:apache-2.0"
+          ],
+          "config_url": "https://huggingface.co/6E6E/ru-decision-4b/resolve/438a5f7a3161c919a9ee7db11747257af052fb85/adapter_config.json",
+          "evaluation": {
+            "verdict": "REFUSED_TARGETS",
+            "variant": "4b",
+            "expected_base": "Qwen/Qwen3.5-4B",
+            "declared_base": "Qwen/Qwen3.5-4B",
+            "r": 16,
+            "arena_budget_bytes": 67108864,
+            "import_cap_bytes": 67108864,
+            "estimated_bin_bytes": 70124152,
+            "estimated_aligned_arena_bytes": 70124288,
+            "max_concurrent_in_arena": 0,
+            "partial_lower_bound_only": true,
+            "targets": [
+              {
+                "module": "wqkv",
+                "members": [
+                  "q_proj",
+                  "k_proj",
+                  "v_proj"
+                ],
+                "rank": 48,
+                "blocks": 8,
+                "d_out": 10240,
+                "d_in": 2560,
+                "bytes": 9830472
+              },
+              {
+                "module": "wdown",
+                "members": [
+                  "down_proj"
+                ],
+                "rank": 16,
+                "blocks": 32,
+                "d_out": 2560,
+                "d_in": 9216,
+                "bytes": 12058792
+              },
+              {
+                "module": "wgu",
+                "members": [
+                  "gate_proj",
+                  "up_proj"
+                ],
+                "rank": 32,
+                "blocks": 32,
+                "d_out": 18432,
+                "d_in": 2560,
+                "bytes": 42991784
+              },
+              {
+                "module": "wo",
+                "members": [
+                  "o_proj"
+                ],
+                "rank": 16,
+                "blocks": 8,
+                "d_out": 2560,
+                "d_in": 2560,
+                "bytes": 1310792
+              },
+              {
+                "module": "wout",
+                "members": [
+                  "out_proj"
+                ],
+                "rank": 16,
+                "blocks": 24,
+                "d_out": 2560,
+                "d_in": 2560,
+                "bytes": 3932296
+              }
+            ],
+            "reasons": [
+              "'in_proj_a' is not supported",
+              "'in_proj_b' is not supported",
+              "'in_proj_qkv' is not supported",
+              "'in_proj_z' is not supported"
+            ]
+          }
+        },
+        {
+          "repo": "AbstractPhil/qwen3.5-4b-think-symbolic-image",
+          "sha": "258f04b7b7e4d8eafd6c00d6efec89856013de4c",
+          "downloads": 181,
+          "likes": 0,
+          "licenses": [
+            "license:apache-2.0"
+          ],
+          "config_url": "https://huggingface.co/AbstractPhil/qwen3.5-4b-think-symbolic-image/resolve/258f04b7b7e4d8eafd6c00d6efec89856013de4c/adapter_config.json",
+          "evaluation": {
+            "verdict": "UNCOMPUTABLE",
+            "variant": "4b",
+            "expected_base": "Qwen/Qwen3.5-4B",
+            "declared_base": "Qwen/Qwen3.5-4B",
+            "r": 32,
+            "arena_budget_bytes": 67108864,
+            "import_cap_bytes": 67108864,
+            "estimated_bin_bytes": null,
+            "estimated_aligned_arena_bytes": null,
+            "max_concurrent_in_arena": 0,
+            "partial_lower_bound_only": true,
+            "targets": [],
+            "reasons": [
+              "target_modules must be a nonempty list of module strings (regex/paths unsupported)"
+            ]
+          }
+        },
+        {
+          "repo": "cbarkinozer/Qwen3.5-4B-Turkish-Concise-Lora",
+          "sha": "5000fe9fa73e3df7709b2d531a143c919291f342",
+          "downloads": 153,
+          "likes": 1,
+          "licenses": [
+            "license:apache-2.0"
+          ],
+          "config_url": "https://huggingface.co/cbarkinozer/Qwen3.5-4B-Turkish-Concise-Lora/resolve/5000fe9fa73e3df7709b2d531a143c919291f342/adapter_config.json",
+          "evaluation": {
+            "verdict": "REFUSED_BASE",
+            "variant": "4b",
+            "expected_base": "Qwen/Qwen3.5-4B",
+            "declared_base": "unsloth/Qwen3.5-4B",
+            "r": 16,
+            "arena_budget_bytes": 67108864,
+            "import_cap_bytes": 67108864,
+            "estimated_bin_bytes": null,
+            "estimated_aligned_arena_bytes": null,
+            "max_concurrent_in_arena": 0,
+            "partial_lower_bound_only": true,
+            "targets": [],
+            "reasons": [
+              "base mismatch: declared='unsloth/Qwen3.5-4B', expected='Qwen/Qwen3.5-4B'",
+              "target_modules must be a nonempty list of module strings (regex/paths unsupported)"
+            ]
+          }
+        },
+        {
+          "repo": "Shokou1/qwen3.5-poetry-4b-v2",
+          "sha": "9507eaabdd0c303913d77f5068e3dc29261bf33a",
+          "downloads": 152,
+          "likes": 1,
+          "licenses": [
+            "license:apache-2.0"
+          ],
+          "config_url": "https://huggingface.co/Shokou1/qwen3.5-poetry-4b-v2/resolve/9507eaabdd0c303913d77f5068e3dc29261bf33a/adapter_config.json",
+          "evaluation": {
+            "verdict": "REFUSED_BASE",
+            "variant": "4b",
+            "expected_base": "Qwen/Qwen3.5-4B",
+            "declared_base": "D:\\train\\models\\Qwen3.5-4B",
+            "r": 64,
+            "arena_budget_bytes": 67108864,
+            "import_cap_bytes": 67108864,
+            "estimated_bin_bytes": 280494712,
+            "estimated_aligned_arena_bytes": 280494848,
+            "max_concurrent_in_arena": 0,
+            "partial_lower_bound_only": true,
+            "targets": [
+              {
+                "module": "wqkv",
+                "members": [
+                  "q_proj",
+                  "k_proj",
+                  "v_proj"
+                ],
+                "rank": 192,
+                "blocks": 8,
+                "d_out": 10240,
+                "d_in": 2560,
+                "bytes": 39321672
+              },
+              {
+                "module": "wdown",
+                "members": [
+                  "down_proj"
+                ],
+                "rank": 64,
+                "blocks": 32,
+                "d_out": 2560,
+                "d_in": 9216,
+                "bytes": 48234664
+              },
+              {
+                "module": "wgu",
+                "members": [
+                  "gate_proj",
+                  "up_proj"
+                ],
+                "rank": 128,
+                "blocks": 32,
+                "d_out": 18432,
+                "d_in": 2560,
+                "bytes": 171966632
+              },
+              {
+                "module": "wo",
+                "members": [
+                  "o_proj"
+                ],
+                "rank": 64,
+                "blocks": 8,
+                "d_out": 2560,
+                "d_in": 2560,
+                "bytes": 5242952
+              },
+              {
+                "module": "wout",
+                "members": [
+                  "out_proj"
+                ],
+                "rank": 64,
+                "blocks": 24,
+                "d_out": 2560,
+                "d_in": 2560,
+                "bytes": 15728776
+              }
+            ],
+            "reasons": [
+              "base mismatch: declared='D:\\\\train\\\\models\\\\Qwen3.5-4B', expected='Qwen/Qwen3.5-4B'",
+              "'in_proj_a' is not supported",
+              "'in_proj_b' is not supported",
+              "'in_proj_qkv' is not supported",
+              "'in_proj_z' is not supported",
+              "wqkv: fused rank 192 exceeds 64",
+              "wgu: fused rank 128 exceeds 64"
+            ]
+          }
+        },
+        {
+          "repo": "nielsr/qwen35-4b-url-agent-merged",
+          "sha": "d570f281d82e47acce46164887b7bbef50cc6115",
+          "downloads": 144,
+          "likes": 0,
+          "licenses": [],
+          "config_url": "https://huggingface.co/nielsr/qwen35-4b-url-agent-merged/resolve/d570f281d82e47acce46164887b7bbef50cc6115/adapter_config.json",
+          "evaluation": {
+            "verdict": "HTTP_404",
+            "reasons": [
+              "HTTP 404 fetching adapter_config.json"
+            ]
+          }
+        },
+        {
+          "repo": "tinnel123/OmniJev",
+          "sha": "91248107b7f5230bd5715db2e62e83c9a72fcd81",
+          "downloads": 143,
+          "likes": 9,
+          "licenses": [
+            "license:apache-2.0"
+          ],
+          "config_url": "https://huggingface.co/tinnel123/OmniJev/resolve/91248107b7f5230bd5715db2e62e83c9a72fcd81/adapter_config.json",
+          "evaluation": {
+            "verdict": "REFUSED_TARGETS",
+            "variant": "4b",
+            "expected_base": "Qwen/Qwen3.5-4B",
+            "declared_base": "Qwen/Qwen3.5-4B",
+            "r": 32,
+            "arena_budget_bytes": 67108864,
+            "import_cap_bytes": 67108864,
+            "estimated_bin_bytes": 140247672,
+            "estimated_aligned_arena_bytes": 140247808,
+            "max_concurrent_in_arena": 0,
+            "partial_lower_bound_only": true,
+            "targets": [
+              {
+                "module": "wqkv",
+                "members": [
+                  "q_proj",
+                  "k_proj",
+                  "v_proj"
+                ],
+                "rank": 96,
+                "blocks": 8,
+                "d_out": 10240,
+                "d_in": 2560,
+                "bytes": 19660872
+              },
+              {
+                "module": "wdown",
+                "members": [
+                  "down_proj"
+                ],
+                "rank": 32,
+                "blocks": 32,
+                "d_out": 2560,
+                "d_in": 9216,
+                "bytes": 24117416
+              },
+              {
+                "module": "wgu",
+                "members": [
+                  "gate_proj",
+                  "up_proj"
+                ],
+                "rank": 64,
+                "blocks": 32,
+                "d_out": 18432,
+                "d_in": 2560,
+                "bytes": 85983400
+              },
+              {
+                "module": "wo",
+                "members": [
+                  "o_proj"
+                ],
+                "rank": 32,
+                "blocks": 8,
+                "d_out": 2560,
+                "d_in": 2560,
+                "bytes": 2621512
+              },
+              {
+                "module": "wout",
+                "members": [
+                  "out_proj"
+                ],
+                "rank": 32,
+                "blocks": 24,
+                "d_out": 2560,
+                "d_in": 2560,
+                "bytes": 7864456
+              }
+            ],
+            "reasons": [
+              "'in_proj_qkv' is not supported",
+              "'in_proj_z' is not supported",
+              "wqkv: fused rank 96 exceeds 64"
+            ]
+          }
+        },
+        {
+          "repo": "ortexvortex/Qwen3.5-4B-fnvdecomp-r1",
+          "sha": "80310ca5e5f7a019d6261c7ae24021e1c7c9a60c",
+          "downloads": 141,
+          "likes": 0,
+          "licenses": [
+            "license:apache-2.0"
+          ],
+          "config_url": "https://huggingface.co/ortexvortex/Qwen3.5-4B-fnvdecomp-r1/resolve/80310ca5e5f7a019d6261c7ae24021e1c7c9a60c/adapter_config.json",
+          "evaluation": {
+            "verdict": "UNCOMPUTABLE",
+            "variant": "4b",
+            "expected_base": "Qwen/Qwen3.5-4B",
+            "declared_base": "Qwen/Qwen3.5-4B",
+            "r": 64,
+            "arena_budget_bytes": 67108864,
+            "import_cap_bytes": 67108864,
+            "estimated_bin_bytes": null,
+            "estimated_aligned_arena_bytes": null,
+            "max_concurrent_in_arena": 0,
+            "partial_lower_bound_only": true,
+            "targets": [],
+            "reasons": [
+              "target_modules must be a nonempty list of module strings (regex/paths unsupported)"
+            ]
+          }
+        },
+        {
+          "repo": "nchapman/Qwen3.5-4B-Heretic-LoRA",
+          "sha": "3da698f84b09fa932edbda92d4c366f061a70869",
+          "downloads": 139,
+          "likes": 0,
+          "licenses": [
+            "license:apache-2.0"
+          ],
+          "config_url": "https://huggingface.co/nchapman/Qwen3.5-4B-Heretic-LoRA/resolve/3da698f84b09fa932edbda92d4c366f061a70869/adapter_config.json",
+          "evaluation": {
+            "verdict": "REFUSED_TARGETS",
+            "variant": "4b",
+            "expected_base": "Qwen/Qwen3.5-4B",
+            "declared_base": "Qwen/Qwen3.5-4B",
+            "r": 3,
+            "arena_budget_bytes": 67108864,
+            "import_cap_bytes": 67108864,
+            "estimated_bin_bytes": null,
+            "estimated_aligned_arena_bytes": null,
+            "max_concurrent_in_arena": 0,
+            "partial_lower_bound_only": true,
+            "targets": [],
+            "reasons": [
+              "'model.language_model.layers.0.linear_attn.out_proj' is not supported",
+              "'model.language_model.layers.0.mlp.down_proj' is not supported",
+              "'model.language_model.layers.1.linear_attn.out_proj' is not supported",
+              "'model.language_model.layers.1.mlp.down_proj' is not supported",
+              "'model.language_model.layers.10.linear_attn.out_proj' is not supported",
+              "'model.language_model.layers.10.mlp.down_proj' is not supported",
+              "'model.language_model.layers.11.mlp.down_proj' is not supported",
+              "'model.language_model.layers.11.self_attn.o_proj' is not supported",
+              "'model.language_model.layers.12.linear_attn.out_proj' is not supported",
+              "'model.language_model.layers.12.mlp.down_proj' is not supported",
+              "'model.language_model.layers.13.linear_attn.out_proj' is not supported",
+              "'model.language_model.layers.13.mlp.down_proj' is not supported",
+              "'model.language_model.layers.14.linear_attn.out_proj' is not supported",
+              "'model.language_model.layers.14.mlp.down_proj' is not supported",
+              "'model.language_model.layers.15.mlp.down_proj' is not supported",
+              "'model.language_model.layers.15.self_attn.o_proj' is not supported",
+              "'model.language_model.layers.16.linear_attn.out_proj' is not supported",
+              "'model.language_model.layers.16.mlp.down_proj' is not supported",
+              "'model.language_model.layers.17.linear_attn.out_proj' is not supported",
+              "'model.language_model.layers.17.mlp.down_proj' is not supported",
+              "'model.language_model.layers.18.linear_attn.out_proj' is not supported",
+              "'model.language_model.layers.18.mlp.down_proj' is not supported",
+              "'model.language_model.layers.19.mlp.down_proj' is not supported",
+              "'model.language_model.layers.19.self_attn.o_proj' is not supported",
+              "'model.language_model.layers.2.linear_attn.out_proj' is not supported",
+              "'model.language_model.layers.2.mlp.down_proj' is not supported",
+              "'model.language_model.layers.20.linear_attn.out_proj' is not supported",
+              "'model.language_model.layers.20.mlp.down_proj' is not supported",
+              "'model.language_model.layers.21.linear_attn.out_proj' is not supported",
+              "'model.language_model.layers.21.mlp.down_proj' is not supported",
+              "'model.language_model.layers.22.linear_attn.out_proj' is not supported",
+              "'model.language_model.layers.22.mlp.down_proj' is not supported",
+              "'model.language_model.layers.23.mlp.down_proj' is not supported",
+              "'model.language_model.layers.23.self_attn.o_proj' is not supported",
+              "'model.language_model.layers.24.linear_attn.out_proj' is not supported",
+              "'model.language_model.layers.24.mlp.down_proj' is not supported",
+              "'model.language_model.layers.25.linear_attn.out_proj' is not supported",
+              "'model.language_model.layers.25.mlp.down_proj' is not supported",
+              "'model.language_model.layers.26.linear_attn.out_proj' is not supported",
+              "'model.language_model.layers.26.mlp.down_proj' is not supported",
+              "'model.language_model.layers.27.mlp.down_proj' is not supported",
+              "'model.language_model.layers.27.self_attn.o_proj' is not supported",
+              "'model.language_model.layers.28.linear_attn.out_proj' is not supported",
+              "'model.language_model.layers.28.mlp.down_proj' is not supported",
+              "'model.language_model.layers.29.linear_attn.out_proj' is not supported",
+              "'model.language_model.layers.29.mlp.down_proj' is not supported",
+              "'model.language_model.layers.3.mlp.down_proj' is not supported",
+              "'model.language_model.layers.3.self_attn.o_proj' is not supported",
+              "'model.language_model.layers.30.linear_attn.out_proj' is not supported",
+              "'model.language_model.layers.30.mlp.down_proj' is not supported",
+              "'model.language_model.layers.31.mlp.down_proj' is not supported",
+              "'model.language_model.layers.31.self_attn.o_proj' is not supported",
+              "'model.language_model.layers.4.linear_attn.out_proj' is not supported",
+              "'model.language_model.layers.4.mlp.down_proj' is not supported",
+              "'model.language_model.layers.5.linear_attn.out_proj' is not supported",
+              "'model.language_model.layers.5.mlp.down_proj' is not supported",
+              "'model.language_model.layers.6.linear_attn.out_proj' is not supported",
+              "'model.language_model.layers.6.mlp.down_proj' is not supported",
+              "'model.language_model.layers.7.mlp.down_proj' is not supported",
+              "'model.language_model.layers.7.self_attn.o_proj' is not supported",
+              "'model.language_model.layers.8.linear_attn.out_proj' is not supported",
+              "'model.language_model.layers.8.mlp.down_proj' is not supported",
+              "'model.language_model.layers.9.linear_attn.out_proj' is not supported",
+              "'model.language_model.layers.9.mlp.down_proj' is not supported"
+            ]
+          }
+        },
+        {
+          "repo": "groxaxo/Qwen3.5-4B-Tmux-Status-QLoRA",
+          "sha": "6f5443e01b7c53c6b04844765ad628dad855eb40",
+          "downloads": 137,
+          "likes": 0,
+          "licenses": [
+            "license:apache-2.0"
+          ],
+          "config_url": "https://huggingface.co/groxaxo/Qwen3.5-4B-Tmux-Status-QLoRA/resolve/6f5443e01b7c53c6b04844765ad628dad855eb40/adapter_config.json",
+          "evaluation": {
+            "verdict": "UNCOMPUTABLE",
+            "variant": "4b",
+            "expected_base": "Qwen/Qwen3.5-4B",
+            "declared_base": "Qwen/Qwen3.5-4B",
+            "r": 32,
+            "arena_budget_bytes": 67108864,
+            "import_cap_bytes": 67108864,
+            "estimated_bin_bytes": null,
+            "estimated_aligned_arena_bytes": null,
+            "max_concurrent_in_arena": 0,
+            "partial_lower_bound_only": true,
+            "targets": [],
+            "reasons": [
+              "target_modules must be a nonempty list of module strings (regex/paths unsupported)"
+            ]
+          }
+        },
+        {
+          "repo": "RuiWu1123Alignment/Qwen3.5-4B-rh-dynamics",
+          "sha": "b48450be3a836d856939635335c6a5c7c0ea19cf",
+          "downloads": 127,
+          "likes": 0,
+          "licenses": [
+            "license:apache-2.0"
+          ],
+          "config_url": "https://huggingface.co/RuiWu1123Alignment/Qwen3.5-4B-rh-dynamics/resolve/b48450be3a836d856939635335c6a5c7c0ea19cf/adapter_config.json",
+          "evaluation": {
+            "verdict": "REFUSED_TARGETS",
+            "variant": "4b",
+            "expected_base": "Qwen/Qwen3.5-4B",
+            "declared_base": "Qwen/Qwen3.5-4B",
+            "r": 32,
+            "arena_budget_bytes": 67108864,
+            "import_cap_bytes": 67108864,
+            "estimated_bin_bytes": 140247672,
+            "estimated_aligned_arena_bytes": 140247808,
+            "max_concurrent_in_arena": 0,
+            "partial_lower_bound_only": true,
+            "targets": [
+              {
+                "module": "wqkv",
+                "members": [
+                  "q_proj",
+                  "k_proj",
+                  "v_proj"
+                ],
+                "rank": 96,
+                "blocks": 8,
+                "d_out": 10240,
+                "d_in": 2560,
+                "bytes": 19660872
+              },
+              {
+                "module": "wdown",
+                "members": [
+                  "down_proj"
+                ],
+                "rank": 32,
+                "blocks": 32,
+                "d_out": 2560,
+                "d_in": 9216,
+                "bytes": 24117416
+              },
+              {
+                "module": "wgu",
+                "members": [
+                  "gate_proj",
+                  "up_proj"
+                ],
+                "rank": 64,
+                "blocks": 32,
+                "d_out": 18432,
+                "d_in": 2560,
+                "bytes": 85983400
+              },
+              {
+                "module": "wo",
+                "members": [
+                  "o_proj"
+                ],
+                "rank": 32,
+                "blocks": 8,
+                "d_out": 2560,
+                "d_in": 2560,
+                "bytes": 2621512
+              },
+              {
+                "module": "wout",
+                "members": [
+                  "out_proj"
+                ],
+                "rank": 32,
+                "blocks": 24,
+                "d_out": 2560,
+                "d_in": 2560,
+                "bytes": 7864456
+              }
+            ],
+            "reasons": [
+              "'in_proj_a' is not supported",
+              "'in_proj_b' is not supported",
+              "'in_proj_qkv' is not supported",
+              "'in_proj_z' is not supported",
+              "'linear_fc1' is not supported",
+              "'linear_fc2' is not supported",
+              "'proj' is not supported",
+              "'qkv' is not supported",
+              "wqkv: fused rank 96 exceeds 64"
+            ]
+          }
+        },
+        {
+          "repo": "corners-ai/CoCo-Decision-4B-Ko",
+          "sha": "31486803206da0b384e609cdf894f53cf83eda9d",
+          "downloads": 125,
+          "likes": 0,
+          "licenses": [
+            "license:apache-2.0"
+          ],
+          "config_url": "https://huggingface.co/corners-ai/CoCo-Decision-4B-Ko/resolve/31486803206da0b384e609cdf894f53cf83eda9d/adapter_config.json",
+          "evaluation": {
+            "verdict": "REFUSED_TARGETS",
+            "variant": "4b",
+            "expected_base": "Qwen/Qwen3.5-4B",
+            "declared_base": "Qwen/Qwen3.5-4B",
+            "r": 16,
+            "arena_budget_bytes": 67108864,
+            "import_cap_bytes": 67108864,
+            "estimated_bin_bytes": 15073576,
+            "estimated_aligned_arena_bytes": 15073792,
+            "max_concurrent_in_arena": 4,
+            "partial_lower_bound_only": true,
+            "targets": [
+              {
+                "module": "wqkv",
+                "members": [
+                  "q_proj",
+                  "k_proj",
+                  "v_proj"
+                ],
+                "rank": 48,
+                "blocks": 8,
+                "d_out": 10240,
+                "d_in": 2560,
+                "bytes": 9830472
+              },
+              {
+                "module": "wo",
+                "members": [
+                  "o_proj"
+                ],
+                "rank": 16,
+                "blocks": 8,
+                "d_out": 2560,
+                "d_in": 2560,
+                "bytes": 1310792
+              },
+              {
+                "module": "wout",
+                "members": [
+                  "out_proj"
+                ],
+                "rank": 16,
+                "blocks": 24,
+                "d_out": 2560,
+                "d_in": 2560,
+                "bytes": 3932296
+              }
+            ],
+            "reasons": [
+              "'in_proj_qkv' is not supported"
+            ]
+          }
+        },
+        {
+          "repo": "mirrorethic/CAT-4B-MAX-ULTRA",
+          "sha": "6ddd6f0618b7f320f016b0c4fe601cdb790cf1d8",
+          "downloads": 123,
+          "likes": 0,
+          "licenses": [
+            "license:apache-2.0"
+          ],
+          "config_url": "https://huggingface.co/mirrorethic/CAT-4B-MAX-ULTRA/resolve/6ddd6f0618b7f320f016b0c4fe601cdb790cf1d8/adapter_config.json",
+          "evaluation": {
+            "verdict": "UNCOMPUTABLE",
+            "variant": "4b",
+            "expected_base": "Qwen/Qwen3.5-4B",
+            "declared_base": "Qwen/Qwen3.5-4B",
+            "r": 32,
+            "arena_budget_bytes": 67108864,
+            "import_cap_bytes": 67108864,
+            "estimated_bin_bytes": null,
+            "estimated_aligned_arena_bytes": null,
+            "max_concurrent_in_arena": 0,
+            "partial_lower_bound_only": true,
+            "targets": [],
+            "reasons": [
+              "target_modules must be a nonempty list of module strings (regex/paths unsupported)"
+            ]
+          }
+        },
+        {
+          "repo": "JeffGreen311/eve-qwen35-4b-solforg3",
+          "sha": "2ad063c78471909c5d909aae498e170efb5188b9",
+          "downloads": 117,
+          "likes": 0,
+          "licenses": [],
+          "config_url": "https://huggingface.co/JeffGreen311/eve-qwen35-4b-solforg3/resolve/2ad063c78471909c5d909aae498e170efb5188b9/adapter_config.json",
+          "evaluation": {
+            "verdict": "COMPATIBLE_ARENA",
+            "variant": "4b",
+            "expected_base": "Qwen/Qwen3.5-4B",
+            "declared_base": "Qwen/Qwen3.5-4B",
+            "r": 16,
+            "arena_budget_bytes": 67108864,
+            "import_cap_bytes": 67108864,
+            "estimated_bin_bytes": 66191856,
+            "estimated_aligned_arena_bytes": 66191872,
+            "max_concurrent_in_arena": 1,
+            "partial_lower_bound_only": false,
+            "targets": [
+              {
+                "module": "wqkv",
+                "members": [
+                  "q_proj",
+                  "k_proj",
+                  "v_proj"
+                ],
+                "rank": 48,
+                "blocks": 8,
+                "d_out": 10240,
+                "d_in": 2560,
+                "bytes": 9830472
+              },
+              {
+                "module": "wdown",
+                "members": [
+                  "down_proj"
+                ],
+                "rank": 16,
+                "blocks": 32,
+                "d_out": 2560,
+                "d_in": 9216,
+                "bytes": 12058792
+              },
+              {
+                "module": "wgu",
+                "members": [
+                  "gate_proj",
+                  "up_proj"
+                ],
+                "rank": 32,
+                "blocks": 32,
+                "d_out": 18432,
+                "d_in": 2560,
+                "bytes": 42991784
+              },
+              {
+                "module": "wo",
+                "members": [
+                  "o_proj"
+                ],
+                "rank": 16,
+                "blocks": 8,
+                "d_out": 2560,
+                "d_in": 2560,
+                "bytes": 1310792
+              }
+            ],
+            "reasons": []
+          }
+        },
+        {
+          "repo": "HopitAI/hopper",
+          "sha": "fa02effb1cfef5b3c22096c6eef0f9670a56bf04",
+          "downloads": 107,
+          "likes": 8,
+          "licenses": [
+            "license:other"
+          ],
+          "config_url": "https://huggingface.co/HopitAI/hopper/resolve/fa02effb1cfef5b3c22096c6eef0f9670a56bf04/adapter_config.json",
+          "evaluation": {
+            "verdict": "REFUSED_TARGETS",
+            "variant": "4b",
+            "expected_base": "Qwen/Qwen3.5-4B",
+            "declared_base": "Qwen/Qwen3.5-4B",
+            "r": 16,
+            "arena_budget_bytes": 67108864,
+            "import_cap_bytes": 67108864,
+            "estimated_bin_bytes": 70124152,
+            "estimated_aligned_arena_bytes": 70124288,
+            "max_concurrent_in_arena": 0,
+            "partial_lower_bound_only": true,
+            "targets": [
+              {
+                "module": "wqkv",
+                "members": [
+                  "q_proj",
+                  "k_proj",
+                  "v_proj"
+                ],
+                "rank": 48,
+                "blocks": 8,
+                "d_out": 10240,
+                "d_in": 2560,
+                "bytes": 9830472
+              },
+              {
+                "module": "wdown",
+                "members": [
+                  "down_proj"
+                ],
+                "rank": 16,
+                "blocks": 32,
+                "d_out": 2560,
+                "d_in": 9216,
+                "bytes": 12058792
+              },
+              {
+                "module": "wgu",
+                "members": [
+                  "gate_proj",
+                  "up_proj"
+                ],
+                "rank": 32,
+                "blocks": 32,
+                "d_out": 18432,
+                "d_in": 2560,
+                "bytes": 42991784
+              },
+              {
+                "module": "wo",
+                "members": [
+                  "o_proj"
+                ],
+                "rank": 16,
+                "blocks": 8,
+                "d_out": 2560,
+                "d_in": 2560,
+                "bytes": 1310792
+              },
+              {
+                "module": "wout",
+                "members": [
+                  "out_proj"
+                ],
+                "rank": 16,
+                "blocks": 24,
+                "d_out": 2560,
+                "d_in": 2560,
+                "bytes": 3932296
+              }
+            ],
+            "reasons": [
+              "'in_proj_a' is not supported",
+              "'in_proj_b' is not supported",
+              "'in_proj_qkv' is not supported",
+              "'in_proj_z' is not supported"
+            ]
+          }
+        },
+        {
+          "repo": "yet-another-ai/Jet-Qwen3.5-4B",
+          "sha": "3c2a175e181d5ea44076cc1f74b14c8e0cb0be22",
+          "downloads": 97,
+          "likes": 0,
+          "licenses": [
+            "license:apache-2.0"
+          ],
+          "config_url": "https://huggingface.co/yet-another-ai/Jet-Qwen3.5-4B/resolve/3c2a175e181d5ea44076cc1f74b14c8e0cb0be22/adapter_config.json",
+          "evaluation": {
+            "verdict": "HTTP_404",
+            "reasons": [
+              "HTTP 404 fetching adapter_config.json"
+            ]
+          }
+        },
+        {
+          "repo": "lion-ai/MedDecider-4B",
+          "sha": "c70db6f4d14f5d572dfb0a06af113ce6a918e47b",
+          "downloads": 95,
+          "likes": 3,
+          "licenses": [
+            "license:apache-2.0"
+          ],
+          "config_url": "https://huggingface.co/lion-ai/MedDecider-4B/resolve/c70db6f4d14f5d572dfb0a06af113ce6a918e47b/adapter_config.json",
+          "evaluation": {
+            "verdict": "REFUSED_TARGETS",
+            "variant": "4b",
+            "expected_base": "Qwen/Qwen3.5-4B",
+            "declared_base": "Qwen/Qwen3.5-4B",
+            "r": 32,
+            "arena_budget_bytes": 67108864,
+            "import_cap_bytes": 67108864,
+            "estimated_bin_bytes": 140247672,
+            "estimated_aligned_arena_bytes": 140247808,
+            "max_concurrent_in_arena": 0,
+            "partial_lower_bound_only": true,
+            "targets": [
+              {
+                "module": "wqkv",
+                "members": [
+                  "q_proj",
+                  "k_proj",
+                  "v_proj"
+                ],
+                "rank": 96,
+                "blocks": 8,
+                "d_out": 10240,
+                "d_in": 2560,
+                "bytes": 19660872
+              },
+              {
+                "module": "wdown",
+                "members": [
+                  "down_proj"
+                ],
+                "rank": 32,
+                "blocks": 32,
+                "d_out": 2560,
+                "d_in": 9216,
+                "bytes": 24117416
+              },
+              {
+                "module": "wgu",
+                "members": [
+                  "gate_proj",
+                  "up_proj"
+                ],
+                "rank": 64,
+                "blocks": 32,
+                "d_out": 18432,
+                "d_in": 2560,
+                "bytes": 85983400
+              },
+              {
+                "module": "wo",
+                "members": [
+                  "o_proj"
+                ],
+                "rank": 32,
+                "blocks": 8,
+                "d_out": 2560,
+                "d_in": 2560,
+                "bytes": 2621512
+              },
+              {
+                "module": "wout",
+                "members": [
+                  "out_proj"
+                ],
+                "rank": 32,
+                "blocks": 24,
+                "d_out": 2560,
+                "d_in": 2560,
+                "bytes": 7864456
+              }
+            ],
+            "reasons": [
+              "'in_proj_a' is not supported",
+              "'in_proj_b' is not supported",
+              "'in_proj_qkv' is not supported",
+              "'in_proj_z' is not supported",
+              "wqkv: fused rank 96 exceeds 64"
+            ]
+          }
+        },
+        {
+          "repo": "HopitAI/hopper-g",
+          "sha": "387b2b3995ff9f40b747491cfd3067a258417147",
+          "downloads": 89,
+          "likes": 0,
+          "licenses": [
+            "license:other"
+          ],
+          "config_url": "https://huggingface.co/HopitAI/hopper-g/resolve/387b2b3995ff9f40b747491cfd3067a258417147/adapter_config.json",
+          "evaluation": {
+            "verdict": "REFUSED_TARGETS",
+            "variant": "4b",
+            "expected_base": "Qwen/Qwen3.5-4B",
+            "declared_base": "Qwen/Qwen3.5-4B",
+            "r": 16,
+            "arena_budget_bytes": 67108864,
+            "import_cap_bytes": 67108864,
+            "estimated_bin_bytes": 70124152,
+            "estimated_aligned_arena_bytes": 70124288,
+            "max_concurrent_in_arena": 0,
+            "partial_lower_bound_only": true,
+            "targets": [
+              {
+                "module": "wqkv",
+                "members": [
+                  "q_proj",
+                  "k_proj",
+                  "v_proj"
+                ],
+                "rank": 48,
+                "blocks": 8,
+                "d_out": 10240,
+                "d_in": 2560,
+                "bytes": 9830472
+              },
+              {
+                "module": "wdown",
+                "members": [
+                  "down_proj"
+                ],
+                "rank": 16,
+                "blocks": 32,
+                "d_out": 2560,
+                "d_in": 9216,
+                "bytes": 12058792
+              },
+              {
+                "module": "wgu",
+                "members": [
+                  "gate_proj",
+                  "up_proj"
+                ],
+                "rank": 32,
+                "blocks": 32,
+                "d_out": 18432,
+                "d_in": 2560,
+                "bytes": 42991784
+              },
+              {
+                "module": "wo",
+                "members": [
+                  "o_proj"
+                ],
+                "rank": 16,
+                "blocks": 8,
+                "d_out": 2560,
+                "d_in": 2560,
+                "bytes": 1310792
+              },
+              {
+                "module": "wout",
+                "members": [
+                  "out_proj"
+                ],
+                "rank": 16,
+                "blocks": 24,
+                "d_out": 2560,
+                "d_in": 2560,
+                "bytes": 3932296
+              }
+            ],
+            "reasons": [
+              "'in_proj_a' is not supported",
+              "'in_proj_b' is not supported",
+              "'in_proj_qkv' is not supported",
+              "'in_proj_z' is not supported"
+            ]
+          }
+        },
+        {
+          "repo": "danterolle/vera-qwen35-4b-step400-adapter",
+          "sha": "75c7977203835cfe39999dcae982a040b7bf5c5b",
+          "downloads": 88,
+          "likes": 0,
+          "licenses": [],
+          "config_url": "https://huggingface.co/danterolle/vera-qwen35-4b-step400-adapter/resolve/75c7977203835cfe39999dcae982a040b7bf5c5b/adapter_config.json",
+          "evaluation": {
+            "verdict": "COMPATIBLE_ARENA",
+            "variant": "4b",
+            "expected_base": "Qwen/Qwen3.5-4B",
+            "declared_base": "Qwen/Qwen3.5-4B",
+            "r": 8,
+            "arena_budget_bytes": 67108864,
+            "import_cap_bytes": 67108864,
+            "estimated_bin_bytes": 33096176,
+            "estimated_aligned_arena_bytes": 33096192,
+            "max_concurrent_in_arena": 2,
+            "partial_lower_bound_only": false,
+            "targets": [
+              {
+                "module": "wqkv",
+                "members": [
+                  "q_proj",
+                  "k_proj",
+                  "v_proj"
+                ],
+                "rank": 24,
+                "blocks": 8,
+                "d_out": 10240,
+                "d_in": 2560,
+                "bytes": 4915272
+              },
+              {
+                "module": "wdown",
+                "members": [
+                  "down_proj"
+                ],
+                "rank": 8,
+                "blocks": 32,
+                "d_out": 2560,
+                "d_in": 9216,
+                "bytes": 6029480
+              },
+              {
+                "module": "wgu",
+                "members": [
+                  "gate_proj",
+                  "up_proj"
+                ],
+                "rank": 16,
+                "blocks": 32,
+                "d_out": 18432,
+                "d_in": 2560,
+                "bytes": 21495976
+              },
+              {
+                "module": "wo",
+                "members": [
+                  "o_proj"
+                ],
+                "rank": 8,
+                "blocks": 8,
+                "d_out": 2560,
+                "d_in": 2560,
+                "bytes": 655432
+              }
+            ],
+            "reasons": []
+          }
+        }
+      ]
+    }
+  }
+}

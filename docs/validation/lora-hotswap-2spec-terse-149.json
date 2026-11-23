@@ -1,0 +1,778 @@
+{
+  "schema_version": 1,
+  "kind": "lora_paired_quality_eval",
+  "utc": "2026-11-23T23:37:45.071170+00:00",
+  "base_url": "http://<ps4-lan>:8080",
+  "adapter_name": "qwen35-9b-terse",
+  "swap_from": "chart-qa-real",
+  "staged_ftp_files": [
+    "/data/chart-qa-real.lora.bin",
+    "/data/chart-qa-real.lora.json",
+    "/data/qwen35-9b-terse.lora.bin",
+    "/data/qwen35-9b-terse.lora.json"
+  ],
+  "preflight": {
+    "health": {
+      "status": "ok",
+      "api_job_state": "idle"
+    },
+    "lora": {
+      "active": null,
+      "budget": 16777216,
+      "policy_budget": 16777216,
+      "used": 0,
+      "arena_high_water": 13107456,
+      "entries": []
+    }
+  },
+  "hotswap_from_checkpoint": {
+    "active": "chart-qa-real",
+    "budget": 16777216,
+    "policy_budget": 16777216,
+    "used": 13107456,
+    "arena_high_water": 13107456,
+    "entries": [
+      {
+        "name": "chart-qa-real",
+        "state": "active",
+        "refs": 0,
+        "reserved": 13107456
+      }
+    ]
+  },
+  "lora_active_checkpoint": {
+    "active": "qwen35-9b-terse",
+    "budget": 16777216,
+    "policy_budget": 16777216,
+    "used": 164096,
+    "arena_high_water": 13271552,
+    "entries": [
+      {
+        "name": "qwen35-9b-terse",
+        "state": "active",
+        "refs": 0,
+        "reserved": 164096
+      }
+    ]
+  },
+  "lora_deactivated_checkpoint": {
+    "active": null,
+    "budget": 16777216,
+    "policy_budget": 16777216,
+    "used": 0,
+    "arena_high_water": 13271552,
+    "entries": []
+  },
+  "summary": {
+    "adapter": "qwen35-9b-terse",
+    "swap_from": "chart-qa-real",
+    "hotswap_tested": true,
+    "hotswap_prior_used_bytes": 13107456,
+    "hotswap_target_used_bytes": 164096,
+    "tasks_count": 6,
+    "base_before_correct": 2,
+    "base_before_accuracy": 0.3333,
+    "adapter_correct": 3,
+    "adapter_accuracy": 0.5,
+    "accuracy_delta": 0.1667,
+    "quality_improvement_demonstrated": true,
+    "base_completion_tokens": 1010,
+    "adapter_completion_tokens": 1039,
+    "completion_tokens_delta_pct": 2.87,
+    "base_after_correct": 2,
+    "adapter_diverged_from_base": 6,
+    "base_exact_restored": 6,
+    "base_restored_ratio": 1.0,
+    "base_median_tok_s": 45.856,
+    "adapter_median_tok_s": 17.864,
+    "adapter_vs_base_tok_s_ratio": 0.3896,
+    "arena_high_water": 13271552,
+    "post_deactivate_used": 0,
+    "post_deactivate_active": null,
+    "ftp_cleanup": {
+      "deleted": [
+        "/data/chart-qa-real.lora.bin",
+        "/data/chart-qa-real.lora.json",
+        "/data/qwen35-9b-terse.lora.bin",
+        "/data/qwen35-9b-terse.lora.json"
+      ],
+      "errors": []
+    }
+  },
+  "passes": {
+    "base_before": {
+      "pass": "base_before",
+      "total": 6,
+      "correct": 2,
+      "accuracy": 0.3333,
+      "median_decode_tok_s": 45.856,
+      "median_wall_s": 5.1246,
+      "items": [
+        {
+          "id": "m01_rate",
+          "expected": "157",
+          "response_text": "**Step 1: Calculate Monday's production.**\n18 widgets/hour \u00d7 5 hours = 90 widgets.\n\n**Step 2: Calculate Tuesday's production.**\n24 widgets/hour \u00d7 4 hours = 96 widgets.\n\n**Step 3: Calculate total production.**\n90 + 96 = 186 widgets.\n\n**Step 4: Subtract failed widgets.**\n186 total - 29 failed = 157 passing widgets.\n\nFinal: 157",
+          "scored": {
+            "matched": true,
+            "exact_match": false,
+            "extracted": "157"
+          },
+          "lora_prefill_dispatches": 0,
+          "lora_decode_dispatches": 0,
+          "derived": {
+            "prompt_tokens": 77,
+            "completion_tokens": 112,
+            "wall_seconds": 3.6479,
+            "client_tok_per_s": 30.703,
+            "prefill_seconds": 1.0541,
+            "prefill_ms_per_prompt_token": 13.6895,
+            "decode_seconds": 2.45,
+            "decode_tok_per_s": 45.676,
+            "spec_cycles": 42,
+            "spec_proposed": 84,
+            "spec_kept": 70,
+            "spec_accept_ratio": 0.8333,
+            "effective_tok_per_cycle": 2.667,
+            "draft_ms_per_cycle": 4.69,
+            "verify_ms_per_cycle": 52.238,
+            "gpu_verify_share": 0.9176,
+            "flexible_pool_available_bytes": 30408704,
+            "direct_pool_total_bytes": 4831838208,
+            "finish_reason": "stop",
+            "response_chars": 326,
+            "response_sha256": "57f8a63b18df60ab"
+          }
+        },
+        {
+          "id": "m02_system",
+          "expected": "10",
+          "response_text": "Let $n$ be the cost of a notebook and $p$ be the cost of a pen.\n\n1.  **Set up the equations based on the given information:**\n    *   Equation 1: $3n + 2p = 19$\n    *   Equation 2: $2n + 2p = 14$\n\n2.  **Find the cost of one notebook ($n$):**\n    Subtract Equation 2 from Equation 1:\n    $(3n + 2p) - (2n + 2p) = 19 - 14$\n    $n = 5$\n    So, one notebook costs $5.\n\n3.  **Find the cost of one pen ($p$):**\n    Substitute $n = 5$ into Equation 2:\n    $2(5) + 2p = 14",
+          "scored": {
+            "matched": false,
+            "exact_match": false,
+            "extracted": "14"
+          },
+          "lora_prefill_dispatches": 0,
+          "lora_decode_dispatches": 0,
+          "derived": {
+            "prompt_tokens": 64,
+            "completion_tokens": 192,
+            "wall_seconds": 5.1995,
+            "client_tok_per_s": 36.927,
+            "prefill_seconds": 0.8772,
+            "prefill_ms_per_prompt_token": 13.7059,
+            "decode_seconds": 4.2024,
+            "decode_tok_per_s": 45.71,
+            "spec_cycles": 71,
+            "spec_proposed": 142,
+            "spec_kept": 120,
+            "spec_accept_ratio": 0.8451,
+            "effective_tok_per_cycle": 2.704,
+            "draft_ms_per_cycle": 4.662,
+            "verify_ms_per_cycle": 52.437,
+            "gpu_verify_share": 0.9184,
+            "flexible_pool_available_bytes": 30408704,
+            "direct_pool_total_bytes": 4831838208,
+            "finish_reason": "length",
+            "response_chars": 464,
+            "response_sha256": "1e336cdafb14bfb8"
+          }
+        },
+        {
+          "id": "m03_percent",
+          "expected": "2700",
+          "response_text": "1. **First drop**: The memory drops from 4800 MB to 3600 MB.\n   Current usage = 3600 MB.\n\n2. **Reclaim 25%**: Calculate 25% of the current usage (3600 MB).\n   $3600 \\times 0.25 = 900$ MB.\n\n3. **Final calculation**: Subtract the reclaimed amount from the current usage.\n   $3600 - 900 = 2700$ MB.\n\nFinal: 2700",
+          "scored": {
+            "matched": true,
+            "exact_match": false,
+            "extracted": "2700"
+          },
+          "lora_prefill_dispatches": 0,
+          "lora_decode_dispatches": 0,
+          "derived": {
+            "prompt_tokens": 76,
+            "completion_tokens": 130,
+            "wall_seconds": 4.003,
+            "client_tok_per_s": 32.475,
+            "prefill_seconds": 1.0148,
+            "prefill_ms_per_prompt_token": 13.3529,
+            "decode_seconds": 2.8696,
+            "decode_tok_per_s": 45.314,
+            "spec_cycles": 49,
+            "spec_proposed": 98,
+            "spec_kept": 81,
+            "spec_accept_ratio": 0.8265,
+            "effective_tok_per_cycle": 2.653,
+            "draft_ms_per_cycle": 4.694,
+            "verify_ms_per_cycle": 52.245,
+            "gpu_verify_share": 0.9176,
+            "flexible_pool_available_bytes": 30408704,
+            "direct_pool_total_bytes": 4831838208,
+            "finish_reason": "stop",
+            "response_chars": 308,
+            "response_sha256": "7d9dcf94190ce72b"
+          }
+        },
+        {
+          "id": "m04_sequence",
+          "expected": "91",
+          "response_text": "To find the 15th term of the arithmetic sequence, we use the formula for the $n$-th term: $a_n = a_1 + (n-1)d$.\n\n1.  **Identify the given values**:\n    *   First term ($a_1$) = 7\n    *   Common difference ($d$) = 6\n    *   Term position ($n$) = 15\n\n2.  **Substitute the values into the formula**:\n    $$a_{15} = 7 + (15 - 1) \\times 6$$\n\n3.  **Calculate the result**:\n    *   Calculate the number of steps: $15 - 1 = 14$\n    *   Multiply by the difference: $14 \\times 6 = 84$\n    *   Add the first term: $7",
+          "scored": {
+            "matched": false,
+            "exact_match": false,
+            "extracted": "7"
+          },
+          "lora_prefill_dispatches": 0,
+          "lora_decode_dispatches": 0,
+          "derived": {
+            "prompt_tokens": 70,
+            "completion_tokens": 192,
+            "wall_seconds": 5.2436,
+            "client_tok_per_s": 36.616,
+            "prefill_seconds": 0.9659,
+            "prefill_ms_per_prompt_token": 13.798,
+            "decode_seconds": 4.1701,
+            "decode_tok_per_s": 46.048,
+            "spec_cycles": 71,
+            "spec_proposed": 142,
+            "spec_kept": 121,
+            "spec_accept_ratio": 0.8521,
+            "effective_tok_per_cycle": 2.704,
+            "draft_ms_per_cycle": 4.718,
+            "verify_ms_per_cycle": 52.352,
+            "gpu_verify_share": 0.9173,
+            "flexible_pool_available_bytes": 30408704,
+            "direct_pool_total_bytes": 4831838208,
+            "finish_reason": "length",
+            "response_chars": 505,
+            "response_sha256": "cef8b66335519769"
+          }
+        },
+        {
+          "id": "m05_speed",
+          "expected": "60",
+          "response_text": "To find the average speed, we use the formula: $\\text{Average Speed} = \\frac{\\text{Total Distance}}{\\text{Total Time}}$.\n\n1.  **Calculate Total Distance**:\n    *   First leg: 210 km\n    *   Second leg: 150 km\n    *   Waiting time adds 0 km to the distance.\n    *   Total Distance = $210 + 150 = 360$ km.\n\n2.  **Calculate Total Time**:\n    *   First leg: 3 hours\n    *   Waiting time: 1 hour\n    *   Second leg: 2 hours\n    *   Total Time = $3 + 1 + 2 = 6$ hours.\n\n3.  **Calculate Average Speed**:\n    *   $\\text{Average Speed} = \\frac{360 \\text",
+          "scored": {
+            "matched": false,
+            "exact_match": false,
+            "extracted": "360"
+          },
+          "lora_prefill_dispatches": 0,
+          "lora_decode_dispatches": 0,
+          "derived": {
+            "prompt_tokens": 80,
+            "completion_tokens": 192,
+            "wall_seconds": 5.3637,
+            "client_tok_per_s": 35.796,
+            "prefill_seconds": 1.0812,
+            "prefill_ms_per_prompt_token": 13.5148,
+            "decode_seconds": 4.173,
+            "decode_tok_per_s": 46.003,
+            "spec_cycles": 71,
+            "spec_proposed": 142,
+            "spec_kept": 121,
+            "spec_accept_ratio": 0.8521,
+            "effective_tok_per_cycle": 2.704,
+            "draft_ms_per_cycle": 4.704,
+            "verify_ms_per_cycle": 52.408,
+            "gpu_verify_share": 0.9176,
+            "flexible_pool_available_bytes": 30408704,
+            "direct_pool_total_bytes": 4831838208,
+            "finish_reason": "length",
+            "response_chars": 544,
+            "response_sha256": "72c1def9955877d1"
+          }
+        },
+        {
+          "id": "m06_modulus",
+          "expected": "8",
+          "response_text": "To solve this, we need to find the number of integers $x$ such that $1 \\le x \\le 100$, where $x$ is divisible by 6 ($x \\equiv 0 \\pmod 6$) but not divisible by 4 ($x \\not\\equiv 0 \\pmod 4$).\n\n**Step 1: Count integers divisible by 6.**\nThe multiples of 6 in the range $[1, 100]$ are $6, 12, 18, \\dots, 96$.\nThe number of such multiples is $\\lfloor \\frac{100}{6} \\rfloor = 16$.\nSo, there are 16 integers divisible by 6.\n\n**Step 2: Identify which of these are also divisible by 4.**\nA number divisible by both 6 and 4 must",
+          "scored": {
+            "matched": false,
+            "exact_match": false,
+            "extracted": "4"
+          },
+          "lora_prefill_dispatches": 0,
+          "lora_decode_dispatches": 0,
+          "derived": {
+            "prompt_tokens": 58,
+            "completion_tokens": 192,
+            "wall_seconds": 5.0498,
+            "client_tok_per_s": 38.022,
+            "prefill_seconds": 0.7847,
+            "prefill_ms_per_prompt_token": 13.5302,
+            "decode_seconds": 4.1571,
+            "decode_tok_per_s": 46.192,
+            "spec_cycles": 70,
+            "spec_proposed": 140,
+            "spec_kept": 121,
+            "spec_accept_ratio": 0.8643,
+            "effective_tok_per_cycle": 2.743,
+            "draft_ms_per_cycle": 4.714,
+            "verify_ms_per_cycle": 52.414,
+            "gpu_verify_share": 0.9175,
+            "flexible_pool_available_bytes": 30408704,
+            "direct_pool_total_bytes": 4831838208,
+            "finish_reason": "length",
+            "response_chars": 517,
+            "response_sha256": "b7d5f5d1d0ed879d"
+          }
+        }
+      ]
+    },
+    "adapter": {
+      "pass": "adapter",
+      "total": 6,
+      "correct": 3,
+      "accuracy": 0.5,
+      "median_decode_tok_s": 17.864,
+      "median_wall_s": 10.8649,
+      "items": [
+        {
+          "id": "m01_rate",
+          "expected": "157",
+          "response_text": "**Step 1: Calculate Monday's production**\n$18 \\text{ widgets/hour} \\times 5 \\text{ hours} = 90 \\text{ widgets}$\n\n**Step 2: Calculate Tuesday's production**\n$24 \\text{ widgets/hour} \\times 4 \\text{ hours} = 96 \\text{ widgets}$\n\n**Step 3: Calculate the total production**\n$90 + 96 = 186 \\text{ widgets}$\n\n**Step 4: Subtract the failed widgets**\n$186 \\text{ total} - 29 \\text{ failed} = 157 \\text{ passing widgets}$\n\nFinal: 157",
+          "scored": {
+            "matched": true,
+            "exact_match": false,
+            "extracted": "157"
+          },
+          "lora_prefill_dispatches": 20,
+          "lora_decode_dispatches": 780,
+          "derived": {
+            "prompt_tokens": 77,
+            "completion_tokens": 156,
+            "wall_seconds": 9.904,
+            "client_tok_per_s": 15.751,
+            "prefill_seconds": 1.0731,
+            "prefill_ms_per_prompt_token": 13.9368,
+            "decode_seconds": 8.7195,
+            "decode_tok_per_s": 17.857,
+            "spec_cycles": 0,
+            "spec_proposed": 0,
+            "spec_kept": 0,
+            "spec_accept_ratio": null,
+            "effective_tok_per_cycle": null,
+            "draft_ms_per_cycle": null,
+            "verify_ms_per_cycle": null,
+            "gpu_verify_share": null,
+            "flexible_pool_available_bytes": 30408704,
+            "direct_pool_total_bytes": 4831838208,
+            "finish_reason": "stop",
+            "response_chars": 424,
+            "response_sha256": "b7ef99e0524c8870"
+          }
+        },
+        {
+          "id": "m02_system",
+          "expected": "10",
+          "response_text": "**Step 1:** Determine the cost of one notebook.\nSubtract the second equation from the first:\n$$(3 \\text{ notebooks} + 2 \\text{ pens}) - (2 \\text{ notebooks} + 2 \\text{ pens}) = 19 - 14$$\n$$1 \\text{ notebook} = 5 \\text{ dollars}$$\n\n**Step 2:** Determine the cost of two pens.\nUsing the second equation ($2 \\text{ notebooks} + 2 \\text{ pens} = 14$):\n$$2(5) + 2 \\text{ pens} = 14$$\n$$10 + 2 \\text{ pens} = 14$$\n$$2 \\text{ pens} = 4 \\text{ dollars}$$\n\n**Step 3:** Calculate the cost of five pens.\nSince 2 pens cost",
+          "scored": {
+            "matched": false,
+            "exact_match": false,
+            "extracted": "2"
+          },
+          "lora_prefill_dispatches": 15,
+          "lora_decode_dispatches": 955,
+          "derived": {
+            "prompt_tokens": 64,
+            "completion_tokens": 192,
+            "wall_seconds": 11.7239,
+            "client_tok_per_s": 16.377,
+            "prefill_seconds": 0.866,
+            "prefill_ms_per_prompt_token": 13.5317,
+            "decode_seconds": 10.7316,
+            "decode_tok_per_s": 17.902,
+            "spec_cycles": 0,
+            "spec_proposed": 0,
+            "spec_kept": 0,
+            "spec_accept_ratio": null,
+            "effective_tok_per_cycle": null,
+            "draft_ms_per_cycle": null,
+            "verify_ms_per_cycle": null,
+            "gpu_verify_share": null,
+            "flexible_pool_available_bytes": 30408704,
+            "direct_pool_total_bytes": 4831838208,
+            "finish_reason": "length",
+            "response_chars": 510,
+            "response_sha256": "436381ab2460b6f8"
+          }
+        },
+        {
+          "id": "m03_percent",
+          "expected": "2700",
+          "response_text": "**Step 1:** Calculate the initial reduction.\nThe memory drops from 4800 MB to 3600 MB.\nCurrent usage = 3600 MB.\n\n**Step 2:** Calculate the amount reclaimed.\nThe server reclaims 25% of the new usage (3600 MB).\nReclaimed amount = $3600 \\times 0.25 = 900$ MB.\n\n**Step 3:** Calculate the final usage.\nSubtract the reclaimed amount from the current usage.\nFinal usage = $3600 - 900 = 2700$ MB.\n\nFinal: 2700",
+          "scored": {
+            "matched": true,
+            "exact_match": false,
+            "extracted": "2700"
+          },
+          "lora_prefill_dispatches": 20,
+          "lora_decode_dispatches": 750,
+          "derived": {
+            "prompt_tokens": 76,
+            "completion_tokens": 150,
+            "wall_seconds": 9.5556,
+            "client_tok_per_s": 15.698,
+            "prefill_seconds": 1.0415,
+            "prefill_ms_per_prompt_token": 13.7038,
+            "decode_seconds": 8.3976,
+            "decode_tok_per_s": 17.87,
+            "spec_cycles": 0,
+            "spec_proposed": 0,
+            "spec_kept": 0,
+            "spec_accept_ratio": null,
+            "effective_tok_per_cycle": null,
+            "draft_ms_per_cycle": null,
+            "verify_ms_per_cycle": null,
+            "gpu_verify_share": null,
+            "flexible_pool_available_bytes": 30408704,
+            "direct_pool_total_bytes": 4831838208,
+            "finish_reason": "stop",
+            "response_chars": 401,
+            "response_sha256": "4de5d488835af557"
+          }
+        },
+        {
+          "id": "m04_sequence",
+          "expected": "91",
+          "response_text": "To find the 15th term of the arithmetic sequence, we use the formula for the $n$-th term:\n$$a_n = a_1 + (n - 1)d$$\n\n**Step 1: Identify the given values.**\n*   First term ($a_1$) = 7\n*   Common difference ($d$) = 6\n*   The term to find ($n$) = 15\n\n**Step 2: Substitute the values into the formula.**\n$$a_{15} = 7 + (15 - 1) \\times 6$$\n\n**Step 3: Simplify the expression.**\n$$a_{15} = 7 + 14 \\times 6$$\n$$a_{15} = 7 + 84$$\n$$a_{15} = 91$$\n\nFinal: 9",
+          "scored": {
+            "matched": false,
+            "exact_match": false,
+            "extracted": "9"
+          },
+          "lora_prefill_dispatches": 15,
+          "lora_decode_dispatches": 955,
+          "derived": {
+            "prompt_tokens": 70,
+            "completion_tokens": 192,
+            "wall_seconds": 11.7745,
+            "client_tok_per_s": 16.306,
+            "prefill_seconds": 0.9523,
+            "prefill_ms_per_prompt_token": 13.6044,
+            "decode_seconds": 10.7142,
+            "decode_tok_per_s": 17.916,
+            "spec_cycles": 0,
+            "spec_proposed": 0,
+            "spec_kept": 0,
+            "spec_accept_ratio": null,
+            "effective_tok_per_cycle": null,
+            "draft_ms_per_cycle": null,
+            "verify_ms_per_cycle": null,
+            "gpu_verify_share": null,
+            "flexible_pool_available_bytes": 30408704,
+            "direct_pool_total_bytes": 4831838208,
+            "finish_reason": "length",
+            "response_chars": 446,
+            "response_sha256": "31867ac5869cf27f"
+          }
+        },
+        {
+          "id": "m05_speed",
+          "expected": "60",
+          "response_text": "**Step 1: Calculate the total distance.**\nThe train travels 210 km and then 150 km.\nTotal Distance = $210 + 150 = 360$ km.\n\n**Step 2: Calculate the total time.**\nThe train travels for 3 hours, waits for 1 hour, and then travels for 2 hours.\nTotal Time = $3 + 1 + 2 = 6$ hours.\n\n**Step 3: Calculate the average speed.**\nAverage Speed = $\\frac{\\text{Total Distance}}{\\text{Total Time}}$\nAverage Speed = $\\frac{360}{6} = 60$ km/h.\n\nFinal: 60",
+          "scored": {
+            "matched": true,
+            "exact_match": false,
+            "extracted": "60"
+          },
+          "lora_prefill_dispatches": 20,
+          "lora_decode_dispatches": 785,
+          "derived": {
+            "prompt_tokens": 80,
+            "completion_tokens": 157,
+            "wall_seconds": 10.0058,
+            "client_tok_per_s": 15.691,
+            "prefill_seconds": 1.0854,
+            "prefill_ms_per_prompt_token": 13.5669,
+            "decode_seconds": 8.8017,
+            "decode_tok_per_s": 17.844,
+            "spec_cycles": 0,
+            "spec_proposed": 0,
+            "spec_kept": 0,
+            "spec_accept_ratio": null,
+            "effective_tok_per_cycle": null,
+            "draft_ms_per_cycle": null,
+            "verify_ms_per_cycle": null,
+            "gpu_verify_share": null,
+            "flexible_pool_available_bytes": 30408704,
+            "direct_pool_total_bytes": 4831838208,
+            "finish_reason": "stop",
+            "response_chars": 438,
+            "response_sha256": "01f80405d3608ad9"
+          }
+        },
+        {
+          "id": "m06_modulus",
+          "expected": "8",
+          "response_text": "To solve this, we need to find the number of integers between 1 and 100 (inclusive) that satisfy two conditions:\n1.  Divisible by 6.\n2.  Not divisible by 4.\n\n**Step 1: Count integers divisible by 6.**\nThe multiples of 6 are $6, 12, 18, \\dots$.\nThe largest multiple of 6 less than or equal to 100 is found by dividing 100 by 6:\n$$100 \\div 6 = 16.66\\dots$$\nSo, there are **16** multiples of 6.\n\n**Step 2: Identify which of these are also divisible by 4.**\nA number divisible by both 6 and 4 must be divisible by their least common multiple (LCM).\nThe prime factorization of 6 is",
+          "scored": {
+            "matched": false,
+            "exact_match": false,
+            "extracted": "6"
+          },
+          "lora_prefill_dispatches": 15,
+          "lora_decode_dispatches": 955,
+          "derived": {
+            "prompt_tokens": 58,
+            "completion_tokens": 192,
+            "wall_seconds": 11.7634,
+            "client_tok_per_s": 16.322,
+            "prefill_seconds": 0.8164,
+            "prefill_ms_per_prompt_token": 14.0762,
+            "decode_seconds": 10.8035,
+            "decode_tok_per_s": 17.772,
+            "spec_cycles": 0,
+            "spec_proposed": 0,
+            "spec_kept": 0,
+            "spec_accept_ratio": null,
+            "effective_tok_per_cycle": null,
+            "draft_ms_per_cycle": null,
+            "verify_ms_per_cycle": null,
+            "gpu_verify_share": null,
+            "flexible_pool_available_bytes": 30408704,
+            "direct_pool_total_bytes": 4831838208,
+            "finish_reason": "length",
+            "response_chars": 576,
+            "response_sha256": "848dfdbb218d73b0"
+          }
+        }
+      ]
+    },
+    "base_after": {
+      "pass": "base_after",
+      "total": 6,
+      "correct": 2,
+      "accuracy": 0.3333,
+      "median_decode_tok_s": 46.517,
+      "median_wall_s": 5.0366,
+      "items": [
+        {
+          "id": "m01_rate",
+          "expected": "157",
+          "response_text": "**Step 1: Calculate Monday's production.**\n18 widgets/hour \u00d7 5 hours = 90 widgets.\n\n**Step 2: Calculate Tuesday's production.**\n24 widgets/hour \u00d7 4 hours = 96 widgets.\n\n**Step 3: Calculate total production.**\n90 + 96 = 186 widgets.\n\n**Step 4: Subtract failed widgets.**\n186 total - 29 failed = 157 passing widgets.\n\nFinal: 157",
+          "scored": {
+            "matched": true,
+            "exact_match": false,
+            "extracted": "157"
+          },
+          "lora_prefill_dispatches": 0,
+          "lora_decode_dispatches": 0,
+          "derived": {
+            "prompt_tokens": 77,
+            "completion_tokens": 112,
+            "wall_seconds": 3.6001,
+            "client_tok_per_s": 31.11,
+            "prefill_seconds": 1.0415,
+            "prefill_ms_per_prompt_token": 13.5257,
+            "decode_seconds": 2.4411,
+            "decode_tok_per_s": 45.859,
+            "spec_cycles": 42,
+            "spec_proposed": 84,
+            "spec_kept": 70,
+            "spec_accept_ratio": 0.8333,
+            "effective_tok_per_cycle": 2.667,
+            "draft_ms_per_cycle": 4.571,
+            "verify_ms_per_cycle": 52.452,
+            "gpu_verify_share": 0.9198,
+            "flexible_pool_available_bytes": 30408704,
+            "direct_pool_total_bytes": 4831838208,
+            "finish_reason": "stop",
+            "response_chars": 326,
+            "response_sha256": "57f8a63b18df60ab"
+          }
+        },
+        {
+          "id": "m02_system",
+          "expected": "10",
+          "response_text": "Let $n$ be the cost of a notebook and $p$ be the cost of a pen.\n\n1.  **Set up the equations based on the given information:**\n    *   Equation 1: $3n + 2p = 19$\n    *   Equation 2: $2n + 2p = 14$\n\n2.  **Find the cost of one notebook ($n$):**\n    Subtract Equation 2 from Equation 1:\n    $(3n + 2p) - (2n + 2p) = 19 - 14$\n    $n = 5$\n    So, one notebook costs $5.\n\n3.  **Find the cost of one pen ($p$):**\n    Substitute $n = 5$ into Equation 2:\n    $2(5) + 2p = 14",
+          "scored": {
+            "matched": false,
+            "exact_match": false,
+            "extracted": "14"
+          },
+          "lora_prefill_dispatches": 0,
+          "lora_decode_dispatches": 0,
+          "derived": {
+            "prompt_tokens": 64,
+            "completion_tokens": 192,
+            "wall_seconds": 5.088,
+            "client_tok_per_s": 37.736,
+            "prefill_seconds": 0.8432,
+            "prefill_ms_per_prompt_token": 13.1748,
+            "decode_seconds": 4.1281,
+            "decode_tok_per_s": 46.528,
+            "spec_cycles": 71,
+            "spec_proposed": 142,
+            "spec_kept": 120,
+            "spec_accept_ratio": 0.8451,
+            "effective_tok_per_cycle": 2.704,
+            "draft_ms_per_cycle": 4.718,
+            "verify_ms_per_cycle": 52.324,
+            "gpu_verify_share": 0.9173,
+            "flexible_pool_available_bytes": 30408704,
+            "direct_pool_total_bytes": 4831838208,
+            "finish_reason": "length",
+            "response_chars": 464,
+            "response_sha256": "1e336cdafb14bfb8"
+          }
+        },
+        {
+          "id": "m03_percent",
+          "expected": "2700",
+          "response_text": "1. **First drop**: The memory drops from 4800 MB to 3600 MB.\n   Current usage = 3600 MB.\n\n2. **Reclaim 25%**: Calculate 25% of the current usage (3600 MB).\n   $3600 \\times 0.25 = 900$ MB.\n\n3. **Final calculation**: Subtract the reclaimed amount from the current usage.\n   $3600 - 900 = 2700$ MB.\n\nFinal: 2700",
+          "scored": {
+            "matched": true,
+            "exact_match": false,
+            "extracted": "2700"
+          },
+          "lora_prefill_dispatches": 0,
+          "lora_decode_dispatches": 0,
+          "derived": {
+            "prompt_tokens": 76,
+            "completion_tokens": 130,
+            "wall_seconds": 3.9743,
+            "client_tok_per_s": 32.71,
+            "prefill_seconds": 1.0173,
+            "prefill_ms_per_prompt_token": 13.3854,
+            "decode_seconds": 2.8364,
+            "decode_tok_per_s": 45.835,
+            "spec_cycles": 49,
+            "spec_proposed": 98,
+            "spec_kept": 81,
+            "spec_accept_ratio": 0.8265,
+            "effective_tok_per_cycle": 2.653,
+            "draft_ms_per_cycle": 4.673,
+            "verify_ms_per_cycle": 52.184,
+            "gpu_verify_share": 0.9178,
+            "flexible_pool_available_bytes": 30408704,
+            "direct_pool_total_bytes": 4831838208,
+            "finish_reason": "stop",
+            "response_chars": 308,
+            "response_sha256": "7d9dcf94190ce72b"
+          }
+        },
+        {
+          "id": "m04_sequence",
+          "expected": "91",
+          "response_text": "To find the 15th term of the arithmetic sequence, we use the formula for the $n$-th term: $a_n = a_1 + (n-1)d$.\n\n1.  **Identify the given values**:\n    *   First term ($a_1$) = 7\n    *   Common difference ($d$) = 6\n    *   Term position ($n$) = 15\n\n2.  **Substitute the values into the formula**:\n    $$a_{15} = 7 + (15 - 1) \\times 6$$\n\n3.  **Calculate the result**:\n    *   Calculate the number of steps: $15 - 1 = 14$\n    *   Multiply by the difference: $14 \\times 6 = 84$\n    *   Add the first term: $7",
+          "scored": {
+            "matched": false,
+            "exact_match": false,
+            "extracted": "7"
+          },
+          "lora_prefill_dispatches": 0,
+          "lora_decode_dispatches": 0,
+          "derived": {
+            "prompt_tokens": 70,
+            "completion_tokens": 192,
+            "wall_seconds": 5.2825,
+            "client_tok_per_s": 36.346,
+            "prefill_seconds": 0.9388,
+            "prefill_ms_per_prompt_token": 13.4117,
+            "decode_seconds": 4.1282,
+            "decode_tok_per_s": 46.505,
+            "spec_cycles": 71,
+            "spec_proposed": 142,
+            "spec_kept": 121,
+            "spec_accept_ratio": 0.8521,
+            "effective_tok_per_cycle": 2.704,
+            "draft_ms_per_cycle": 4.69,
+            "verify_ms_per_cycle": 52.408,
+            "gpu_verify_share": 0.9179,
+            "flexible_pool_available_bytes": 30408704,
+            "direct_pool_total_bytes": 4831838208,
+            "finish_reason": "length",
+            "response_chars": 505,
+            "response_sha256": "cef8b66335519769"
+          }
+        },
+        {
+          "id": "m05_speed",
+          "expected": "60",
+          "response_text": "To find the average speed, we use the formula: $\\text{Average Speed} = \\frac{\\text{Total Distance}}{\\text{Total Time}}$.\n\n1.  **Calculate Total Distance**:\n    *   First leg: 210 km\n    *   Second leg: 150 km\n    *   Waiting time adds 0 km to the distance.\n    *   Total Distance = $210 + 150 = 360$ km.\n\n2.  **Calculate Total Time**:\n    *   First leg: 3 hours\n    *   Waiting time: 1 hour\n    *   Second leg: 2 hours\n    *   Total Time = $3 + 1 + 2 = 6$ hours.\n\n3.  **Calculate Average Speed**:\n    *   $\\text{Average Speed} = \\frac{360 \\text",
+          "scored": {
+            "matched": false,
+            "exact_match": false,
+            "extracted": "360"
+          },
+          "lora_prefill_dispatches": 0,
+          "lora_decode_dispatches": 0,
+          "derived": {
+            "prompt_tokens": 80,
+            "completion_tokens": 192,
+            "wall_seconds": 5.292,
+            "client_tok_per_s": 36.281,
+            "prefill_seconds": 1.0577,
+            "prefill_ms_per_prompt_token": 13.2218,
+            "decode_seconds": 4.1278,
+            "decode_tok_per_s": 46.534,
+            "spec_cycles": 71,
+            "spec_proposed": 142,
+            "spec_kept": 121,
+            "spec_accept_ratio": 0.8521,
+            "effective_tok_per_cycle": 2.704,
+            "draft_ms_per_cycle": 4.732,
+            "verify_ms_per_cycle": 52.324,
+            "gpu_verify_share": 0.9171,
+            "flexible_pool_available_bytes": 30408704,
+            "direct_pool_total_bytes": 4831838208,
+            "finish_reason": "length",
+            "response_chars": 544,
+            "response_sha256": "72c1def9955877d1"
+          }
+        },
+        {
+          "id": "m06_modulus",
+          "expected": "8",
+          "response_text": "To solve this, we need to find the number of integers $x$ such that $1 \\le x \\le 100$, where $x$ is divisible by 6 ($x \\equiv 0 \\pmod 6$) but not divisible by 4 ($x \\not\\equiv 0 \\pmod 4$).\n\n**Step 1: Count integers divisible by 6.**\nThe multiples of 6 in the range $[1, 100]$ are $6, 12, 18, \\dots, 96$.\nThe number of such multiples is $\\lfloor \\frac{100}{6} \\rfloor = 16$.\nSo, there are 16 integers divisible by 6.\n\n**Step 2: Identify which of these are also divisible by 4.**\nA number divisible by both 6 and 4 must",
+          "scored": {
+            "matched": false,
+            "exact_match": false,
+            "extracted": "4"
+          },
+          "lora_prefill_dispatches": 0,
+          "lora_decode_dispatches": 0,
+          "derived": {
+            "prompt_tokens": 58,
+            "completion_tokens": 192,
+            "wall_seconds": 4.9852,
+            "client_tok_per_s": 38.514,
+            "prefill_seconds": 0.7807,
+            "prefill_ms_per_prompt_token": 13.4597,
+            "decode_seconds": 4.0747,
+            "decode_tok_per_s": 47.089,
+            "spec_cycles": 70,
+            "spec_proposed": 140,
+            "spec_kept": 121,
+            "spec_accept_ratio": 0.8643,
+            "effective_tok_per_cycle": 2.743,
+            "draft_ms_per_cycle": 4.771,
+            "verify_ms_per_cycle": 52.343,
+            "gpu_verify_share": 0.9165,
+            "flexible_pool_available_bytes": 30408704,
+            "direct_pool_total_bytes": 4831838208,
+            "finish_reason": "length",
+            "response_chars": 517,
+            "response_sha256": "b7d5f5d1d0ed879d"
+          }
+        }
+      ]
+    }
+  },
+  "postflight": {
+    "health": {
+      "status": "ok",
+      "api_job_state": "idle"
+    },
+    "lora": {
+      "active": null,
+      "budget": 16777216,
+      "policy_budget": 16777216,
+      "used": 0,
+      "arena_high_water": 13271552,
+      "entries": []
+    }
+  }
+}

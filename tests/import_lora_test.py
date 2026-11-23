@@ -227,4 +227,24 @@ class ImportTests(unittest.TestCase):
                 targets,refused=importer.map_targets(modules,self.fp)
                 if refused: raise SystemExit(refused)
 
+    def test_opt_in_sparse_layers_matches_c_consumer(self):
+        # Default dense import must continue refusing omitted layer 0; --allow-sparse-layers admits layer 1 alone.
+        self.tensors={}; self.fixture(['down_proj'])
+        for half in ('A','B'): del self.tensors[f'base.model.layers.0.projection.down_proj.lora_{half}.weight']
+        self.write()
+        with self.assertRaisesRegex(SystemExit,'missing A/B pair'): self.convert()
+        with contextlib.redirect_stdout(io.StringIO()):
+            importer.convert(self.adapter,self.fp_path,self.root,allow_sparse_layers=True)
+        manifest=json.loads((self.root/'adapter.lora.json').read_text())
+        self.assertEqual(manifest['targets'][0]['blocks'],1)
+        outputs=self.consumer(pattern=True)
+        self.assertEqual([(o['layer'],o['class']) for o in outputs],[(1,1)])
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertTrue(importer.do_check(self.adapter,'adapter',self.fp_path,self.root,allow_sparse_layers=True))
+        # Half-missing B on the active sparse layer stays strictly refused even with allow_sparse_layers=True.
+        del self.tensors['base.model.layers.1.projection.down_proj.lora_B.weight']
+        self.write()
+        with self.assertRaisesRegex(SystemExit,'missing A/B pair'):
+            importer.build_pair(self.adapter,self.fp_path,allow_sparse_layers=True)
+
 if __name__=='__main__': unittest.main()

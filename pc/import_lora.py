@@ -234,7 +234,7 @@ def alpha_of(config, rank):
     return value / rank
 
 
-def build_pair(adapter_dir, fingerprint_path, name=None, model_index=None):
+def build_pair(adapter_dir, fingerprint_path, name=None, model_index=None, allow_sparse_layers=False):
     """Pure conversion: validate everything and return name, binary, manifest without writing files."""
     adapter_dir = Path(adapter_dir)
     fingerprint = json.loads(Path(fingerprint_path).read_text())
@@ -301,10 +301,17 @@ def build_pair(adapter_dir, fingerprint_path, name=None, model_index=None):
     if not re.fullmatch(r"[A-Za-z0-9_-][A-Za-z0-9._-]{0,62}", name) or ".." in name:
         raise SystemExit("invalid adapter pair name")
     estimated = 16
+    target_layers = {}
     for matrix, _, rows, members in targets:
         fused_rank = rank*len(members)
-        count = len(kinds[MATRIX_KIND.get(matrix,"all")])
-        estimated += 40+count*(4+2*fused_rank*(fingerprint[MATRIX_DIMS[matrix][1]]+rows))
+        layers = kinds[MATRIX_KIND.get(matrix, "all")]
+        if allow_sparse_layers:
+            layers = [l for l in layers if any((l, m, h) in index for m, _, _ in members for h in ("A", "B"))]
+            if not layers: raise SystemExit(f"{matrix}: no tensors for any compatible layer")
+        elif not layers:
+            raise SystemExit(f"{matrix}: no compatible layers")
+        target_layers[matrix] = layers
+        estimated += 40+len(layers)*(4+2*fused_rank*(fingerprint[MATRIX_DIMS[matrix][1]]+rows))
     if estimated > LORA_MAX_BIN: raise SystemExit("converted adapter exceeds the console budget")
     body = bytearray()
     manifest_targets = []
@@ -312,8 +319,7 @@ def build_pair(adapter_dir, fingerprint_path, name=None, model_index=None):
         d_out, d_in = row1, fingerprint[MATRIX_DIMS[matrix][1]]
         fused_rank = rank * len(members)
         if fused_rank > LORA_MAX_RANK: raise SystemExit(f"{matrix}: fused rank exceeds {LORA_MAX_RANK}")
-        layers = kinds[MATRIX_KIND.get(matrix, "all")]
-        if not layers: raise SystemExit(f"{matrix}: no compatible layers")
+        layers = target_layers[matrix]
         blocks = []
         for layer in layers:
             a_parts = []
@@ -365,8 +371,8 @@ def build_pair(adapter_dir, fingerprint_path, name=None, model_index=None):
     return name, bytes(out_bin), manifest
 
 
-def convert(adapter_dir, fingerprint_path, out_dir, name=None, model_index=None):
-    name, binary, manifest = build_pair(adapter_dir, fingerprint_path, name, model_index)
+def convert(adapter_dir, fingerprint_path, out_dir, name=None, model_index=None, allow_sparse_layers=False):
+    name, binary, manifest = build_pair(adapter_dir, fingerprint_path, name, model_index, allow_sparse_layers=allow_sparse_layers)
     out = Path(out_dir)
     (out/f"{name}.lora.bin").write_bytes(binary)
     (out/f"{name}.lora.json").write_text(json.dumps(manifest,indent=1),encoding="utf-8")
@@ -374,13 +380,13 @@ def convert(adapter_dir, fingerprint_path, out_dir, name=None, model_index=None)
     return name, binary
 
 
-def do_check(adapter_dir, pair_name, fingerprint_path, out_dir, model_index=None):
+def do_check(adapter_dir, pair_name, fingerprint_path, out_dir, model_index=None, allow_sparse_layers=False):
     """Compare both existing artifacts without creating or replacing either one."""
     if not re.fullmatch(r"[A-Za-z0-9_-][A-Za-z0-9._-]{0,62}",pair_name) or ".." in pair_name:
         raise SystemExit("invalid adapter pair name")
     old = (Path(out_dir)/f"{pair_name}.lora.bin").read_bytes()
     old_manifest = json.loads((Path(out_dir)/f"{pair_name}.lora.json").read_text())
-    _, fresh, manifest = build_pair(adapter_dir,fingerprint_path,pair_name,model_index)
+    _, fresh, manifest = build_pair(adapter_dir,fingerprint_path,pair_name,model_index,allow_sparse_layers=allow_sparse_layers)
     passed = fresh == old and manifest == old_manifest
     print(f"check: {pair_name}: " + ("matches" if passed else "DIFFERS"))
     return passed
@@ -396,6 +402,8 @@ def main():
     args = sys.argv[1:]
     if args and args[0] == "--selftest":
         sys.exit(selftest())
+    allow_sparse = "--allow-sparse-layers" in args
+    args = [a for a in args if a != "--allow-sparse-layers"]
     if args and args[0] == "--check":
         if len(args) < 3:
             print(__doc__)
@@ -411,7 +419,7 @@ def main():
                 out = rest[i + 1]
             elif a == '--model-index':
                 model_index = rest[i + 1]
-        sys.exit(0 if do_check(adapter, pair, fp, out, model_index) else 1)
+        sys.exit(0 if do_check(adapter, pair, fp, out, model_index, allow_sparse_layers=allow_sparse) else 1)
     if not args:
         print(__doc__)
         sys.exit(2)
@@ -430,7 +438,7 @@ def main():
             name = rest[i + 1]
         elif a == '--model-index':
             model_index = rest[i + 1]
-    convert(adapter, fp, out, name, model_index)
+    convert(adapter, fp, out, name, model_index, allow_sparse_layers=allow_sparse)
 
 
 if __name__ == "__main__":

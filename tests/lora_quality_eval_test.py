@@ -1,0 +1,191 @@
+"""Unit tests for pc/lora_quality_eval.py."""
+
+from __future__ import annotations
+
+import json
+import sys
+import tempfile
+import threading
+import unittest
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+import pc.lora_quality_eval as qeval  # noqa: E402
+
+
+class _MockLoraConsole:
+    def __init__(self, key: str) -> None:
+        self.key = key
+        self.active: str | None = None
+        self.used = 0
+        self.hw = 0
+        self.cnt = 0
+        self.stats = {
+            "api_completion_tokens": 0,
+            "api_prompt_tokens": 0,
+            "api_lora_prefill_dispatches": 0,
+            "api_lora_decode_dispatches": 0,
+            "tps_sum": 0.0,
+            "tps_cnt": 0,
+        }
+
+
+def _handler(console: _MockLoraConsole):
+    class H(BaseHTTPRequestHandler):
+        def log_message(self, format: str, *args) -> None:  # noqa: A002
+            return
+
+        def _ok(self) -> bool:
+            return self.headers.get("Authorization") == f"Bearer {console.key}"
+
+        def _reply(self, code: int, obj: dict) -> None:
+            raw = json.dumps(obj).encode("utf-8")
+            self.send_response(code)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(raw)))
+            self.end_headers()
+            self.wfile.write(raw)
+
+        def do_GET(self) -> None:  # noqa: N802
+            if not self._ok():
+                self._reply(401, {"error": "unauthorized"})
+                return
+            if self.path == "/health":
+                self._reply(200, {"status": "ok", "api_job_state": "idle"})
+            elif self.path == "/v1/lora":
+                entries = [{"name": console.active, "state": "active", "reserved": console.used, "refs": 0}] if console.active else []
+                self._reply(200, {"active": console.active, "budget": 16 << 20, "policy_budget": 16 << 20, "used": console.used, "arena_high_water": console.hw, "entries": entries})
+            elif self.path == "/v1/stats":
+                c = console.stats
+                mean_tps = c["tps_sum"] / c["tps_cnt"] if c["tps_cnt"] else 0.0
+                self._reply(
+                    200,
+                    {
+                        "ts": float(console.cnt),
+                        "memory": {"flexible_pool_available": {"bytes": 30408704}},
+                        "metrics": {
+                            "api_completion_tokens": {"count": c["api_completion_tokens"]},
+                            "api_prompt_tokens": {"count": c["api_prompt_tokens"]},
+                            "api_lora_prefill_dispatches": {"count": c["api_lora_prefill_dispatches"]},
+                            "api_lora_decode_dispatches": {"count": c["api_lora_decode_dispatches"]},
+                            **({"api_tokens_per_second": {"count": c["tps_cnt"], "mean": mean_tps}} if c["tps_cnt"] else {}),
+                        },
+                    },
+                )
+            else:
+                self._reply(404, {"error": "not found"})
+
+        def do_POST(self) -> None:  # noqa: N802
+            if not self._ok():
+                self._reply(401, {"error": "unauthorized"})
+                return
+            n = int(self.headers.get("Content-Length", "0"))
+            body = json.loads(self.rfile.read(n).decode("utf-8")) if n else {}
+            if self.path == "/v1/lora/activate":
+                console.active = body["name"]
+                console.used = 13107456
+                console.hw = 13107456
+                self._reply(200, {"ok": True, "active": console.active})
+            elif self.path == "/v1/lora/deactivate":
+                console.active = None
+                console.used = 0
+                self._reply(200, {"ok": True, "active": None})
+            elif self.path == "/v1/chat/completions":
+                prompt = body["messages"][0]["content"]
+                # Find matching task answer; simulate adapter getting one extra question right and base getting q02 wrong.
+                ans = "unknown"
+                for item in qeval.CHART_QA_TASKS + qeval.MATH_TERSE_TASKS:
+                    if item["prompt"] == prompt:
+                        if item["id"] == "q02_diff" and console.active is None:
+                            ans = "999"
+                        else:
+                            ans = f"Final: {item['expected']}" if item["id"].startswith("m") else item["expected"]
+                        break
+                console.cnt += 1
+                console.stats["api_prompt_tokens"] += 40
+                console.stats["api_completion_tokens"] += 10 if (console.active == "qwen35-9b-terse") else (15 if prompt.endswith("line.") else 4)
+                console.stats["tps_cnt"] += 1
+                console.stats["tps_sum"] += 22.0 if console.active else 40.0
+                if console.active:
+                    console.stats["api_lora_prefill_dispatches"] += 16
+                    console.stats["api_lora_decode_dispatches"] += 64
+                self._reply(
+                    200,
+                    {
+                        "id": f"chat-{console.cnt}",
+                        "choices": [{"index": 0, "message": {"role": "assistant", "content": ans}, "finish_reason": "stop"}],
+                    },
+                )
+
+    return H
+
+
+class LoraQualityEvalTests(unittest.TestCase):
+    def test_scoring_and_paired_run(self) -> None:
+        self.assertTrue(qeval.score_response("The result is 1,900.", "1900", "int")["matched"])
+        self.assertFalse(qeval.score_response("1901", "1900", "int")["matched"])
+        self.assertTrue(qeval.score_response("eu-central", "eu-central", "str")["matched"])
+        self.assertFalse(qeval.score_response("us-east", "eu-central", "str")["matched"])
+
+        key = "unit-lora-eval-key-789"
+        console = _MockLoraConsole(key)
+        srv = ThreadingHTTPServer(("127.0.0.1", 0), _handler(console))
+        th = threading.Thread(target=srv.serve_forever, daemon=True)
+        th.start()
+        try:
+            url = f"http://127.0.0.1:{srv.server_address[1]}"
+            with tempfile.TemporaryDirectory() as tmp:
+                tmp_path = Path(tmp)
+                key_file = tmp_path / "key.txt"
+                key_file.write_text(key, encoding="utf-8")
+                out = tmp_path / "eval.json"
+                rc = qeval.main(
+                    [
+                        "--base-url", url,
+                        "--key-file", str(key_file),
+                        "--adapter-name", "chart-qa-real",
+                        "--out", str(out),
+                    ]
+                )
+                self.assertEqual(rc, 0)
+                raw = out.read_text(encoding="utf-8")
+                self.assertNotIn(key, raw)
+                rep = json.loads(raw)
+                s = rep["summary"]
+                self.assertEqual(s["base_before_correct"], 9)
+                self.assertEqual(s["adapter_correct"], 10)
+                self.assertTrue(s["quality_improvement_demonstrated"])
+                self.assertEqual(s["adapter_diverged_from_base"], 1)
+                self.assertEqual(s["base_exact_restored"], 10)
+                self.assertEqual(s["arena_high_water"], 13107456)
+                self.assertEqual(s["post_deactivate_used"], 0)
+
+                out2 = tmp_path / "hotswap.json"
+                rc2 = qeval.main(
+                    [
+                        "--base-url", url,
+                        "--key-file", str(key_file),
+                        "--swap-from", "chart-qa-real",
+                        "--adapter-name", "qwen35-9b-terse",
+                        "--suite", "math-terse",
+                        "--out", str(out2),
+                    ]
+                )
+                self.assertEqual(rc2, 0)
+                rep2 = json.loads(out2.read_text(encoding="utf-8"))
+                s2 = rep2["summary"]
+                self.assertTrue(s2["hotswap_tested"])
+                self.assertEqual(s2["swap_from"], "chart-qa-real")
+                self.assertEqual(s2["adapter_correct"], 6)
+                self.assertLess(s2["completion_tokens_delta_pct"], 0.0)
+        finally:
+            srv.shutdown()
+            srv.server_close()
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)
