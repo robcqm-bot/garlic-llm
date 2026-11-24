@@ -37,7 +37,12 @@ DEFAULT_PORT = 8080
 DEFAULT_FTP_PORT = 2121
 DEFAULT_ADAPTERS = ("qwen35-9b-terse", "chaincheck-judge", "chart-qa-real")
 DEFAULT_CONTEXT_SIZES = (64, 512, 1024, 2048)
-LORA_COUNTERS = ("lora_prefill_dispatches", "lora_decode_dispatches", "lora_normal_requests")
+LORA_COUNTERS = (
+    "api_lora_prefill_dispatches",
+    "api_lora_decode_dispatches",
+    "lora_normal_requests",
+    "lora_spec_requests",
+)
 
 
 def parse_context_sizes(raw: str) -> list[int]:
@@ -109,9 +114,10 @@ def run_single_context(
     ptok = d.get("prompt_tokens") or 0
     prefill_s = d.get("prefill_seconds")
     d["prefill_tok_per_s"] = round(ptok / prefill_s, 3) if prefill_s and prefill_s > 0 and ptok > 0 else None
-    d["lora_prefill_dispatches"] = lora_counters["lora_prefill_dispatches"]
-    d["lora_decode_dispatches"] = lora_counters["lora_decode_dispatches"]
+    d["lora_prefill_dispatches"] = lora_counters["api_lora_prefill_dispatches"]
+    d["lora_decode_dispatches"] = lora_counters["api_lora_decode_dispatches"]
     d["lora_normal_requests"] = lora_counters["lora_normal_requests"]
+    d["lora_spec_requests"] = lora_counters["lora_spec_requests"]
 
     return {
         "config": config_name,
@@ -263,6 +269,21 @@ def _fetch_bench_mode(host: str, ftp_port: int) -> bytes | None:
         ftp.quit()
 
 
+def _extract_lora_entry_meta(lora_state: dict[str, Any], act_resp: dict[str, Any], adapter: str) -> dict[str, Any]:
+    entries = lora_state.get("entries") if isinstance(lora_state, dict) else None
+    entry_match: dict[str, Any] = {}
+    if isinstance(entries, list):
+        for ent in entries:
+            if isinstance(ent, dict) and ent.get("name") == adapter:
+                entry_match = ent
+                break
+    return {
+        "rank": entry_match.get("rank", lora_state.get("rank", act_resp.get("rank"))),
+        "used_bytes": lora_state.get("used", act_resp.get("used")),
+        "tensors": entry_match.get("tensors", lora_state.get("tensors", act_resp.get("tensors"))),
+    }
+
+
 def run_gpu04_lora_matrix(
     *,
     host: str,
@@ -277,6 +298,7 @@ def run_gpu04_lora_matrix(
     seed: int,
     out_path: Path | None,
     include_base_normal: bool = True,
+    include_lora_spec_fixed: bool = False,
     client_factory: Callable[[str, str], prof.ProfilerClient] = prof.ProfilerClient,
     ftp_fetch_mode: Callable[[str, int], bytes | None] = _fetch_bench_mode,
     ftp_set_mode: Callable[[str, int, bytes | None], None] = _set_bench_mode,
@@ -321,6 +343,7 @@ def run_gpu04_lora_matrix(
             "temperature": 0,
             "seed": seed,
             "include_base_normal": include_base_normal,
+            "include_lora_spec_fixed": include_lora_spec_fixed,
             "adapters": adapters,
         },
         "preflight": {
@@ -401,34 +424,46 @@ def run_gpu04_lora_matrix(
                 lora_state = client.get_json("/v1/lora")
                 if lora_state.get("active") != adapter:
                     raise RuntimeError(f"expected active adapter {adapter!r}, got {lora_state}")
-                adapter_meta[adapter] = {
-                    "rank": lora_state.get("rank", act_resp.get("rank")),
-                    "used_bytes": lora_state.get("used", act_resp.get("used")),
-                    "tensors": act_resp.get("tensors"),
-                }
-                config_runs[adapter] = []
-                for ctx in context_sizes:
-                    entry = run_single_context(
-                        client,
-                        config_name=adapter,
-                        adapter_name=adapter,
-                        target_tokens=ctx,
-                        workload=workload,
-                        max_tokens=max_tokens,
-                        seed=seed,
-                    )
-                    config_runs[adapter].append(entry)
-                    print(
-                        f"[{adapter} r={adapter_meta[adapter]['rank']} ctx={ctx}] "
-                        f"ptok={entry['derived']['prompt_tokens']} "
-                        f"prefill={entry['derived']['prefill_tok_per_s']} tok/s "
-                        f"dec={entry['derived']['decode_tok_per_s']} tok/s "
-                        f"d_pf={entry['derived']['lora_prefill_dispatches']} "
-                        f"d_dec={entry['derived']['lora_decode_dispatches']}",
-                        flush=True,
-                    )
-                _checkpoint()
+                meta = _extract_lora_entry_meta(lora_state, act_resp, adapter)
+                adapter_meta[adapter] = meta
+
+                def _sweep_adapter_mode(cfg_key: str) -> None:
+                    config_runs[cfg_key] = []
+                    for ctx in context_sizes:
+                        entry = run_single_context(
+                            client,
+                            config_name=cfg_key,
+                            adapter_name=adapter,
+                            target_tokens=ctx,
+                            workload=workload,
+                            max_tokens=max_tokens,
+                            seed=seed,
+                        )
+                        config_runs[cfg_key].append(entry)
+                        print(
+                            f"[{cfg_key} r={meta['rank']} ctx={ctx}] "
+                            f"ptok={entry['derived']['prompt_tokens']} "
+                            f"prefill={entry['derived']['prefill_tok_per_s']} tok/s "
+                            f"dec={entry['derived']['decode_tok_per_s']} tok/s "
+                            f"d_pf={entry['derived']['lora_prefill_dispatches']} "
+                            f"d_dec={entry['derived']['lora_decode_dispatches']}",
+                            flush=True,
+                        )
+                    _checkpoint()
+
+                _sweep_adapter_mode(adapter)
+                if include_lora_spec_fixed:
+                    spec_key = f"{adapter}:lora_spec_fixed"
+                    adapter_meta[spec_key] = meta
+                    ftp_set_mode(host, ftp_port, b"lora_spec_fixed\n")
+                    _sweep_adapter_mode(spec_key)
+                    ftp_set_mode(host, ftp_port, None)
             finally:
+                if include_lora_spec_fixed:
+                    try:
+                        ftp_set_mode(host, ftp_port, None)
+                    except Exception as exc:
+                        cleanup_errors.append(f"clear lora_spec_fixed for {adapter}: {exc}")
                 try:
                     cur_lora = client.get_json("/v1/lora")
                     if cur_lora.get("active") is not None:
@@ -499,6 +534,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--max-tokens", type=int, default=48)
     ap.add_argument("--seed", type=int, default=17)
     ap.add_argument("--skip-base-normal", action="store_true")
+    ap.add_argument("--include-lora-spec-fixed", action="store_true")
     ap.add_argument("--out", type=Path, default=Path("build/hardware-s060/lora-gpu04-scaling-150.json"))
     ap.add_argument("--sanitized-out", type=Path, default=None)
     args = ap.parse_args(argv)
@@ -517,6 +553,7 @@ def main(argv: list[str] | None = None) -> int:
         seed=args.seed,
         out_path=args.out,
         include_base_normal=not args.skip_base_normal,
+        include_lora_spec_fixed=args.include_lora_spec_fixed,
     )
     if args.sanitized_out is not None:
         prof.atomic_write_json(args.sanitized_out, sanitize_report(report))

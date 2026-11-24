@@ -189,13 +189,19 @@ static void api_job(ApiJob* job) {
     LORA_LOCK();
     int uses_lora=lora_reg.active!=NULL;
     LORA_UNLOCK();
-    if(uses_lora && bench_config.mode>SPEC_BENCH_NORMAL) {
+    if(!uses_lora && bench_config.mode==SPEC_BENCH_LORA_SPEC_FIXED) {
+        api_release_busy(job);
+        api_error(job->fd,"HTTP/1.1 503 Service Unavailable","lora_spec_fixed requires an active LoRA adapter.",
+                  "server_error","lora_spec_requires_adapter");
+        return;
+    }
+    if(uses_lora && bench_config.mode>SPEC_BENCH_NORMAL && bench_config.mode!=SPEC_BENCH_LORA_SPEC_FIXED) {
         api_release_busy(job);
         api_error(job->fd,"HTTP/1.1 503 Service Unavailable","LoRA requires normal decoding until speculative integration is validated.",
                   "server_error","lora_spec_unvalidated");
         return;
     }
-    if(uses_lora) bench_config.mode=SPEC_BENCH_NORMAL;
+    if(uses_lora && bench_config.mode!=SPEC_BENCH_LORA_SPEC_FIXED) bench_config.mode=SPEC_BENCH_NORMAL;
     // the model answers this request: the conversation on screen starts again from nothing (a request refused
     // above leaves it as it was)
     pos = 0;
@@ -226,8 +232,10 @@ static void api_job(ApiJob* job) {
     int policy_trace_allowed = 0;
 #endif
     engine_reset(&eng);
-    if(eng.lora) {
-        // The speculative verifier's adapted target path has not passed its integration Gate.
+    if(eng.lora && bench_config.mode==SPEC_BENCH_LORA_SPEC_FIXED) {
+        telemetry_add(&api_tel,"lora_spec_requests",1);
+    } else if(eng.lora) {
+        // The speculative verifier's adapted target path has not passed its integration Gate unless opted into lora_spec_fixed.
         telemetry_add(&api_tel,"lora_normal_requests",1);
     }
 #ifdef GARLIC_SPEC
@@ -238,12 +246,13 @@ static void api_job(ApiJob* job) {
     }
     policy_trace_allowed = 1;
 #endif
-    if(bench_config.mode >= SPEC_BENCH_NORMAL) {
+    if(bench_config.mode >= SPEC_BENCH_NORMAL && bench_config.mode <= SPEC_BENCH_LORA_SPEC_FIXED) {
         static const char* const metrics[] = {
             [SPEC_BENCH_NORMAL] = "bench_mode_normal",
             [SPEC_BENCH_FIXED] = "bench_mode_fixed",
             [SPEC_BENCH_ADAPTIVE] = "bench_mode_adaptive",
             [SPEC_BENCH_ADAPTIVE_UNTRACED] = "bench_mode_adapt_untraced",
+            [SPEC_BENCH_LORA_SPEC_FIXED] = "bench_mode_lora_spec_fixed",
         };
         telemetry_add(&api_tel, metrics[bench_config.mode], 1);
     }

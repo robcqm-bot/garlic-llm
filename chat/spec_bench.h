@@ -8,7 +8,8 @@ typedef enum {
     SPEC_BENCH_NORMAL = 0,
     SPEC_BENCH_FIXED = 1,
     SPEC_BENCH_ADAPTIVE = 2,
-    SPEC_BENCH_ADAPTIVE_UNTRACED = 3
+    SPEC_BENCH_ADAPTIVE_UNTRACED = 3,
+    SPEC_BENCH_LORA_SPEC_FIXED = 4
 } SpecBenchMode;
 typedef struct {
     SpecBenchMode mode;

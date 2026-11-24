@@ -2457,34 +2457,50 @@ static ExpertCatalog g_experts;
 static int g_experts_ready;
 static uint32_t g_experts_rejected;
 
+static int experts_load_file_into(ExpertCatalog* dst, const LoraModelInfo* mi, uint64_t budget, int* out_present,
+                                      uint32_t* out_loaded, uint32_t* out_rejected) {
+    *out_present = 0;
+    *out_loaded = 0u;
+    *out_rejected = 0u;
+    if (expert_catalog_init(dst, mi, budget) != ECAT_OK) return -3;
+    size_t n = 0;
+    char* txt = (char*)read_all(EXPERTS_CATALOG_FILE, &n);
+    if (!txt || !n) {
+        free(txt);
+        return 0;
+    }
+    *out_present = 1;
+    JNode* pool = malloc(sizeof(JNode) * 2048u);
+    if (!pool) {
+        free(txt);
+        return -2;
+    }
+    int parse_rc = expert_catalog_load_json(dst, txt, n, pool, 2048, out_loaded, out_rejected);
+    free(pool);
+    free(txt);
+    return parse_rc == ECAT_OK ? 0 : -1;
+}
+
 static void experts_config(void) {
     LoraModelInfo mi;
     lora_model_info(&mi);
     uint64_t budget = lora_reg.budget ? (uint64_t)lora_reg.budget
                     : lora_reg.policy_budget ? (uint64_t)lora_reg.policy_budget
                     : ((uint64_t)LORA_DEFAULT_MIB << 20);
-    if (expert_catalog_init(&g_experts, &mi, budget) != ECAT_OK) {
+    int present = 0;
+    uint32_t loaded = 0u, rejected = 0u;
+    int rc = experts_load_file_into(&g_experts, &mi, budget, &present, &loaded, &rejected);
+    if (rc == -3) {
         say("experts: catalog init failed");
         return;
     }
     g_experts_ready = 1;
-    size_t n = 0;
-    char* txt = (char*)read_all(EXPERTS_CATALOG_FILE, &n);
-    if (!txt || !n) {
-        free(txt);
+    g_experts_rejected = rejected;
+    if (!present) {
         say("experts: no %s (empty catalog)", EXPERTS_CATALOG_FILE);
         return;
     }
-    JNode* pool = malloc(sizeof(JNode) * 2048u);
-    uint32_t loaded = 0u, rejected = 0u;
-    if (pool) {
-        if (expert_catalog_load_json(&g_experts, txt, n, pool, 2048, &loaded, &rejected) != ECAT_OK) {
-            say("experts: invalid JSON catalog in %s", EXPERTS_CATALOG_FILE);
-        }
-        free(pool);
-    }
-    free(txt);
-    g_experts_rejected = rejected;
+    if (rc == -1) say("experts: invalid JSON catalog in %s", EXPERTS_CATALOG_FILE);
     say("experts: catalog ready (%u loaded, %u rejected)", (unsigned)loaded, (unsigned)rejected);
 }
 
@@ -2648,6 +2664,54 @@ void api_experts_route(const char* body, size_t body_len, Sb* out, int* http_sta
     }
     sb_str(out, "],\"resident_after_bytes\":");
     sb_int(out, (long long)after_bytes);
+    sb_str(out, "}");
+    LORA_UNLOCK();
+    *http_status = 200;
+}
+
+void api_experts_reload(Sb* out, int* http_status) {
+    *http_status = 500;
+    if (!out) return;
+    ExpertCatalog* next_cat = calloc(1, sizeof(*next_cat));
+    if (!next_cat) {
+        api_json_error(out, "Out of memory.", "server_error", "out_of_memory");
+        return;
+    }
+    LoraModelInfo mi;
+    lora_model_info(&mi);
+    LORA_LOCK();
+    uint64_t budget = lora_reg.budget ? (uint64_t)lora_reg.budget
+                    : lora_reg.policy_budget ? (uint64_t)lora_reg.policy_budget
+                    : ((uint64_t)LORA_DEFAULT_MIB << 20);
+    LORA_UNLOCK();
+    int present = 0;
+    uint32_t loaded = 0u, rejected = 0u;
+    int rc = experts_load_file_into(next_cat, &mi, budget, &present, &loaded, &rejected);
+    if (rc == -2 || rc == -3) {
+        free(next_cat);
+        api_json_error(out, rc == -2 ? "Out of memory." : "Experts catalog init failed.", "server_error",
+                       rc == -2 ? "out_of_memory" : "experts_init_failed");
+        return;
+    }
+    if (rc == -1) {
+        free(next_cat);
+        *http_status = 400;
+        api_json_error(out, "Invalid JSON in /data/garlic_experts.json; previous catalog preserved.",
+                       "invalid_request_error", "invalid_experts_catalog");
+        return;
+    }
+    LORA_LOCK();
+    g_experts = *next_cat;
+    free(next_cat);
+    g_experts_rejected = rejected;
+    g_experts_ready = 1;
+    sync_experts_with_lora_locked();
+    char hdr[192];
+    snprintf(hdr, sizeof(hdr),
+             "{\"ok\":true,\"source\":\"%s\",\"file_present\":%s,\"loaded\":%u,\"rejected\":%u,\"catalog\":",
+             EXPERTS_CATALOG_FILE, present ? "true" : "false", (unsigned)loaded, (unsigned)rejected);
+    sb_str(out, hdr);
+    expert_catalog_json(&g_experts, out);
     sb_str(out, "}");
     LORA_UNLOCK();
     *http_status = 200;

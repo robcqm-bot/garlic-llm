@@ -42,8 +42,8 @@ def _make_stats(
             "spec_cycles": {"count": cycles},
             "spec_proposed": {"count": proposed},
             "api_spec_kept": {"count": kept},
-            "lora_prefill_dispatches": {"count": lora_pf},
-            "lora_decode_dispatches": {"count": lora_dec},
+            "api_lora_prefill_dispatches": {"count": lora_pf},
+            "api_lora_decode_dispatches": {"count": lora_dec},
             "lora_normal_requests": {"count": lora_norm},
         },
         "memory": {
@@ -69,13 +69,19 @@ class FakeClient:
         self.lpf = 0
         self.ldec = 0
         self.lnorm = 0
+        self.lspec = 0
 
     def get_json(self, path: str, timeout: float = 10.0) -> dict[str, Any]:
         if path == "/health":
             return {"status": "ok", "api_job_state": "idle"}
         if path == "/v1/lora":
             rank = {"qwen35-9b-terse": 1, "chart-qa-real": 32}.get(self.active or "", 0)
-            return {"active": self.active, "used": self.used, "rank": rank}
+            entries = (
+                [{"name": self.active, "state": "active", "rank": rank, "tensors": 192, "used": self.used}]
+                if self.active
+                else []
+            )
+            return {"active": self.active, "used": self.used, "entries": entries}
         if path == "/v1/stats":
             mean_pf = self.pf_sum / self.pf_cnt if self.pf_cnt else 0.0
             mean_dec = self.dec_sum / self.dec_cnt if self.dec_cnt else 0.0
@@ -88,9 +94,10 @@ class FakeClient:
                     "api_decode_seconds": {"count": self.dec_cnt, "mean": mean_dec},
                     "api_tokens_per_second": {"count": self.dec_cnt, "mean": mean_tps},
                     "spec_cycles": {"count": self.cyc},
-                    "lora_prefill_dispatches": {"count": self.lpf},
-                    "lora_decode_dispatches": {"count": self.ldec},
+                    "api_lora_prefill_dispatches": {"count": self.lpf},
+                    "api_lora_decode_dispatches": {"count": self.ldec},
                     "lora_normal_requests": {"count": self.lnorm},
+                    "lora_spec_requests": {"count": self.lspec},
                 },
                 "memory": {
                     "flexible_pool_available": {"bytes": 30408704},
@@ -124,6 +131,12 @@ class FakeClient:
                 # base_mtp_k2 faster decode
                 self.cyc += 24
                 self.dec_sum += 48.0 / 26.0
+            elif self.active is not None and self.bench_mode == b"lora_spec_fixed\n":
+                self.cyc += 24
+                self.dec_sum += 48.0 / 24.0
+                self.lpf += 192
+                self.ldec += 192 * 24
+                self.lspec += 1
             else:
                 # K=0 normal; rank=32 slightly slower than base_normal_k0
                 self.dec_sum += 48.0 / (18.0 if self.active is None else 16.5)
@@ -245,6 +258,7 @@ class LoraGpu04BenchTests(unittest.TestCase):
                 max_tokens=48,
                 seed=17,
                 out_path=out_file,
+                include_lora_spec_fixed=True,
                 client_factory=lambda _u, _k: client,
                 ftp_fetch_mode=lambda _h, _fp: client.bench_mode,
                 ftp_set_mode=fake_set_mode,
@@ -253,7 +267,19 @@ class LoraGpu04BenchTests(unittest.TestCase):
                 ftp_leftovers=lambda _h, _fp: sorted(staged),
             )
             self.assertTrue(report["complete"])
-            self.assertEqual(set(report["runs"].keys()), {"base_mtp_k2", "base_normal_k0", "qwen35-9b-terse", "chart-qa-real"})
+            self.assertEqual(
+                set(report["runs"].keys()),
+                {
+                    "base_mtp_k2",
+                    "base_normal_k0",
+                    "qwen35-9b-terse",
+                    "qwen35-9b-terse:lora_spec_fixed",
+                    "chart-qa-real",
+                    "chart-qa-real:lora_spec_fixed",
+                },
+            )
+            self.assertEqual(report["summary"]["configs"]["chart-qa-real"]["rank"], 32)
+            self.assertEqual(report["summary"]["configs"]["chart-qa-real:lora_spec_fixed"]["by_target_tokens"]["64"]["lora_decode_dispatches"], 4608)
             self.assertIsNone(client.active)
             self.assertEqual(client.used, 0)
             self.assertIsNone(client.bench_mode)

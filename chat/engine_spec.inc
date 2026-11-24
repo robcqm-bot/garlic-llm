@@ -292,7 +292,7 @@ int spec_bench_apply(Engine* e, const SpecBenchConfig* config) {
         fail(e, "bench: the speculative head or configured draft cap is unavailable");
         return -1;
     }
-    if(config->mode == SPEC_BENCH_FIXED) {
+    if(config->mode == SPEC_BENCH_FIXED || config->mode == SPEC_BENCH_LORA_SPEC_FIXED) {
         s->adaptive = 0;
         s->kmax = s->fixed_k;
         return 0;
@@ -496,6 +496,7 @@ static int spec_verify(Engine* e, uint32_t tok, uint32_t pos, uint32_t K, float 
             uint64_t raw = s->raw + (uint64_t)li * (SPEC_KMAX + 1) * e->conv_n * 4;
             uint64_t xs = s->xs + (uint64_t)li * (SPEC_KMAX + 1) * ld * 4;
             mmr(e, b + 2, e->pf_xn, e->pf_a, n, 0);
+            lora_delta_ex(e, i, b + 2, e->pf_xn, e->pf_a, ld, n, 1);
             dispatch(e, s->k_convv, args(e, "pppuuup", e->pf_a, W(e, b + 3), kc, (uint32_t)e->conv_n, ld, n, raw),
                      (uint32_t)(e->conv_n + 255) / 256, 256);
             dispatch(e, e->k_copy, args(e, "ppu", e->pf_a, xs, n * ld), (n * ld + 255) / 256, 256);
@@ -504,11 +505,13 @@ static int spec_verify(Engine* e, uint32_t tok, uint32_t pos, uint32_t K, float 
                           e->n_vh, (double)e->eps, ld, n, (uint64_t)0, 0u),
                      e->n_vh, 256);
             mmr(e, b + 7, e->pf_h, e->pf_x, n, 1);
+            lora_delta_ex(e, i, b + 7, e->pf_h, e->pf_x, H, n, 1);
             li++;
         } else {
             uint32_t ld = e->t[b + 4].rows, nq = e->n_heads * e->head_dim, G = e->n_heads + 2 * e->n_kv;
             double sc = 1.0 / sqrt((double)e->head_dim);
             mmr(e, b + 4, e->pf_xn, e->pf_a, n, 0);
+            lora_delta_ex(e, i, b + 4, e->pf_xn, e->pf_a, ld, n, 1);
             for (uint32_t r = 0; r < n; r++)
                 dispatch(e, e->k_qk_tq,
                          args(e, "pppppppuuufp", e->pf_a + (uint64_t)r * ld * 4, W(e, b + 2), W(e, b + 3), e->rope, kc, vc,
@@ -526,11 +529,14 @@ static int spec_verify(Engine* e, uint32_t tok, uint32_t pos, uint32_t K, float 
             uint64_t gate = e->pf_a + (uint64_t)(e->n_heads + 2 * e->n_kv) * e->head_dim * 4;
             dispatch(e, e->k_sigr, args(e, "ppuuu", e->pf_h, gate, nq, ld, n), (n * nq + 255) / 256, 256);
             mmr(e, b + 5, e->pf_h, e->pf_x, n, 1);
+            lora_delta_ex(e, i, b + 5, e->pf_h, e->pf_x, H, n, 1);
         }
         dispatch(e, e->k_rmsr, args(e, "pppuf", e->pf_x, W(e, b + 1), e->pf_xn, H, (double)e->eps), n, 256);
         mmr(e, mlp, e->pf_xn, e->pf_a, n, 0);
+        lora_delta_ex(e, i, mlp, e->pf_xn, e->pf_a, e->t[mlp].rows, n, 1);
         dispatch(e, e->k_silur, args(e, "ppuu", e->pf_a, e->pf_h, e->inter, n), (n * e->inter + 255) / 256, 256);
         mmr(e, mlp + 1, e->pf_h, e->pf_x, n, 1);
+        lora_delta_ex(e, i, mlp + 1, e->pf_h, e->pf_x, H, n, 1);
     }
     // final norm of every row (the head's h), logits of every row, acceptance
     dispatch(e, e->k_rmsr, args(e, "pppuf", e->pf_x, W(e, 1), s->Hc + rowb, H, (double)e->eps), n, 256);

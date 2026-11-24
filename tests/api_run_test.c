@@ -779,7 +779,28 @@ static void test_lora_normal_gate(void) {
         CHECK(strstr(wire,"lora_spec_unvalidated") && engine_calls==0 && chat_begun==begun);
         CHECK(entry->refs==0 && lora_reg.gen==NULL);
     }
-    lora_reg.active=NULL;bench_mode=SPEC_BENCH_CONFIGURED;run_job(body,sc,2);
+    int saved_spec_on=spec_on;
+    spec_on=1;
+    bench_mode=SPEC_BENCH_LORA_SPEC_FIXED;
+    int spec_before=spec_step_calls;
+    run_job("{\"messages\":[{\"role\":\"user\",\"content\":\"hi\"}],\"max_tokens\":4}",sc,2);
+    CHECK(strstr(wire,"200 OK") && applied_mode==SPEC_BENCH_LORA_SPEC_FIXED && spec_step_calls>spec_before);
+    CHECK(entry->refs==0 && eng.lora==NULL && lora_reg.gen==NULL);
+    {
+        Sb stats;sb_init(&stats);telemetry_json(&api_tel,&stats);
+        CHECK(strstr(stats.p,"lora_spec_requests") && strstr(stats.p,"bench_mode_lora_spec_fixed"));
+        sb_free(&stats);
+    }
+    lora_reg.active=NULL;
+    bench_mode=SPEC_BENCH_LORA_SPEC_FIXED;
+    {
+        int begun=chat_begun;
+        run_job(body,sc,2);
+        CHECK(strstr(wire,"503 Service Unavailable") && strstr(wire,"lora_spec_requires_adapter") &&
+              engine_calls==0 && chat_begun==begun && busy_released>=1);
+    }
+    spec_on=saved_spec_on;
+    bench_mode=SPEC_BENCH_CONFIGURED;run_job(body,sc,2);
     CHECK(strstr(wire,"200 OK") && applied_mode==SPEC_BENCH_CONFIGURED && eng.lora==NULL);
 }
 

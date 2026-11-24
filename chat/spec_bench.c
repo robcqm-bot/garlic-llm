@@ -2,7 +2,7 @@
 #include <string.h>
 static int space(unsigned char c) { return c==' ' || c=='\t' || c=='\r' || c=='\n'; }
 int spec_bench_parse_mode(const char* text, size_t len, SpecBenchMode* mode) {
-    static const char* names[] = {"normal", "fixed", "adaptive", "adaptive_untraced"};
+    static const char* names[] = {"normal", "fixed", "adaptive", "adaptive_untraced", "lora_spec_fixed"};
     if(!text || !mode || !len || len>32 || memchr(text,0,len)) return -1;
     while(len && space((unsigned char)*text)) text++,len--;
     while(len && space((unsigned char)text[len-1])) len--;

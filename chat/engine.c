@@ -808,19 +808,24 @@ static void matvec(Engine* e, uint32_t idx, uint64_t x, uint64_t y) {
 // an adapter (one pointer test per matvec site), without the kernels (an older kernels.bin: adapters cannot be
 // activated anyway), or when this layer/matrix has no block in the plan (that layer stays base). Prefill dispatches
 // n rows per call (one workgroup each, y advancing y_stride -- the full matrix's rows, which is how mmr lays them).
-static void lora_delta(Engine* e, uint32_t layer, uint32_t tidx, uint64_t x, uint64_t y, uint32_t y_stride,
-                       uint32_t n) {
+static void lora_delta_ex(Engine* e, uint32_t layer, uint32_t tidx, uint64_t x, uint64_t y, uint32_t y_stride,
+                          uint32_t n, int is_decode) {
     if (!e->lora || !e->k_lora_mv || (n > 1 && !e->k_lora_mvr)) return;   // (main.c refuses activation without
                                                                           // both kernels; this is the seat belt)
     const LoraPlanSlot* s = lora_plan_slot(e->lora, layer, tidx);
     if (!s) return;
-    if(n<=1) e->lora_decode_dispatches++; else e->lora_prefill_dispatches++;
+    if (is_decode) e->lora_decode_dispatches++; else e->lora_prefill_dispatches++;
     uint64_t ab = (uint64_t)(uintptr_t)e->lora->mem + s->off;
     if (n <= 1)
         dispatch(e, e->k_lora_mv, args(e, "pppuuuu", ab, x, y, s->rank, s->d_in, s->y0, s->y1 - s->y0), 1, 64);
     else
         dispatch(e, e->k_lora_mvr,
                  args(e, "pppuuuuuu", ab, x, y, s->rank, s->d_in, s->y0, s->y1 - s->y0, y_stride, n), n, 64);
+}
+
+static void lora_delta(Engine* e, uint32_t layer, uint32_t tidx, uint64_t x, uint64_t y, uint32_t y_stride,
+                       uint32_t n) {
+    lora_delta_ex(e, layer, tidx, x, y, y_stride, n, n <= 1);
 }
 
 void engine_lora_counts(const Engine* e,uint64_t* decode,uint64_t* prefill) {

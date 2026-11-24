@@ -431,11 +431,15 @@ static void handle(int fd, const ApiPeer* peer, WorkerContext* context) {
         if (s.p && !s.oom) reply(fd, 200, "OK", "application/json", s.p, s.n);
         else { api_note_reject(); reply_oom(fd, 500, "Internal Server Error"); }
         sb_free(&s);
-    } else if (!strcmp(req.method, "POST") && !strcmp(req.path, "/v1/experts/route")) {
+    } else if (!strcmp(req.method, "POST") &&
+               (!strcmp(req.path, "/v1/experts/route") || !strcmp(req.path, "/v1/experts/reload"))) {
         Sb s;
         sb_init(&s);
         int http_status = 500;
-        api_experts_route(req.body ? req.body : "", req.body_len, &s, &http_status);
+        if (!strcmp(req.path, "/v1/experts/route"))
+            api_experts_route(req.body ? req.body : "", req.body_len, &s, &http_status);
+        else
+            api_experts_reload(&s, &http_status);
         const char* reason = http_status == 200 ? "OK"
                            : http_status == 400 ? "Bad Request"
                            : http_status == 404 ? "Not Found"

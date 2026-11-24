@@ -287,6 +287,19 @@ void api_experts_route(const char* body, size_t body_len, Sb* out, int* http_sta
     *http_status = 200;
     sb_str(out, "{\"ok\":true,\"selected\":\"qwen35-9b-terse\",\"evict\":[]}");
 }
+static int experts_reload_mode = 0; /* 0: ok 200, 1: invalid 400, 2: OOM */
+void api_experts_reload(Sb* out, int* http_status) {
+    int mode = __atomic_load_n(&experts_reload_mode, __ATOMIC_SEQ_CST);
+    if (mode == 2) { out->oom = 1; *http_status = 200; return; }
+    if (mode == 1) {
+        *http_status = 400;
+        api_json_error(out, "Invalid JSON in /data/garlic_experts.json; previous catalog preserved.",
+                       "invalid_request_error", "invalid_experts_catalog");
+        return;
+    }
+    *http_status = 200;
+    sb_str(out, "{\"ok\":true,\"source\":\"/data/garlic_experts.json\",\"file_present\":true,\"loaded\":1,\"rejected\":0,\"catalog\":{\"count\":1}}");
+}
 #ifdef far
 #undef far
 #endif
@@ -681,7 +694,41 @@ static void check_experts_routes(void) {
     response(c_chat, out, sizeof(out)); close_socket(c_chat);
     CHECK(strstr(out, "200 OK") != NULL);
 
-    /* 6. OOM fallback -> 500 */
+    /* 6. Reload endpoint: 401 unauth, 200 ok, 400 invalid JSON, 500 OOM, and concurrent non-blocking while queued */
+    c = connect_client(); CHECK(c != BAD_SOCKET);
+    transmit(c, "POST /v1/experts/reload HTTP/1.1\r\nContent-Length: 0\r\n\r\n");
+    response(c, out, sizeof(out)); close_socket(c);
+    CHECK(strstr(out, "401 Unauthorized") != NULL);
+
+    c = connect_client(); CHECK(c != BAD_SOCKET);
+    transmit(c, "POST /v1/experts/reload HTTP/1.1\r\nAuthorization: Bearer unit-key\r\nContent-Length: 0\r\n\r\n");
+    response(c, out, sizeof(out)); close_socket(c);
+    CHECK(strstr(out, "200 OK") != NULL && strstr(out, "\"loaded\":1") != NULL);
+
+    __atomic_store_n(&experts_reload_mode, 1, __ATOMIC_SEQ_CST);
+    c = connect_client(); CHECK(c != BAD_SOCKET);
+    transmit(c, "POST /v1/experts/reload HTTP/1.1\r\nAuthorization: Bearer unit-key\r\nContent-Length: 0\r\n\r\n");
+    response(c, out, sizeof(out)); close_socket(c);
+    CHECK(strstr(out, "400 Bad Request") != NULL && strstr(out, "invalid_experts_catalog") != NULL);
+    __atomic_store_n(&experts_reload_mode, 0, __ATOMIC_SEQ_CST);
+
+    Socket c_reload_chat = connect_client(); CHECK(c_reload_chat != BAD_SOCKET);
+    transmit(c_reload_chat, chat_req); CHECK(wait_queued());
+    c = connect_client(); CHECK(c != BAD_SOCKET);
+    transmit(c, "POST /v1/experts/reload HTTP/1.1\r\nAuthorization: Bearer unit-key\r\nContent-Length: 0\r\n\r\n");
+    response(c, out, sizeof(out)); close_socket(c);
+    CHECK(strstr(out, "200 OK") != NULL && strstr(out, "\"ok\":true") != NULL);
+    CHECK(health_state("queued"));
+    ApiJob* rjob = api_take(); CHECK(rjob && rjob->kind == 0);
+    if (rjob) {
+        const char* complete = "HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}";
+        CHECK(!api_send(rjob->fd, complete, strlen(complete)));
+        api_done(rjob);
+    }
+    response(c_reload_chat, out, sizeof(out)); close_socket(c_reload_chat);
+    CHECK(strstr(out, "200 OK") != NULL);
+
+    /* 7. OOM fallback -> 500 */
     __atomic_store_n(&experts_oom_mode, 1, __ATOMIC_SEQ_CST);
     c = connect_client(); CHECK(c != BAD_SOCKET);
     transmit(c, "GET /v1/experts HTTP/1.1\r\nAuthorization: Bearer unit-key\r\n\r\n");
@@ -692,6 +739,12 @@ static void check_experts_routes(void) {
     transmit(c, req); response(c, out, sizeof(out)); close_socket(c);
     CHECK(strstr(out, "500 Internal Server Error") != NULL && strstr(out, "out_of_memory") != NULL);
     __atomic_store_n(&experts_oom_mode, 0, __ATOMIC_SEQ_CST);
+    __atomic_store_n(&experts_reload_mode, 2, __ATOMIC_SEQ_CST);
+    c = connect_client(); CHECK(c != BAD_SOCKET);
+    transmit(c, "POST /v1/experts/reload HTTP/1.1\r\nAuthorization: Bearer unit-key\r\nContent-Length: 0\r\n\r\n");
+    response(c, out, sizeof(out)); close_socket(c);
+    CHECK(strstr(out, "500 Internal Server Error") != NULL && strstr(out, "out_of_memory") != NULL);
+    __atomic_store_n(&experts_reload_mode, 0, __ATOMIC_SEQ_CST);
     CHECK(wait_empty()); CHECK(health_state("idle"));
 }
 int main(int argc,char** argv) {
