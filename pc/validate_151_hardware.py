@@ -632,7 +632,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--seed", type=int, default=17)
     ap.add_argument("--timeout", type=float, default=120.0)
     ap.add_argument("--out", type=Path, default=Path("build/hardware-s060/validate-151-hardware-2026-11-24.json"))
-    ap.add_argument("--sanitized-out", type=Path, default=Path("docs/validation/validate-151-hardware-2026-11-24.json"))
+    ap.add_argument("--sanitized-out", type=Path, default=None)
     args = ap.parse_args(argv)
 
     key = prof.load_key(args.key_file)
