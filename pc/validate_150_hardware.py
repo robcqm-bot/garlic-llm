@@ -32,7 +32,10 @@ from typing import Any
 ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
+if str(ROOT / "pc") not in sys.path:
+    sys.path.insert(0, str(ROOT / "pc"))
 
+import ftp_fixtures  # noqa: E402
 import pc.ps4_gpu_profiler as prof  # noqa: E402
 
 EXPECTED_ROUTES = frozenset(
@@ -106,25 +109,13 @@ def _http_call(
 
 
 def ftp_upload_adapter_pair(host: str, port: int, stage_dir: Path, adapter: str) -> dict[str, int]:
-    uploaded: dict[str, int] = {}
-    with ftplib.FTP() as ftp:
-        ftp.connect(host, port, timeout=15)
-        ftp.login()
-        for ext in ("bin", "json"):
-            local = stage_dir / f"{adapter}.lora.{ext}"
-            if not local.is_file():
-                raise FileNotFoundError(f"missing local adapter artifact: {local}")
-            remote = f"/data/{adapter}.lora.{ext}"
-            with local.open("rb") as fh:
-                ftp.storbinary(f"STOR {remote}", fh, blocksize=1 << 18)
-            rsize = ftp.size(remote)
-            if rsize != local.stat().st_size:
-                raise RuntimeError(f"FTP size mismatch for {remote}: {rsize} != {local.stat().st_size}")
-            uploaded[remote] = int(rsize)
+    with ftp_fixtures.connection(host, port) as ftp:
+        uploaded = ftp_fixtures.stage_pair(ftp, stage_dir, adapter)
     return uploaded
 
 
 def ftp_delete_adapter_pair(host: str, port: int, adapter: str) -> dict[str, Any]:
+    ftp_fixtures.validate_name(adapter)
     deleted: list[str] = []
     errors: list[str] = []
     try:

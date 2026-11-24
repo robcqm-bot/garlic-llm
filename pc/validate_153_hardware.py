@@ -198,7 +198,7 @@ def run_validation(
         except Exception as exc:
             cleanup_errors.append(f"deactivate {adapter}: {exc}")
         try:
-            dinfo = v150.ftp_delete_adapter_pair(ftp_host, ftp_port, adapter)
+            dinfo = v150.ftp_delete_adapter_pair(ftp_host, ftp_port, adapter) if adapter_uploaded else {}
             if dinfo.get("errors"):
                 cleanup_errors.extend(dinfo["errors"])
         except Exception as exc:

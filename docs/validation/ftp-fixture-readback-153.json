@@ -1,0 +1,33 @@
+{
+  "schema_version": 1,
+  "kind": "ftp_fixture_readback_live",
+  "evidence_status": "Medido",
+  "utc": "2026-11-24T23:22:06.715731+00:00",
+  "console_version": "1.53",
+  "uploaded_bytes": {
+    "/data/qwen35-9b-terse.lora.bin": 163916,
+    "/data/qwen35-9b-terse.lora.json": 729
+  },
+  "local_sha256": {
+    "bin": "09bea535211b41a12fa526639b561a6b5da77ed55d944ae25b64630c8e74d201",
+    "json": "58973229601a4677d13c1996bbcf50087ee9484a4f6b8a6e64a198422d176e12"
+  },
+  "verification": "full remote readback SHA-256 matched by ftp_fixtures.stage_pair",
+  "cleanup": {
+    "deleted": [
+      "/data/qwen35-9b-terse.lora.bin",
+      "/data/qwen35-9b-terse.lora.json"
+    ],
+    "errors": []
+  },
+  "postflight": {
+    "health": {
+      "status": "ok",
+      "api_job_state": "idle"
+    },
+    "lora_used": 0,
+    "lora_active": null,
+    "ftp_lora_leftovers": []
+  },
+  "ok": true
+}

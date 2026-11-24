@@ -96,3 +96,8 @@ El índice 9B declara 32 wgu fmt=8/q3s y 32 wdown fmt=6/q4s. La estimación hist
 ## Ampliación s063 — PS4 1.53 default (PR-46)
 
 Sin override de bench-mode: math-terse 1/6 -> 4/6 (45.414 tok/s, 0.9929x base); ChainCheck paridad 11/12; ChartQA paridad 7/10. Restauración exacta base 6/6, 12/12 y 10/10. Son baterías pequeñas, no una afirmación de mejora universal. Recibos *default-153.json. Swap 12/12, defrag=0, overflow 409 fail-closed, 3/3 base restaurada; terse 47.393–47.790 tok/s. Postflight idle, used=0, leftovers=[], bench-mode ausente, flex=30,408,704 B. PRIVACY_HITS=0. Host 70/70, con controles negativos de índice/layout y muestras locales.
+
+
+## Actualización s064 — staging de campañas (PR-47)
+
+Subidas de fixtures LoRA con precheck de colisión, límites, SHA256 remoto y rollback explícito. Limpieza solo tras ownership; errores de cleanup impiden complete=true en quality CLI. docs/FTP-FIXTURE-STAGING.md y recibo ftp-fixture-readback-153.json. 71/71 host; 13 controles de staging aislados tras último cambio; PS4 1.53 limpia. No cambia motor ni promueve gates físicos pendientes.

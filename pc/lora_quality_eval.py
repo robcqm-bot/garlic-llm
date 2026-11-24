@@ -18,7 +18,6 @@ from __future__ import annotations
 import argparse
 import datetime
 import ftplib
-import io
 import json
 import os
 import re
@@ -34,7 +33,24 @@ if str(ROOT / "pc") not in sys.path:
     sys.path.insert(0, str(ROOT / "pc"))
 
 import bench_modes  # noqa: E402
+import ftp_fixtures  # noqa: E402
 import ps4_gpu_profiler as prof  # noqa: E402
+
+
+class EvaluationCleanupError(RuntimeError):
+    def __init__(self, errors):
+        self.cleanup_errors = tuple(errors)
+        super().__init__("evaluation failed and fixture cleanup is incomplete")
+
+
+def _cleanup_owned_pairs(host, port, names, result):
+    for name in names:
+        try:
+            info = _ftp_delete_pair(host, port, name)
+            result["deleted"].extend(info["deleted"])
+            result["errors"].extend(info["errors"])
+        except Exception:
+            result["errors"].append("fixture cleanup failed: " + name)
 
 CHART_QA_TASKS: tuple[dict[str, Any], ...] = (
     {
@@ -368,28 +384,13 @@ def score_response(text: str, expected: str, kind: str) -> dict[str, Any]:
 
 
 def _ftp_stage_pair(host: str, port: int, name: str, pair_dir: Path) -> list[str]:
-    staged: list[str] = []
-    ftp = ftplib.FTP()
-    ftp.connect(host, port, timeout=15)
-    ftp.login()
-    try:
-        for ext in (".lora.bin", ".lora.json"):
-            local_path = pair_dir / f"{name}{ext}"
-            remote_path = f"/data/{name}{ext}"
-            data = local_path.read_bytes()
-            ftp.storbinary("STOR " + remote_path, io.BytesIO(data), blocksize=256 * 1024)
-            if ftp.size(remote_path) != len(data):
-                raise RuntimeError(f"FTP staged size mismatch for {remote_path}")
-            staged.append(remote_path)
-    finally:
-        try:
-            ftp.quit()
-        except Exception:
-            ftp.close()
+    with ftp_fixtures.connection(host, port) as ftp:
+        staged = list(ftp_fixtures.stage_pair(ftp, pair_dir, name))
     return staged
 
 
 def _ftp_delete_pair(host: str, port: int, name: str) -> dict[str, Any]:
+    ftp_fixtures.validate_name(name)
     deleted: list[str] = []
     errors: list[str] = []
     ftp = ftplib.FTP()
@@ -528,6 +529,8 @@ def evaluate_pair(
 ) -> dict[str, Any]:
     preflight_health = client.get_json("/health")
     preflight_lora = client.get_json("/v1/lora")
+    if preflight_health.get("api_job_state") != "idle" or preflight_lora.get("used", 0) != 0 or preflight_lora.get("active") is not None:
+        raise RuntimeError("quality evaluation requires idle API and an empty LoRA registry")
     staged_ftp_files: list[str] = []
     staged_names: list[str] = []
     cleanup_ftp: dict[str, Any] = {"deleted": [], "errors": []}
@@ -542,18 +545,17 @@ def evaluate_pair(
             raise ValueError("--ftp-host is required when --adapter-bench-mode is set")
         orig_mode = _ftp_read_mode(ftp_host, ftp_port)
 
-    if swap_from_dir is not None and swap_from is not None:
-        if not ftp_host:
-            raise ValueError("--ftp-host is required when --swap-from-dir is set")
-        staged_ftp_files.extend(_ftp_stage_pair(ftp_host, ftp_port, swap_from, swap_from_dir))
-        staged_names.append(swap_from)
-    if stage_dir is not None:
-        if not ftp_host:
-            raise ValueError("--ftp-host is required when --stage-dir is set")
-        staged_ftp_files.extend(_ftp_stage_pair(ftp_host, ftp_port, adapter_name, stage_dir))
-        staged_names.append(adapter_name)
-
     try:
+        if swap_from_dir is not None and swap_from is not None:
+            if not ftp_host:
+                raise ValueError("--ftp-host is required when --swap-from-dir is set")
+            staged_ftp_files.extend(_ftp_stage_pair(ftp_host, ftp_port, swap_from, swap_from_dir))
+            staged_names.append(swap_from)
+        if stage_dir is not None:
+            if not ftp_host:
+                raise ValueError("--ftp-host is required when --stage-dir is set")
+            staged_ftp_files.extend(_ftp_stage_pair(ftp_host, ftp_port, adapter_name, stage_dir))
+            staged_names.append(adapter_name)
         base_before = _run_pass(client, "base_before", tasks, max_tokens=max_tokens, seed=seed)
 
         if swap_from is not None:
@@ -596,6 +598,7 @@ def evaluate_pair(
 
         base_after = _run_pass(client, "base_after", tasks, max_tokens=max_tokens, seed=seed)
     finally:
+        primary_error = sys.exc_info()[1]
         if mode_written and ftp_host:
             try:
                 _ftp_write_mode(ftp_host, ftp_port, orig_mode)
@@ -610,12 +613,11 @@ def evaluate_pair(
                 client.post_json("/v1/lora/deactivate", {})
                 client.wait_idle()
             except Exception:
-                pass
+                cleanup_ftp["errors"].append("adapter deactivation failed during cleanup")
         if staged_names and ftp_host:
-            for nm in staged_names:
-                res = _ftp_delete_pair(ftp_host, ftp_port, nm)
-                cleanup_ftp["deleted"].extend(res["deleted"])
-                cleanup_ftp["errors"].extend(res["errors"])
+            _cleanup_owned_pairs(ftp_host, ftp_port, staged_names, cleanup_ftp)
+        if primary_error is not None and cleanup_ftp["errors"]:
+            raise EvaluationCleanupError(cleanup_ftp["errors"]) from primary_error
 
     diverged = sum(
         1
@@ -754,8 +756,11 @@ def evaluate_swap_chain(
         raise ValueError("chain must be non-empty and cycles >= 1")
     preflight_health = client.get_json("/health")
     preflight_lora = client.get_json("/v1/lora")
+    if preflight_health.get("api_job_state") != "idle" or preflight_lora.get("used", 0) != 0 or preflight_lora.get("active") is not None:
+        raise RuntimeError("swap evaluation requires idle API and an empty LoRA registry")
     unique_names = list(dict.fromkeys([*chain, *(overflow_check_pair or ())]))
     staged_ftp_files: list[str] = []
+    staged_names: list[str] = []
     cleanup_ftp: dict[str, Any] = {"deleted": [], "errors": []}
     activated = False
     orig_mode: bytes | None = None
@@ -767,15 +772,15 @@ def evaluate_swap_chain(
             raise ValueError("--ftp-host is required when --adapter-bench-mode is set")
         orig_mode = _ftp_read_mode(ftp_host, ftp_port)
 
-    if pair_dir is not None:
-        if not ftp_host:
-            raise ValueError("--ftp-host is required when --pair-dir is set")
-        for nm in unique_names:
-            staged_ftp_files.extend(_ftp_stage_pair(ftp_host, ftp_port, nm, pair_dir))
-
     hops: list[dict[str, Any]] = []
     overflow_probe: dict[str, Any] | None = None
     try:
+        if pair_dir is not None:
+            if not ftp_host:
+                raise ValueError("--ftp-host is required when --pair-dir is set")
+            for nm in unique_names:
+                staged_ftp_files.extend(_ftp_stage_pair(ftp_host, ftp_port, nm, pair_dir))
+                staged_names.append(nm)
         base_before = _run_pass(client, "base_before", BASE_PROBE_TASKS, max_tokens=max_tokens, seed=seed)
         probe_by_adapter = {
             "chart-qa-real": BASE_PROBE_TASKS[0],
@@ -883,6 +888,7 @@ def evaluate_swap_chain(
         lora_after_deact = client.get_json("/v1/lora")
         base_after = _run_pass(client, "base_after", BASE_PROBE_TASKS, max_tokens=max_tokens, seed=seed)
     finally:
+        primary_error = sys.exc_info()[1]
         if mode_written and ftp_host:
             try:
                 _ftp_write_mode(ftp_host, ftp_port, orig_mode)
@@ -897,12 +903,11 @@ def evaluate_swap_chain(
                 client.post_json("/v1/lora/deactivate", {})
                 client.wait_idle()
             except Exception:
-                pass
+                cleanup_ftp["errors"].append("adapter deactivation failed during cleanup")
         if pair_dir is not None and ftp_host:
-            for nm in unique_names:
-                res = _ftp_delete_pair(ftp_host, ftp_port, nm)
-                cleanup_ftp["deleted"].extend(res["deleted"])
-                cleanup_ftp["errors"].extend(res["errors"])
+            _cleanup_owned_pairs(ftp_host, ftp_port, staged_names, cleanup_ftp)
+        if primary_error is not None and cleanup_ftp["errors"]:
+            raise EvaluationCleanupError(cleanup_ftp["errors"]) from primary_error
 
     restored = sum(
         1 for a, c in zip(base_before["items"], base_after["items"]) if a["response_text"] == c["response_text"]
@@ -1011,11 +1016,16 @@ def main(argv: list[str] | None = None) -> int:
             tasks=SUITES[args.suite],
             adapter_bench_mode=args.adapter_bench_mode,
         )
+    post = report["postflight"]
+    report["complete"] = (post["health"].get("api_job_state") == "idle"
+                          and post["lora"].get("used") == 0 and post["lora"].get("active") is None
+                          and not report["summary"]["ftp_cleanup"]["errors"]
+                          and report["summary"].get("bench_mode_restored") is not False)
     prof.atomic_write_json(args.out, report)
     if args.sanitized_out is not None:
         prof.atomic_write_json(args.sanitized_out, sanitize_report(report))
-    print(json.dumps({"ok": True, "summary": report["summary"], "out": str(args.out)}))
-    return 0
+    print(json.dumps({"ok": report["complete"], "summary": report["summary"], "out": str(args.out)}))
+    return 0 if report["complete"] else 1
 
 
 if __name__ == "__main__":

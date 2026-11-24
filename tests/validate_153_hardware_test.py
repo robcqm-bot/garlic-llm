@@ -264,7 +264,7 @@ def _make_handler(console: _Mock153Console):
     return Handler
 
 
-def _run_with_mock(console: _Mock153Console, tmp: Path, out_name: str, *, sanitize: Path | None = None) -> int:
+def _run_with_mock(console: _Mock153Console, tmp: Path, out_name: str, *, sanitize: Path | None = None, stage_collision: bool = False) -> int:
     srv = ThreadingHTTPServer(("127.0.0.1", 0), _make_handler(console))
     th = threading.Thread(target=srv.serve_forever, daemon=True)
     th.start()
@@ -293,6 +293,9 @@ def _run_with_mock(console: _Mock153Console, tmp: Path, out_name: str, *, saniti
             console.ftp_files["/data/garlic_bench_mode.txt"] = val
 
     def fake_up_pair(_h: str, _fp: int, _pd: Path, name: str) -> dict[str, int]:
+        if stage_collision:
+            console.ftp_files[f"/data/{name}.lora.bin"] = b"owner fixture"
+            raise FileExistsError("fixture appeared after preflight")
         console.ftp_files[f"/data/{name}.lora.bin"] = b"x"
         return {f"/data/{name}.lora.bin": 1}
 
@@ -334,6 +337,13 @@ def _run_with_mock(console: _Mock153Console, tmp: Path, out_name: str, *, saniti
 
 
 class Validate153Tests(unittest.TestCase):
+    def test_staging_collision_does_not_delete_unowned_pair(self):
+        console = _Mock153Console("unit-secret-153")
+        with tempfile.TemporaryDirectory(prefix="v153-collision-") as td:
+            with self.assertRaises(FileExistsError):
+                _run_with_mock(console, Path(td), "collision.json", stage_collision=True)
+        self.assertEqual(console.ftp_files, {"/data/qwen35-9b-terse.lora.bin": b"owner fixture"})
+        self.assertIsNone(console.active)
     def test_happy_path_and_negative_controls(self) -> None:
         secret = "unit-secret-153"
         with tempfile.TemporaryDirectory(prefix="v153-test-") as td:

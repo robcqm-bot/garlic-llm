@@ -472,7 +472,7 @@ def run_gpu04_lora_matrix(
                 except Exception as exc:
                     cleanup_errors.append(f"deactivate {adapter}: {exc}")
                 try:
-                    del_info = ftp_delete_pair(host, ftp_port, adapter)
+                    del_info = ftp_delete_pair(host, ftp_port, adapter) if uploaded else {"deleted": [], "errors": []}
                     if del_info.get("errors"):
                         cleanup_errors.extend(del_info["errors"])
                 except Exception as exc:
