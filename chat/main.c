@@ -42,6 +42,8 @@
 #include "sidecar.h"
 #include "lora.h"
 #include "lora_profile.h"
+#include "expert_catalog.h"
+#include "quant_budget.h"
 #include "telemetry.h"
 #include "tokenizer.h"
 #include "pyrun.h"
@@ -2449,6 +2451,208 @@ void api_sidecar_handle(const char* body, size_t body_len, Sb* out, int* http_st
 #define LORA_LOCK() scePthreadMutexLock(&lora_mu)
 #define LORA_UNLOCK() scePthreadMutexUnlock(&lora_mu)
 
+// ---- Garlic Expert Library & Quantization Budget IPC (Phase 3/4, PR-32): pure CPU, never blocks GPU ----
+#define EXPERTS_CATALOG_FILE "/data/garlic_experts.json"
+static ExpertCatalog g_experts;
+static int g_experts_ready;
+static uint32_t g_experts_rejected;
+
+static void experts_config(void) {
+    LoraModelInfo mi;
+    lora_model_info(&mi);
+    uint64_t budget = lora_reg.budget ? (uint64_t)lora_reg.budget
+                    : lora_reg.policy_budget ? (uint64_t)lora_reg.policy_budget
+                    : ((uint64_t)LORA_DEFAULT_MIB << 20);
+    if (expert_catalog_init(&g_experts, &mi, budget) != ECAT_OK) {
+        say("experts: catalog init failed");
+        return;
+    }
+    g_experts_ready = 1;
+    size_t n = 0;
+    char* txt = (char*)read_all(EXPERTS_CATALOG_FILE, &n);
+    if (!txt || !n) {
+        free(txt);
+        say("experts: no %s (empty catalog)", EXPERTS_CATALOG_FILE);
+        return;
+    }
+    JNode* pool = malloc(sizeof(JNode) * 2048u);
+    uint32_t loaded = 0u, rejected = 0u;
+    if (pool) {
+        if (expert_catalog_load_json(&g_experts, txt, n, pool, 2048, &loaded, &rejected) != ECAT_OK) {
+            say("experts: invalid JSON catalog in %s", EXPERTS_CATALOG_FILE);
+        }
+        free(pool);
+    }
+    free(txt);
+    g_experts_rejected = rejected;
+    say("experts: catalog ready (%u loaded, %u rejected)", (unsigned)loaded, (unsigned)rejected);
+}
+
+static void sync_experts_with_lora_locked(void) {
+    for (uint32_t i = 0u; i < g_experts.count; i++) {
+        ExpertEntry* e = &g_experts.entries[i];
+        int res = 0;
+        int is_active = 0;
+        for (int j = 0; j < lora_reg.n; j++) {
+            const LoraEntry* le = &lora_reg.entry[j];
+            if ((le->state == LORA_READY || le->state == LORA_ACTIVE) &&
+                strcmp(le->manifest.name, e->name) == 0) {
+                res = 1;
+                if (lora_reg.active == le || le->state == LORA_ACTIVE) is_active = 1;
+                break;
+            }
+        }
+        if (res != e->resident || (res && is_active)) {
+            expert_catalog_mark_used(&g_experts, e->name, res);
+        }
+    }
+}
+
+void api_experts_json(Sb* out) {
+    if (!out) return;
+    if (!g_experts_ready) {
+        sb_str(out, "{\"error\":\"experts catalog uninitialized\"}");
+        return;
+    }
+    QbConfig qcfg;
+    QbPlan qplan;
+#ifdef GARLIC_4B
+    qb_default_4b(&qcfg);
+#else
+    qb_default_9b_149(&qcfg);
+#endif
+    LORA_LOCK();
+    sync_experts_with_lora_locked();
+    qcfg.lora_arena_bytes = g_experts.arena_budget;
+    int qb_rc = qb_plan(&qcfg, &qplan);
+    sb_str(out, "{\"catalog\":");
+    expert_catalog_json(&g_experts, out);
+    char qbuf[320];
+    snprintf(qbuf, sizeof(qbuf),
+             ",\"rejected_on_load\":%u,\"quant_budget\":{\"status\":\"%s\",\"fits_budget\":%s,"
+             "\"direct_limit_mib\":%llu,\"direct_used_mib\":%llu,\"headroom_mib\":%llu,"
+             "\"lora_arena_mib\":%llu,\"q3s_layer_count\":%u,\"perf_benchmark_pending\":%s}}",
+             (unsigned)g_experts_rejected, qb_status_str(qb_rc), qplan.fits_budget ? "true" : "false",
+             (unsigned long long)(qplan.direct_limit_bytes >> 20),
+             (unsigned long long)(qplan.direct_used_bytes >> 20),
+             (unsigned long long)(qplan.headroom_bytes >> 20),
+             (unsigned long long)(qplan.lora_arena_bytes >> 20),
+             (unsigned)qplan.q3s_layer_count, qplan.perf_benchmark_pending ? "true" : "false");
+    sb_str(out, qbuf);
+    LORA_UNLOCK();
+}
+
+void api_experts_route(const char* body, size_t body_len, Sb* out, int* http_status) {
+    *http_status = 500;
+    if (!g_experts_ready) {
+        api_json_error(out, "Experts catalog uninitialized.", "server_error", "experts_uninitialized");
+        return;
+    }
+    JNode pool[64];
+    int root = json_parse(body ? body : "", body_len, pool, 64);
+    if (root < 0 || pool[root].type != J_OBJ) {
+        *http_status = 400;
+        api_json_error(out, "Route body must be a JSON object.", "invalid_request_error", "invalid_body");
+        return;
+    }
+    char domain[EXPERT_DOMAIN_MAX] = "";
+    int dnode = json_get(pool, root, "domain");
+    if (dnode >= 0) {
+        if (pool[dnode].type != J_STR || pool[dnode].slen == 0u || pool[dnode].slen >= sizeof(domain) ||
+            memchr(pool[dnode].s, '\\', pool[dnode].slen) != NULL) {
+            *http_status = 400;
+            api_json_error(out, "Invalid domain filter.", "invalid_request_error", "invalid_body");
+            return;
+        }
+        memcpy(domain, pool[dnode].s, pool[dnode].slen);
+        domain[pool[dnode].slen] = '\0';
+    }
+    int req_hw = 0;
+    int hnode = json_get(pool, root, "require_hw_validated");
+    if (hnode >= 0) {
+        if (pool[hnode].type == J_BOOL) req_hw = pool[hnode].b ? 1 : 0;
+        else if (pool[hnode].type == J_NUM && (pool[hnode].num == 0.0 || pool[hnode].num == 1.0)) req_hw = (int)pool[hnode].num;
+        else {
+            *http_status = 400;
+            api_json_error(out, "Invalid require_hw_validated flag.", "invalid_request_error", "invalid_body");
+            return;
+        }
+    }
+    int32_t min_qbps = -1000000;
+    int qnode = json_get(pool, root, "min_quality_delta_bps");
+    if (qnode >= 0) {
+        if (pool[qnode].type != J_NUM || !(pool[qnode].num >= -1000000.0 && pool[qnode].num <= 1000000.0) ||
+            (double)(int32_t)pool[qnode].num != pool[qnode].num) {
+            *http_status = 400;
+            api_json_error(out, "Invalid min_quality_delta_bps.", "invalid_request_error", "invalid_body");
+            return;
+        }
+        min_qbps = (int32_t)pool[qnode].num;
+    }
+    uint64_t max_arena = 0u;
+    int anode = json_get(pool, root, "max_arena_bytes");
+    if (anode >= 0) {
+        if (pool[anode].type != J_NUM || !(pool[anode].num >= 0.0 && pool[anode].num <= 9007199254740991.0) ||
+            (double)(uint64_t)pool[anode].num != pool[anode].num) {
+            *http_status = 400;
+            api_json_error(out, "Invalid max_arena_bytes.", "invalid_request_error", "invalid_body");
+            return;
+        }
+        max_arena = (uint64_t)pool[anode].num;
+    }
+
+    LORA_LOCK();
+    sync_experts_with_lora_locked();
+    uint32_t best_idx = 0u;
+    int sel_rc = expert_catalog_select(&g_experts, domain, req_hw, min_qbps, max_arena, &best_idx);
+    if (sel_rc == ECAT_ERR_NOT_FOUND) {
+        LORA_UNLOCK();
+        *http_status = 404;
+        api_json_error(out, "No matching expert satisfies routing constraints.", "invalid_request_error", "expert_not_found");
+        return;
+    }
+    if (sel_rc != ECAT_OK) {
+        LORA_UNLOCK();
+        *http_status = 400;
+        api_json_error(out, "Expert selection failed.", "invalid_request_error", expert_catalog_status_str(sel_rc));
+        return;
+    }
+    const ExpertEntry* best = &g_experts.entries[best_idx];
+    uint32_t evict[EXPERT_CATALOG_MAX];
+    uint32_t nevict = 0u;
+    uint64_t after_bytes = 0u;
+    int plan_rc = expert_catalog_plan_swap(&g_experts, best->name, evict, &nevict, &after_bytes);
+    if (plan_rc != ECAT_OK) {
+        LORA_UNLOCK();
+        *http_status = 409;
+        api_json_error(out, "Expert exceeds arena budget.", "invalid_request_error", expert_catalog_status_str(plan_rc));
+        return;
+    }
+    sb_str(out, "{\"ok\":true,\"selected\":");
+    sb_json_str(out, best->name, strlen(best->name));
+    sb_str(out, ",\"domain\":");
+    sb_json_str(out, best->domain, strlen(best->domain));
+    sb_str(out, ",\"already_resident\":");
+    sb_str(out, best->resident ? "true" : "false");
+    sb_str(out, ",\"arena_bytes\":");
+    sb_int(out, (long long)best->arena_bytes);
+    sb_str(out, ",\"quality_delta_bps\":");
+    sb_int(out, (long long)best->quality_delta_bps);
+    sb_str(out, ",\"hw_validated\":");
+    sb_str(out, best->hw_validated ? "true" : "false");
+    sb_str(out, ",\"evict\":[");
+    for (uint32_t i = 0u; i < nevict; i++) {
+        const char* ename = g_experts.entries[evict[i]].name;
+        if (i > 0u) sb_str(out, ",");
+        sb_json_str(out, ename, strlen(ename));
+    }
+    sb_str(out, "],\"resident_after_bytes\":");
+    sb_int(out, (long long)after_bytes);
+    sb_str(out, "}");
+    LORA_UNLOCK();
+    *http_status = 200;
+}
+
 #include "api_run.inc"   // the OpenAI-compatible API's jobs on the model (api.c serves the requests)
 
 int main(void) {
@@ -2540,6 +2744,7 @@ int main(void) {
     else say("spec: no MTP head (mtp.idx, the q4s model or a kernel missing)");
 #endif
     lora_config();   // (outside GARLIC_SPEC: the 4B stages adapters too, and after every Garlic consumer)
+    experts_config();
     kv_split_test();
     tts_boot();
     size_t flex1 = 0;

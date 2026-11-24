@@ -122,6 +122,45 @@ int main(void) {
     CHECK(strstr(json_sb.p, "\"arena_budget\":16777216") != NULL);
     sb_free(&json_sb);
 
+    /* JSON catalog loader: matches pc/expert_catalog_tool.py schema and rejects invalid/mismatched entries. */
+    ExpertCatalog jcat;
+    CHECK(expert_catalog_init(&jcat, &m9, 16u << 20) == ECAT_OK);
+    JNode jpool[256];
+    uint32_t jloaded = 99u, jrejected = 99u;
+    const char* bad_json = "{\"nope\":[]}";
+    CHECK(expert_catalog_load_json(&jcat, bad_json, strlen(bad_json), jpool, 256, &jloaded, &jrejected) == ECAT_ERR_ARG);
+    CHECK(jloaded == 0u && jrejected == 0u);
+
+    const char* catalog_json =
+        "{\"schema_version\":1,\"kind\":\"garlic_expert_catalog\",\"experts\":["
+        "{\"name\":\"qwen35-9b-terse\",\"fingerprint\":{\"arch\":\"PMQ5\",\"layers\":32,\"hidden\":4096,"
+        "\"inter\":12288,\"heads\":16,\"kv_heads\":4,\"head_dim\":256,\"vocab\":248070,\"rope_dim\":64},"
+        "\"targets\":[{\"module\":\"wdown\",\"row0\":0,\"row1\":4096,\"rank\":1,\"blocks\":5}],"
+        "\"size_bytes\":163916,\"sha256\":\"09bea535211b41a12fa526639b561a6b5da77ed55d944ae25b64630c8e74d201\","
+        "\"quality_delta_bps\":1667,\"hw_validated\":true},"
+        "{\"name\":\"chaincheck-judge\",\"domain\":\"rag\",\"fingerprint\":{\"arch\":\"PMQ5\",\"layers\":32,\"hidden\":4096,"
+        "\"inter\":12288,\"heads\":16,\"kv_heads\":4,\"head_dim\":256,\"vocab\":248070,\"rope_dim\":64},"
+        "\"targets\":[{\"module\":\"wqkv\",\"row0\":0,\"row1\":10240,\"rank\":24,\"blocks\":8},"
+        "{\"module\":\"wo\",\"row0\":0,\"row1\":4096,\"rank\":8,\"blocks\":8}],"
+        "\"size_bytes\":6553760,\"sha256\":\"3af54896de2f853a5f7dae483d0d24bf484fafa5cb0de256ea2f323b23126d12\","
+        "\"quality_delta_bps\":0,\"hw_validated\":true},"
+        "{\"name\":\"bad-target-expert\",\"fingerprint\":{\"arch\":\"PMQ5\",\"layers\":32,\"hidden\":4096,"
+        "\"inter\":12288,\"heads\":16,\"kv_heads\":4,\"head_dim\":256,\"vocab\":248070,\"rope_dim\":64},"
+        "\"targets\":[{\"module\":\"bad_mod\",\"rank\":8}],\"size_bytes\":1024,"
+        "\"sha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},"
+        "{\"name\":\"wrong-arch\",\"fingerprint\":{\"arch\":\"PMQ5\",\"layers\":32,\"hidden\":2560,"
+        "\"inter\":9216,\"heads\":16,\"kv_heads\":4,\"head_dim\":256,\"vocab\":248070,\"rope_dim\":64},"
+        "\"targets\":[{\"module\":\"w_in\",\"rank\":4}],\"size_bytes\":4096,"
+        "\"sha256\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"}"
+        "]}";
+    CHECK(expert_catalog_load_json(&jcat, catalog_json, strlen(catalog_json), jpool, 256, &jloaded, &jrejected) == ECAT_OK);
+    CHECK(jloaded == 2u && jrejected == 2u && jcat.count == 2u);
+    CHECK(strcmp(jcat.entries[0].domain, "general") == 0 && jcat.entries[0].targets_mask == CAP_MOD_WDOWN &&
+          jcat.entries[0].rank == 1u && jcat.entries[0].quality_delta_bps == 1667 && jcat.entries[0].hw_validated == 1);
+    CHECK(strcmp(jcat.entries[1].domain, "rag") == 0 && jcat.entries[1].targets_mask == (CAP_MOD_WQKV | CAP_MOD_WO) &&
+          jcat.entries[1].rank == 24u && jcat.entries[1].arena_bytes == 6553856u);
+    CHECK(expert_catalog_select(&jcat, "general", 1, 1000, 0u, &sel) == ECAT_OK && sel == 0u);
+
     printf("expert_catalog_test: %d checks, %d failed\n", g_checks, g_failed);
     return g_failed != 0;
 }

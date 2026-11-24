@@ -201,6 +201,148 @@ int expert_catalog_plan_swap(const ExpertCatalog* cat, const char* target_name,
     return ECAT_OK;
 }
 
+static int jnode_copy_str(const JNode* pool, int obj, const char* key, char* dst, size_t cap) {
+    int n = json_get(pool, obj, key);
+    if (n < 0 || pool[n].type != J_STR || pool[n].slen == 0u || pool[n].slen >= cap) return 0;
+    if (memchr(pool[n].s, '\\', pool[n].slen) != NULL) return 0;
+    memcpy(dst, pool[n].s, pool[n].slen);
+    dst[pool[n].slen] = '\0';
+    return 1;
+}
+
+static int jnode_read_u32(const JNode* pool, int obj, const char* key, uint32_t* out) {
+    int n = json_get(pool, obj, key);
+    if (n < 0 || pool[n].type != J_NUM) return 0;
+    double v = pool[n].num;
+    if (!(v >= 0.0 && v <= (double)UINT32_MAX)) return 0;
+    uint32_t u = (uint32_t)v;
+    if ((double)u != v) return 0;
+    *out = u;
+    return 1;
+}
+
+static int jnode_read_u64(const JNode* pool, int obj, const char* key, uint64_t* out) {
+    int n = json_get(pool, obj, key);
+    if (n < 0 || pool[n].type != J_NUM) return 0;
+    double v = pool[n].num;
+    if (!(v >= 0.0 && v <= 9007199254740991.0)) return 0;
+    uint64_t u = (uint64_t)v;
+    if ((double)u != v) return 0;
+    *out = u;
+    return 1;
+}
+
+static int jnode_read_i32_opt(const JNode* pool, int obj, const char* key, int32_t def_val, int32_t* out) {
+    int n = json_get(pool, obj, key);
+    if (n < 0) {
+        *out = def_val;
+        return 1;
+    }
+    if (pool[n].type != J_NUM) return 0;
+    double v = pool[n].num;
+    if (!(v >= -1000000.0 && v <= 1000000.0)) return 0;
+    int32_t iv = (int32_t)v;
+    if ((double)iv != v) return 0;
+    *out = iv;
+    return 1;
+}
+
+static uint32_t module_bit_from_slice(const char* s, size_t n) {
+    if (n == 3u && memcmp(s, "wgu", 3u) == 0) return CAP_MOD_WGU;
+    if (n == 5u && memcmp(s, "wdown", 5u) == 0) return CAP_MOD_WDOWN;
+    if (n == 2u && memcmp(s, "wo", 2u) == 0) return CAP_MOD_WO;
+    if (n == 4u && memcmp(s, "wout", 4u) == 0) return CAP_MOD_WOUT;
+    if (n == 4u && memcmp(s, "wqkv", 4u) == 0) return CAP_MOD_WQKV;
+    if (n == 4u && memcmp(s, "w_in", 4u) == 0) return CAP_MOD_WIN;
+    return 0u;
+}
+
+static int parse_expert_item(const JNode* pool, int item, ExpertEntry* out) {
+    memset(out, 0, sizeof(*out));
+    if (!jnode_copy_str(pool, item, "name", out->name, sizeof(out->name))) return 0;
+    int dom = json_get(pool, item, "domain");
+    if (dom < 0) {
+        snprintf(out->domain, sizeof(out->domain), "%s", "general");
+    } else if (!jnode_copy_str(pool, item, "domain", out->domain, sizeof(out->domain))) {
+        return 0;
+    }
+
+    int fp = json_get(pool, item, "fingerprint");
+    if (fp < 0 || pool[fp].type != J_OBJ) return 0;
+    if (!jnode_copy_str(pool, fp, "arch", out->fingerprint.arch, sizeof(out->fingerprint.arch))) return 0;
+    if (!jnode_read_u32(pool, fp, "layers", &out->fingerprint.layers) ||
+        !jnode_read_u32(pool, fp, "hidden", &out->fingerprint.hidden) ||
+        !jnode_read_u32(pool, fp, "inter", &out->fingerprint.inter) ||
+        !jnode_read_u32(pool, fp, "heads", &out->fingerprint.heads) ||
+        !jnode_read_u32(pool, fp, "kv_heads", &out->fingerprint.kv_heads) ||
+        !jnode_read_u32(pool, fp, "head_dim", &out->fingerprint.head_dim) ||
+        !jnode_read_u32(pool, fp, "vocab", &out->fingerprint.vocab) ||
+        !jnode_read_u32(pool, fp, "rope_dim", &out->fingerprint.rope_dim)) {
+        return 0;
+    }
+
+    if (!jnode_read_u64(pool, item, "size_bytes", &out->size_bytes)) return 0;
+    if (!jnode_copy_str(pool, item, "sha256", out->sha256, sizeof(out->sha256))) return 0;
+    if (!jnode_read_i32_opt(pool, item, "quality_delta_bps", 0, &out->quality_delta_bps)) return 0;
+
+    int hw = json_get(pool, item, "hw_validated");
+    if (hw >= 0) {
+        if (pool[hw].type == J_BOOL) out->hw_validated = pool[hw].b ? 1 : 0;
+        else if (pool[hw].type == J_NUM && (pool[hw].num == 0.0 || pool[hw].num == 1.0)) out->hw_validated = (int)pool[hw].num;
+        else return 0;
+    }
+
+    int targets = json_get(pool, item, "targets");
+    if (targets >= 0) {
+        if (pool[targets].type != J_ARR || pool[targets].first < 0) return 0;
+        uint32_t mask = 0u, max_rank = 0u;
+        for (int t = pool[targets].first; t >= 0; t = pool[t].next) {
+            if (pool[t].type != J_OBJ) return 0;
+            int m = json_get(pool, t, "module");
+            if (m < 0 || pool[m].type != J_STR) return 0;
+            uint32_t bit = module_bit_from_slice(pool[m].s, pool[m].slen);
+            if (bit == 0u) return 0;
+            uint32_t r = 0u;
+            if (!jnode_read_u32(pool, t, "rank", &r) || r == 0u || r > LORA_MAX_RANK) return 0;
+            mask |= bit;
+            if (r > max_rank) max_rank = r;
+        }
+        out->targets_mask = mask;
+        out->rank = max_rank;
+    } else {
+        if (!jnode_read_u32(pool, item, "targets_mask", &out->targets_mask)) return 0;
+        if (!jnode_read_u32(pool, item, "rank", &out->rank)) return 0;
+    }
+    return 1;
+}
+
+int expert_catalog_load_json(ExpertCatalog* cat, const char* json, size_t len,
+                             JNode* pool, int max_nodes,
+                             uint32_t* out_loaded, uint32_t* out_rejected) {
+    if (out_loaded) *out_loaded = 0u;
+    if (out_rejected) *out_rejected = 0u;
+    if (!cat || !cat->initialized || !json || len == 0u || !pool || max_nodes <= 0) return ECAT_ERR_ARG;
+
+    int root = json_parse(json, len, pool, max_nodes);
+    if (root < 0 || pool[root].type != J_OBJ) return ECAT_ERR_ARG;
+    int arr = json_get(pool, root, "experts");
+    if (arr < 0 || pool[arr].type != J_ARR) return ECAT_ERR_ARG;
+
+    uint32_t loaded = 0u, rejected = 0u;
+    ExpertEntry entry;
+    for (int item = pool[arr].first; item >= 0; item = pool[item].next) {
+        if (pool[item].type != J_OBJ || !parse_expert_item(pool, item, &entry)) {
+            rejected++;
+            continue;
+        }
+        if (expert_catalog_register(cat, &entry) == ECAT_OK) loaded++;
+        else rejected++;
+    }
+    if (out_loaded) *out_loaded = loaded;
+    if (out_rejected) *out_rejected = rejected;
+    return ECAT_OK;
+}
+
 void expert_catalog_json(const ExpertCatalog* cat, Sb* out) {
     char buf[128];
     uint64_t res_bytes = 0u;

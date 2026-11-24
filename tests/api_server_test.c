@@ -264,6 +264,29 @@ void api_sidecar_handle(const char* body, size_t body_len, Sb* out, int* http_st
     *http_status = 200;
     sb_str(out, "{\"ok\":true,\"op\":\"ping\",\"version\":1}");
 }
+static int experts_oom_mode = 0; /* 0: normal, 1: GET OOM, 2: route OOM */
+void api_experts_json(Sb* out) {
+    if (__atomic_load_n(&experts_oom_mode, __ATOMIC_SEQ_CST) == 1) { out->oom = 1; return; }
+    sb_str(out, "{\"catalog\":{\"arena_budget\":16777216,\"count\":1,\"experts\":[{\"name\":\"qwen35-9b-terse\"}]},\"quant_budget\":{\"fits_budget\":true}}");
+}
+void api_experts_route(const char* body, size_t body_len, Sb* out, int* http_status) {
+    if (__atomic_load_n(&experts_oom_mode, __ATOMIC_SEQ_CST) == 2) { out->oom = 1; *http_status = 200; return; }
+    JNode nodes[32];
+    int root = json_parse(body ? body : "", body_len, nodes, 32);
+    if (root < 0 || nodes[root].type != J_OBJ) {
+        *http_status = 400;
+        api_json_error(out, "Route body must be a JSON object.", "invalid_request_error", "invalid_body");
+        return;
+    }
+    int d = json_get(nodes, root, "domain");
+    if (d >= 0 && nodes[d].type == J_STR && nodes[d].slen == 4 && memcmp(nodes[d].s, "none", 4) == 0) {
+        *http_status = 404;
+        api_json_error(out, "No matching expert satisfies routing constraints.", "invalid_request_error", "expert_not_found");
+        return;
+    }
+    *http_status = 200;
+    sb_str(out, "{\"ok\":true,\"selected\":\"qwen35-9b-terse\",\"evict\":[]}");
+}
 #ifdef far
 #undef far
 #endif
@@ -607,6 +630,70 @@ static void check_sidecar_routes(void) {
     __atomic_store_n(&sidecar_policy_mode, 0, __ATOMIC_SEQ_CST);
     CHECK(wait_empty()); CHECK(health_state("idle"));
 }
+static void check_experts_routes(void) {
+    char req[512], out[1024];
+
+    /* 1. Unauthenticated -> 401 */
+    Socket c = connect_client(); CHECK(c != BAD_SOCKET);
+    transmit(c, "GET /v1/experts HTTP/1.1\r\n\r\n");
+    response(c, out, sizeof(out)); close_socket(c);
+    CHECK(strstr(out, "401 Unauthorized") != NULL);
+
+    /* 2. Authenticated GET /v1/experts -> 200 */
+    c = connect_client(); CHECK(c != BAD_SOCKET);
+    transmit(c, "GET /v1/experts HTTP/1.1\r\nAuthorization: Bearer unit-key\r\n\r\n");
+    response(c, out, sizeof(out)); close_socket(c);
+    CHECK(strstr(out, "200 OK") != NULL && strstr(out, "\"qwen35-9b-terse\"") != NULL);
+
+    /* 3. Bad JSON on POST /v1/experts/route -> 400 */
+    c = connect_client(); CHECK(c != BAD_SOCKET);
+    snprintf(req, sizeof(req), "POST /v1/experts/route HTTP/1.1\r\nAuthorization: Bearer unit-key\r\nContent-Length: 3\r\n\r\nbad");
+    transmit(c, req); response(c, out, sizeof(out)); close_socket(c);
+    CHECK(strstr(out, "400 Bad Request") != NULL && strstr(out, "invalid_body") != NULL);
+
+    /* 4. No matching expert -> 404 */
+    const char* miss_body = "{\"domain\":\"none\"}";
+    c = connect_client(); CHECK(c != BAD_SOCKET);
+    snprintf(req, sizeof(req), "POST /v1/experts/route HTTP/1.1\r\nAuthorization: Bearer unit-key\r\nContent-Length: %zu\r\n\r\n%s", strlen(miss_body), miss_body);
+    transmit(c, req); response(c, out, sizeof(out)); close_socket(c);
+    CHECK(strstr(out, "404 Not Found") != NULL && strstr(out, "expert_not_found") != NULL);
+
+    /* 5. Route succeeds immediately on CPU even while a chat job is queued */
+    const char* chat_body = "{\"messages\":[{\"role\":\"user\",\"content\":\"hi\"}],\"max_tokens\":1}";
+    char chat_req[512];
+    snprintf(chat_req, sizeof(chat_req), "POST /v1/chat/completions HTTP/1.1\r\nAuthorization: Bearer unit-key\r\nContent-Length: %zu\r\n\r\n%s", strlen(chat_body), chat_body);
+    Socket c_chat = connect_client(); CHECK(c_chat != BAD_SOCKET);
+    transmit(c_chat, chat_req); CHECK(wait_queued());
+
+    const char* hit_body = "{\"domain\":\"general\"}";
+    c = connect_client(); CHECK(c != BAD_SOCKET);
+    snprintf(req, sizeof(req), "POST /v1/experts/route HTTP/1.1\r\nAuthorization: Bearer unit-key\r\nContent-Length: %zu\r\n\r\n%s", strlen(hit_body), hit_body);
+    transmit(c, req); response(c, out, sizeof(out)); close_socket(c);
+    CHECK(strstr(out, "200 OK") != NULL && strstr(out, "\"selected\":\"qwen35-9b-terse\"") != NULL);
+    CHECK(health_state("queued"));
+
+    ApiJob* job = api_take(); CHECK(job && job->kind == 0);
+    if (job) {
+        const char* complete = "HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}";
+        CHECK(!api_send(job->fd, complete, strlen(complete)));
+        api_done(job);
+    }
+    response(c_chat, out, sizeof(out)); close_socket(c_chat);
+    CHECK(strstr(out, "200 OK") != NULL);
+
+    /* 6. OOM fallback -> 500 */
+    __atomic_store_n(&experts_oom_mode, 1, __ATOMIC_SEQ_CST);
+    c = connect_client(); CHECK(c != BAD_SOCKET);
+    transmit(c, "GET /v1/experts HTTP/1.1\r\nAuthorization: Bearer unit-key\r\n\r\n");
+    response(c, out, sizeof(out)); close_socket(c);
+    CHECK(strstr(out, "500 Internal Server Error") != NULL && strstr(out, "out_of_memory") != NULL);
+    __atomic_store_n(&experts_oom_mode, 2, __ATOMIC_SEQ_CST);
+    c = connect_client(); CHECK(c != BAD_SOCKET);
+    transmit(c, req); response(c, out, sizeof(out)); close_socket(c);
+    CHECK(strstr(out, "500 Internal Server Error") != NULL && strstr(out, "out_of_memory") != NULL);
+    __atomic_store_n(&experts_oom_mode, 0, __ATOMIC_SEQ_CST);
+    CHECK(wait_empty()); CHECK(health_state("idle"));
+}
 int main(int argc,char** argv) {
     unsigned soak_seconds=2;
     const char* soak_report=NULL;
@@ -652,6 +739,7 @@ int main(int argc,char** argv) {
     check_pool_oom(); check_control_replies(); check_remaining_oom_paths();
     check_post_reply_busy_release();
     check_sidecar_routes();
+    check_experts_routes();
     char long_reason[600]; memset(long_reason,'x',sizeof(long_reason)-1); long_reason[sizeof(long_reason)-1]=0;
     int sends=__atomic_load_n(&send_calls,__ATOMIC_SEQ_CST);
     reply(-1,200,long_reason,"application/json","{}",2);

@@ -63,6 +63,9 @@ int expert_catalog_mark_used(ExpertCatalog* cat, const char* name, int resident)
 int expert_catalog_plan_swap(const ExpertCatalog* cat, const char* target_name,
                              uint32_t evict_indices[EXPERT_CATALOG_MAX], uint32_t* out_evict_count,
                              uint64_t* out_resident_after);
+int expert_catalog_load_json(ExpertCatalog* cat, const char* json, size_t len,
+                             JNode* pool, int max_nodes,
+                             uint32_t* out_loaded, uint32_t* out_rejected);
 void expert_catalog_json(const ExpertCatalog* cat, Sb* out);
 
 #endif /* CHAT_EXPERT_CATALOG_H */
