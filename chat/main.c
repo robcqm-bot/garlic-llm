@@ -2362,6 +2362,19 @@ static int sidecar_parse_op(const char* name, SidecarOp* op) {
     return -1;
 }
 
+static void sb_scrub_free(Sb* sb) {
+    if (sb && sb->p && sb->n) memset(sb->p, 0, sb->n);
+    if (sb) sb_free(sb);
+}
+
+static void sidecar_free_staging(Fw* fw, Sidecar* sc) {
+    free(fw);
+    if (sc) {
+        memset(sc, 0, sizeof(*sc));
+        free(sc);
+    }
+}
+
 void api_sidecar_handle(const char* body, size_t body_len, Sb* out, int* http_status) {
     *http_status = 500;
     if (!sidecar_ready) {
@@ -2405,13 +2418,13 @@ void api_sidecar_handle(const char* body, size_t body_len, Sb* out, int* http_st
     free(pool);
 
     if (app_sb.oom || op_sb.oom || tok_sb.oom || pay_sb.oom) {
-        sb_free(&app_sb); sb_free(&op_sb); sb_free(&tok_sb); sb_free(&pay_sb);
+        sb_free(&app_sb); sb_free(&op_sb); sb_scrub_free(&tok_sb); sb_free(&pay_sb);
         out->oom = 1;
         return;
     }
     SidecarOp op = SCAR_OP_PING;
     if (!op_sb.p || sidecar_parse_op(op_sb.p, &op) || max_val < 0.0 || max_val > 1e6 || ver_val < 0.0) {
-        sb_free(&app_sb); sb_free(&op_sb); sb_free(&tok_sb); sb_free(&pay_sb);
+        sb_free(&app_sb); sb_free(&op_sb); sb_scrub_free(&tok_sb); sb_free(&pay_sb);
         *http_status = 400;
         api_json_error(out, "Unsupported sidecar op or numeric field.", "invalid_request_error", "invalid_body");
         return;
@@ -2432,7 +2445,7 @@ void api_sidecar_handle(const char* body, size_t body_len, Sb* out, int* http_st
                  : sidecar_handle(&sidecar, &req, sceKernelGetProcessTime() / 1000u, &resp);
     scePthreadMutexUnlock(&sidecar_mu);
 
-    sb_free(&app_sb); sb_free(&op_sb); sb_free(&tok_sb); sb_free(&pay_sb);
+    sb_free(&app_sb); sb_free(&op_sb); sb_scrub_free(&tok_sb); sb_free(&pay_sb);
     if (rc == SCAR_OK) {
         *http_status = 200;
         sb_add(out, resp.body, resp.body_len);
@@ -2460,11 +2473,15 @@ void api_sidecar_handle(const char* body, size_t body_len, Sb* out, int* http_st
 void api_sidecar_reload(Sb* out, int* http_status) {
     *http_status = 500;
     if (!out) return;
+    if (!sidecar_ready) {
+        *http_status = 503;
+        api_json_error(out, "Sidecar subsystem unavailable.", "server_error", "sidecar_unavailable");
+        return;
+    }
     Fw* next_fw = calloc(1, sizeof(*next_fw));
     Sidecar* next_sc = calloc(1, sizeof(*next_sc));
     if (!next_fw || !next_sc) {
-        free(next_fw);
-        free(next_sc);
+        sidecar_free_staging(next_fw, next_sc);
         out->oom = 1;
         return;
     }
@@ -2474,16 +2491,14 @@ void api_sidecar_reload(Sb* out, int* http_status) {
     int fw_rc = (!fw_txt || !fw_n) ? fw_load(next_fw, "", 0) : fw_load(next_fw, fw_txt, fw_n);
     free(fw_txt);
     if (fw_rc != 0) {
-        free(next_fw);
-        free(next_sc);
+        sidecar_free_staging(next_fw, next_sc);
         *http_status = 400;
         api_json_error(out, "Invalid /data/garlic_firewall.txt; previous policy preserved.",
                        "invalid_request_error", "invalid_firewall_policy");
         return;
     }
     if (sidecar_init(next_sc, &firewall, sidecar_dispatch, NULL, sidecar_audit, NULL) != SCAR_OK) {
-        free(next_fw);
-        free(next_sc);
+        sidecar_free_staging(next_fw, next_sc);
         api_json_error(out, "Sidecar init failed.", "server_error", "sidecar_init_failed");
         return;
     }
@@ -2500,8 +2515,7 @@ void api_sidecar_reload(Sb* out, int* http_status) {
     sidecar_ready = 1;
     int rules = firewall.nrules, redact = firewall.nredact;
     scePthreadMutexUnlock(&sidecar_mu);
-    free(next_fw);
-    free(next_sc);
+    sidecar_free_staging(next_fw, next_sc);
     char buf[160];
     snprintf(buf, sizeof(buf),
              "{\"ok\":true,\"fw_rules\":%d,\"fw_redact\":%d,\"clients\":%d,\"rejected\":%d}",
