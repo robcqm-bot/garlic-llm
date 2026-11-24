@@ -37,12 +37,12 @@ class _MockDesktopServer:
                     reply = {"ok": True, "op": "ping", "version": 1}
                 elif op == "capabilities":
                     reply = {"ok": True, "op": "capabilities", "ops_mask": 31}
-                elif op == "memory_query":
-                    reply = {"ok": True, "op": "memory_query", "hits": ["alpha", "beta" * 80]}
+                elif op == "memory-query":
+                    reply = {"ok": True, "op": "memory-query", "hits": ["alpha", "beta" * 80]}
                 elif op == "completion":
                     reply = {"ok": True, "op": "completion", "text": "grounded reply"}
                 else:
-                    reply = {"ok": True, "op": "event_emit", "accepted": True}
+                    reply = {"ok": True, "op": "event-emit", "accepted": True}
                 raw = json.dumps(reply).encode("utf-8")
                 self.send_response(200)
                 self.send_header("Content-Type", "application/json")
@@ -95,7 +95,7 @@ class NeuralDesktopTests(unittest.TestCase):
         ops_seq = [r["op"] for r in self.srv.ops]
         self.assertEqual(
             ops_seq,
-            ["ping", "capabilities", "memory_query", "completion", "event_emit", "event_emit"],
+            ["ping", "capabilities", "memory-query", "completion", "event-emit", "event-emit"],
         )
         self.assertTrue(self.srv.ops[2]["payload"].startswith("ws:ws_alpha:"))
         self.assertLessEqual(len(self.srv.ops[3]["payload"]), 160)
