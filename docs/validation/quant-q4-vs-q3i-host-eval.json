@@ -1,0 +1,204 @@
+{
+  "schema_version": 1,
+  "kind": "phase3_q4_vs_q3i_quantization_eval",
+  "evidence_status": "Medido_Host_Sintetico_Con_Calculado_VRAM_PS4",
+  "gpu_gcn_throughput_status": "PENDING_HARDWARE",
+  "utc": "2026-11-24T05:47:08.281596+00:00",
+  "matrix_shape": {
+    "rows": 256,
+    "cols": 512,
+    "weights": 131072,
+    "probe_vectors": 16,
+    "seed": 17
+  },
+  "distributions": {
+    "gaussian_deltanet_mlp": {
+      "q4": {
+        "bits_per_weight_effective": 4.5,
+        "interleaved_bytes": 73728,
+        "weight_rmse": 0.00214368,
+        "weight_rel_l2": 0.085604,
+        "snr_db": 21.35,
+        "max_abs_err": 0.009,
+        "matvec_out_rel_l2": 0.088059,
+        "matvec_cosine_min": 0.995376,
+        "matvec_cosine_mean": 0.996121
+      },
+      "q4_mse": {
+        "bits_per_weight_effective": 4.5,
+        "interleaved_bytes": 73728,
+        "weight_rmse": 0.00206777,
+        "weight_rel_l2": 0.082572,
+        "snr_db": 21.663,
+        "max_abs_err": 0.01119,
+        "matvec_out_rel_l2": 0.083792,
+        "matvec_cosine_min": 0.995711,
+        "matvec_cosine_mean": 0.996476
+      },
+      "q3i": {
+        "bits_per_weight_effective": 3.5,
+        "interleaved_bytes": 57344,
+        "weight_rmse": 0.00410199,
+        "weight_rel_l2": 0.163804,
+        "snr_db": 15.713,
+        "max_abs_err": 0.028608,
+        "matvec_out_rel_l2": 0.168576,
+        "matvec_cosine_min": 0.981144,
+        "matvec_cosine_mean": 0.985625
+      },
+      "comparison": {
+        "q3i_byte_reduction_pct": 22.22,
+        "q3i_vs_q4_mse_rel_l2_ratio": 1.984,
+        "q3i_vs_q4_snr_delta_db": -5.637,
+        "q4_mse_vs_q4_snr_gain_db": 0.313
+      }
+    },
+    "heavy_tail_outliers": {
+      "q4": {
+        "bits_per_weight_effective": 4.5,
+        "interleaved_bytes": 73728,
+        "weight_rmse": 0.00542115,
+        "weight_rel_l2": 0.150546,
+        "snr_db": 16.447,
+        "max_abs_err": 0.056793,
+        "matvec_out_rel_l2": 0.145927,
+        "matvec_cosine_min": 0.985156,
+        "matvec_cosine_mean": 0.989044
+      },
+      "q4_mse": {
+        "bits_per_weight_effective": 4.5,
+        "interleaved_bytes": 73728,
+        "weight_rmse": 0.00531102,
+        "weight_rel_l2": 0.147488,
+        "snr_db": 16.625,
+        "max_abs_err": 0.056793,
+        "matvec_out_rel_l2": 0.141589,
+        "matvec_cosine_min": 0.98569,
+        "matvec_cosine_mean": 0.989555
+      },
+      "q3i": {
+        "bits_per_weight_effective": 3.5,
+        "interleaved_bytes": 57344,
+        "weight_rmse": 0.00910624,
+        "weight_rel_l2": 0.252882,
+        "snr_db": 11.942,
+        "max_abs_err": 0.115997,
+        "matvec_out_rel_l2": 0.242759,
+        "matvec_cosine_min": 0.951852,
+        "matvec_cosine_mean": 0.968849
+      },
+      "comparison": {
+        "q3i_byte_reduction_pct": 22.22,
+        "q3i_vs_q4_mse_rel_l2_ratio": 1.715,
+        "q3i_vs_q4_snr_delta_db": -4.505,
+        "q4_mse_vs_q4_snr_gain_db": 0.178
+      }
+    },
+    "full_attn_proj": {
+      "q4": {
+        "bits_per_weight_effective": 4.5,
+        "interleaved_bytes": 73728,
+        "weight_rmse": 0.00254747,
+        "weight_rel_l2": 0.109081,
+        "snr_db": 19.245,
+        "max_abs_err": 0.023142,
+        "matvec_out_rel_l2": 0.111096,
+        "matvec_cosine_min": 0.992749,
+        "matvec_cosine_mean": 0.993852
+      },
+      "q4_mse": {
+        "bits_per_weight_effective": 4.5,
+        "interleaved_bytes": 73728,
+        "weight_rmse": 0.0024691,
+        "weight_rel_l2": 0.105725,
+        "snr_db": 19.516,
+        "max_abs_err": 0.023142,
+        "matvec_out_rel_l2": 0.106776,
+        "matvec_cosine_min": 0.99291,
+        "matvec_cosine_mean": 0.994244
+      },
+      "q3i": {
+        "bits_per_weight_effective": 3.5,
+        "interleaved_bytes": 57344,
+        "weight_rmse": 0.00472513,
+        "weight_rel_l2": 0.202327,
+        "snr_db": 13.879,
+        "max_abs_err": 0.045059,
+        "matvec_out_rel_l2": 0.200347,
+        "matvec_cosine_min": 0.973889,
+        "matvec_cosine_mean": 0.979566
+      },
+      "comparison": {
+        "q3i_byte_reduction_pct": 22.22,
+        "q3i_vs_q4_mse_rel_l2_ratio": 1.914,
+        "q3i_vs_q4_snr_delta_db": -5.366,
+        "q4_mse_vs_q4_snr_gain_db": 0.271
+      }
+    }
+  },
+  "ps4_9b_vram_matrix_summary": {
+    "per_layer_wgu_wdown_q3s_savings_mib": 18.0,
+    "scenarios": [
+      {
+        "q3s_deltanet_layers": 0,
+        "q4s_layers": 32,
+        "saved_mib": 0.0,
+        "direct_used_mib": 4510.0,
+        "headroom_mib": 2.0,
+        "fits_2mib_reserve": true,
+        "max_lora_arena_with_2mib_reserve_mib": 16,
+        "status": "Measured_Baseline_149_Config"
+      },
+      {
+        "q3s_deltanet_layers": 4,
+        "q4s_layers": 28,
+        "saved_mib": 72.0,
+        "direct_used_mib": 4438.0,
+        "headroom_mib": 74.0,
+        "fits_2mib_reserve": true,
+        "max_lora_arena_with_2mib_reserve_mib": 88,
+        "status": "Calculated_Hardware_Perf_Pending"
+      },
+      {
+        "q3s_deltanet_layers": 8,
+        "q4s_layers": 24,
+        "saved_mib": 144.0,
+        "direct_used_mib": 4366.0,
+        "headroom_mib": 146.0,
+        "fits_2mib_reserve": true,
+        "max_lora_arena_with_2mib_reserve_mib": 160,
+        "status": "Calculated_Hardware_Perf_Pending"
+      },
+      {
+        "q3s_deltanet_layers": 12,
+        "q4s_layers": 20,
+        "saved_mib": 216.0,
+        "direct_used_mib": 4294.0,
+        "headroom_mib": 218.0,
+        "fits_2mib_reserve": true,
+        "max_lora_arena_with_2mib_reserve_mib": 232,
+        "status": "Calculated_Hardware_Perf_Pending"
+      },
+      {
+        "q3s_deltanet_layers": 16,
+        "q4s_layers": 16,
+        "saved_mib": 288.0,
+        "direct_used_mib": 4222.0,
+        "headroom_mib": 290.0,
+        "fits_2mib_reserve": true,
+        "max_lora_arena_with_2mib_reserve_mib": 304,
+        "status": "Calculated_Hardware_Perf_Pending"
+      },
+      {
+        "q3s_deltanet_layers": 24,
+        "q4s_layers": 8,
+        "saved_mib": 432.0,
+        "direct_used_mib": 4078.0,
+        "headroom_mib": 434.0,
+        "fits_2mib_reserve": true,
+        "max_lora_arena_with_2mib_reserve_mib": 448,
+        "status": "Calculated_Hardware_Perf_Pending"
+      }
+    ]
+  }
+}
