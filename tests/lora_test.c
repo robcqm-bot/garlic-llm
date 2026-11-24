@@ -1,6 +1,7 @@
 // Host tests for chat/lora.c (LoRA manifests, compatibility, staging; arena, activation, plan, delta) and
 // chat/sha256.c.
 // Build and run: gcc -std=c99 -Wall -Wextra -g -fsanitize=address,undefined -I chat tests/lora_test.c chat/lora.c chat/sha256.c chat/api_proto.c -o build/lora_test && build/lora_test
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -851,7 +852,124 @@ static void test_registry_serializer(void) {
     }
     sb_free(&s);
 }
+
+static uint16_t f32_to_f16_host(float v) {
+    if (v == 0.0f) return 0u;
+    uint32_t u;
+    memcpy(&u, &v, 4);
+    uint32_t sign = (u >> 16) & 0x8000u;
+    int exp = (int)((u >> 23) & 0xffu) - 127 + 15;
+    uint32_t frac = (u >> 13) & 0x3ffu;
+    if (exp <= 0) return (uint16_t)sign;
+    if (exp >= 31) return (uint16_t)(sign | 0x7c00u);
+    return (uint16_t)(sign | ((uint32_t)exp << 10) | frac);
+}
+
+static float f16_to_f32_host(uint16_t h) {
+    uint32_t sign = ((uint32_t)h & 0x8000u) << 16;
+    uint32_t exp = (h >> 10) & 0x1fu;
+    uint32_t man = h & 0x3ffu;
+    uint32_t bits;
+    if (exp == 0u) {
+        if (man == 0u) {
+            bits = sign;
+        } else {
+            int e = 127 - 14;
+            while ((man & 0x400u) == 0u) { man <<= 1; e--; }
+            bits = sign | ((uint32_t)e << 23) | ((man & 0x3ffu) << 13);
+        }
+    } else if (exp == 31u) {
+        bits = sign | 0x7f800000u | (man << 13);
+    } else {
+        bits = sign | ((exp + 127u - 15u) << 23) | (man << 13);
+    }
+    float out;
+    memcpy(&out, &bits, 4);
+    return out;
+}
+
+static void sim_lora_a_b(const uint16_t* ab, const float* x, float* y, uint32_t rank, uint32_t d_in,
+                         uint32_t y0, uint32_t rows, uint32_t y_stride, uint32_t n) {
+    static float dots[8 * LORA_MAX_RANK];
+    for (uint32_t g = 0; g < n * rank; g++) {
+        uint32_t row = g / rank;
+        uint32_t r = g - row * rank;
+        float red[256];
+        const float* xr = x + (size_t)row * d_in;
+        const uint16_t* a = ab + (size_t)r * d_in;
+        for (uint32_t lid = 0; lid < 256u; lid++) {
+            float acc = 0.0f;
+            for (uint32_t c = lid; c < d_in; c += 256u) acc += f16_to_f32_host(a[c]) * xr[c];
+            red[lid] = acc;
+        }
+        for (uint32_t s = 128u; s > 0u; s >>= 1)
+            for (uint32_t lid = 0; lid < s; lid++) red[lid] += red[lid + s];
+        dots[(size_t)row * rank + r] = red[0];
+    }
+    uint32_t blocks = (rows + 255u) >> 8;
+    for (uint32_t g = 0; g < n * blocks; g++) {
+        uint32_t row = g / blocks;
+        uint32_t blk = g - row * blocks;
+        float ld[LORA_MAX_RANK];
+        for (uint32_t r = 0; r < rank; r++) ld[r] = dots[(size_t)row * rank + r];
+        for (uint32_t lid = 0; lid < 256u; lid++) {
+            uint32_t i = blk * 256u + lid;
+            if (i < rows) {
+                const uint16_t* brow = ab + (size_t)rank * d_in + (size_t)i * rank;
+                float acc = 0.0f;
+                for (uint32_t r = 0; r < rank; r++) acc += f16_to_f32_host(brow[r]) * ld[r];
+                y[(size_t)row * y_stride + y0 + i] += acc;
+            }
+        }
+    }
+}
+
+static void test_lora_ab_split_sim(void) {
+    struct Case { uint32_t r, d_in, y0, rows, y_stride, n; } cases[] = {
+        {1u, 513u, 17u, 257u, 0u, 1u},
+        {16u, 300u, 17u, 700u, 728u, 3u},
+        {64u, 128u, 17u, 512u, 540u, 4u},
+    };
+    static uint16_t ab[LORA_MAX_RANK * 513u + 700u * LORA_MAX_RANK];
+    static float x[4u * 513u], y_ref[4u * 740u], y_sim[4u * 740u];
+    LoraPlan* plan = calloc(1, sizeof(*plan));
+    CHECK(plan != NULL);
+    if (!plan) return;
+    for (size_t ci = 0; ci < sizeof(cases) / sizeof(cases[0]); ci++) {
+        struct Case c = cases[ci];
+        uint32_t span = c.y0 + c.rows + 11u;
+        uint32_t stride = c.y_stride ? c.y_stride : span;
+        for (uint32_t l = 0; l < LORA_MAX_LAYERS; l++)
+            for (int k = 0; k < LORA_PLAN_SLOTS; k++) plan->slot[l][k].off = UINT32_MAX;
+        plan->layers = 1u;
+        plan->mem = (const uint8_t*)ab;
+        plan->slot[0][0] = (LoraPlanSlot){
+            .tidx = 6u, .off = 0u, .y0 = c.y0, .y1 = c.y0 + c.rows, .rank = c.r, .d_in = c.d_in};
+        for (uint32_t i = 0; i < c.r * c.d_in + c.rows * c.r; i++) {
+            float v = (float)(((int)((i * 7u + ci) % 19u) - 9)) * 0.03125f;
+            ab[i] = f32_to_f16_host(v);
+        }
+        for (uint32_t i = 0; i < c.n * c.d_in; i++)
+            x[i] = (float)(((int)((i * 11u + 3u) % 23u) - 11)) * 0.0625f;
+        for (uint32_t i = 0; i < c.n * stride; i++)
+            y_ref[i] = y_sim[i] = (float)((int)(i % 13u) - 6) * 0.125f;
+        for (uint32_t row = 0; row < c.n; row++)
+            lora_delta_ref(plan, 0u, 6u, x + (size_t)row * c.d_in, y_ref + (size_t)row * stride);
+        sim_lora_a_b(ab, x, y_sim, c.r, c.d_in, c.y0, c.rows, c.y_stride, c.n);
+        double max_diff = 0.0;
+        for (uint32_t row = 0; row < c.n; row++) {
+            for (uint32_t j = 0; j < stride; j++) {
+                float d = fabsf(y_ref[(size_t)row * stride + j] - y_sim[(size_t)row * stride + j]);
+                if (j < c.y0 || j >= c.y0 + c.rows) CHECK(d == 0.0f);
+                if (d > max_diff) max_diff = d;
+            }
+        }
+        CHECK(max_diff < 1e-4);
+    }
+    free(plan);
+}
 int main(void) {
+    test_lora_ab_split_sim();
     test_registry_serializer();
     test_manifest_numeric_bounds();
     setvbuf(stdout, NULL, _IONBF, 0);

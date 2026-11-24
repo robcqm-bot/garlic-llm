@@ -226,7 +226,8 @@ typedef struct {
     // the two delta kernels; missing from an older kernels.bin, which just means adapters cannot be activated
     const struct LoraPlan* lora;
     uint64_t lora_decode_dispatches,lora_prefill_dispatches;
-    const GpuKernel *k_lora_mv, *k_lora_mvr;
+    const GpuKernel *k_lora_mv, *k_lora_mvr, *k_lora_a, *k_lora_b;
+    uint64_t lora_dots;
     uint64_t x8, dx8, init8, yp;
     uint64_t yp_rows;                            // the largest rows x 4 tokens x 4 parts the partial sums take
     struct { uint32_t rows, cols, fmt; uint8_t v[4]; } swar_tab[24];

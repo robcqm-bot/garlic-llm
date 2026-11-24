@@ -209,6 +209,8 @@ static int load_kernels(Engine* e, const char* dir) {
     // activated -- main.c refuses -- but the base model runs exactly as before)
     e->k_lora_mv = kernel(e, "lora_mv");
     e->k_lora_mvr = kernel(e, "lora_mvr");
+    e->k_lora_a = kernel(e, "lora_a");
+    e->k_lora_b = kernel(e, "lora_b");
     e->error[0] = 0;
     if (e->cpu_embed) {
         e->k_mv3 = kernel(e, "matvec_q3i");
@@ -521,6 +523,8 @@ int engine_init(Engine* e, const char* dir, ProgressFn progress, void* user) {
         e->pf_h = gpu_alloc(e, PF_ROWS * pf_wh * 4);
         if (!e->pf_h) e->pf = 0;
     }
+    if (e->k_lora_a && e->k_lora_b)
+        e->lora_dots = gpu_alloc(e, (uint64_t)PF_ROWS * LORA_MAX_RANK * sizeof(float));
     e->model = gpu_alloc(e, e->weights_size);
     if (!e->model) {
         fail(e, "model does not fit in %u MiB", (unsigned)(e->mem_size >> 20));
@@ -816,11 +820,20 @@ static void lora_delta_ex(Engine* e, uint32_t layer, uint32_t tidx, uint64_t x, 
     if (!s) return;
     if (is_decode) e->lora_decode_dispatches++; else e->lora_prefill_dispatches++;
     uint64_t ab = (uint64_t)(uintptr_t)e->lora->mem + s->off;
+    uint32_t rows = s->y1 - s->y0;
+    if (e->k_lora_a && e->k_lora_b && e->lora_dots && n >= 1 && n <= PF_ROWS && s->rank > 0 &&
+        s->rank <= LORA_MAX_RANK && rows > 0) {
+        dispatch(e, e->k_lora_a, args(e, "pppuuu", ab, x, e->lora_dots, s->rank, s->d_in, n), n * s->rank, 256);
+        dispatch(e, e->k_lora_b,
+                 args(e, "pppuuuuuu", ab, e->lora_dots, y, s->rank, s->d_in, s->y0, rows, y_stride, n),
+                 n * ((rows + 255u) >> 8), 256);
+        return;
+    }
     if (n <= 1)
-        dispatch(e, e->k_lora_mv, args(e, "pppuuuu", ab, x, y, s->rank, s->d_in, s->y0, s->y1 - s->y0), 1, 64);
+        dispatch(e, e->k_lora_mv, args(e, "pppuuuu", ab, x, y, s->rank, s->d_in, s->y0, rows), 1, 64);
     else
         dispatch(e, e->k_lora_mvr,
-                 args(e, "pppuuuuuu", ab, x, y, s->rank, s->d_in, s->y0, s->y1 - s->y0, y_stride, n), n, 64);
+                 args(e, "pppuuuuuu", ab, x, y, s->rank, s->d_in, s->y0, rows, y_stride, n), n, 64);
 }
 
 static void lora_delta(Engine* e, uint32_t layer, uint32_t tidx, uint64_t x, uint64_t y, uint32_t y_stride,
