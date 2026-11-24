@@ -73,3 +73,8 @@ calls on Orbis; its runtime result is still pending.
    persistence. Do not simulate a power cut by killing the host FTP client.
 4. Only after backend requirements are established, connect the journal and
    engine snapshot path, then measure all §5.6 correctness/performance criteria.
+
+
+## PS4 measurement on 2026-11-24
+
+Version1.54 on firmware13.508.001 (native Pro/Neo flags0) completed every syscall probe step with io_passed=true and cleanup_error=0. See docs/validation/kv-fs-preflight-ps4-154.json. The original absent flag was restored and the scratch directory verified absent. Functional LoRA/MTP/Sidecar gates passed; the warm run had zero memory drift. Atomicity and power-loss durability remain unverified; this receipt is not KvFsCaps approval.

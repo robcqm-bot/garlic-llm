@@ -1,7 +1,7 @@
 // PR-07a2 step 1.2 — KV block registry core (part 1 of 3): base helpers plus the nucleus
 // (status_str, init, insert with LRU/budget, open_read H2 anti-spoof, write_inplace H8
 // immutability, list_namespace, delete_principal, block_is_pinned). Refs/COW and lend/overlap
-// land in the next two micro-dispatches. C99, allocation-free.
+// land in the next two micro-dispatches. C99; optional bounded caller-provided L1 storage.
 #include <stdio.h>
 #include <string.h>
 
@@ -106,6 +106,58 @@ static void reg_lease_end(KvReg* reg) {
     reg->lease.release(reg->lease.ctx);
 }
 
+static uint8_t* reg_payload(KvRegBlock* b) {
+    return b->external_payload ? b->external_payload : b->payload;
+}
+
+static int reg_reserve_payload(KvReg* reg, size_t len, uint8_t** out, char err[128]) {
+    *out = NULL;
+    if (len <= KV_REG_MAX_PAYLOAD) return KV_REG_OK;
+    if (len > reg->payload_limit || !reg->storage.allocate || !reg->storage.release) {
+        reg_set_err(err, "external payload storage not configured for this size");
+        return KV_REG_ERR_ARG;
+    }
+    if (reg->payload_used_bytes > reg->payload_budget_bytes ||
+        (uint64_t)len > reg->payload_budget_bytes - reg->payload_used_bytes) {
+        reg_set_err(err, "external payload peak exceeds L1 budget");
+        return KV_REG_ERR_BUDGET;
+    }
+    *out = reg->storage.allocate(reg->storage.ctx, len);
+    if (!*out) {
+        reg_set_err(err, "external payload allocation failed");
+        return KV_REG_ERR_BUDGET;
+    }
+    reg->payload_used_bytes += (uint64_t)len;
+    return KV_REG_OK;
+}
+
+static void reg_release_payload(KvReg* reg, uint8_t* p, size_t bytes) {
+    if (!p) return;
+    memset(p, 0, bytes);
+    reg->storage.release(reg->storage.ctx, p, bytes);
+    reg->payload_used_bytes -= (uint64_t)bytes;
+}
+
+static int reg_replace_payload(KvReg* reg, KvRegBlock* b, const uint8_t* data, size_t len, char err[128]) {
+    uint8_t* next = NULL;
+    int rc;
+    if (len > KV_REG_MAX_PAYLOAD && b->external_payload && len <= b->external_capacity) {
+        memmove(b->external_payload, data, len);
+        memset(b->external_payload + len, 0, b->external_capacity - len);
+    } else {
+        rc = reg_reserve_payload(reg, len, &next, err);
+        if (rc != KV_REG_OK) return rc;
+        if (len) memmove(next ? next : b->payload, data, len);
+        if (next) memset(b->payload, 0, sizeof b->payload);
+        else memset(b->payload + len, 0, sizeof b->payload - len);
+        reg_release_payload(reg, b->external_payload, b->external_capacity);
+        b->external_payload = next;
+        b->external_capacity = next ? len : 0;
+    }
+    b->payload_len = len;
+    return KV_REG_OK;
+}
+
 // Destroy a block whose pins and durable refs have drained: account bytes (only when not
 // already evicted), clear the slot and invoke on_free exactly once with saved copies.
 static void reg_physical_free(KvReg* reg, KvRegBlock* b) {
@@ -124,6 +176,7 @@ static void reg_physical_free(KvReg* reg, KvRegBlock* b) {
     memcpy(saved_id, b->block_id, sizeof saved_id);
     saved_bytes = b->bytes;
     b->in_use = 0u;
+    reg_release_payload(reg, b->external_payload, b->external_capacity);
     memset(b->payload, 0, sizeof b->payload);
     b->payload_len = 0;
     if (reg->free_ops.on_free != NULL) {
@@ -216,6 +269,36 @@ int kv_reg_init(KvReg* reg, uint64_t budget_bytes, const KvRegLeaseOps* lease, c
         reg->free_ops = *free_ops;
     }
     reg->next_lend_id = 1u;
+    reg->payload_limit = KV_REG_MAX_PAYLOAD;
+    return KV_REG_OK;
+}
+
+int kv_reg_set_storage(KvReg* reg, const KvRegStorageOps* storage, uint64_t payload_budget,
+                       size_t max_payload, char err[128]) {
+    int rc;
+    reg_clear_err(err);
+    if (!reg || !storage || !storage->allocate || !storage->release ||
+        max_payload <= KV_REG_MAX_PAYLOAD || (uint64_t)max_payload > payload_budget) {
+        reg_set_err(err, "invalid external payload storage policy");
+        return KV_REG_ERR_ARG;
+    }
+    rc = reg_lease_begin(reg, err);
+    if (rc != KV_REG_OK) return rc;
+    for (uint32_t i = 0; i < KV_REG_MAX_BLOCKS; i++) {
+        if (reg->blocks[i].in_use) {
+            reg_lease_end(reg);
+            reg_set_err(err, "storage policy cannot change with live registry blocks");
+            return KV_REG_ERR_IMMUTABLE;
+        }
+    }
+    if (reg->payload_used_bytes) {
+        reg_lease_end(reg);
+        return KV_REG_ERR_IMMUTABLE;
+    }
+    reg->storage = *storage;
+    reg->payload_budget_bytes = payload_budget;
+    reg->payload_limit = max_payload;
+    reg_lease_end(reg);
     return KV_REG_OK;
 }
 
@@ -225,6 +308,7 @@ int kv_reg_insert(KvReg* reg, const KvRegCaller* caller, const KvRegBlockIn* in,
     int slot = -1;
     int rc;
     KvRegBlock* b;
+    uint8_t* external = NULL;
 
     reg_clear_err(err);
     if (reg == NULL || in == NULL) {
@@ -243,7 +327,7 @@ int kv_reg_insert(KvReg* reg, const KvRegCaller* caller, const KvRegBlockIn* in,
         reg_set_err(err, "missing identity or prefix digest");
         return KV_REG_ERR_ARG;
     }
-    if (in->payload_len > KV_REG_MAX_PAYLOAD) {
+    if (in->payload_len > reg->payload_limit) {
         reg_set_err(err, "payload too large");
         return KV_REG_ERR_ARG;
     }
@@ -283,8 +367,15 @@ int kv_reg_insert(KvReg* reg, const KvRegCaller* caller, const KvRegBlockIn* in,
             return KV_REG_ERR_EXISTS;
         }
     }
+    rc = reg_reserve_payload(reg, in->payload_len, &external, err);
+    if (rc != KV_REG_OK) {
+        reg_lease_end(reg);
+        return rc;
+    }
+    if (external) memcpy(external, in->payload, in->payload_len);
     while (reg->used_bytes > reg->budget_bytes - in->bytes) {
         if (reg_evict_one_lru(reg, NULL, NULL) == 0) {
+            reg_release_payload(reg, external, in->payload_len);
             reg_lease_end(reg);
             reg_set_err(err, "budget exhausted and no evictable block");
             return KV_REG_ERR_BUDGET;
@@ -297,12 +388,15 @@ int kv_reg_insert(KvReg* reg, const KvRegCaller* caller, const KvRegBlockIn* in,
         }
     }
     if (slot < 0) {
+        reg_release_payload(reg, external, in->payload_len);
         reg_lease_end(reg);
         reg_set_err(err, "registry full");
         return KV_REG_ERR_FULL;
     }
     b = &reg->blocks[slot];
     memset(b, 0, sizeof *b);
+    b->external_payload = external;
+    b->external_capacity = external ? in->payload_len : 0;
     b->in_use = 1u;
     snprintf(b->block_id, sizeof b->block_id, "%s", in->block_id);
     snprintf(b->principal, sizeof b->principal, "%s", caller->principal);
@@ -322,7 +416,7 @@ int kv_reg_insert(KvReg* reg, const KvRegCaller* caller, const KvRegBlockIn* in,
     b->evicted = 0u;
     reg->tick++;
     b->last_touch_tick = reg->tick;
-    if (in->payload_len != 0) {
+    if (in->payload_len != 0 && !external) {
         memcpy(b->payload, in->payload, in->payload_len);
     }
     b->payload_len = in->payload_len;
@@ -384,7 +478,7 @@ int kv_reg_open_read(KvReg* reg, const KvRegCaller* caller, const char* claimed_
         return KV_REG_ERR_ARG;
     }
     if (b->payload_len != 0) {
-        memcpy(out_buf, b->payload, b->payload_len);
+        memcpy(out_buf, reg_payload(b), b->payload_len);
     }
     *out_len = b->payload_len;
     reg->tick++;
@@ -410,7 +504,7 @@ int kv_reg_write_inplace(KvReg* reg, const KvRegCaller* caller, const char* bloc
         reg_set_err(err, "invalid block id");
         return KV_REG_ERR_ARG;
     }
-    if (len > KV_REG_MAX_PAYLOAD || (len != 0 && data == NULL)) {
+    if (len > reg->payload_limit || (len != 0 && data == NULL)) {
         reg_set_err(err, "invalid write payload");
         return KV_REG_ERR_ARG;
     }
@@ -437,10 +531,11 @@ int kv_reg_write_inplace(KvReg* reg, const KvRegCaller* caller, const char* bloc
         reg_set_err(err, "block is immutable in its current state");
         return KV_REG_ERR_IMMUTABLE;
     }
-    if (len != 0) {
-        memcpy(b->payload, data, len);
+    rc = reg_replace_payload(reg, b, data, len, err);
+    if (rc != KV_REG_OK) {
+        reg_lease_end(reg);
+        return rc;
     }
-    b->payload_len = len;
     reg->tick++;
     b->last_touch_tick = reg->tick;
     // In-place content bypasses the codec; the block stays clean and readable: is_dirty is
@@ -833,6 +928,7 @@ int kv_reg_cow_fork_tail(KvReg* reg, const KvRegCaller* caller, const char* src_
     uint64_t cp;
     uint64_t new_bytes;
     size_t copy_len;
+    uint8_t* external = NULL;
     uint32_t i;
     int rc;
     reg_clear_err(err);
@@ -893,7 +989,7 @@ int kv_reg_cow_fork_tail(KvReg* reg, const KvRegCaller* caller, const char* src_
     }
     if (src->bytes_per_pos > 0u) {
         cp = (uint64_t)valid_len_new * (uint64_t)src->bytes_per_pos;
-        if (cp > (uint64_t)src->payload_len || cp > (uint64_t)KV_REG_MAX_PAYLOAD || cp > src->bytes) {
+        if (cp > (uint64_t)src->payload_len || cp > (uint64_t)reg->payload_limit || cp > src->bytes) {
             reg_lease_end(reg);
             reg_set_err(err, "fork tail exceeds parent payload bounds");
             return KV_REG_ERR_COW_SPLIT;
@@ -901,9 +997,10 @@ int kv_reg_cow_fork_tail(KvReg* reg, const KvRegCaller* caller, const char* src_
         copy_len = (size_t)cp;
         new_bytes = cp;
     } else {
-        cp = 0u;
-        copy_len = src->payload_len;
-        new_bytes = src->bytes;
+        // opaque recurrent/TQ bodies cannot be truncated by a byte-per-token rule.
+        reg_lease_end(reg);
+        reg_set_err(err, "opaque payload requires format-aware reconstruction for partial COW");
+        return KV_REG_ERR_COW_SPLIT;
     }
     if (kv_prefix_id(src->identity_sha, parent_prefix_sha, token_ids, positions, token_count, new_prefix) != KV_BLOCK_OK) {
         reg_lease_end(reg);
@@ -914,6 +1011,11 @@ int kv_reg_cow_fork_tail(KvReg* reg, const KvRegCaller* caller, const char* src_
         reg_lease_end(reg);
         reg_set_err(err, "fork exceeds registry budget");
         return KV_REG_ERR_BUDGET;
+    }
+    rc = reg_reserve_payload(reg, copy_len, &external, err);
+    if (rc != KV_REG_OK) {
+        reg_lease_end(reg);
+        return rc;
     }
     // H10 blindaje: pin src for the duration of the fork so reg_evict_one_lru can
     // never evict or free it while its payload is copied into the child.
@@ -929,6 +1031,7 @@ int kv_reg_cow_fork_tail(KvReg* reg, const KvRegCaller* caller, const char* src_
         }
     }
     if (reg->used_bytes > reg->budget_bytes - new_bytes) {
+        reg_release_payload(reg, external, copy_len);
         src->live_pins = saved_pins;
         reg_lease_end(reg);
         reg_set_err(err, "registry over budget after eviction");
@@ -942,6 +1045,7 @@ int kv_reg_cow_fork_tail(KvReg* reg, const KvRegCaller* caller, const char* src_
         }
     }
     if (child == NULL) {
+        reg_release_payload(reg, external, copy_len);
         src->live_pins = saved_pins;
         reg_lease_end(reg);
         reg_set_err(err, "registry is full");
@@ -949,6 +1053,8 @@ int kv_reg_cow_fork_tail(KvReg* reg, const KvRegCaller* caller, const char* src_
     }
     // Create the private child; the source block is never mutated (data, refs or payload).
     memset(child, 0, sizeof *child);
+    child->external_payload = external;
+    child->external_capacity = external ? copy_len : 0;
     child->in_use = 1u;
     snprintf(child->block_id, KV_REG_MAX_ID, "%s", new_block_id);
     snprintf(child->principal, KV_REG_MAX_PRINCIPAL, "%s", src->principal);
@@ -968,7 +1074,7 @@ int kv_reg_cow_fork_tail(KvReg* reg, const KvRegCaller* caller, const char* src_
     child->evicted = 0u;
     reg->tick++;
     child->last_touch_tick = reg->tick;
-    memcpy(child->payload, src->payload, copy_len);
+    memcpy(reg_payload(child), reg_payload(src), copy_len);
     child->payload_len = copy_len;
     reg->used_bytes += new_bytes;
     memcpy(out_new_prefix_sha, new_prefix, SHA256_DIGEST);

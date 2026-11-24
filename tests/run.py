@@ -19,6 +19,7 @@ BUILD = ROOT / "build"
 
 # one entry per test: the file, the sources it needs (as its header documents), and the C standard it wants
 TESTS = [
+    ("kvcache_storage_test.c", ["chat/kvcache_registry.c", "chat/kvcache.c", "chat/sha256.c", "chat/time_travel.c"], "c99"),
     ("kv_fs_probe_test.c", ["chat/kv_fs_probe.c"], "c99"),
     ("kv_fs_posix_test.c", ["chat/kv_fs_probe.c", "chat/kv_fs_posix.c"], "c99"),
     ("lora_profile_test.c", ["chat/lora_profile.c"], "c99"),

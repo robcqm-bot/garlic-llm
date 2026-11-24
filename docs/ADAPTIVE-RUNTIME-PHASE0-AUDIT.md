@@ -106,3 +106,10 @@ Subidas de fixtures LoRA con precheck de colisión, límites, SHA256 remoto y ro
 ## Actualización s065 — códecs SWAR (PR-48)
 
 Layouts q4s/q3s puros compartidos, oráculo escalar, hashes legacy y roundtrip de3tiles locales con productos enteros exactos. SHA256 completo del modelo local coincide con manifest recuperado. No hay conversión ni nueva medición GPU. Check del convertidor corrige q3s y lifetime de archivos; q3i check falla explícito. 72/72 host +5tests SWAR finales aislados. Ver docs/SWAR-WEIGHT-CODECS.md y recibo q3s-local-layout-verification.json.
+
+
+## Actualización s066 — PS4 1.54 y tamaño real KV (PR-49)
+
+PS4 OpenAPI1.54, firmware13.508.001, Pro/Neo0. Paquete versionado subido y readback SHA256 exacto; instalación por propietario. FS preflight nativo io_passed=true (write/fsync archivos, rename sobre existente, fsync directorio, verify/ausencia/cleanup). Flag restaurado a ausente y scratch ausente. Esto NO prueba atomicidad concurrente ni durabilidad de corte; ambas siguen false. Recibos kv-fs-preflight-ps4-154.json y validate-154-hardware-{cold,warm}.json: funcionales PASS; frío ok=false por rampa, caliente ok=true con0deriva y postflight limpio.
+
+El registro tenía límite inline4KiB, incompatible con cuerpoTQ real8,650,912B. Nuevo backend L1 por callbacks, límite y presupuesto independientes, propiedad por copia, pico old+new y liberación diferida con borrado de bytes.239checks host PASS (incl. ref snapshotreal),73/73 suite y API1047/0; OpenOrbis estricto y empaquetadoambosmodelos PASS. No allocator nativo habilitado; snapshotcontinuación y FS§5.6 siguen pendientes. Journal64KiB, manifiesto32refs y TimeTravel8refs requieren ampliación antes del snapshot completo. Ver docs/KV-REAL-PAYLOAD-STORAGE.md.

@@ -1,0 +1,44 @@
+{
+  "schema_version": 1,
+  "kind": "garlic_kv_fs_preflight_receipt",
+  "native": {
+    "schema_version": 1,
+    "kind": "kv_fs_syscall_probe",
+    "io_passed": true,
+    "completed_mask": 1022,
+    "failed_step": 0,
+    "error_code": 0,
+    "cleanup_error": 0,
+    "payload_bytes": 4096,
+    "atomicity_verified": false,
+    "durability_verified": false
+  },
+  "completed_steps": [
+    "begin",
+    "write_old",
+    "sync_old",
+    "write_next",
+    "sync_next",
+    "replace",
+    "sync_dir",
+    "verify",
+    "absent"
+  ],
+  "failed_step_name": null,
+  "kv_durability_gate": "PENDING_HARDWARE",
+  "atomicity_verified": false,
+  "durability_verified": false,
+  "source": "ps4_ftp_boot_log",
+  "evidence_status": "Medido",
+  "utc": "2026-11-24T23:42:26.256337+00:00",
+  "boot_context": {
+    "firmware": "13.508.001",
+    "pro_hardware": 0,
+    "neo_mode": 0,
+    "direct_memory_mib": 4608,
+    "scope": "native boot report; console chassis not independently identified"
+  },
+  "api_version_verified": "1.54",
+  "probe_flag_restored": true,
+  "scratch_directory_absent": true
+}
