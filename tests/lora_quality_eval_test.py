@@ -9,6 +9,7 @@ import threading
 import unittest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
@@ -31,6 +32,8 @@ class _MockLoraConsole:
         }
         self.simulate_frag = False
         self.mid_pinned = False
+        self.fail_on_adapter_chat = False
+        self.bench_mode = "normal"
         self.cnt = 0
         self.last_system: str | None = None
         self.stats = {
@@ -38,6 +41,9 @@ class _MockLoraConsole:
             "api_prompt_tokens": 0,
             "api_lora_prefill_dispatches": 0,
             "api_lora_decode_dispatches": 0,
+            "spec_cycles": 0,
+            "spec_proposed": 0,
+            "api_spec_kept": 0,
             "tps_sum": 0.0,
             "tps_cnt": 0,
         }
@@ -81,6 +87,9 @@ def _handler(console: _MockLoraConsole):
                             "api_prompt_tokens": {"count": c["api_prompt_tokens"]},
                             "api_lora_prefill_dispatches": {"count": c["api_lora_prefill_dispatches"]},
                             "api_lora_decode_dispatches": {"count": c["api_lora_decode_dispatches"]},
+                            "spec_cycles": {"count": c["spec_cycles"]},
+                            "spec_proposed": {"count": c["spec_proposed"]},
+                            "api_spec_kept": {"count": c["api_spec_kept"]},
                             **({"api_tokens_per_second": {"count": c["tps_cnt"], "mean": mean_tps}} if c["tps_cnt"] else {}),
                         },
                     },
@@ -115,6 +124,21 @@ def _handler(console: _MockLoraConsole):
                 console.mid_pinned = False
                 self._reply(200, {"ok": True, "active": None})
             elif self.path == "/v1/chat/completions":
+                if console.bench_mode == "lora_spec_fixed" and console.active is None:
+                    self._reply(
+                        503,
+                        {
+                            "error": {
+                                "message": "lora_spec_fixed requires an active LoRA adapter.",
+                                "type": "server_error",
+                                "code": "lora_spec_requires_adapter",
+                            }
+                        },
+                    )
+                    return
+                if console.fail_on_adapter_chat and console.active is not None:
+                    self._reply(500, {"error": {"message": "injected failure", "type": "server_error", "code": "injected"}})
+                    return
                 msgs = body["messages"]
                 console.last_system = msgs[0]["content"] if msgs and msgs[0].get("role") == "system" else None
                 prompt = msgs[-1]["content"]
@@ -133,7 +157,13 @@ def _handler(console: _MockLoraConsole):
                 console.stats["api_prompt_tokens"] += 40
                 console.stats["api_completion_tokens"] += 10 if (console.active == "qwen35-9b-terse") else (15 if prompt.endswith("line.") else 4)
                 console.stats["tps_cnt"] += 1
-                console.stats["tps_sum"] += 22.0 if console.active else 40.0
+                if console.active and console.bench_mode == "lora_spec_fixed":
+                    console.stats["tps_sum"] += 46.0
+                    console.stats["spec_cycles"] += 4
+                    console.stats["spec_proposed"] += 8
+                    console.stats["api_spec_kept"] += 7
+                else:
+                    console.stats["tps_sum"] += 22.0 if console.active else 40.0
                 if console.active:
                     console.stats["api_lora_prefill_dispatches"] += 16
                     console.stats["api_lora_decode_dispatches"] += 64
@@ -288,6 +318,139 @@ class LoraQualityEvalTests(unittest.TestCase):
                 self.assertEqual(rep6["hops"][4]["direct_409_error"], "the allocator refused the reservation")
                 self.assertTrue(rep6["hops"][4]["defrag_fallback"])
                 self.assertTrue(rep6["summary"]["overflow_guard_passed"])
+        finally:
+            srv.shutdown()
+            srv.server_close()
+
+    def test_adapter_bench_mode_pair_swap_and_error_restore(self) -> None:
+        key = "unit-lora-spec-key-321"
+        console = _MockLoraConsole(key)
+        srv = ThreadingHTTPServer(("127.0.0.1", 0), _handler(console))
+        th = threading.Thread(target=srv.serve_forever, daemon=True)
+        th.start()
+        mode_store: dict[str, bytes | None] = {"value": b"fixed\n"}
+        writes: list[bytes | None] = []
+
+        def fake_read(host: str, port: int) -> bytes | None:
+            return mode_store["value"]
+
+        def fake_write(host: str, port: int, val: bytes | None) -> None:
+            writes.append(val)
+            mode_store["value"] = val
+            console.bench_mode = val.decode("ascii").strip() if val is not None else "normal"
+
+        console.bench_mode = "fixed"
+        try:
+            url = f"http://127.0.0.1:{srv.server_address[1]}"
+            with (
+                tempfile.TemporaryDirectory() as tmp,
+                mock.patch.object(qeval, "_ftp_read_mode", side_effect=fake_read),
+                mock.patch.object(qeval, "_ftp_write_mode", side_effect=fake_write),
+            ):
+                tmp_path = Path(tmp)
+                key_file = tmp_path / "key.txt"
+                key_file.write_text(key, encoding="utf-8")
+
+                # 1. Paired evaluation with --adapter-bench-mode lora_spec_fixed (prior mode fixed\n restored before deactivate).
+                out_pair = tmp_path / "pair-spec.json"
+                san_pair = tmp_path / "pair-spec-san.json"
+                rc = qeval.main(
+                    [
+                        "--base-url", url,
+                        "--key-file", str(key_file),
+                        "--adapter-name", "qwen35-9b-terse",
+                        "--suite", "math-terse",
+                        "--adapter-bench-mode", "lora_spec_fixed",
+                        "--ftp-host", "127.0.0.1",
+                        "--out", str(out_pair),
+                        "--sanitized-out", str(san_pair),
+                    ]
+                )
+                self.assertEqual(rc, 0)
+                self.assertEqual(writes, [b"lora_spec_fixed\n", b"fixed\n"])
+                self.assertEqual(mode_store["value"], b"fixed\n")
+                self.assertEqual(console.bench_mode, "fixed")
+                rep = json.loads(out_pair.read_text(encoding="utf-8"))
+                s = rep["summary"]
+                self.assertEqual(s["adapter_bench_mode"], "lora_spec_fixed")
+                self.assertTrue(s["bench_mode_restored"])
+                self.assertEqual(s["adapter_spec_accept_rate"], 0.875)
+                self.assertIsNone(rep["passes"]["base_before"]["items"][0]["spec_accept_rate"])
+                self.assertEqual(rep["passes"]["adapter"]["items"][0]["spec_proposed"], 8)
+                self.assertEqual(rep["passes"]["adapter"]["items"][0]["spec_kept"], 7)
+                self.assertEqual(rep["passes"]["adapter"]["items"][0]["spec_accept_rate"], 0.875)
+                self.assertEqual(json.loads(san_pair.read_text(encoding="utf-8"))["base_url"], "http://<ps4-lan>:8080")
+
+                # 2. Swap chain with --adapter-bench-mode lora_spec_fixed when prior mode was absent (None).
+                writes.clear()
+                mode_store["value"] = None
+                console.bench_mode = "normal"
+                out_swap = tmp_path / "swap-spec.json"
+                rc2 = qeval.main(
+                    [
+                        "--base-url", url,
+                        "--key-file", str(key_file),
+                        "--swap-chain", "chart-qa-real,qwen35-9b-terse,chaincheck-judge,qwen35-9b-terse",
+                        "--cycles", "2",
+                        "--overflow-check-pair", "chart-qa-real,chaincheck-judge",
+                        "--adapter-bench-mode", "lora_spec_fixed",
+                        "--ftp-host", "127.0.0.1",
+                        "--out", str(out_swap),
+                    ]
+                )
+                self.assertEqual(rc2, 0)
+                self.assertEqual(writes, [b"lora_spec_fixed\n", None])
+                self.assertIsNone(mode_store["value"])
+                self.assertEqual(console.bench_mode, "normal")
+                rep2 = json.loads(out_swap.read_text(encoding="utf-8"))
+                s2 = rep2["summary"]
+                self.assertEqual(s2["adapter_bench_mode"], "lora_spec_fixed")
+                self.assertTrue(s2["bench_mode_restored"])
+                self.assertEqual(s2["median_hop_spec_accept_rate"], 0.875)
+                self.assertTrue(s2["overflow_guard_passed"])
+                self.assertEqual(rep2["hops"][0]["spec_proposed"], 8)
+                self.assertEqual(rep2["hops"][0]["spec_kept"], 7)
+
+                # 3. Error rollback in evaluate_pair: exception during adapter chat must restore prior mode & deactivate.
+                writes.clear()
+                mode_store["value"] = b"fixed\n"
+                console.bench_mode = "fixed"
+                console.fail_on_adapter_chat = True
+                with self.assertRaises(RuntimeError):
+                    qeval.main(
+                        [
+                            "--base-url", url,
+                            "--key-file", str(key_file),
+                            "--adapter-name", "qwen35-9b-terse",
+                            "--suite", "math-terse",
+                            "--adapter-bench-mode", "lora_spec_fixed",
+                            "--ftp-host", "127.0.0.1",
+                            "--out", str(tmp_path / "err-pair.json"),
+                        ]
+                    )
+                self.assertEqual(writes, [b"lora_spec_fixed\n", b"fixed\n"])
+                self.assertIsNone(console.active)
+                console.fail_on_adapter_chat = False
+
+                # 4. Error rollback in evaluate_swap_chain: 409 on hop 5 must restore None & deactivate.
+                writes.clear()
+                mode_store["value"] = None
+                console.bench_mode = "normal"
+                console.simulate_frag = True
+                with self.assertRaisesRegex(RuntimeError, "allocator refused"):
+                    qeval.main(
+                        [
+                            "--base-url", url,
+                            "--key-file", str(key_file),
+                            "--swap-chain", "chart-qa-real,qwen35-9b-terse,chaincheck-judge,qwen35-9b-terse",
+                            "--cycles", "2",
+                            "--adapter-bench-mode", "lora_spec_fixed",
+                            "--ftp-host", "127.0.0.1",
+                            "--out", str(tmp_path / "err-swap.json"),
+                        ]
+                    )
+                self.assertEqual(writes, [b"lora_spec_fixed\n", None])
+                self.assertIsNone(console.active)
         finally:
             srv.shutdown()
             srv.server_close()

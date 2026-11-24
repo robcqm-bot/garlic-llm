@@ -33,6 +33,7 @@ ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT / "pc") not in sys.path:
     sys.path.insert(0, str(ROOT / "pc"))
 
+import bench_modes  # noqa: E402
 import ps4_gpu_profiler as prof  # noqa: E402
 
 CHART_QA_TASKS: tuple[dict[str, Any], ...] = (
@@ -413,6 +414,27 @@ def _ftp_delete_pair(host: str, port: int, name: str) -> dict[str, Any]:
     return {"deleted": deleted, "errors": errors}
 
 
+def _with_ftp(host: str, port: int, fn: Any) -> Any:
+    ftp = ftplib.FTP()
+    ftp.connect(host, port, timeout=15)
+    ftp.login()
+    try:
+        return fn(ftp)
+    finally:
+        try:
+            ftp.quit()
+        except Exception:
+            ftp.close()
+
+
+def _ftp_read_mode(host: str, port: int) -> bytes | None:
+    return _with_ftp(host, port, lambda ftp: bench_modes.fetch(ftp, bench_modes.MODE))
+
+
+def _ftp_write_mode(host: str, port: int, value: bytes | None) -> None:
+    _with_ftp(host, port, lambda ftp: bench_modes.restore(ftp, bench_modes.MODE, value))
+
+
 def _probe_once(
     client: prof.ProfilerClient,
     item: dict[str, Any],
@@ -445,6 +467,14 @@ def _probe_once(
     scored = score_response(text, item["expected"], item["kind"])
     lora_dec = prof.counter_delta(before, after, "api_lora_decode_dispatches")
     lora_pre = prof.counter_delta(before, after, "api_lora_prefill_dispatches")
+    spec_cycles = prof.counter_delta(before, after, "spec_cycles")
+    spec_proposed = prof.counter_delta(before, after, "spec_proposed")
+    spec_kept = prof.counter_delta(before, after, "api_spec_kept")
+    spec_accept_rate = (
+        round(spec_kept / spec_proposed, 4)
+        if (spec_proposed is not None and spec_proposed > 0 and spec_kept is not None)
+        else None
+    )
     return {
         "id": item["id"],
         "expected": item["expected"],
@@ -452,6 +482,10 @@ def _probe_once(
         "scored": scored,
         "lora_prefill_dispatches": lora_pre,
         "lora_decode_dispatches": lora_dec,
+        "spec_cycles": spec_cycles,
+        "spec_proposed": spec_proposed,
+        "spec_kept": spec_kept,
+        "spec_accept_rate": spec_accept_rate,
         "derived": metrics["derived"],
     }
 
@@ -490,6 +524,7 @@ def evaluate_pair(
     max_tokens: int = 64,
     seed: int = 17,
     tasks: tuple[dict[str, Any], ...] = CHART_QA_TASKS,
+    adapter_bench_mode: str | None = None,
 ) -> dict[str, Any]:
     preflight_health = client.get_json("/health")
     preflight_lora = client.get_json("/v1/lora")
@@ -498,6 +533,14 @@ def evaluate_pair(
     cleanup_ftp: dict[str, Any] = {"deleted": [], "errors": []}
     activated = False
     hotswap_checkpoint: dict[str, Any] | None = None
+    orig_mode: bytes | None = None
+    mode_written = False
+    mode_restored: bool | None = None
+
+    if adapter_bench_mode is not None:
+        if not ftp_host:
+            raise ValueError("--ftp-host is required when --adapter-bench-mode is set")
+        orig_mode = _ftp_read_mode(ftp_host, ftp_port)
 
     if swap_from_dir is not None and swap_from is not None:
         if not ftp_host:
@@ -532,7 +575,16 @@ def evaluate_pair(
         client.wait_idle()
         lora_active_state = client.get_json("/v1/lora")
 
+        if adapter_bench_mode is not None and ftp_host:
+            mode_written = True
+            _ftp_write_mode(ftp_host, ftp_port, (adapter_bench_mode + "\n").encode("ascii"))
+
         adapter_pass = _run_pass(client, "adapter", tasks, max_tokens=max_tokens, seed=seed)
+
+        if mode_written and ftp_host:
+            _ftp_write_mode(ftp_host, ftp_port, orig_mode)
+            mode_written = False
+            mode_restored = True
 
         client.wait_idle()
         deact_resp = client.post_json("/v1/lora/deactivate", {})
@@ -544,6 +596,14 @@ def evaluate_pair(
 
         base_after = _run_pass(client, "base_after", tasks, max_tokens=max_tokens, seed=seed)
     finally:
+        if mode_written and ftp_host:
+            try:
+                _ftp_write_mode(ftp_host, ftp_port, orig_mode)
+                mode_written = False
+                mode_restored = True
+            except Exception as exc:
+                mode_restored = False
+                cleanup_ftp["errors"].append(f"{bench_modes.MODE}: {exc}")
         if activated:
             try:
                 client.wait_idle()
@@ -572,8 +632,12 @@ def evaluate_pair(
     tok_delta_pct = round(((adp_ctok - base_ctok) / base_ctok) * 100.0, 2) if base_ctok > 0 else None
     base_tps = base_before["median_decode_tok_s"]
     adp_tps = adapter_pass["median_decode_tok_s"]
+    prop_sum = sum((r.get("spec_proposed") or 0) for r in adapter_pass["items"])
+    kept_sum = sum((r.get("spec_kept") or 0) for r in adapter_pass["items"])
+    adapter_spec_accept_rate = round(kept_sum / prop_sum, 4) if prop_sum > 0 else None
     summary = {
         "adapter": adapter_name,
+        "adapter_bench_mode": adapter_bench_mode,
         "swap_from": swap_from,
         "hotswap_tested": swap_from is not None,
         "hotswap_prior_used_bytes": hotswap_checkpoint.get("used") if hotswap_checkpoint else None,
@@ -595,6 +659,8 @@ def evaluate_pair(
         "base_median_tok_s": base_tps,
         "adapter_median_tok_s": adp_tps,
         "adapter_vs_base_tok_s_ratio": round(adp_tps / base_tps, 4) if (base_tps and adp_tps) else None,
+        "adapter_spec_accept_rate": adapter_spec_accept_rate,
+        "bench_mode_restored": mode_restored,
         "arena_high_water": lora_active_state.get("arena_high_water"),
         "post_deactivate_used": lora_after_deact.get("used"),
         "post_deactivate_active": lora_after_deact.get("active"),
@@ -682,6 +748,7 @@ def evaluate_swap_chain(
     ftp_port: int = 2121,
     max_tokens: int = 64,
     seed: int = 42,
+    adapter_bench_mode: str | None = None,
 ) -> dict[str, Any]:
     if not chain or cycles < 1:
         raise ValueError("chain must be non-empty and cycles >= 1")
@@ -691,6 +758,14 @@ def evaluate_swap_chain(
     staged_ftp_files: list[str] = []
     cleanup_ftp: dict[str, Any] = {"deleted": [], "errors": []}
     activated = False
+    orig_mode: bytes | None = None
+    mode_written = False
+    mode_restored: bool | None = None
+
+    if adapter_bench_mode is not None:
+        if not ftp_host:
+            raise ValueError("--ftp-host is required when --adapter-bench-mode is set")
+        orig_mode = _ftp_read_mode(ftp_host, ftp_port)
 
     if pair_dir is not None:
         if not ftp_host:
@@ -721,6 +796,9 @@ def evaluate_swap_chain(
                 lora_snap = client.get_json("/v1/lora")
                 if lora_snap.get("active") != name:
                     raise RuntimeError(f"expected active={name}, got {lora_snap}")
+                if adapter_bench_mode is not None and not mode_written and ftp_host:
+                    mode_written = True
+                    _ftp_write_mode(ftp_host, ftp_port, (adapter_bench_mode + "\n").encode("ascii"))
                 task = probe_by_adapter.get(name, BASE_PROBE_TASKS[global_idx % len(BASE_PROBE_TASKS)])
                 probe = _probe_once(client, task, max_tokens=max_tokens, seed=seed)
                 sha = probe["derived"]["response_sha256"]
@@ -742,6 +820,9 @@ def evaluate_swap_chain(
                         "matched": probe["scored"]["matched"],
                         "lora_prefill_dispatches": probe["lora_prefill_dispatches"],
                         "lora_decode_dispatches": probe["lora_decode_dispatches"],
+                        "spec_proposed": probe["spec_proposed"],
+                        "spec_kept": probe["spec_kept"],
+                        "spec_accept_rate": probe["spec_accept_rate"],
                         "decode_tok_per_s": probe["derived"]["decode_tok_per_s"],
                         "response_sha256": sha,
                         "repeatable_on_reentry": sha == prev_sha,
@@ -788,6 +869,11 @@ def evaluate_swap_chain(
                 "fail_closed_preserved": preserved,
             }
 
+        if mode_written and ftp_host:
+            _ftp_write_mode(ftp_host, ftp_port, orig_mode)
+            mode_written = False
+            mode_restored = True
+
         client.wait_idle()
         deact_resp = client.post_json("/v1/lora/deactivate", {})
         if not deact_resp.get("ok"):
@@ -797,6 +883,14 @@ def evaluate_swap_chain(
         lora_after_deact = client.get_json("/v1/lora")
         base_after = _run_pass(client, "base_after", BASE_PROBE_TASKS, max_tokens=max_tokens, seed=seed)
     finally:
+        if mode_written and ftp_host:
+            try:
+                _ftp_write_mode(ftp_host, ftp_port, orig_mode)
+                mode_written = False
+                mode_restored = True
+            except Exception as exc:
+                mode_restored = False
+                cleanup_ftp["errors"].append(f"{bench_modes.MODE}: {exc}")
         if activated:
             try:
                 client.wait_idle()
@@ -815,9 +909,11 @@ def evaluate_swap_chain(
     )
     reentries = [h for h in hops if not h["repeatable_on_reentry"]]
     tps_vals = [h["decode_tok_per_s"] for h in hops if h["decode_tok_per_s"] is not None]
+    accept_vals = [h["spec_accept_rate"] for h in hops if h.get("spec_accept_rate") is not None]
     summary = {
         "chain": chain,
         "cycles": cycles,
+        "adapter_bench_mode": adapter_bench_mode,
         "unique_specialists": unique_names,
         "total_hops": len(hops),
         "defrag_fallback_count": sum(1 for h in hops if h["defrag_fallback"]),
@@ -825,6 +921,8 @@ def evaluate_swap_chain(
         "all_reentries_repeatable": len(reentries) == 0,
         "arena_high_water": max((h["arena_high_water"] or 0) for h in hops) if hops else None,
         "median_hop_decode_tok_s": round(statistics.median(tps_vals), 3) if tps_vals else None,
+        "median_hop_spec_accept_rate": round(statistics.median(accept_vals), 4) if accept_vals else None,
+        "bench_mode_restored": mode_restored,
         "overflow_guard_passed": overflow_probe["fail_closed_preserved"] if overflow_probe else None,
         "base_exact_restored": restored,
         "base_probes_count": len(BASE_PROBE_TASKS),
@@ -866,6 +964,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--overflow-check-pair", default=None, help="Comma-separated A,B pair to test arena overflow refusal.")
     ap.add_argument("--allow-defrag-deactivate", action="store_true", help="Opt-in deactivate+retry if direct hot-swap hits 409 external fragmentation.")
     ap.add_argument("--suite", choices=tuple(SUITES.keys()), default="chart-qa")
+    ap.add_argument("--adapter-bench-mode", choices=("normal", "lora_spec_fixed"), default=None)
     ap.add_argument("--ftp-host", default="192.168.137.2")
     ap.add_argument("--ftp-port", type=int, default=2121)
     ap.add_argument("--max-tokens", type=int, default=64)
@@ -892,10 +991,11 @@ def main(argv: list[str] | None = None) -> int:
             pair_dir=args.stage_dir,
             overflow_check_pair=ov_pair,
             allow_defrag_deactivate=args.allow_defrag_deactivate,
-            ftp_host=args.ftp_host if args.stage_dir else None,
+            ftp_host=args.ftp_host if (args.stage_dir or args.adapter_bench_mode) else None,
             ftp_port=args.ftp_port,
             max_tokens=args.max_tokens,
             seed=args.seed,
+            adapter_bench_mode=args.adapter_bench_mode,
         )
     else:
         report = evaluate_pair(
@@ -904,11 +1004,12 @@ def main(argv: list[str] | None = None) -> int:
             stage_dir=args.stage_dir,
             swap_from=args.swap_from,
             swap_from_dir=args.swap_from_dir,
-            ftp_host=args.ftp_host if (args.stage_dir or args.swap_from_dir) else None,
+            ftp_host=args.ftp_host if (args.stage_dir or args.swap_from_dir or args.adapter_bench_mode) else None,
             ftp_port=args.ftp_port,
             max_tokens=args.max_tokens,
             seed=args.seed,
             tasks=SUITES[args.suite],
+            adapter_bench_mode=args.adapter_bench_mode,
         )
     prof.atomic_write_json(args.out, report)
     if args.sanitized_out is not None:
