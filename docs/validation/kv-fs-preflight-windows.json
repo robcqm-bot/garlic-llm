@@ -1,0 +1,31 @@
+{
+  "schema_version": 1,
+  "kind": "garlic_kv_fs_preflight_receipt",
+  "native": {
+    "schema_version": 1,
+    "kind": "kv_fs_syscall_probe",
+    "io_passed": false,
+    "completed_mask": 62,
+    "failed_step": 6,
+    "error_code": 17,
+    "cleanup_error": 0,
+    "payload_bytes": 4096,
+    "atomicity_verified": false,
+    "durability_verified": false
+  },
+  "completed_steps": [
+    "begin",
+    "write_old",
+    "sync_old",
+    "write_next",
+    "sync_next"
+  ],
+  "failed_step_name": "replace",
+  "kv_durability_gate": "PENDING_HARDWARE",
+  "atomicity_verified": false,
+  "durability_verified": false,
+  "evidence_status": "Medido_Host",
+  "platform": "Windows",
+  "backend": "C runtime rename + _commit; directory sync unsupported",
+  "utc": "2026-11-24T23:04:45.749025+00:00"
+}

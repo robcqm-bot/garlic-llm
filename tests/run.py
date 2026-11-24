@@ -19,6 +19,8 @@ BUILD = ROOT / "build"
 
 # one entry per test: the file, the sources it needs (as its header documents), and the C standard it wants
 TESTS = [
+    ("kv_fs_probe_test.c", ["chat/kv_fs_probe.c"], "c99"),
+    ("kv_fs_posix_test.c", ["chat/kv_fs_probe.c", "chat/kv_fs_posix.c"], "c99"),
     ("lora_profile_test.c", ["chat/lora_profile.c"], "c99"),
     ("lora_gpu_probe_test.c", ["chat/lora.c", "chat/sha256.c", "chat/api_proto.c"], "c99"),
     ("tokenizer_test.c", [], "c99"),
@@ -63,6 +65,7 @@ TESTS = [
 ]
 
 PYTHON_TESTS = ["pc/spec_sampling_oracle.py", "pc/sampling_protocol.py", "tests/sampling_campaign_test.py", "tests/patch_worker_test.py",
+                "tests/collect_kv_fs_probe_test.py",
                 "pc/coding_battery.py", "pc/bench.py", "tests/api_soak_test.py", "tests/package_api_audit_test.py", "pc/import_lora.py", "tests/host_tools_test.py", "tests/bench_observer_test.py", "tests/validate_lora_generation_test.py", "tests/sidecar_sdk_test.py", "tests/neural_desktop_test.py", "tests/adaptive_bench_harness_test.py", "tests/ps4_gpu_profiler_test.py", "tests/lora_census_scanner_test.py", "tests/lora_quality_eval_test.py", "tests/expert_catalog_tool_test.py", "tests/quant_sensitivity_planner_test.py", "tests/validate_150_hardware_test.py", "tests/quant_error_eval_test.py", "tests/lora_gpu04_bench_test.py", "tests/validate_151_hardware_test.py", "tests/validate_153_hardware_test.py"]
 
 
@@ -83,9 +86,9 @@ def is_zig(compiler):
     return Path(compiler).stem == "zig"
 
 
-def run_one(compiler, test, sources, std, san):
+def run_one(compiler, test, sources, std, san, build_dir=BUILD):
     """Compiles and runs one test; returns (ok, note). Sanitizers are dropped if the compiler rejects them."""
-    exe = BUILD / (Path(test).stem + (".exe" if os.name == "nt" else ""))
+    exe = build_dir / (Path(test).stem + (".exe" if os.name == "nt" else ""))
     base = [compiler] if not is_zig(compiler) else [compiler, "cc"]
     includes=["-I",str(ROOT/"tests/mock_orbis")] if test=="input_usb_test.c" else []
     if test=="api_server_test.c": includes += ["-I",str(ROOT/"tests")]
@@ -96,7 +99,7 @@ def run_one(compiler, test, sources, std, san):
         cmd = [*base, f"-std={std}", "-Wall", "-Wextra", "-g", "-I", str(ROOT / "chat"), *includes, *flags,
                str(ROOT / "tests" / test), *[str(ROOT / s) for s in sources], *libraries, "-o", str(exe)]
         try:
-            r = subprocess.run(cmd, capture_output=True, text=True, timeout=300)
+            r = subprocess.run(cmd, capture_output=True, text=True, timeout=300, cwd=ROOT)
         except subprocess.TimeoutExpired:
             return False, "compile timed out"
         if r.returncode == 0:
@@ -104,7 +107,7 @@ def run_one(compiler, test, sources, std, san):
     else:
         return False, "compile failed:\n" + (r.stderr.strip() or r.stdout.strip())
     try:
-        r = subprocess.run([str(exe)], capture_output=True, text=True, timeout=120)
+        r = subprocess.run([str(exe)], capture_output=True, text=True, timeout=120, cwd=ROOT)
     except subprocess.TimeoutExpired:
         return False, "test hung (killed after 120 s)"
     note = (r.stdout + r.stderr).strip().replace("\n", " | ")
@@ -115,15 +118,18 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--compiler")
     ap.add_argument("--no-san", action="store_true", help="compile without -fsanitize=address,undefined")
+    ap.add_argument("--build-dir", type=Path, default=BUILD,
+                    help="C executable output directory (use a fresh directory for Windows file locks)")
     args = ap.parse_args()
     compiler = find_compiler(args.compiler)
     # zig cc rejects its sanitizers on Windows targets; start without them there
     san = not args.no_san and os.name != "nt"
-    BUILD.mkdir(exist_ok=True)
+    build_dir = args.build_dir.resolve()
+    build_dir.mkdir(parents=True, exist_ok=True)
     print(f"compiler: {compiler}")
     failed = 0
     for test, sources, std in TESTS:
-        ok, note = run_one(compiler, test, sources, std, san)
+        ok, note = run_one(compiler, test, sources, std, san, build_dir)
         print(f"{'PASS' if ok else 'FAIL'}  {test}  ({note})")
         failed += not ok
     for script in PYTHON_TESTS:

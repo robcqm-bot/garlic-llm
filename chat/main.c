@@ -44,6 +44,7 @@
 #include "lora_profile.h"
 #include "expert_catalog.h"
 #include "quant_budget.h"
+#include "kv_fs_posix.h"
 #include "telemetry.h"
 #include "tokenizer.h"
 #include "pyrun.h"
@@ -2805,10 +2806,33 @@ static int api_lora_spec_default_enabled(void) {
 
 #include "api_run.inc"   // the OpenAI-compatible API's jobs on the model (api.c serves the requests)
 
+static void kv_fs_probe_config(void) {
+    FILE* flag = fopen("/data/garlic_kv_fs_probe.txt", "rb");
+    int enabled, read_error, close_error;
+    KvFsPosix ctx;
+    KvFsProbeOps ops;
+    KvFsProbeReport report;
+    char json[512];
+    if (!flag) return;
+    // exact opt-in, before GPU/device work; never probe the live KV namespace.
+    enabled = fgetc(flag) == '1' && fgetc(flag) == EOF;
+    read_error = ferror(flag);
+    close_error = fclose(flag);
+    if (!enabled || read_error || close_error) {
+        say("kv fs probe: invalid/unreadable opt-in; skipped");
+        return;
+    }
+    if (kv_fs_posix_init(&ctx, "/data/garlic-kv-fs-probe", &ops)) return;
+    kv_fs_probe_run(&ops, &report);
+    if (kv_fs_probe_json(&report, json, sizeof(json)) >= 0)
+        say("kv fs probe: %s", json);
+}
+
 int main(void) {
     if (rename(LOG_FILE, LOG_PREV)) unlink(LOG_FILE);   // the last log of this app is kept, as LOG_PREV
     say("starting");
     boot_report();
+    kv_fs_probe_config();
     scePthreadMutexInit(&tel_mu, NULL, "garlic_tel");
     telemetry_set_clock(&api_tel, now);   // (now(): the TSC in seconds, the same clock the requests are timed with)
     telemetry_set_lock(&api_tel, tel_lock, tel_unlock, NULL);

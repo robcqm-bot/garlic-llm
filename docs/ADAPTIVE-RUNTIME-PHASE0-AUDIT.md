@@ -81,3 +81,8 @@ Evidencia verificada en código:
 **Medido:** 1.53 instalada, OpenAPI 15 rutas. Recibo `docs/validation/validate-153-hardware-2026-11-24.json`: ok=true, LoRA+MTP default, kill-switch/recovery, Sidecar ping/capabilities/memory-query 200, reload durante GPU running, negativas 401/403 y firewall inválido 400 preservando política previa. Postflight limpio y archivos restaurados.
 
 Recibo `validate-153-hardware-2026-11-24-cold.json` conserva ok=false por rampa inicial 34,603,008 -> 30,408,704 B; todos sus gates funcionales pasaron. Repetición caliente: 5/5 muestras 30,408,704 B, deriva 0 B, ok=true. Cierra default LoRA+MTP y Sidecar 1.53; 4B, FS §5.6, USB/PS y demás gates físicos siguen pendientes. Regresión inicial 64/66; lock Windows api_run suplido por standalone 1047/0 y mock neural_desktop corregido con 2 tests PASS. No se afirma rerun monolítico 66/66.
+
+
+## Actualización s062 — preflight FS (PR-45)
+
+Candidato local 1.54/4B 1.19 incorpora preflight opt-in de syscalls, sin activar KV persistente. Ver docs/KV-FS-PREFLIGHT.md y docs/validation/kv-fs-preflight-windows.json: reemplazo C rename rechazado en Windows, cleanup limpio. OpenOrbis estricto PASS; 69/69 host PASS desde directorio padre. Atomicidad/durabilidad PS4 y §5.6 siguen PENDING_HARDWARE. PS4 continúa en 1.53 validada; no confundir candidato local con paquete instalado.
