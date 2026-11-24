@@ -70,14 +70,18 @@ def _is_allowed_host(host: str | None, allow_remote: bool) -> bool:
     return addr.is_loopback or addr.is_private or addr.is_link_local
 
 
-def _sanitize(text: str, token: str) -> str:
-    if not text or not token:
+def _sanitize(text: str, *secrets: str | None) -> str:
+    if not text:
         return text
-    return text.replace(token, "<redacted>")
+    out = text
+    for secret in secrets:
+        if secret:
+            out = out.replace(secret, "<redacted>")
+    return out
 
 
 def _map_http_error(
-    status: int, raw_body: str, token: str
+    status: int, raw_body: str, *secrets: str | None
 ) -> SidecarError:
     msg = f"HTTP {status}"
     code = f"http_{status}"
@@ -94,7 +98,7 @@ def _map_http_error(
                     code = str(parsed.get("code") or code)
         except ValueError:
             msg = raw_body.strip() or msg
-    msg = _sanitize(msg, token)
+    msg = _sanitize(msg, *secrets)
     if status == 401:
         return SidecarAuthError(msg, status_code=status, code=code)
     if status == 403:
@@ -120,6 +124,7 @@ class SidecarClient:
         max_retries: int = 2,
         retry_backoff_s: float = 0.05,
         allow_remote: bool = False,
+        api_key: str | None = None,
     ) -> None:
         parsed = urllib.parse.urlparse(base_url)
         if parsed.scheme not in ("http", "https") or not parsed.netloc:
@@ -134,6 +139,8 @@ class SidecarClient:
             raise ValueError(
                 "token must be at least 16 non-whitespace characters"
             )
+        if api_key is not None and (not api_key or any(ch.isspace() for ch in api_key)):
+            raise ValueError("api_key must be non-empty without whitespace")
         if timeout <= 0:
             raise ValueError("timeout must be positive")
         if max_retries < 0 or retry_backoff_s < 0:
@@ -142,6 +149,7 @@ class SidecarClient:
         self.base_url = base_url.rstrip("/")
         self.app_id = app_id
         self._token = token
+        self._api_key = api_key
         self.timeout = float(timeout)
         self.max_retries = int(max_retries)
         self.retry_backoff_s = float(retry_backoff_s)
@@ -155,26 +163,17 @@ class SidecarClient:
 
     __str__ = __repr__
 
-    def _request(
-        self, op: str, max_tokens: int = 0, payload: str = ""
+    def _post(
+        self,
+        path: str,
+        body: bytes,
+        headers: dict[str, str],
+        *,
+        idempotent: bool,
     ) -> dict[str, Any]:
-        url = f"{self.base_url}/v1/sidecar"
-        body = json.dumps(
-            {
-                "api_version": API_VERSION,
-                "app_id": self.app_id,
-                "op": op,
-                "max_tokens": int(max_tokens),
-                "payload": payload,
-            }
-        ).encode("utf-8")
-        headers = {
-            "Content-Type": "application/json",
-            "Authorization": f"Bearer {self._token}",
-            "X-Garlic-Sidecar-App": self.app_id,
-            "X-Garlic-Sidecar-Version": str(API_VERSION),
-        }
-        attempts = (self.max_retries + 1) if op in _IDEMPOTENT_OPS else 1
+        url = f"{self.base_url}{path}"
+        attempts = (self.max_retries + 1) if idempotent else 1
+        secrets = (self._token, self._api_key)
 
         for attempt in range(attempts):
             req = urllib.request.Request(url, data=body, headers=headers, method="POST")
@@ -188,24 +187,49 @@ class SidecarClient:
             except urllib.error.HTTPError as exc:
                 raw_err = exc.read().decode("utf-8", errors="replace")
                 if (
-                    op in _IDEMPOTENT_OPS
+                    idempotent
                     and exc.code in _RETRYABLE_HTTP
                     and attempt + 1 < attempts
                 ):
                     time.sleep(self.retry_backoff_s * (attempt + 1))
                     continue
-                raise _map_http_error(exc.code, raw_err, self._token) from None
+                raise _map_http_error(exc.code, raw_err, *secrets) from None
             except (urllib.error.URLError, TimeoutError, OSError) as exc:
-                if op in _IDEMPOTENT_OPS and attempt + 1 < attempts:
+                if idempotent and attempt + 1 < attempts:
                     time.sleep(self.retry_backoff_s * (attempt + 1))
                     continue
-                reason = _sanitize(str(exc), self._token)
+                reason = _sanitize(str(exc), *secrets)
                 raise SidecarError(f"transport error: {reason}", code="transport_error") from None
             except ValueError as exc:
-                msg = _sanitize(str(exc), self._token)
+                msg = _sanitize(str(exc), *secrets)
                 raise SidecarError(f"invalid JSON reply: {msg}", code="invalid_json") from None
 
         raise SidecarError("unreachable retry exhaustion")
+
+    def _request(
+        self, op: str, max_tokens: int = 0, payload: str = ""
+    ) -> dict[str, Any]:
+        body = json.dumps(
+            {
+                "api_version": API_VERSION,
+                "app_id": self.app_id,
+                "token": self._token,
+                "op": op,
+                "max_tokens": int(max_tokens),
+                "payload": payload,
+            }
+        ).encode("utf-8")
+        headers = {
+            "Content-Type": "application/json",
+            "Authorization": f"Bearer {self._api_key or self._token}",
+            "X-Garlic-Sidecar-App": self.app_id,
+            "X-Garlic-Sidecar-Version": str(API_VERSION),
+        }
+        return self._post("/v1/sidecar", body, headers, idempotent=op in _IDEMPOTENT_OPS)
+
+    def reload(self) -> dict[str, Any]:
+        headers = {"Authorization": f"Bearer {self._api_key or self._token}"}
+        return self._post("/v1/sidecar/reload", b"", headers, idempotent=False)
 
     def ping(self) -> dict[str, Any]:
         return self._request("ping")
@@ -221,7 +245,7 @@ class SidecarClient:
     def memory_query(self, query: str, max_tokens: int = 0) -> dict[str, Any]:
         if max_tokens < 0:
             raise ValueError("max_tokens must be non-negative")
-        return self._request("memory_query", max_tokens=max_tokens, payload=query)
+        return self._request("memory-query", max_tokens=max_tokens, payload=query)
 
     def event_emit(self, event_payload: str) -> dict[str, Any]:
-        return self._request("event_emit", max_tokens=0, payload=event_payload)
+        return self._request("event-emit", max_tokens=0, payload=event_payload)

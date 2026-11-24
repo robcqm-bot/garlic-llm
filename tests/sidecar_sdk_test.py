@@ -104,8 +104,8 @@ class SidecarSdkTests(unittest.TestCase):
         self.assertEqual(self.client.ping()["op"], "ping")
         self.assertEqual(self.client.capabilities()["op"], "capabilities")
         self.assertEqual(self.client.completion("hello", max_tokens=42)["op"], "completion")
-        self.assertEqual(self.client.memory_query("slot:1")["op"], "memory_query")
-        self.assertEqual(self.client.event_emit("{\"ev\":1}")["op"], "event_emit")
+        self.assertEqual(self.client.memory_query("slot:1")["op"], "memory-query")
+        self.assertEqual(self.client.event_emit("{\"ev\":1}")["op"], "event-emit")
 
         self.assertEqual(len(self.srv.requests), 5)
         for req in self.srv.requests:
@@ -114,8 +114,53 @@ class SidecarSdkTests(unittest.TestCase):
             self.assertEqual(req["app"], "mod_a")
             self.assertEqual(req["version"], "1")
             self.assertEqual(req["body"]["api_version"], 1)
+            self.assertEqual(req["body"]["token"], self.TOKEN)
         self.assertEqual(self.srv.requests[2]["body"]["max_tokens"], 42)
         self.assertEqual(self.srv.requests[2]["body"]["payload"], "hello")
+
+    def test_dual_credentials_and_reload(self) -> None:
+        api_key = "ps4-api-key-0123456789"
+        with self.assertRaises(ValueError) as bad_cm:
+            SidecarClient(self.srv.base_url, "mod_a", self.TOKEN, api_key="bad key")
+        self.assertNotIn("bad key", str(bad_cm.exception))
+
+        dual = SidecarClient(
+            self.srv.base_url,
+            "mod_a",
+            self.TOKEN,
+            max_retries=2,
+            retry_backoff_s=0.005,
+            api_key=api_key,
+        )
+        self.assertNotIn(api_key, repr(dual))
+        self.assertNotIn(api_key, str(dual))
+        self.assertNotIn(self.TOKEN, repr(dual))
+
+        self.assertEqual(dual.ping()["op"], "ping")
+        self.assertEqual(self.srv.requests[-1]["path"], "/v1/sidecar")
+        self.assertEqual(self.srv.requests[-1]["auth"], f"Bearer {api_key}")
+        self.assertEqual(self.srv.requests[-1]["body"]["token"], self.TOKEN)
+
+        self.srv.requests.clear()
+        self.srv.scripted.append((200, {"ok": True, "fw_rules": 1, "fw_redact": 1, "clients": 1, "rejected": 0}))
+        rel = dual.reload()
+        self.assertTrue(rel["ok"])
+        self.assertEqual(len(self.srv.requests), 1)
+        self.assertEqual(self.srv.requests[0]["path"], "/v1/sidecar/reload")
+        self.assertEqual(self.srv.requests[0]["auth"], f"Bearer {api_key}")
+
+        self.srv.requests.clear()
+        self.srv.scripted.append(
+            (400, {"error": {"code": "invalid_firewall_policy", "message": f"bad {api_key} {self.TOKEN}"}})
+        )
+        self.srv.scripted.append((200, {"ok": True}))
+        with self.assertRaises(SidecarError) as err_cm:
+            dual.reload()
+        self.assertEqual(err_cm.exception.status_code, 400)
+        self.assertEqual(err_cm.exception.code, "invalid_firewall_policy")
+        self.assertEqual(len(self.srv.requests), 1)
+        self.assertNotIn(api_key, str(err_cm.exception))
+        self.assertNotIn(self.TOKEN, str(err_cm.exception))
 
     def test_error_mapping_and_secret_scrub(self) -> None:
         cases = [
