@@ -525,3 +525,45 @@ Wave ejecutada directamente cerrando en consola física PS4 (`192.168.137.2`, fw
   - `python tests/package_api_audit_test.py -v`: **`Ran 8 tests in 1.267s OK`**; OpenAPI JSON verificada (`version=1.51`, `paths=14`).
   - `python pc/coding_battery.py --selftest`: primer intento en caché Zig fría falló `AssertionError` línea 159 (`--simulate` y re-ejecución con caché en `build/` pasaron **`PASS`**).
 - **`PENDING_HARDWARE` remanente:** despliegue y validación en PS4 física de **`1.51`** (`lora_spec_fixed` `LoRA x MTP` + `POST /v1/experts/reload` + `openapi 1.51`), `USB-KBM.elf` / `Garlic-PS.elf` (`XCP_BTN_PS` y cargador ELF), `4B` (`1.17`), `PS4 Slim / Pro`, lectura directa de registros `SCLK`/C-state/térmicos, benchmark GCN `q3s` mixto, durabilidad FS `§5.6`, fixture `/v1/sidecar` `200` y Experimentos B/C/D/D5.
+
+---
+
+## Cierre Wave 15: Validación física PS4 `1.51` (`PR-37`: `/v1/experts/reload` + `LoRA x MTP` `1.97x–2.14x`) y Kernels Multi-CU Coalesced `lora_a`/`lora_b` (`PR-38` -> `1.52` / `4B 1.18` local)
+
+### 1. Commits locales en `main` (`git push` no ejecutado)
+- **`660257f`** (`garlic-llm`, **`PR-37`**) — `PR-37: validate PS4 1.51 live (experts reload + LoRA x MTP 1.97x-2.14x speedup + GPU-04 matrix)` + **`c73f6db`** (`fix(pc): default --sanitized-out to None in validate_151_hardware.py`):
+  - [pc/validate_151_hardware.py](file:///G:/Dev/Projects/GarlicLLM/garlic-llm/pc/validate_151_hardware.py), [tests/validate_151_hardware_test.py](file:///G:/Dev/Projects/GarlicLLM/garlic-llm/tests/validate_151_hardware_test.py), [tests/run.py](file:///G:/Dev/Projects/GarlicLLM/garlic-llm/tests/run.py), [docs/validation/validate-151-hardware-2026-11-24.json](file:///G:/Dev/Projects/GarlicLLM/garlic-llm/docs/validation/validate-151-hardware-2026-11-24.json), [docs/validation/lora-gpu04-spec-151.json](file:///G:/Dev/Projects/GarlicLLM/garlic-llm/docs/validation/lora-gpu04-spec-151.json).
+- **`9e9c442`** (`garlic-llm`, **`PR-38`**) — `PR-38: add multi-CU coalesced lora_a/lora_b GCN kernels and bump local 1.52 / 4B 1.18`:
+  - [shaders/lora.h](file:///G:/Dev/Projects/GarlicLLM/garlic-llm/shaders/lora.h), [shaders/chat.cl](file:///G:/Dev/Projects/GarlicLLM/garlic-llm/shaders/chat.cl): añade `lora_a` (`n * rank` WGs × `256` hilos con suma paralela `group_sum` coalesced sobre `d_in`) y `lora_b` (`n * ceil(rows/256)` WGs × `256` hilos repartidos por las 18 CUs), compilados con Zig OpenCL `gfx701` en [chat/assets_9b/kernels.bin](file:///G:/Dev/Projects/GarlicLLM/garlic-llm/chat/assets_9b/kernels.bin) (`134` kernels, `415,556` B código) y [chat/assets/kernels.bin](file:///G:/Dev/Projects/GarlicLLM/garlic-llm/chat/assets/kernels.bin) (`88` kernels, `296,584` B código — primera vez que `4B` incluye `lora_mv`/`lora_mvr`/`lora_a`/`lora_b`).
+  - [chat/engine.h](file:///G:/Dev/Projects/GarlicLLM/garlic-llm/chat/engine.h), [chat/engine.c](file:///G:/Dev/Projects/GarlicLLM/garlic-llm/chat/engine.c): carga `k_lora_a`/`k_lora_b`, reserva `e->lora_dots` (`8,192` B scratch GPU) y despacha `lora_a + lora_b` en `lora_delta_ex` (preservando fallback `lora_mv`/`lora_mvr`).
+  - [chat/assets/openapi.json](file:///G:/Dev/Projects/GarlicLLM/garlic-llm/chat/assets/openapi.json) (`version: "1.52"`, `14` rutas), [build_chat.py](file:///G:/Dev/Projects/GarlicLLM/garlic-llm/build_chat.py) (9B `1.52`, `--4b` `1.18`), [tests/lora_test.c](file:///G:/Dev/Projects/GarlicLLM/garlic-llm/tests/lora_test.c) (`test_lora_ab_split_sim` con equivalencia `< 1e-4` frente a `lora_delta_ref`, `485 checks, 0 failed`).
+
+### 2. Resultados `Medido` en PS4 física `1.51` (`PR-37`)
+- **Subida y despliegue verificados por propietario**: `/data/pkg/Garlic-LLM.pkg` (`41,353,216` B, SHA-256 `c53ab74ea7a79798dad2f12df589641ee712259631d406791b3b0498c6ee3761`, `MATCH=True`), ejecutando `OPENAPI: 1.51 14` en `192.168.137.2:8080`.
+- **`POST /v1/experts/reload` y aislamiento CPU ([validate-151-hardware-2026-11-24.json](file:///G:/Dev/Projects/GarlicLLM/garlic-llm/docs/validation/validate-151-hardware-2026-11-24.json), `ok: True`, `PRIVACY_HITS: 0`)**:
+  - `401` sin clave; `200 file_present=false, loaded=0` en vacío; tras subir catálogo `3/3` por FTP (`2,655` B), `200 loaded=3, rejected=0` (`16.0 ms`) y `POST /v1/experts/route` -> `200 selected="qwen35-9b-terse"` (`16.0 ms`).
+  - Concurrente **durante GPU `running`** (`turno 200` `1,547.0 ms`): `GET /v1/experts` `200` (`16.0 ms`), `POST /v1/experts/route` `200` (`15.0 ms`), `POST /v1/experts/reload` `200` (`32.0 ms`, `loaded=3`).
+  - Ante `/data/garlic_experts.json` corrupto: **`400 invalid_experts_catalog` fail-closed preservando `count=3`**, con restauración limpia posterior (`loaded=0`, archivo FTP restaurado a ausente).
+- **Seguridad y aceleración `LoRA x MTP` (`lora_spec_fixed`) pareada**:
+  - Guarda negativa sin LoRA activo: **`503 lora_spec_requires_adapter`** (`63.0 ms`).
+  - Comparativa greedy pareada (`base_mtp_k2` `46.121 tok/s`):
+    - `qwen35-9b-terse` (`r=1`): `18.206` -> **`35.812 tok/s`** (**`1.967x`**, `77.65 %` MTP base, `accept 0.833`, `exact 1/3`, `math` `'Answer: 157'`).
+    - `chaincheck-judge` (`r=16`): `15.997` -> **`34.233 tok/s`** (**`2.14x`**, `74.22 %` MTP base, `accept 0.882`, `exact 2/3`).
+    - `chart-qa-real` (`r=32`): `14.831` -> **`30.633 tok/s`** (**`2.0655x`**, `66.42 %` MTP base, `accept 0.833`, `exact 2/3`).
+  - En los `4/9` casos divergentes (`prose_greedy` y `math` de `terse`) comparten prefijos exactos de `39–114` chars (empate numérico benigno `mmr` vs `mv`).
+  - Hallazgo físico del heap flexible Orbis tras arranque frío `1.51`: en la primera corrida se midió una rampa progresiva `34,603,008 -> 33,554,432 -> 32,505,856 -> 31,457,280 -> 30,408,704` B seguida de `19` muestras planas en `30,408,704` B; ya en meseta, `validate-151-hardware` cerró con **`steady_flex_drift_bytes = 0`** (`span = 0` B).
+- **Escalado `GPU-04 x LoRA x MTP` en `1.51` ([lora-gpu04-spec-151.json](file:///G:/Dev/Projects/GarlicLLM/garlic-llm/docs/validation/lora-gpu04-spec-151.json), `complete: True`, `64/512/1024` -> `97/674/1359` tokens reales, `flex_spread = 0`, `PRIVACY_HITS = 0`)**:
+  - `base_mtp_k2` `46.809` | `base_normal_k0` `25.55 tok/s`.
+  - `qwen35-9b-terse`: `18.102 tok/s` (`K0`, `d_dec=235`) -> **`36.85 tok/s`** (`lora_spec_fixed`, **`+44.23 %` vs base K0**, `d_dec=85–90`, `-62..64 %` dispatches).
+  - `chaincheck-judge`: `15.979 tok/s` (`K0`, `d_dec=752`) -> **`33.585 tok/s`** (`lora_spec_fixed`, **`+31.45 %` vs base K0**, `d_dec=272–288`).
+  - `chart-qa-real`: `14.813 tok/s` (`K0`, `d_dec=752`) -> **`31.651 tok/s`** (`lora_spec_fixed`, **`+23.88 %` vs base K0**, `d_dec=272–288`).
+
+### 3. Paquetes locales `1.52` / `4B 1.18` y regresión final tras `PR-38` (`Medido_Host` / `PENDING_HARDWARE`)
+- **Build OpenOrbis local (NO subido con `--upload`) tras `PR-38`**:
+  - `build/chat/IV0000-PSAI00001_00-PS4LOCALAICHAT01.pkg` (**9B `1.52`**): **`41,353,216` B**, SHA-256 **`03c70ae598cdd8719d2b17cd22ee2f2d8dab23bb322e9cb0eacf79000e6fe61a`**.
+  - `build/chat/IV0000-PSAI00002_00-PS4LOCALAICHAT02.pkg` (**4B `1.18`**): **`41,156,608` B**, SHA-256 **`519f5417f0f8e8c98d6378714231084b1441db1c4b275c1ae26c993c5f83926b`**.
+- **Regresión tras último código C (`PR-38`) + último fix Python (`c73f6db`)**:
+  - `python tests/run.py`: **`64/65 tests passed`** (`40/41` C — `lora_test.c` **`485 checks, 0 failed`**, único fallo lock preexistente `build/api_run_test.exe`; **`24/24` Python PASS**, re-ejecutado `tests/validate_151_hardware_test.py` `OK` tras `c73f6db`).
+  - Standalone `api_run_test_verify_w15_v2.exe` (`-Wall -Wextra -Werror`): **`1044 checks, 0 failed`**.
+  - `tests/package_api_audit_test.py`: **`Ran 8 tests in 1.155s OK`**; `pc/coding_battery.py --selftest`: **`PASS`**.
+- **`PENDING_HARDWARE` remanente:** despliegue y benchmark comparativo en PS4 física de **`1.52`** (`lora_a`/`lora_b` coalesced multi-CU vs `1.51` `lora_mv`/`lora_mvr`), **`4B 1.18`** con LoRA, `USB-KBM.elf` / `Garlic-PS.elf` (`XCP_BTN_PS` y cargador ELF), `PS4 Slim / Pro`, lectura directa de registros `SCLK`/C-state/térmicos, benchmark GCN `q3s` mixto, durabilidad FS `§5.6`, fixture `/v1/sidecar` `200` y Experimentos B/C/D/D5.
