@@ -175,5 +175,6 @@ uint32_t input_usb_buttons(int editing) {return input_pad_buttons(&usb.map,editi
 int input_usb_keyboard_ready(void) {return usb.keyboard>=0;}
 
 int input_usb_windows_held(void) {return !!(usb.map.modifiers & 136u);}
+int input_usb_ps_held(void) {return input_ps_button_held(&usb.map);}
 
 void input_usb_reset_text(void) {usb.accent=0;}

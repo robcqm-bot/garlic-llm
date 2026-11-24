@@ -77,9 +77,14 @@ void input_map_mouse(InputMap* s, InputFrame* f, int connected, uint32_t buttons
     s->mouse_present=f->mouse_present=1;
     f->left_pressed|=!!((buttons & 1) && !(s->mouse_buttons&1));
     f->right_pressed|=!!((buttons & 2) && !(s->mouse_buttons&2));
+    f->middle_pressed|=!!((buttons & 4) && !(s->mouse_buttons&4));
     s->mouse_buttons=buttons;
     s->x=f->x=clamp_axis((int64_t)s->x+dx,width);s->y=f->y=clamp_axis((int64_t)s->y+dy,height);
     int64_t w=(int64_t)f->wheel+wheel; f->wheel=w>32?32:w< -32?-32:(int)w;
+}
+
+int input_ps_button_held(const InputMap* s) {
+    return s != NULL && ((s->modifiers & 136u) || (s->mouse_buttons & 4u) || s->held[72]);
 }
 
 uint32_t input_pad_buttons(const InputMap* s, int editing) {

@@ -74,5 +74,29 @@ int main(void) {
     CHECK(input_key_text_mx(4,0,0,&accent,out)==2 && !strcmp(out,"\xc3\xa1"));
     CHECK(input_key_text_mx(47,2,0,&accent,out)==0);
     CHECK(input_key_text_mx(24,0,0,&accent,out)==2 && !strcmp(out,"\xc3\xbc"));
+
+    // Middle mouse wheel click + Win/Super + Pause/Break PS-button trigger coverage
+    CHECK(!input_ps_button_held(NULL));
+    input_map_init(&s,1920,1080); input_frame_begin(&s,&f);
+    input_map_mouse(&s,&f,1,4u,0,0,-3,1920,1080);
+    CHECK(f.middle_pressed && !f.left_pressed && !f.right_pressed && f.wheel==-3 && input_ps_button_held(&s));
+    input_frame_begin(&s,&f); input_map_mouse(&s,&f,1,4u,1,1,2,1920,1080);
+    CHECK(!f.middle_pressed && f.wheel==2 && input_ps_button_held(&s)); // held middle does not re-edge
+    input_frame_begin(&s,&f); input_map_mouse(&s,&f,1,0u,0,0,0,1920,1080);
+    CHECK(!f.middle_pressed && !input_ps_button_held(&s));
+    input_frame_begin(&s,&f); input_map_mouse(&s,&f,1,4u,0,0,0,1920,1080);
+    CHECK(f.middle_pressed && input_ps_button_held(&s));
+    input_frame_begin(&s,&f); input_map_mouse(&s,&f,0,0u,0,0,0,1920,1080);
+    CHECK(!f.middle_pressed && !s.mouse_buttons && !input_ps_button_held(&s));
+
+    input_frame_begin(&s,&f); input_map_keys(&s,&f,NULL,0,8u,0,20.0);
+    CHECK(input_ps_button_held(&s)); // Left Win
+    input_frame_begin(&s,&f); input_map_keys(&s,&f,NULL,0,128u,0,20.1);
+    CHECK(input_ps_button_held(&s)); // Right Win
+    keys[0]=72;
+    input_frame_begin(&s,&f); input_map_keys(&s,&f,keys,1,0u,0,20.2);
+    CHECK(input_ps_button_held(&s)); // Pause/Break HID 72
+    CHECK(input_map_keys(&s,&f,keys,33,8u,0,20.3)<0 && !input_ps_button_held(&s)); // invalid clears
+
     printf("%d checks, %d failed\n",checks,fails);return fails!=0;
 }

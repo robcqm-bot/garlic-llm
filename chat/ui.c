@@ -60,6 +60,7 @@ static const char* strings[N_STRINGS][N_LANGS] = {
     [S_KB_CONTROLS] = {"Controles del teclado", "Keyboard controls", "Controles do teclado", "Управление клавиатурой"},
     [S_KB_SYSTEM] = {"Teclado de PS4 (OPTIONS)", "PS4 keyboard (OPTIONS)", "Teclado do PS4 (OPTIONS)", "Клавиатура PS4 (OPTIONS)"},
     [S_KB_API] = {"Activar / desactivar API", "Toggle API", "Ativar / desativar API", "Включить / выключить API"},
+    [S_KB_PS] = {"Botón PS (con Garlic-PS)", "PS button (with Garlic-PS)", "Botão PS (com Garlic-PS)", "Кнопка PS (с Garlic-PS)"},
     [S_KB_HELP_CLOSE] = {"Esc o F11 para volver", "Esc or F11 to return", "Esc ou F11 para voltar", "Esc или F11 для возврата"},
     [S_WRITE] = {"Escribir", "Type", "Escrever", "Написать"},
     [S_TALK_HOLD] = {"Mantén para hablar", "Hold to talk", "Segure para falar", "Голос (удерживать)"},
@@ -2189,11 +2190,12 @@ void draw_keyboard_controls(int editing) {
     rrect4(x,y,w,h,radii,0,0x101D35,255);
     draw_center(&font_bold,SCREEN_W/2,y+26,tr(S_KB_CONTROLS),0xF2F6FF);
     static const char* keys[]={"F1 / Enter  (X)","F2","F3","F4  (OPTIONS)",
-        "F5  (L1)","F6  (R1)","F7  (L2)","F8  (R2)","F9  (L3)","F10  (R3)","Esc / F12  (O)"};
+        "F5  (L1)","F6  (R1)","F7  (L2)","F8  (R2)","F9  (L3)","F10  (R3)","Esc / F12  (O)",
+        "Wheel / Win / Pause"};
     static const StrId chat_labels[]={S_WRITE,S_TALK_HOLD,S_NEW_CHAT,S_KB_SYSTEM,S_VOICE_MODE,
-        S_PY_RUN,S_TEMPERATURE,S_TEMPERATURE,S_KB_API,S_KB_THINK,S_KB_CANCEL};
+        S_PY_RUN,S_TEMPERATURE,S_TEMPERATURE,S_KB_API,S_KB_THINK,S_KB_CANCEL,S_KB_PS};
     static const StrId edit_labels[]={S_KB_TYPE,S_KB_DELETE,S_KB_SPACE,N_STRINGS,S_KB_SHIFT,
-        S_KB_EMOJI,S_KB_DICTATE,S_KB_SEND,N_STRINGS,N_STRINGS,S_KB_CLOSE};
+        S_KB_EMOJI,S_KB_DICTATE,S_KB_SEND,N_STRINGS,N_STRINGS,S_KB_CLOSE,S_KB_PS};
     int row=0;
     for(unsigned i=0;i<sizeof(chat_labels)/sizeof(chat_labels[0]);i++) {
         StrId label=editing?edit_labels[i]:chat_labels[i];

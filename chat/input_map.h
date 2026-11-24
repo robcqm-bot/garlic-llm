@@ -26,9 +26,10 @@ typedef struct {
 typedef struct {
     InputKey keys[INPUT_EVENTS];
     unsigned n;
-    int x, y, mouse_present, wheel, left_pressed, right_pressed;
+    int x, y, mouse_present, wheel, left_pressed, right_pressed, middle_pressed;
 } InputFrame;
 uint32_t input_pad_buttons(const InputMap* state, int editing);
+int input_ps_button_held(const InputMap* state);
 void input_map_init(InputMap* s, int width, int height);
 void input_frame_begin(const InputMap* s, InputFrame* f);
 // Invalid snapshots release all keys; return -1, otherwise emit new presses and one timed repeat.
