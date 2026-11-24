@@ -1,10 +1,11 @@
-"""Qwen3.5-9B for MTP + SWAR: every matrix in "q4s" (shaders/spec.h), gate/up in 4 bits instead of q3i, and lm_head
+"""Qwen3.5-9B for MTP + SWAR: q4s projections with q3s gate/up by default, and lm_head
 trimmed to the rows of a keep list (KEEP below: a .npy of token ids, most frequent first).
+Use --q3=none to re-quantize gate/up in q4s; pure bit layouts live in swar_weights.py.
 
 From models/qwen3.5-9b-mix.bin (written by pc/modal_qwen35_9b.py): every q4i matrix is laid out again as q4s (same
-nibbles, same scales: bit for bit the same weights); gate/up come again from the original bf16 weights
-(Qwen/Qwen3.5-9B on Hugging Face, only those tensors, read by byte ranges) and are quantized with pc/q4.py like every
-other matrix of the app. The input embedding rows (q4row, read from the disk by the CPU) stay as they are: every token
+nibbles, same scales: bit for bit the same weights). Default gate/up retain the source q3 values in SWAR layout;
+with --q3=none they come again from original bf16 weights (only those tensors, read by byte ranges) and are
+quantized with pc/q4.py. The input embedding rows (q4row, read from the disk by the CPU) stay as they are: every token
 can still be read.
 
   python convert_9b_q4s.py            -> models/qwen3.5-9b-q4s.bin/.json and model.idx (in IDX_OUT)
@@ -30,6 +31,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 sys.path.insert(0, str(HERE))
 from q4 import quantize_q4  # noqa: E402
+from swar_weights import to_q4s, from_q4s, to_q3s, from_q3s, q3s_emulate  # noqa: E402
 
 SRC = ROOT / "models" / "qwen3.5-9b-mix.bin"
 META = json.loads((ROOT / "models" / "qwen3.5-9b-mix.json").read_text())
@@ -40,32 +42,6 @@ IDX_OUT = ROOT / "chat" / "assets_9b"
 HF = "https://huggingface.co/Qwen/Qwen3.5-9B/resolve/main/"
 HF_INDEX = json.loads((ROOT / "models" / "Qwen3.5-9B" / "model.safetensors.index.json").read_text())["weight_map"]
 FMT = {"q4": 2, "q8": 1, "q4i": 3, "q4row": 4, "q3i": 5, "q4s": 6, "ids": 7, "q3s": 8}
-
-
-def to_q4s(q, d):
-    """q [rows, cols] nibbles 0..15, d [rows, nb] fp16 -> (q4s words bytes, scale bytes); rows % 128 == 0."""
-    rows, cols = q.shape
-    T, nb = rows // 128, cols // 32
-    q = q.astype(np.uint32).reshape(T, 2, 64, nb, 8, 4)          # tile, A/B, lane, block, word k, nibble i
-    half = q[..., 0] | (q[..., 1] << 4) | (q[..., 2] << 8) | (q[..., 3] << 12)
-    words = half[:, 0] | (half[:, 1] << 16)                       # T, lane, block, word
-    words = words.reshape(T, 64, nb, 2, 4).transpose(0, 2, 3, 1, 4)    # T, block, h, lane, 4 words
-    d = d.astype(np.float16).view(np.uint16).astype(np.uint32).reshape(T, 2, 64, nb)
-    sc = (d[:, 0] | (d[:, 1] << 16)).transpose(0, 2, 1)          # T, block, lane
-    return np.ascontiguousarray(words).tobytes(), np.ascontiguousarray(sc).tobytes()
-
-
-def from_q4s(wb, sb, rows, cols):
-    """Inverse of to_q4s (for --check)."""
-    T, nb = rows // 128, cols // 32
-    words = np.frombuffer(wb, np.uint32).reshape(T, nb, 2, 64, 4).transpose(0, 3, 1, 2, 4).reshape(T, 64, nb, 8)
-    q = np.zeros((T, 2, 64, nb, 8, 4), np.uint8)
-    for h in range(2):
-        for i in range(4):
-            q[:, h, :, :, :, i] = (words >> (16 * h + 4 * i)) & 15
-    sc = np.frombuffer(sb, np.uint32).reshape(T, nb, 64).transpose(0, 2, 1)
-    d = np.stack([(sc & 0xFFFF).astype(np.uint16), (sc >> 16).astype(np.uint16)], axis=1).view(np.float16)
-    return q.reshape(rows, cols), d.reshape(rows, nb)
 
 
 def read_q4i(f, t, r0=None, r1=None):
@@ -102,46 +78,6 @@ def read_q3i(f, t):
         for k in range(4):
             q[..., 4 * m + k] |= (((words[..., 2] >> (8 * k + m)) & 1) << 2).astype(np.uint8)
     return q.reshape(rows, cols), d
-
-
-def to_q3s(q, d):
-    """q [rows, cols] in 0..7, d [rows, nb] fp16 -> q3s words and scales (shaders/spec.h SWAR3_MVS)."""
-    rows, cols = q.shape
-    T, nb = rows // 128, cols // 32
-    q = q.astype(np.uint32).reshape(T, 2, 64, nb, 32)              # tile, A/B, lane, block, column
-    w = np.zeros((T, 64, nb, 6), np.uint32)
-    for h in range(2):
-        for k in range(6):
-            for i in range(5):
-                w[..., k] |= q[:, h, :, :, 5 * k + i] << (16 * h + 3 * i)
-        for j in range(3):   # columns 30 and 31: bit j in the top bit of each half of words j and 3 + j
-            w[..., j] |= ((q[:, h, :, :, 30] >> j) & 1) << (16 * h + 15)
-            w[..., 3 + j] |= ((q[:, h, :, :, 31] >> j) & 1) << (16 * h + 15)
-    run0 = w[..., :4].transpose(0, 2, 1, 3)                        # T, block, lane, 4 words
-    run1 = w[..., 4:].transpose(0, 2, 1, 3)                        # T, block, lane, 2 words
-    words = np.concatenate([run0.reshape(T, nb, 256), run1.reshape(T, nb, 128)], axis=2)
-    dd = d.astype(np.float16).view(np.uint16).astype(np.uint32).reshape(T, 2, 64, nb)
-    sc = (dd[:, 0] | (dd[:, 1] << 16)).transpose(0, 2, 1)
-    return np.ascontiguousarray(words).tobytes(), np.ascontiguousarray(sc).tobytes()
-
-
-def q3s_emulate(wb, sb, rows, cols, x8, init):
-    """What SWAR3_MVS computes (integer part per block, as the GPU: 16-bit fields), for checking to_q3s."""
-    T, nb = rows // 128, cols // 32
-    words = np.frombuffer(wb, np.uint32).reshape(T, nb, 384)
-    run0 = words[..., :256].reshape(T, nb, 64, 4)
-    run1 = words[..., 256:].reshape(T, nb, 64, 2)
-    ws = np.concatenate([run0, run1], axis=3).astype(np.int64)     # T, block, lane, 6
-    p = [((ws[..., k] >> (3 * i)) & 0x00070007) for k in range(6) for i in range(5)]
-    p.append(((ws[..., 0] >> 15) & 0x00010001) | ((ws[..., 1] >> 14) & 0x00020002) | ((ws[..., 2] >> 13) & 0x00040004))
-    p.append(((ws[..., 3] >> 15) & 0x00010001) | ((ws[..., 4] >> 14) & 0x00020002) | ((ws[..., 5] >> 13) & 0x00040004))
-    a = (init.reshape(1, nb, 1) >> 1).astype(np.int64)
-    for j in range(32):
-        a = a + p[j] * x8.reshape(nb, 32)[None, :, None, j]
-    a = ((a + 2**31) % 2**32) - 2**31                             # exact modulo 2^32, as int32
-    lo = ((a << 48) >> 48)
-    hi = (a - lo) >> 16
-    return lo, hi                                                  # [T, nb, 64] sums for rows A and B
 
 
 def pad128(q, d):
@@ -326,28 +262,32 @@ def write_index(meta):
 def check():
     meta = json.loads((ROOT / "models" / f"{NAME}.json").read_text())
     keep = np.load(KEEP).astype(np.int64)
-    f, g = open(SRC, "rb"), open(OUT, "rb")
-    for k in ("0.w_in", "3.wqkv", "31.wdown", "lm_head"):
-        t, s = meta["tensors"][k], META["tensors"][k]
+    with open(SRC, "rb") as f, open(OUT, "rb") as g:
+        for k in ("0.w_in", "3.wqkv", "31.wdown", "lm_head"):
+            t, s = meta["tensors"][k], META["tensors"][k]
+            g.seek(t["offset"])
+            wb = g.read(t["scales"])
+            sb = g.read(t["size"] - t["scales"])
+            rows = t["rows"]
+            q, d = from_q4s(wb, sb, rows, t["cols"])
+            q0, d0 = read_q4i(f, s)
+            if k == "lm_head":
+                q0, d0 = q0[keep], d0[keep]
+            n = q0.shape[0]
+            print(k, "nibbles equal:", bool((q[:n] == q0).all()), "scales equal:", bool((d[:n] == d0).all()))
+        t = meta["tensors"]["0.wgu"]
         g.seek(t["offset"])
         wb = g.read(t["scales"])
         sb = g.read(t["size"] - t["scales"])
-        rows = t["rows"]
-        q, d = from_q4s(wb, sb, rows, t["cols"])
-        q0, d0 = read_q4i(f, s)
-        if k == "lm_head":
-            q0, d0 = q0[keep], d0[keep]
-        n = q0.shape[0]
-        print(k, "nibbles equal:", bool((q[:n] == q0).all()), "scales equal:", bool((d[:n] == d0).all()))
-    t = meta["tensors"]["0.wgu"]
-    g.seek(t["offset"])
-    wb = g.read(t["scales"])
-    sb = g.read(t["size"] - t["scales"])
-    q, d = from_q4s(wb, sb, t["rows"], t["cols"])
-    w = hf_tensor("model.language_model.layers.0.mlp.gate_proj.weight")[:256]
-    deq = (q[:256].astype(np.float32) - 8) * np.repeat(d[:256].astype(np.float32), 32, axis=1)
-    print("0.wgu gate rows 0..255: relative error of q4 vs bf16",
-          float(np.linalg.norm(deq - w) / np.linalg.norm(w)))
+        if t["fmt"] not in ("q3s", "q4s"):
+            raise ValueError("gate/up check supports q3s/q4s output; q3i check is not implemented")
+        decode = from_q3s if t["fmt"] == "q3s" else from_q4s
+        q, d = decode(wb, sb, t["rows"], t["cols"])
+        w = hf_tensor("model.language_model.layers.0.mlp.gate_proj.weight")[:256]
+        zero_point = 4 if t["fmt"] == "q3s" else 8
+        deq = (q[:256].astype(np.float32) - zero_point) * np.repeat(d[:256].astype(np.float32), 32, axis=1)
+        print("0.wgu gate rows 0..255: relative error of", t["fmt"], "vs bf16",
+              float(np.linalg.norm(deq - w) / np.linalg.norm(w)))
 
 
 MTP_NAME = "qwen3.5-9b-mtp"

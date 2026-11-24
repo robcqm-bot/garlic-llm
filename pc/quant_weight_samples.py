@@ -15,25 +15,12 @@ import numpy as np
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 from pc import q3, quant_error_eval as metrics, quant_sensitivity_planner as planner
+from pc.swar_weights import from_q4s
 
 
 def decode_q4s(words: bytes, scales: bytes, rows: int, cols: int) -> np.ndarray:
-    if type(rows) is not int or type(cols) is not int or rows <= 0 or rows % 128 or cols <= 0 or cols % 32:
-        raise ValueError("q4s requires complete 128-row / 32-column tiles")
-    if len(words) != rows * cols // 2 or len(scales) != rows * cols // 16:
-        raise ValueError("q4s byte length mismatch")
-    tiles, blocks = rows // 128, cols // 32
-    ws = np.frombuffer(words, "<u4").reshape(tiles, blocks, 2, 64, 4)
-    ws = ws.transpose(0, 3, 1, 2, 4).reshape(tiles, 64, blocks, 8)
-    q = np.empty((tiles, 2, 64, blocks, 8, 4), np.float32)
-    for half in range(2):
-        for nibble in range(4):
-            q[:, half, :, :, :, nibble] = ((ws >> (16 * half + 4 * nibble)) & 15).astype(np.float32) - 8
-    ds = np.frombuffer(scales, "<u4").reshape(tiles, blocks, 64).transpose(0, 2, 1)
-    d = np.stack([(ds & 65535).astype("<u2"), (ds >> 16).astype("<u2")], axis=1).view("<f2")
-    if not np.isfinite(d).all():
-        raise ValueError("non-finite source scales")
-    return (q.reshape(rows, cols) * d.reshape(rows, blocks).astype(np.float32).repeat(32, axis=1))
+    q, d = from_q4s(words, scales, rows, cols)
+    return (q.astype(np.float32) - 8) * d.astype(np.float32).repeat(32, axis=1)
 
 
 def read_tile(stream, matrix: dict, tile: int) -> tuple[np.ndarray, str]:

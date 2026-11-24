@@ -1,0 +1,44 @@
+{
+  "schema_version": 1,
+  "kind": "q3s_local_layout_verification",
+  "evidence_status": "Medido_Host_Pesos_Cuantizados_Locales",
+  "utc": "2026-11-24T23:31:32.808772+00:00",
+  "index_sha256": "a941bdaf4d031af36f8010aa5e56ab9f9991785401c64519f2f53f5d2d880295",
+  "samples": [
+    {
+      "layer": 0,
+      "row_start": 12288,
+      "rows": 128,
+      "cols": 4096,
+      "source_sha256": "d85842821f11a18ad386a44532c55cf141fac2fd59534ba34c7a073e7bfd10b3",
+      "byte_exact_roundtrip": true,
+      "integer_products_exact": true
+    },
+    {
+      "layer": 12,
+      "row_start": 12288,
+      "rows": 128,
+      "cols": 4096,
+      "source_sha256": "d287e2e243e8d4e57c7bfd17fc97152d57c6339481ba591ac62bb15abcb1debb",
+      "byte_exact_roundtrip": true,
+      "integer_products_exact": true
+    },
+    {
+      "layer": 30,
+      "row_start": 12288,
+      "rows": 128,
+      "cols": 4096,
+      "source_sha256": "0846c1679f7cf52d193c0f0d664c5746dd216b1f5122c0d4e4e0bf8a82636862",
+      "byte_exact_roundtrip": true,
+      "integer_products_exact": true
+    }
+  ],
+  "gpu_execution_measured": false,
+  "scope": "packing roundtrip and unscaled signed integer products; no speed or task quality claim",
+  "local_model_integrity": {
+    "model": "qwen3.5-9b-q4s.bin",
+    "bytes": 4641752088,
+    "sha256": "3c06c19a93a00648c8032fa751324d6964ca84e4a19e08dcc62895391fef4bed",
+    "matches_recovered_manifest": true
+  }
+}

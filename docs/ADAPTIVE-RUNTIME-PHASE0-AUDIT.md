@@ -101,3 +101,8 @@ Sin override de bench-mode: math-terse 1/6 -> 4/6 (45.414 tok/s, 0.9929x base); 
 ## Actualización s064 — staging de campañas (PR-47)
 
 Subidas de fixtures LoRA con precheck de colisión, límites, SHA256 remoto y rollback explícito. Limpieza solo tras ownership; errores de cleanup impiden complete=true en quality CLI. docs/FTP-FIXTURE-STAGING.md y recibo ftp-fixture-readback-153.json. 71/71 host; 13 controles de staging aislados tras último cambio; PS4 1.53 limpia. No cambia motor ni promueve gates físicos pendientes.
+
+
+## Actualización s065 — códecs SWAR (PR-48)
+
+Layouts q4s/q3s puros compartidos, oráculo escalar, hashes legacy y roundtrip de3tiles locales con productos enteros exactos. SHA256 completo del modelo local coincide con manifest recuperado. No hay conversión ni nueva medición GPU. Check del convertidor corrige q3s y lifetime de archivos; q3i check falla explícito. 72/72 host +5tests SWAR finales aislados. Ver docs/SWAR-WEIGHT-CODECS.md y recibo q3s-local-layout-verification.json.
