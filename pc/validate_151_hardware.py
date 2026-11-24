@@ -207,6 +207,7 @@ def run_validation(
     ftp_port: int,
     stage_dir: Path,
     catalog_file: Path,
+    expected_version: str = "1.51",
     adapters: list[str] | None = None,
     max_tokens: int = 48,
     seed: int = 17,
@@ -248,13 +249,14 @@ def run_validation(
         openapi_check = {
             "status": oa_st,
             "latency_ms": oa_ms,
+            "expected_version": expected_version,
             "version": oa_body.get("info", {}).get("version") if isinstance(oa_body, dict) else None,
             "paths_count": len(paths),
             "expected_routes_present": EXPECTED_ROUTES_151.issubset(paths),
             "passed": (
                 oa_st == 200
                 and isinstance(oa_body, dict)
-                and oa_body.get("info", {}).get("version") == "1.51"
+                and oa_body.get("info", {}).get("version") == expected_version
                 and EXPECTED_ROUTES_151.issubset(paths)
             ),
         }
@@ -627,6 +629,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--ftp-port", type=int, default=2121)
     ap.add_argument("--pair-dir", type=Path, default=Path("build/hardware-s060/candidates/pair"))
     ap.add_argument("--catalog-file", type=Path, default=Path("docs/validation/expert-catalog-3spec-149.json"))
+    ap.add_argument("--expected-version", default="1.51")
     ap.add_argument("--adapters", default=",".join(DEFAULT_ADAPTERS))
     ap.add_argument("--max-tokens", type=int, default=48)
     ap.add_argument("--seed", type=int, default=17)
@@ -643,6 +646,7 @@ def main(argv: list[str] | None = None) -> int:
         ftp_port=args.ftp_port,
         stage_dir=args.pair_dir,
         catalog_file=args.catalog_file,
+        expected_version=args.expected_version,
         adapters=[x.strip() for x in args.adapters.split(",") if x.strip()],
         max_tokens=args.max_tokens,
         seed=args.seed,
