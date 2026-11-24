@@ -416,6 +416,143 @@ def run_gpu01_drift(
     }
 
 
+def _diff_opt(a: float | None, b: float | None, scale: float = 1.0, places: int = 3) -> float | None:
+    if a is None or b is None:
+        return None
+    return round((a - b) * scale, places)
+
+
+def summarize_power_transitions(
+    baseline_runs: list[dict[str, Any]],
+    pairs: list[dict[str, Any]],
+    all_runs: list[dict[str, Any]],
+) -> dict[str, Any]:
+    warm_walls_ms = [r["derived"]["wall_seconds"] * 1000.0 for r in baseline_runs if r["derived"].get("wall_seconds") is not None]
+    warm_tps = [r["derived"]["decode_tok_per_s"] for r in baseline_runs if r["derived"].get("decode_tok_per_s") is not None]
+    warm_med_wall_ms = round(statistics.median(warm_walls_ms), 3) if warm_walls_ms else None
+    warm_med_tps = round(statistics.median(warm_tps), 3) if warm_tps else None
+
+    def _pair_med(field: str) -> float | None:
+        vals = [p["cold_minus_warm"][field] for p in pairs if p["cold_minus_warm"].get(field) is not None]
+        return round(statistics.median(vals), 3) if vals else None
+
+    med_delta_wall = _pair_med("wall_ms")
+    flex_vals = [
+        r["derived"]["flexible_pool_available_bytes"]
+        for r in all_runs
+        if isinstance(r["derived"].get("flexible_pool_available_bytes"), int)
+    ]
+    penalty = False
+    if med_delta_wall is not None:
+        if med_delta_wall > 50.0:
+            penalty = True
+        elif warm_med_wall_ms and warm_med_wall_ms > 0 and med_delta_wall > 0.05 * warm_med_wall_ms:
+            penalty = True
+
+    return {
+        "pairs_count": len(pairs),
+        "warm_baseline_runs": len(baseline_runs),
+        "warm_baseline_median_wall_ms": warm_med_wall_ms,
+        "warm_baseline_median_decode_tok_s": warm_med_tps,
+        "cold_minus_warm_median_wall_ms": med_delta_wall,
+        "cold_minus_warm_median_prefill_ms": _pair_med("prefill_ms"),
+        "cold_minus_warm_median_decode_ms": _pair_med("decode_ms"),
+        "cold_minus_warm_median_verify_ms_per_cycle": _pair_med("verify_ms_per_cycle"),
+        "cold_minus_warm_median_draft_ms_per_cycle": _pair_med("draft_ms_per_cycle"),
+        "cold_minus_warm_median_tok_s": _pair_med("decode_tok_per_s"),
+        "flex_free_min_bytes": min(flex_vals) if flex_vals else None,
+        "flex_free_max_bytes": max(flex_vals) if flex_vals else None,
+        "flex_free_drift_bytes": (max(flex_vals) - min(flex_vals)) if flex_vals else None,
+        "transition_penalty_detected": penalty,
+        "hardware_registers_status": "PENDING_HARDWARE: direct GFX/SDMA C-state and SCLK registers unexposed in Orbis homebrew",
+    }
+
+
+def run_gpu02_power_transitions(
+    client: ProfilerClient,
+    idle_gaps: list[float],
+    *,
+    warmup_runs: int = 2,
+    warm_runs: int = 4,
+    max_tokens: int = 32,
+    prompt_tokens: int = 64,
+    seed: int = 17,
+    sleep_fn: Any = time.sleep,
+) -> dict[str, Any]:
+    if not idle_gaps or any(g < 0 for g in idle_gaps):
+        raise ValueError("idle_gaps must be a non-empty list of non-negative seconds")
+    if warmup_runs < 0 or warm_runs < 1:
+        raise ValueError("warmup_runs >= 0 and warm_runs >= 1 required")
+    preflight_health = client.get_json("/health")
+    preflight_lora = client.get_json("/v1/lora")
+    prompt = build_prompt("code", prompt_tokens)
+    runs: list[dict[str, Any]] = []
+    baseline_runs: list[dict[str, Any]] = []
+    pairs: list[dict[str, Any]] = []
+
+    for i in range(warmup_runs):
+        entry = _execute_probe(client, f"warmup_{i + 1}", prompt, max_tokens=max_tokens, seed=seed)
+        entry["phase"] = "warmup"
+        runs.append(entry)
+
+    for i in range(warm_runs):
+        entry = _execute_probe(client, f"warm_base_{i + 1}", prompt, max_tokens=max_tokens, seed=seed)
+        entry["phase"] = "warm_baseline"
+        runs.append(entry)
+        baseline_runs.append(entry)
+
+    for gap_s in idle_gaps:
+        sleep_fn(gap_s)
+        cold = _execute_probe(client, f"gap_{gap_s:g}s_cold", prompt, max_tokens=max_tokens, seed=seed)
+        cold["phase"] = "cold_wake"
+        cold["gap_seconds"] = gap_s
+        runs.append(cold)
+
+        warm = _execute_probe(client, f"gap_{gap_s:g}s_warm", prompt, max_tokens=max_tokens, seed=seed)
+        warm["phase"] = "warm_followup"
+        warm["gap_seconds"] = gap_s
+        runs.append(warm)
+
+        cd, wd = cold["derived"], warm["derived"]
+        pairs.append(
+            {
+                "gap_seconds": gap_s,
+                "cold_label": cold["label"],
+                "warm_label": warm["label"],
+                "cold_minus_warm": {
+                    "wall_ms": _diff_opt(cd.get("wall_seconds"), wd.get("wall_seconds"), scale=1000.0),
+                    "prefill_ms": _diff_opt(cd.get("prefill_seconds"), wd.get("prefill_seconds"), scale=1000.0),
+                    "decode_ms": _diff_opt(cd.get("decode_seconds"), wd.get("decode_seconds"), scale=1000.0),
+                    "verify_ms_per_cycle": _diff_opt(cd.get("verify_ms_per_cycle"), wd.get("verify_ms_per_cycle")),
+                    "draft_ms_per_cycle": _diff_opt(cd.get("draft_ms_per_cycle"), wd.get("draft_ms_per_cycle")),
+                    "decode_tok_per_s": _diff_opt(cd.get("decode_tok_per_s"), wd.get("decode_tok_per_s")),
+                },
+            }
+        )
+
+    postflight_lora = client.get_json("/v1/lora")
+    return {
+        "schema_version": 1,
+        "kind": "ps4_gpu02_power_transitions",
+        "utc": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+        "base_url": client.base_url,
+        "preflight": {"health": preflight_health, "lora": preflight_lora},
+        "config": {
+            "idle_gaps_seconds": idle_gaps,
+            "warmup_runs": warmup_runs,
+            "warm_runs": warm_runs,
+            "max_tokens": max_tokens,
+            "prompt_tokens": prompt_tokens,
+            "temperature": 0,
+            "seed": seed,
+        },
+        "summary": summarize_power_transitions(baseline_runs, pairs, runs),
+        "pairs": pairs,
+        "runs": runs,
+        "postflight": {"health": client.get_json("/health"), "lora": postflight_lora},
+    }
+
+
 def sanitize_report(report: dict[str, Any], *, redact_host: bool = True) -> dict[str, Any]:
     out = json.loads(json.dumps(report))
     if redact_host and "base_url" in out:
@@ -424,7 +561,17 @@ def sanitize_report(report: dict[str, Any], *, redact_host: bool = True) -> dict
         out["runs"] = [
             {
                 k: r[k]
-                for k in ("label", "iteration", "workload", "size_preset", "target_prompt_tokens", "prompt_chars", "derived")
+                for k in (
+                    "label",
+                    "iteration",
+                    "phase",
+                    "gap_seconds",
+                    "workload",
+                    "size_preset",
+                    "target_prompt_tokens",
+                    "prompt_chars",
+                    "derived",
+                )
                 if k in r
             }
             for r in out["runs"]
@@ -434,13 +581,17 @@ def sanitize_report(report: dict[str, Any], *, redact_host: bool = True) -> dict
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("--base-url", default="http://192.168.137.2:8080")
+    ap.add_argument("--base-url", "--url", dest="base_url", default="http://192.168.137.2:8080")
     ap.add_argument("--key-file", type=Path, required=True)
-    ap.add_argument("--mode", choices=("gpu04-sweep", "gpu01-drift"), required=True)
+    ap.add_argument("--mode", choices=("gpu04-sweep", "gpu01-drift", "power-transitions"), required=True)
     ap.add_argument("--sizes", default="short,med,long,xl,xxl")
     ap.add_argument("--workloads", default="code,prose,repetitive")
     ap.add_argument("--runs", type=int, default=24)
+    ap.add_argument("--idle-gaps", default="2,5,15,30")
+    ap.add_argument("--warmup-runs", type=int, default=2)
+    ap.add_argument("--warm-runs", type=int, default=4)
     ap.add_argument("--max-tokens", type=int, default=96)
+    ap.add_argument("--seed", type=int, default=17)
     ap.add_argument("--timeout", type=float, default=180.0)
     ap.add_argument("--out", type=Path, required=True)
     ap.add_argument("--sanitized-out", type=Path, default=None)
@@ -454,9 +605,19 @@ def main(argv: list[str] | None = None) -> int:
         for s in sizes:
             if s not in SIZE_PRESETS:
                 raise SystemExit(f"unknown size preset: {s}")
-        report = run_gpu04_sweep(client, sizes=sizes, workloads=workloads, max_tokens=args.max_tokens)
+        report = run_gpu04_sweep(client, sizes=sizes, workloads=workloads, max_tokens=args.max_tokens, seed=args.seed)
+    elif args.mode == "gpu01-drift":
+        report = run_gpu01_drift(client, total_runs=args.runs, max_tokens=args.max_tokens, seed=args.seed)
     else:
-        report = run_gpu01_drift(client, total_runs=args.runs, max_tokens=args.max_tokens)
+        gaps = [float(x.strip()) for x in args.idle_gaps.split(",") if x.strip()]
+        report = run_gpu02_power_transitions(
+            client,
+            idle_gaps=gaps,
+            warmup_runs=args.warmup_runs,
+            warm_runs=args.warm_runs,
+            max_tokens=args.max_tokens,
+            seed=args.seed,
+        )
 
     atomic_write_json(args.out, report)
     if args.sanitized_out is not None:

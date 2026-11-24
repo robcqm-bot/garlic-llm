@@ -1,0 +1,113 @@
+{
+  "schema_version": 1,
+  "kind": "garlic_expert_catalog",
+  "arena_budget_bytes": 16777216,
+  "catalog_sha256": "64fc693389ca71bac86c74bd89511455faeab07279364f45812f4b5df18babb1",
+  "experts": [
+    {
+      "name": "qwen35-9b-terse",
+      "base": "Qwen/Qwen3.5-9B",
+      "fingerprint": {
+        "arch": "PMQ5",
+        "layers": 32,
+        "hidden": 4096,
+        "inter": 12288,
+        "heads": 16,
+        "kv_heads": 4,
+        "head_dim": 256,
+        "vocab": 248070,
+        "rope_dim": 64
+      },
+      "targets": [
+        {
+          "module": "wdown",
+          "row0": 0,
+          "row1": 4096,
+          "rank": 1,
+          "blocks": 5
+        }
+      ],
+      "size_bytes": 163916,
+      "arena_bytes": 164096,
+      "fits_active_arena": true,
+      "sha256": "09bea535211b41a12fa526639b561a6b5da77ed55d944ae25b64630c8e74d201",
+      "quality_delta_bps": 1667,
+      "hw_validated": true
+    },
+    {
+      "name": "chaincheck-judge",
+      "base": "Qwen/Qwen3.5-9B",
+      "fingerprint": {
+        "arch": "PMQ5",
+        "layers": 32,
+        "hidden": 4096,
+        "inter": 12288,
+        "heads": 16,
+        "kv_heads": 4,
+        "head_dim": 256,
+        "vocab": 248070,
+        "rope_dim": 64
+      },
+      "targets": [
+        {
+          "module": "wqkv",
+          "row0": 0,
+          "row1": 10240,
+          "rank": 24,
+          "blocks": 8
+        },
+        {
+          "module": "wo",
+          "row0": 0,
+          "row1": 4096,
+          "rank": 8,
+          "blocks": 8
+        }
+      ],
+      "size_bytes": 6553760,
+      "arena_bytes": 6553856,
+      "fits_active_arena": true,
+      "sha256": "3af54896de2f853a5f7dae483d0d24bf484fafa5cb0de256ea2f323b23126d12",
+      "quality_delta_bps": 0,
+      "hw_validated": true
+    },
+    {
+      "name": "chart-qa-real",
+      "base": "Qwen/Qwen3.5-9B",
+      "fingerprint": {
+        "arch": "PMQ5",
+        "layers": 32,
+        "hidden": 4096,
+        "inter": 12288,
+        "heads": 16,
+        "kv_heads": 4,
+        "head_dim": 256,
+        "vocab": 248070,
+        "rope_dim": 64
+      },
+      "targets": [
+        {
+          "module": "wqkv",
+          "row0": 0,
+          "row1": 10240,
+          "rank": 48,
+          "blocks": 8
+        },
+        {
+          "module": "wo",
+          "row0": 0,
+          "row1": 4096,
+          "rank": 16,
+          "blocks": 8
+        }
+      ],
+      "size_bytes": 13107360,
+      "arena_bytes": 13107456,
+      "fits_active_arena": true,
+      "sha256": "0ce360a4c8dae63c6d92a05297b424d441e9d32aa4fc1f46c0d0b9a402ea6fcd",
+      "quality_delta_bps": 0,
+      "hw_validated": true
+    }
+  ],
+  "rejected": []
+}

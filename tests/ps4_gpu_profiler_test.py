@@ -193,6 +193,47 @@ class Ps4GpuProfilerTests(unittest.TestCase):
                 self.assertEqual(drift["summary"]["runs"], 8)
                 self.assertGreater(drift["summary"]["decode_tok_s_drift_pct"], 0.0)
                 self.assertEqual(drift["summary"]["flex_free_drift_bytes"], 0)
+
+                slept: list[float] = []
+                client = profiler.ProfilerClient(url, key)
+                pt_direct = profiler.run_gpu02_power_transitions(
+                    client,
+                    idle_gaps=[2.0, 5.0],
+                    warmup_runs=1,
+                    warm_runs=2,
+                    max_tokens=32,
+                    seed=42,
+                    sleep_fn=lambda s: slept.append(s),
+                )
+                self.assertEqual(slept, [2.0, 5.0])
+                self.assertEqual(pt_direct["summary"]["pairs_count"], 2)
+                self.assertEqual(pt_direct["summary"]["warm_baseline_runs"], 2)
+                self.assertIn("cold_minus_warm_median_wall_ms", pt_direct["summary"])
+                self.assertIn("PENDING_HARDWARE", pt_direct["summary"]["hardware_registers_status"])
+                self.assertEqual(pt_direct["summary"]["flex_free_drift_bytes"], 0)
+
+                pt_out = tmp_path / "pt.json"
+                pt_san_out = tmp_path / "pt-san.json"
+                rc3 = profiler.main(
+                    [
+                        "--url", url,
+                        "--key-file", str(key_file),
+                        "--mode", "power-transitions",
+                        "--idle-gaps", "0,0",
+                        "--warmup-runs", "1",
+                        "--warm-runs", "2",
+                        "--max-tokens", "32",
+                        "--seed", "42",
+                        "--out", str(pt_out),
+                        "--sanitized-out", str(pt_san_out),
+                    ]
+                )
+                self.assertEqual(rc3, 0)
+                pt_san = json.loads(pt_san_out.read_text(encoding="utf-8"))
+                self.assertEqual(pt_san["base_url"], "http://<ps4-lan>:8080")
+                self.assertEqual(len(pt_san["pairs"]), 2)
+                self.assertEqual(pt_san["runs"][0]["phase"], "warmup")
+                self.assertEqual(pt_san["runs"][3]["phase"], "cold_wake")
         finally:
             srv.shutdown()
             srv.server_close()

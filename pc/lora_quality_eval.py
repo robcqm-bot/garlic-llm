@@ -195,6 +195,140 @@ SUITES = {
     "math-terse": MATH_TERSE_TASKS,
 }
 
+CHAINCHECK_SYSTEM = (
+    "You are a strict evidence auditor for a retrieval-augmented QA system. "
+    "Decide whether the given passages, taken together, contain enough information "
+    "to fully answer the question. Related-but-insufficient passages do NOT count."
+)
+
+
+def _cc_item(item_id: str, query: str, p1: str, p2: str, expected: str, category: str) -> dict[str, Any]:
+    return {
+        "id": item_id,
+        "category": category,
+        "kind": "yesno",
+        "system": CHAINCHECK_SYSTEM,
+        "prompt": (
+            f"Question:\n{query}\n\n"
+            f"Passages:\n[1] {p1}\n\n[2] {p2}\n\n"
+            "Do the passages together contain sufficient evidence to answer the question? "
+            "Answer with a single word: yes or no."
+        ),
+        "expected": expected,
+    }
+
+
+CHAINCHECK_RAG_TASKS: tuple[dict[str, Any], ...] = (
+    # 3 clean 2-hop sufficient ("yes")
+    _cc_item(
+        "cc01_yes_clean_founder",
+        "In what year was the university founded that employs the inventor of the Borealis Telescope?",
+        "The Borealis Telescope was invented in 1998 by Dr. Helena Vance during her tenure as professor of optics at Northbridge Institute of Technology.",
+        "Northbridge Institute of Technology was founded in 1912 as an engineering school in Ontario.",
+        "yes",
+        "clean_yes",
+    ),
+    _cc_item(
+        "cc02_yes_clean_river",
+        "Into which sea does the river flow that passes through the capital of Eldoria?",
+        "Valenport has served as the capital city of Eldoria since 1840 and lies along both banks of the Silvermere River.",
+        "Originating in the Dawn Peaks, the Silvermere River flows 420 km east before emptying into the Azure Sea.",
+        "yes",
+        "clean_yes",
+    ),
+    _cc_item(
+        "cc03_yes_clean_film",
+        "Who composed the musical score for the directorial debut of director Martin Kroll?",
+        "Director Martin Kroll made his feature directorial debut with the 2004 mystery drama Harbor Glass.",
+        "The musical score for the 2004 film Harbor Glass was composed by cellist Nadia Okafor.",
+        "yes",
+        "clean_yes",
+    ),
+    # 3 counterfactual / consistently-edited 2-hop sufficient ("yes")
+    _cc_item(
+        "cc04_yes_edited_capital",
+        "Which mineral is the primary export of the province containing Mount Karakorin?",
+        "Mount Karakorin rises inside Veridian Province, which under the revised administrative charter absorbed all alpine districts.",
+        "Under the current charter, Veridian Province's primary industrial export is refined cobalt extracted from its northern valleys.",
+        "yes",
+        "edited_yes",
+    ),
+    _cc_item(
+        "cc05_yes_edited_ceo",
+        "Where is the headquarters of the company acquired by Solis Energy in 2023?",
+        "In October 2023, Solis Energy completed the full acquisition of TidalGrid Systems.",
+        "TidalGrid Systems maintains its corporate headquarters in Bergen, Norway.",
+        "yes",
+        "edited_yes",
+    ),
+    _cc_item(
+        "cc06_yes_edited_award",
+        "In which city did the recipient of the 2021 Larkin Prize for Botanics earn a doctorate?",
+        "The 2021 Larkin Prize for Botanics was awarded to Prof. Tomas Lindqvist for his work on arctic mosses.",
+        "Prof. Tomas Lindqvist earned his doctorate in plant genetics in Uppsala.",
+        "yes",
+        "edited_yes",
+    ),
+    # 3 broken-bridge / entity-mismatch counterfactual insufficient ("no")
+    _cc_item(
+        "cc07_no_broken_bridge_author",
+        "Which publisher released the second novel written by the architect of the Orion Pavilion?",
+        "The Orion Pavilion was designed by architect Clara Mendez, who later retired to write fiction including her debut novel Cedar Rain.",
+        "The sequel novel Timber Mist by novelist Clara Navarro was released by Ashwood Press in 2019.",
+        "no",
+        "broken_bridge_no",
+    ),
+    _cc_item(
+        "cc08_no_broken_bridge_composer",
+        "How many movements are in the symphony premiered in the city where Anton Bregov died?",
+        "Composer Anton Bregov spent his final years and died in Prague in 1894.",
+        "Symphony No. 4 in D Minor, comprising five movements, had its world premiere in Vienna in 1894.",
+        "no",
+        "broken_bridge_no",
+    ),
+    _cc_item(
+        "cc09_no_broken_bridge_team",
+        "Who was the captain of the club that won the 2018 Crescent Cup?",
+        "Northern Rovers defeated Albion United 2-0 in the 2018 Crescent Cup final.",
+        "Albion United was captained throughout the 2018 season by midfielder Owen Brooks.",
+        "no",
+        "broken_bridge_no",
+    ),
+    # 3 missing-second-hop insufficient ("no")
+    _cc_item(
+        "cc10_no_missing_hop_mountain",
+        "In what year did the climber who first ascended Kestrel Peak die?",
+        "Kestrel Peak was first ascended in July 1956 by alpine guide Henrik Solberg.",
+        "Kestrel Peak sits at 6,410 meters elevation in the Western Cordillera and attracts expeditions every summer.",
+        "no",
+        "missing_hop_no",
+    ),
+    _cc_item(
+        "cc11_no_missing_hop_treaty",
+        "Where was the chief negotiator of the 1968 Accord of Veria born?",
+        "Ambassador Miriam Haddad served as the chief negotiator for the 1968 Accord of Veria.",
+        "The 1968 Accord of Veria established joint fisheries monitoring and navigation rules across three coastal states.",
+        "no",
+        "missing_hop_no",
+    ),
+    _cc_item(
+        "cc12_no_missing_hop_observatory",
+        "What is the mirror diameter of the telescope installed at Redstone Observatory?",
+        "Redstone Observatory commissioned its flagship optical instrument, the Meridian Reflector, in 2015.",
+        "Redstone Observatory sits on an arid plateau at 2,800 meters altitude with clear skies over 300 nights per year.",
+        "no",
+        "missing_hop_no",
+    ),
+)
+
+SUITES["chaincheck-rag"] = CHAINCHECK_RAG_TASKS
+
+BASE_PROBE_TASKS: tuple[dict[str, Any], ...] = (
+    CHART_QA_TASKS[0],
+    MATH_TERSE_TASKS[4],
+    CHAINCHECK_RAG_TASKS[0],
+)
+
 
 def score_response(text: str, expected: str, kind: str) -> dict[str, Any]:
     cleaned = text.strip()
@@ -213,6 +347,13 @@ def score_response(text: str, expected: str, kind: str) -> dict[str, Any]:
                 matched = abs(val - exp_val) <= tol
             except ValueError:
                 matched = False
+    elif kind == "yesno":
+        words = re.findall(r"[a-z]+", cleaned.lower())
+        first = words[0] if words else ""
+        extracted = first or None
+        exp = expected.strip().lower()
+        exact_match = re.sub(r"[^a-z]+", "", cleaned.lower()) == exp
+        matched = (first in ("yes", "y")) if exp == "yes" else (first in ("no", "n"))
     else:
         token = re.sub(r"[^a-z0-9-]+", "", cleaned.lower())
         exp_norm = re.sub(r"[^a-z0-9-]+", "", expected.lower())
@@ -272,6 +413,49 @@ def _ftp_delete_pair(host: str, port: int, name: str) -> dict[str, Any]:
     return {"deleted": deleted, "errors": errors}
 
 
+def _probe_once(
+    client: prof.ProfilerClient,
+    item: dict[str, Any],
+    *,
+    max_tokens: int,
+    seed: int,
+) -> dict[str, Any]:
+    messages: list[dict[str, str]] = []
+    if item.get("system"):
+        messages.append({"role": "system", "content": item["system"]})
+    messages.append({"role": "user", "content": item["prompt"]})
+    client.wait_idle()
+    before = client.get_json("/v1/stats")
+    t0 = __import__("time").perf_counter()
+    reply = client.post_json(
+        "/v1/chat/completions",
+        {
+            "messages": messages,
+            "temperature": 0,
+            "seed": seed,
+            "max_tokens": max_tokens,
+            "stream": False,
+        },
+    )
+    wall_s = __import__("time").perf_counter() - t0
+    client.wait_idle()
+    after = client.get_json("/v1/stats")
+    metrics = prof.compute_run_metrics(before, after, wall_s, reply)
+    text = reply.get("choices", [{}])[0].get("message", {}).get("content", "")
+    scored = score_response(text, item["expected"], item["kind"])
+    lora_dec = prof.counter_delta(before, after, "api_lora_decode_dispatches")
+    lora_pre = prof.counter_delta(before, after, "api_lora_prefill_dispatches")
+    return {
+        "id": item["id"],
+        "expected": item["expected"],
+        "response_text": text,
+        "scored": scored,
+        "lora_prefill_dispatches": lora_pre,
+        "lora_decode_dispatches": lora_dec,
+        "derived": metrics["derived"],
+    }
+
+
 def _run_pass(
     client: prof.ProfilerClient,
     pass_name: str,
@@ -279,40 +463,7 @@ def _run_pass(
     max_tokens: int,
     seed: int,
 ) -> dict[str, Any]:
-    rows = []
-    for item in tasks:
-        client.wait_idle()
-        before = client.get_json("/v1/stats")
-        t0 = __import__("time").perf_counter()
-        reply = client.post_json(
-            "/v1/chat/completions",
-            {
-                "messages": [{"role": "user", "content": item["prompt"]}],
-                "temperature": 0,
-                "seed": seed,
-                "max_tokens": max_tokens,
-                "stream": False,
-            },
-        )
-        wall_s = __import__("time").perf_counter() - t0
-        client.wait_idle()
-        after = client.get_json("/v1/stats")
-        metrics = prof.compute_run_metrics(before, after, wall_s, reply)
-        text = reply.get("choices", [{}])[0].get("message", {}).get("content", "")
-        scored = score_response(text, item["expected"], item["kind"])
-        lora_dec = prof.counter_delta(before, after, "api_lora_decode_dispatches")
-        lora_pre = prof.counter_delta(before, after, "api_lora_prefill_dispatches")
-        rows.append(
-            {
-                "id": item["id"],
-                "expected": item["expected"],
-                "response_text": text,
-                "scored": scored,
-                "lora_prefill_dispatches": lora_pre,
-                "lora_decode_dispatches": lora_dec,
-                "derived": metrics["derived"],
-            }
-        )
+    rows = [_probe_once(client, item, max_tokens=max_tokens, seed=seed) for item in tasks]
     correct = sum(1 for r in rows if r["scored"]["matched"])
     tps_vals = [r["derived"]["decode_tok_per_s"] for r in rows if r["derived"].get("decode_tok_per_s") is not None]
     wall_vals = [r["derived"]["wall_seconds"] for r in rows]
@@ -467,6 +618,235 @@ def evaluate_pair(
     }
 
 
+def _post_json_raw(client: prof.ProfilerClient, path: str, payload: dict[str, Any]) -> tuple[int, dict[str, Any] | str]:
+    raw = json.dumps(payload).encode("utf-8")
+    req = urllib.request.Request(
+        client.base_url + path,
+        data=raw,
+        headers=client._headers(json_body=True),
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=client.timeout) as resp:
+            return int(resp.status), json.loads(resp.read().decode("utf-8"))
+    except urllib.error.HTTPError as exc:
+        body = exc.read(1024).decode("utf-8", errors="replace").replace(client._key, "<redacted>")
+        try:
+            parsed: dict[str, Any] | str = json.loads(body)
+        except ValueError:
+            parsed = body
+        return int(exc.code), parsed
+
+
+def _activate_with_optional_defrag(
+    client: prof.ProfilerClient,
+    name: str,
+    *,
+    allow_defrag_deactivate: bool,
+) -> tuple[float, bool, str | None]:
+    """Activate an adapter, optionally recovering via /deactivate on HTTP 409 external arena fragmentation."""
+    client.wait_idle()
+    t0 = __import__("time").perf_counter()
+    st, body = _post_json_raw(client, "/v1/lora/activate", {"name": name})
+    defrag_fallback = False
+    direct_409_error: str | None = None
+    if (
+        allow_defrag_deactivate
+        and st == 409
+        and isinstance(body, dict)
+        and "allocator refused" in str(body.get("error", ""))
+    ):
+        defrag_fallback = True
+        direct_409_error = str(body.get("error"))
+        client.wait_idle()
+        deact = client.post_json("/v1/lora/deactivate", {})
+        if not deact.get("ok"):
+            raise RuntimeError(f"defrag fallback deactivate failed before {name}: {deact}")
+        client.wait_idle()
+        st, body = _post_json_raw(client, "/v1/lora/activate", {"name": name})
+    elapsed = __import__("time").perf_counter() - t0
+    if st != 200 or not isinstance(body, dict) or not body.get("ok"):
+        raise RuntimeError(f"POST /v1/lora/activate ({name}) -> HTTP {st}: {body}")
+    return round(elapsed, 4), defrag_fallback, direct_409_error
+
+
+def evaluate_swap_chain(
+    client: prof.ProfilerClient,
+    chain: list[str],
+    *,
+    cycles: int = 1,
+    pair_dir: Path | None = None,
+    overflow_check_pair: tuple[str, str] | None = None,
+    allow_defrag_deactivate: bool = False,
+    ftp_host: str | None = None,
+    ftp_port: int = 2121,
+    max_tokens: int = 64,
+    seed: int = 42,
+) -> dict[str, Any]:
+    if not chain or cycles < 1:
+        raise ValueError("chain must be non-empty and cycles >= 1")
+    preflight_health = client.get_json("/health")
+    preflight_lora = client.get_json("/v1/lora")
+    unique_names = list(dict.fromkeys([*chain, *(overflow_check_pair or ())]))
+    staged_ftp_files: list[str] = []
+    cleanup_ftp: dict[str, Any] = {"deleted": [], "errors": []}
+    activated = False
+
+    if pair_dir is not None:
+        if not ftp_host:
+            raise ValueError("--ftp-host is required when --pair-dir is set")
+        for nm in unique_names:
+            staged_ftp_files.extend(_ftp_stage_pair(ftp_host, ftp_port, nm, pair_dir))
+
+    hops: list[dict[str, Any]] = []
+    overflow_probe: dict[str, Any] | None = None
+    try:
+        base_before = _run_pass(client, "base_before", BASE_PROBE_TASKS, max_tokens=max_tokens, seed=seed)
+        probe_by_adapter = {
+            "chart-qa-real": BASE_PROBE_TASKS[0],
+            "qwen35-9b-terse": BASE_PROBE_TASKS[1],
+            "chaincheck-judge": BASE_PROBE_TASKS[2],
+        }
+        ref_by_adapter_task: dict[tuple[str, str], str] = {}
+        global_idx = 0
+        for cycle in range(1, cycles + 1):
+            for step_idx, name in enumerate(chain):
+                act_s, defrag_fallback, direct_409_error = _activate_with_optional_defrag(
+                    client,
+                    name,
+                    allow_defrag_deactivate=allow_defrag_deactivate,
+                )
+                activated = True
+                client.wait_idle()
+                lora_snap = client.get_json("/v1/lora")
+                if lora_snap.get("active") != name:
+                    raise RuntimeError(f"expected active={name}, got {lora_snap}")
+                task = probe_by_adapter.get(name, BASE_PROBE_TASKS[global_idx % len(BASE_PROBE_TASKS)])
+                probe = _probe_once(client, task, max_tokens=max_tokens, seed=seed)
+                sha = probe["derived"]["response_sha256"]
+                prev_sha = ref_by_adapter_task.setdefault((name, task["id"]), sha)
+                hops.append(
+                    {
+                        "hop": global_idx + 1,
+                        "cycle": cycle,
+                        "step": step_idx + 1,
+                        "adapter": name,
+                        "defrag_fallback": defrag_fallback,
+                        "direct_409_error": direct_409_error,
+                        "activate_wall_s": act_s,
+                        "used_bytes": lora_snap.get("used"),
+                        "budget_bytes": lora_snap.get("budget"),
+                        "arena_high_water": lora_snap.get("arena_high_water"),
+                        "entries_count": len(lora_snap.get("entries", [])),
+                        "probe_id": task["id"],
+                        "matched": probe["scored"]["matched"],
+                        "lora_prefill_dispatches": probe["lora_prefill_dispatches"],
+                        "lora_decode_dispatches": probe["lora_decode_dispatches"],
+                        "decode_tok_per_s": probe["derived"]["decode_tok_per_s"],
+                        "response_sha256": sha,
+                        "repeatable_on_reentry": sha == prev_sha,
+                    }
+                )
+                global_idx += 1
+
+        if overflow_check_pair is not None:
+            first_big, second_overflow = overflow_check_pair
+            _, ov_defrag, _ = _activate_with_optional_defrag(
+                client,
+                first_big,
+                allow_defrag_deactivate=allow_defrag_deactivate,
+            )
+            activated = True
+            client.wait_idle()
+            before_ov = client.get_json("/v1/lora")
+            probe_first = _probe_once(client, probe_by_adapter.get(first_big, BASE_PROBE_TASKS[0]), max_tokens=max_tokens, seed=seed)
+
+            client.wait_idle()
+            ov_status, ov_body = _post_json_raw(client, "/v1/lora/activate", {"name": second_overflow})
+            client.wait_idle()
+            after_ov = client.get_json("/v1/lora")
+            probe_after_ov = _probe_once(client, probe_by_adapter.get(first_big, BASE_PROBE_TASKS[0]), max_tokens=max_tokens, seed=seed)
+            preserved = (
+                ov_status >= 400
+                and isinstance(ov_body, dict)
+                and ov_body.get("ok") is False
+                and after_ov.get("active") == first_big
+                and after_ov.get("used") == before_ov.get("used")
+                and probe_after_ov["derived"]["response_sha256"] == probe_first["derived"]["response_sha256"]
+            )
+            overflow_probe = {
+                "active_first": first_big,
+                "attempted_second": second_overflow,
+                "pre_activate_defrag_used": ov_defrag,
+                "http_status": ov_status,
+                "response": ov_body,
+                "used_before_bytes": before_ov.get("used"),
+                "used_after_bytes": after_ov.get("used"),
+                "active_after": after_ov.get("active"),
+                "inference_sha_before": probe_first["derived"]["response_sha256"],
+                "inference_sha_after": probe_after_ov["derived"]["response_sha256"],
+                "fail_closed_preserved": preserved,
+            }
+
+        client.wait_idle()
+        deact_resp = client.post_json("/v1/lora/deactivate", {})
+        if not deact_resp.get("ok"):
+            raise RuntimeError(f"failed final deactivate: {deact_resp}")
+        activated = False
+        client.wait_idle()
+        lora_after_deact = client.get_json("/v1/lora")
+        base_after = _run_pass(client, "base_after", BASE_PROBE_TASKS, max_tokens=max_tokens, seed=seed)
+    finally:
+        if activated:
+            try:
+                client.wait_idle()
+                client.post_json("/v1/lora/deactivate", {})
+                client.wait_idle()
+            except Exception:
+                pass
+        if pair_dir is not None and ftp_host:
+            for nm in unique_names:
+                res = _ftp_delete_pair(ftp_host, ftp_port, nm)
+                cleanup_ftp["deleted"].extend(res["deleted"])
+                cleanup_ftp["errors"].extend(res["errors"])
+
+    restored = sum(
+        1 for a, c in zip(base_before["items"], base_after["items"]) if a["response_text"] == c["response_text"]
+    )
+    reentries = [h for h in hops if not h["repeatable_on_reentry"]]
+    tps_vals = [h["decode_tok_per_s"] for h in hops if h["decode_tok_per_s"] is not None]
+    summary = {
+        "chain": chain,
+        "cycles": cycles,
+        "unique_specialists": unique_names,
+        "total_hops": len(hops),
+        "defrag_fallback_count": sum(1 for h in hops if h["defrag_fallback"]),
+        "all_hops_dispatched": all((h["lora_decode_dispatches"] or 0) > 0 for h in hops),
+        "all_reentries_repeatable": len(reentries) == 0,
+        "arena_high_water": max((h["arena_high_water"] or 0) for h in hops) if hops else None,
+        "median_hop_decode_tok_s": round(statistics.median(tps_vals), 3) if tps_vals else None,
+        "overflow_guard_passed": overflow_probe["fail_closed_preserved"] if overflow_probe else None,
+        "base_exact_restored": restored,
+        "base_probes_count": len(BASE_PROBE_TASKS),
+        "post_deactivate_used": lora_after_deact.get("used"),
+        "post_deactivate_active": lora_after_deact.get("active"),
+        "ftp_cleanup": cleanup_ftp,
+    }
+    return {
+        "schema_version": 1,
+        "kind": "lora_multi_specialist_hotswap",
+        "utc": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+        "base_url": client.base_url,
+        "preflight": {"health": preflight_health, "lora": preflight_lora},
+        "summary": summary,
+        "hops": hops,
+        "overflow_probe": overflow_probe,
+        "lora_deactivated_checkpoint": lora_after_deact,
+        "passes": {"base_before": base_before, "base_after": base_after},
+        "postflight": {"health": client.get_json("/health"), "lora": client.get_json("/v1/lora")},
+    }
+
+
 def sanitize_report(report: dict[str, Any]) -> dict[str, Any]:
     out = json.loads(json.dumps(report))
     out["base_url"] = "http://<ps4-lan>:8080"
@@ -475,16 +855,21 @@ def sanitize_report(report: dict[str, Any]) -> dict[str, Any]:
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("--base-url", default="http://192.168.137.2:8080")
+    ap.add_argument("--base-url", "--url", dest="base_url", default="http://192.168.137.2:8080")
     ap.add_argument("--key-file", type=Path, required=True)
-    ap.add_argument("--adapter-name", default="chart-qa-real")
-    ap.add_argument("--stage-dir", type=Path, default=None)
+    ap.add_argument("--adapter-name", "--adapter", dest="adapter_name", default="chart-qa-real")
+    ap.add_argument("--stage-dir", "--pair-dir", dest="stage_dir", type=Path, default=None)
     ap.add_argument("--swap-from", default=None)
     ap.add_argument("--swap-from-dir", type=Path, default=None)
+    ap.add_argument("--swap-chain", default=None, help="Comma-separated adapter chain for round-robin hot-swap.")
+    ap.add_argument("--cycles", type=int, default=1)
+    ap.add_argument("--overflow-check-pair", default=None, help="Comma-separated A,B pair to test arena overflow refusal.")
+    ap.add_argument("--allow-defrag-deactivate", action="store_true", help="Opt-in deactivate+retry if direct hot-swap hits 409 external fragmentation.")
     ap.add_argument("--suite", choices=tuple(SUITES.keys()), default="chart-qa")
     ap.add_argument("--ftp-host", default="192.168.137.2")
     ap.add_argument("--ftp-port", type=int, default=2121)
     ap.add_argument("--max-tokens", type=int, default=64)
+    ap.add_argument("--seed", type=int, default=17)
     ap.add_argument("--timeout", type=float, default=120.0)
     ap.add_argument("--out", type=Path, required=True)
     ap.add_argument("--sanitized-out", type=Path, default=None)
@@ -492,17 +877,39 @@ def main(argv: list[str] | None = None) -> int:
 
     key = prof.load_key(args.key_file)
     client = prof.ProfilerClient(args.base_url, key, timeout=args.timeout)
-    report = evaluate_pair(
-        client,
-        args.adapter_name,
-        stage_dir=args.stage_dir,
-        swap_from=args.swap_from,
-        swap_from_dir=args.swap_from_dir,
-        ftp_host=args.ftp_host if (args.stage_dir or args.swap_from_dir) else None,
-        ftp_port=args.ftp_port,
-        max_tokens=args.max_tokens,
-        tasks=SUITES[args.suite],
-    )
+    if args.swap_chain:
+        chain = [x.strip() for x in args.swap_chain.split(",") if x.strip()]
+        ov_pair: tuple[str, str] | None = None
+        if args.overflow_check_pair:
+            parts = [x.strip() for x in args.overflow_check_pair.split(",") if x.strip()]
+            if len(parts) != 2:
+                raise SystemExit("--overflow-check-pair must have exactly two adapter names: A,B")
+            ov_pair = (parts[0], parts[1])
+        report = evaluate_swap_chain(
+            client,
+            chain,
+            cycles=args.cycles,
+            pair_dir=args.stage_dir,
+            overflow_check_pair=ov_pair,
+            allow_defrag_deactivate=args.allow_defrag_deactivate,
+            ftp_host=args.ftp_host if args.stage_dir else None,
+            ftp_port=args.ftp_port,
+            max_tokens=args.max_tokens,
+            seed=args.seed,
+        )
+    else:
+        report = evaluate_pair(
+            client,
+            args.adapter_name,
+            stage_dir=args.stage_dir,
+            swap_from=args.swap_from,
+            swap_from_dir=args.swap_from_dir,
+            ftp_host=args.ftp_host if (args.stage_dir or args.swap_from_dir) else None,
+            ftp_port=args.ftp_port,
+            max_tokens=args.max_tokens,
+            seed=args.seed,
+            tasks=SUITES[args.suite],
+        )
     prof.atomic_write_json(args.out, report)
     if args.sanitized_out is not None:
         prof.atomic_write_json(args.sanitized_out, sanitize_report(report))

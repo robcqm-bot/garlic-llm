@@ -37,6 +37,34 @@ class ExpertCatalogToolTests(unittest.TestCase):
             self.assertTrue(cat["experts"][0]["fits_active_arena"])
             self.assertFalse(cat["experts"][1]["fits_active_arena"])
 
+            rec_chart = p / "chart-receipt.json"
+            rec_terse = p / "terse-receipt.json"
+            rec_chart.write_text(json.dumps({"summary": {"accuracy_delta": 0.0, "post_deactivate_used": 0}, "postflight": {"health": {"status": "ok"}}}), encoding="utf-8")
+            rec_terse.write_text(json.dumps({"summary": {"accuracy_delta": 0.1667, "post_deactivate_used": 0}, "postflight": {"health": {"status": "ok"}}}), encoding="utf-8")
+            m2_ok = p / "terse.lora.json"
+            m2_ok.write_text(json.dumps({"name": "qwen35-9b-terse", "base": "Qwen/Qwen3.5-9B", "fingerprint": fp9, "size_bytes": 163916, "sha256": "d" * 64}), encoding="utf-8")
+            fp_file = p / "fp.json"
+            fp_file.write_text(json.dumps(fp9), encoding="utf-8")
+            raw_out = p / "cat.json"
+            san_out = p / "cat-san.json"
+            rc = tool.main([
+                "--manifest", str(m1),
+                "--manifest", str(m2_ok),
+                "--manifest", str(m3),
+                "--fingerprint", str(fp_file),
+                "--eval-receipt", f"chart-qa-real={rec_chart}",
+                "--eval-receipt", f"qwen35-9b-terse={rec_terse}",
+                "--out", str(raw_out),
+                "--sanitized-out", str(san_out),
+            ])
+            self.assertEqual(rc, 0)
+            san = json.loads(san_out.read_text(encoding="utf-8"))
+            self.assertEqual(san["experts"][0]["name"], "qwen35-9b-terse")
+            self.assertEqual(san["experts"][0]["quality_delta_bps"], 1667)
+            self.assertTrue(san["experts"][0]["hw_validated"])
+            self.assertEqual(len(san["rejected"]), 1)
+            self.assertEqual(san["rejected"][0]["path"], "bad.lora.json")
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

@@ -74,17 +74,64 @@ def build_catalog(
     }
 
 
+def load_eval_receipt(spec: str) -> tuple[str, dict[str, Any]]:
+    if "=" not in spec:
+        raise ValueError(f"--eval-receipt must be NAME=PATH, got {spec!r}")
+    name, raw_path = spec.split("=", 1)
+    name = name.strip()
+    if not name:
+        raise ValueError("empty adapter name in --eval-receipt")
+    doc = json.loads(Path(raw_path.strip()).read_text(encoding="utf-8"))
+    summary = doc.get("summary", {}) if isinstance(doc.get("summary"), dict) else {}
+    post = doc.get("postflight", {}) if isinstance(doc.get("postflight"), dict) else {}
+    hw_ok = (
+        summary.get("post_deactivate_used") == 0
+        and isinstance(post.get("health"), dict)
+        and post["health"].get("status") == "ok"
+    )
+    return name, {
+        "hw_validated": bool(hw_ok),
+        "accuracy_delta": float(summary.get("accuracy_delta", 0.0) or 0.0),
+        "completion_tokens_delta_pct": summary.get("completion_tokens_delta_pct"),
+        "median_tok_s": summary.get("adapter_median_tok_s"),
+    }
+
+
+def sanitize_catalog(cat: dict[str, Any]) -> dict[str, Any]:
+    out = json.loads(json.dumps(cat))
+    for item in out.get("rejected", []):
+        if "path" in item:
+            item["path"] = Path(str(item["path"])).name
+    return out
+
+
+def _atomic_write_json(path: Path, payload: dict[str, Any]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.parent / f".{path.name}.{os.getpid()}.tmp"
+    tmp.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8", newline="\n")
+    os.replace(tmp, path)
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--manifest", action="append", type=Path, required=True)
+    ap.add_argument("--eval-receipt", action="append", default=[], help="NAME=PATH evaluation JSON receipt")
+    ap.add_argument("--fingerprint", type=Path, default=None, help="Optional expected fingerprint JSON")
     ap.add_argument("--arena-mib", type=int, default=16)
     ap.add_argument("--out", type=Path, required=True)
+    ap.add_argument("--sanitized-out", type=Path, default=None)
     args = ap.parse_args(argv)
-    cat = build_catalog(args.manifest, arena_budget_bytes=args.arena_mib << 20)
-    args.out.parent.mkdir(parents=True, exist_ok=True)
-    tmp = args.out.parent / f".{args.out.name}.{os.getpid()}.tmp"
-    tmp.write_text(json.dumps(cat, indent=2) + "\n", encoding="utf-8", newline="\n")
-    os.replace(tmp, args.out)
+    eval_receipts = dict(load_eval_receipt(spec) for spec in args.eval_receipt)
+    expected_fp = json.loads(args.fingerprint.read_text(encoding="utf-8")) if args.fingerprint else None
+    cat = build_catalog(
+        args.manifest,
+        expected_fingerprint=expected_fp,
+        arena_budget_bytes=args.arena_mib << 20,
+        eval_receipts=eval_receipts,
+    )
+    _atomic_write_json(args.out, cat)
+    if args.sanitized_out is not None:
+        _atomic_write_json(args.sanitized_out, sanitize_catalog(cat))
     print(json.dumps({"ok": True, "accepted": len(cat["experts"]), "rejected": len(cat["rejected"])}))
     return 0
 

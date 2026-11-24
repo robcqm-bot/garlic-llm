@@ -23,7 +23,16 @@ class _MockLoraConsole:
         self.active: str | None = None
         self.used = 0
         self.hw = 0
+        self.budget = 16 << 20
+        self.sizes = {
+            "chart-qa-real": 13107456,
+            "qwen35-9b-terse": 164096,
+            "chaincheck-judge": 6553856,
+        }
+        self.simulate_frag = False
+        self.mid_pinned = False
         self.cnt = 0
+        self.last_system: str | None = None
         self.stats = {
             "api_completion_tokens": 0,
             "api_prompt_tokens": 0,
@@ -86,22 +95,37 @@ def _handler(console: _MockLoraConsole):
             n = int(self.headers.get("Content-Length", "0"))
             body = json.loads(self.rfile.read(n).decode("utf-8")) if n else {}
             if self.path == "/v1/lora/activate":
-                console.active = body["name"]
-                console.used = 13107456
-                console.hw = 13107456
+                nm = body["name"]
+                need = console.sizes.get(nm, 1048576)
+                if console.active != nm:
+                    if console.used + need > console.budget:
+                        self._reply(409, {"ok": False, "error": f"staging needs {need} bytes and the budget has {console.budget - console.used} left"})
+                        return
+                    if console.simulate_frag and console.mid_pinned and nm == "chart-qa-real":
+                        self._reply(409, {"ok": False, "error": "the allocator refused the reservation"})
+                        return
+                    console.mid_pinned = (console.active == "chaincheck-judge" and nm == "qwen35-9b-terse")
+                    console.hw = max(console.hw, console.used + need)
+                    console.used = need
+                    console.active = nm
                 self._reply(200, {"ok": True, "active": console.active})
             elif self.path == "/v1/lora/deactivate":
                 console.active = None
                 console.used = 0
+                console.mid_pinned = False
                 self._reply(200, {"ok": True, "active": None})
             elif self.path == "/v1/chat/completions":
-                prompt = body["messages"][0]["content"]
+                msgs = body["messages"]
+                console.last_system = msgs[0]["content"] if msgs and msgs[0].get("role") == "system" else None
+                prompt = msgs[-1]["content"]
                 # Find matching task answer; simulate adapter getting one extra question right and base getting q02 wrong.
                 ans = "unknown"
-                for item in qeval.CHART_QA_TASKS + qeval.MATH_TERSE_TASKS:
+                for item in qeval.CHART_QA_TASKS + qeval.MATH_TERSE_TASKS + qeval.CHAINCHECK_RAG_TASKS:
                     if item["prompt"] == prompt:
                         if item["id"] == "q02_diff" and console.active is None:
                             ans = "999"
+                        elif item["id"] == "cc04_yes_edited_capital" and console.active != "chaincheck-judge":
+                            ans = "no"
                         else:
                             ans = f"Final: {item['expected']}" if item["id"].startswith("m") else item["expected"]
                         break
@@ -182,6 +206,88 @@ class LoraQualityEvalTests(unittest.TestCase):
                 self.assertEqual(s2["swap_from"], "chart-qa-real")
                 self.assertEqual(s2["adapter_correct"], 6)
                 self.assertLess(s2["completion_tokens_delta_pct"], 0.0)
+
+                # ChainCheck yesno scoring + system prompt + 12 balanced tasks
+                self.assertEqual(len(qeval.CHAINCHECK_RAG_TASKS), 12)
+                self.assertTrue(qeval.score_response("Yes.", "yes", "yesno")["matched"])
+                self.assertFalse(qeval.score_response("Yes.", "no", "yesno")["matched"])
+                self.assertTrue(qeval.score_response("no, broken bridge", "no", "yesno")["matched"])
+                out3 = tmp_path / "chaincheck.json"
+                rc3 = qeval.main(
+                    [
+                        "--url", url,
+                        "--key-file", str(key_file),
+                        "--adapter", "chaincheck-judge",
+                        "--suite", "chaincheck-rag",
+                        "--max-tokens", "8",
+                        "--seed", "42",
+                        "--out", str(out3),
+                    ]
+                )
+                self.assertEqual(rc3, 0)
+                self.assertEqual(console.last_system, qeval.CHAINCHECK_SYSTEM)
+                rep3 = json.loads(out3.read_text(encoding="utf-8"))
+                self.assertEqual(rep3["summary"]["base_before_correct"], 11)
+                self.assertEqual(rep3["summary"]["adapter_correct"], 12)
+                self.assertEqual(rep3["summary"]["base_exact_restored"], 12)
+
+                # 3-specialist round-robin --swap-chain + fail-closed --overflow-check-pair
+                out4 = tmp_path / "swap3.json"
+                rc4 = qeval.main(
+                    [
+                        "--url", url,
+                        "--key-file", str(key_file),
+                        "--swap-chain", "chart-qa-real,qwen35-9b-terse,chaincheck-judge,qwen35-9b-terse",
+                        "--cycles", "2",
+                        "--overflow-check-pair", "chart-qa-real,chaincheck-judge",
+                        "--max-tokens", "64",
+                        "--seed", "42",
+                        "--out", str(out4),
+                    ]
+                )
+                self.assertEqual(rc4, 0)
+                rep4 = json.loads(out4.read_text(encoding="utf-8"))
+                s4 = rep4["summary"]
+                self.assertEqual(s4["total_hops"], 8)
+                self.assertTrue(s4["all_hops_dispatched"])
+                self.assertTrue(s4["all_reentries_repeatable"])
+                self.assertTrue(s4["overflow_guard_passed"])
+                self.assertEqual(rep4["overflow_probe"]["http_status"], 409)
+                self.assertEqual(s4["base_exact_restored"], len(qeval.BASE_PROBE_TASKS))
+                self.assertEqual(s4["post_deactivate_used"], 0)
+                self.assertEqual(s4["defrag_fallback_count"], 0)
+
+                # Simulate PS4 1.49 external arena fragmentation: fail-closed by default, recovers with --allow-defrag-deactivate.
+                console.simulate_frag = True
+                out5 = tmp_path / "swap3-frag-fail.json"
+                with self.assertRaisesRegex(RuntimeError, "allocator refused"):
+                    qeval.main(
+                        [
+                            "--url", url,
+                            "--key-file", str(key_file),
+                            "--swap-chain", "chart-qa-real,qwen35-9b-terse,chaincheck-judge,qwen35-9b-terse",
+                            "--cycles", "2",
+                            "--out", str(out5),
+                        ]
+                    )
+                out6 = tmp_path / "swap3-frag-ok.json"
+                rc6 = qeval.main(
+                    [
+                        "--url", url,
+                        "--key-file", str(key_file),
+                        "--swap-chain", "chart-qa-real,qwen35-9b-terse,chaincheck-judge,qwen35-9b-terse",
+                        "--cycles", "2",
+                        "--allow-defrag-deactivate",
+                        "--overflow-check-pair", "chart-qa-real,chaincheck-judge",
+                        "--out", str(out6),
+                    ]
+                )
+                self.assertEqual(rc6, 0)
+                rep6 = json.loads(out6.read_text(encoding="utf-8"))
+                self.assertEqual(rep6["summary"]["defrag_fallback_count"], 1)
+                self.assertEqual(rep6["hops"][4]["direct_409_error"], "the allocator refused the reservation")
+                self.assertTrue(rep6["hops"][4]["defrag_fallback"])
+                self.assertTrue(rep6["summary"]["overflow_guard_passed"])
         finally:
             srv.shutdown()
             srv.server_close()
