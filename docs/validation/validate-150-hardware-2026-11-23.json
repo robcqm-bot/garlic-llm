@@ -1,0 +1,346 @@
+{
+  "schema_version": 1,
+  "kind": "garlic_150_hardware_validation",
+  "evidence_status": "Medido",
+  "utc": "2026-11-24T05:46:34.146335+00:00",
+  "base_url": "http://<ps4-lan>:8080",
+  "ftp_target": {
+    "host": "192.0.2.1",
+    "port": 2121
+  },
+  "ok": true,
+  "checks": {
+    "openapi_150": {
+      "status": 200,
+      "latency_ms": 0.0,
+      "version": "1.50",
+      "paths_count": 13,
+      "expected_routes_present": true,
+      "passed": true
+    },
+    "sidecar_fail_closed": {
+      "unauth_status": 401,
+      "bad_json_status": 400,
+      "bad_json_code": "invalid_body",
+      "fail_closed_status": 403,
+      "fail_closed_code": "sidecar_denied",
+      "latency_ms": 31.0,
+      "passed": true
+    },
+    "experts_cpu_routes": {
+      "unauth_status": 401,
+      "get_status": 200,
+      "get_latency_ms": 16.0,
+      "arena_budget": 16777216,
+      "quant_budget": {
+        "status": "ok",
+        "fits_budget": true,
+        "direct_limit_mib": 4512,
+        "direct_used_mib": 4510,
+        "headroom_mib": 2,
+        "lora_arena_mib": 16,
+        "q3s_layer_count": 0,
+        "perf_benchmark_pending": false
+      },
+      "bad_route_status": 400,
+      "empty_route_status": 404,
+      "empty_route_code": "expert_not_found",
+      "route_latency_ms": 15.0,
+      "passed": true
+    },
+    "cpu_isolation_during_gpu_decode": {
+      "saw_running_state": true,
+      "observed_health_states": [
+        "idle",
+        "running"
+      ],
+      "gpu_turn": {
+        "status": 200,
+        "latency_ms": 1922.0,
+        "reply_chars": 117,
+        "ok": true
+      },
+      "concurrent_experts_get": {
+        "status": 200,
+        "latency_ms": 15.0
+      },
+      "concurrent_experts_route": {
+        "status": 404,
+        "latency_ms": 0.0
+      },
+      "concurrent_sidecar": {
+        "status": 403,
+        "latency_ms": 0.0
+      },
+      "passed": true
+    },
+    "zero_wait_503_race_8865018": {
+      "adapter": "qwen35-9b-terse",
+      "cycles": 20,
+      "total_posts": 80,
+      "http_503_busy_count": 0,
+      "other_error_count": 0,
+      "errors": [],
+      "activate_ms": {
+        "min": 156.0,
+        "median": 157.0,
+        "max": 187.0
+      },
+      "deactivate_ms": {
+        "min": 125.0,
+        "median": 156.0,
+        "max": 172.0
+      },
+      "uploaded_bytes": {
+        "/data/qwen35-9b-terse.lora.bin": 163916,
+        "/data/qwen35-9b-terse.lora.json": 729
+      },
+      "passed": true
+    },
+    "stats_and_boot_log": {
+      "direct_pool_total_bytes": 4831838208,
+      "flex_before_bytes": 30408704,
+      "flex_after_warmup_bytes": 30408704,
+      "flex_after_bytes": 30408704,
+      "flex_boot_to_end_delta_bytes": 0,
+      "flex_steady_drift_bytes": 0,
+      "flex_free_drift_bytes": 0,
+      "metrics_after": {
+        "api_completion_tokens": {
+          "count": 328
+        },
+        "api_decode_seconds": {
+          "count": 82,
+          "mean": 0.143331,
+          "min": 0.0537052,
+          "max": 1.42698,
+          "p50": 0.164804,
+          "p95": 0.169848
+        },
+        "api_finish_length": {
+          "count": 42
+        },
+        "api_finish_stop": {
+          "count": 40
+        },
+        "api_lora_decode_dispatches": {
+          "count": 600
+        },
+        "api_lora_prefill_dispatches": {
+          "count": 400
+        },
+        "api_prefill_attempts": {
+          "count": 82
+        },
+        "api_prefill_seconds": {
+          "count": 82,
+          "mean": 0.237669,
+          "min": 0.216122,
+          "max": 0.455701,
+          "p50": 0.241999,
+          "p95": 0.247269
+        },
+        "api_prompt_tokens": {
+          "count": 1340
+        },
+        "api_rejected": {
+          "count": 16
+        },
+        "api_spec_kept": {
+          "count": 80
+        },
+        "api_token_gap_seconds": {
+          "count": 246,
+          "mean": 0.0388208,
+          "min": 2.92964e-06,
+          "max": 0.0772366,
+          "p50": 0.0557848,
+          "p95": 0.0590532
+        },
+        "api_tokens_per_second": {
+          "count": 82,
+          "mean": 21.5828,
+          "min": 17.9025,
+          "max": 45.8288,
+          "p50": 21.4106,
+          "p95": 24.1424
+        },
+        "bench_mode_normal": {
+          "count": 40
+        },
+        "lora_activated": {
+          "count": 40
+        },
+        "lora_freed": {
+          "count": 40
+        },
+        "lora_normal_requests": {
+          "count": 40
+        },
+        "lora_retired": {
+          "count": 40
+        },
+        "spec_acceptance_rate": {
+          "count": 42,
+          "mean": 0.0405268,
+          "min": 0,
+          "max": 0.851064,
+          "p50": 0,
+          "p95": 0
+        },
+        "spec_accepted_prefix": {
+          "count": 88,
+          "mean": 0.909091,
+          "min": 0,
+          "max": 2,
+          "p50": 1,
+          "p95": 2
+        },
+        "spec_cycles": {
+          "count": 88
+        },
+        "spec_draft_seconds": {
+          "count": 88,
+          "mean": 0.0050288,
+          "min": 0.00438147,
+          "max": 0.0249716,
+          "p50": 0.00481375,
+          "p95": 0.00522757
+        },
+        "spec_gpu_draft_ms": {
+          "count": 426
+        },
+        "spec_gpu_verify_ms": {
+          "count": 4466
+        },
+        "spec_k_effective": {
+          "count": 88,
+          "mean": 1.97727,
+          "min": 1,
+          "max": 2,
+          "p50": 2,
+          "p95": 2
+        },
+        "spec_k_requested": {
+          "count": 88,
+          "mean": 2,
+          "min": 2,
+          "max": 2,
+          "p50": 2,
+          "p95": 2
+        },
+        "spec_proposed": {
+          "count": 174
+        },
+        "spec_step_seconds": {
+          "count": 88,
+          "mean": 0.0570795,
+          "min": 0.052,
+          "max": 0.077,
+          "p50": 0.056,
+          "p95": 0.06
+        },
+        "spec_verify_seconds": {
+          "count": 88,
+          "mean": 0.0516656,
+          "min": 0.0462962,
+          "max": 0.0543375,
+          "p50": 0.051133,
+          "p95": 0.0542731
+        }
+      },
+      "boot_log_excerpt": {
+        "line_count": 856,
+        "selected_lines": [
+          "[garlic    1.355] starting",
+          "[garlic    1.405] console: firmware 13.508.001 (0x13508001); PS4 Pro hardware 0, Neo mode 0; direct memory 4608 MiB, system RAM free 432 MiB; CPU TSC 1594.1 MHz, cpumode 2; app stable",
+          "[garlic    1.432] sidecar: no /data/garlic_sidecar_clients.txt (fail-closed 403 default)",
+          "[garlic    1.474] native input: module load keyboard 0x0, mouse 0x0",
+          "[garlic    1.481] native input: keyboard module 0x88",
+          "[garlic    1.487] native input: mouse module 0x89",
+          "[garlic    1.495] native input: keyboard available, mouse available (optional APIs; no USB interface claims)",
+          "[garlic   38.448] language model ready; GPU memory used 4119 of 4512 MiB; context cache TurboQuant 4-bit, 16384 tokens (8192 while voice mode borrows 96 MiB)",
+          "[garlic   41.749] T3 ready; GPU memory used 4439 of 4512 MiB",
+          "[garlic   45.219] GPU memory used: 4494 of 4512 MiB; system RAM free: 37 MiB",
+          "[garlic   47.774] lora: arena reserved 16 MiB; validation=0",
+          "[garlic   47.780] experts: no /data/garlic_experts.json (empty catalog)",
+          "[garlic   47.876] voice ready; system RAM free: 35 MiB",
+          "[garlic   47.912] api: OpenAI-compatible API on 192.0.2.1:8080 (API key required); 3 bounded workers, 20s receive/send deadlines",
+          "[garlic   47.931] native keyboard: opened 17171712",
+          "[garlic   47.936] native mouse: opened 460032",
+          "[garlic   84.557] api: off; 0 receiving connections cancelled (queued/running jobs retain their sockets)",
+          "[garlic   85.474] api: OpenAI-compatible API on 192.0.2.1:8080 (API key required); 3 bounded workers, 20s receive/send deadlines",
+          "[garlic  428.995] api: chat request, 161 bytes, whole reply",
+          "[garlic  429.015] api: prompt of 30 tokens, up to 64 new, T 0.00",
+          "[garlic  429.022] api: generation chatcmpl-1 adapter=base mode=-1",
+          "[garlic  429.493] api: prefill next_token=16, bench_mode=-1",
+          "[garlic  430.926] api: 64 tokens in 1.4 s (44.9 tokens/s), length",
+          "[garlic  431.138] api: chat request, 100 bytes, whole reply",
+          "[garlic  431.167] api: prompt of 16 tokens, up to 4 new, T 0.00",
+          "[garlic  431.174] api: generation chatcmpl-2 adapter=base mode=-1",
+          "[garlic  431.409] api: prefill next_token=19, bench_mode=-1",
+          "[garlic  431.470] api: 1 tokens in 0.1 s (18.2 tokens/s), stop",
+          "[garlic  431.547] api: lora activate qwen35-9b-terse",
+          "[garlic  431.679] api: chat request, 100 bytes, whole reply",
+          "[garlic  431.701] api: prompt of 16 tokens, up to 4 new, T 0.00",
+          "[garlic  431.708] api: generation chatcmpl-3 adapter=qwen35-9b-terse mode=0",
+          "[garlic  431.971] api: prefill next_token=18, bench_mode=0",
+          "[garlic  432.164] api: 4 tokens in 0.2 s (21.4 tokens/s), length",
+          "[garlic  432.232] api: lora deactivate",
+          "[garlic  432.377] api: chat request, 100 bytes, whole reply",
+          "[garlic  432.402] api: prompt of 16 tokens, up to 4 new, T 0.00",
+          "[garlic  432.408] api: generation chatcmpl-4 adapter=base mode=-1",
+          "[garlic  432.645] api: prefill next_token=19, bench_mode=-1",
+          "[garlic  432.707] api: 1 tokens in 0.1 s (18.0 tokens/s), stop",
+          "[garlic  432.779] api: lora activate qwen35-9b-terse",
+          "[garlic  432.931] api: chat request, 100 bytes, whole reply",
+          "[garlic  432.952] api: prompt of 16 tokens, up to 4 new, T 0.00",
+          "[garlic  432.959] api: generation chatcmpl-5 adapter=qwen35-9b-terse mode=0",
+          "[garlic  433.218] api: prefill next_token=18, bench_mode=0",
+          "[garlic  433.392] api: 4 tokens in 0.2 s (23.8 tokens/s), length",
+          "[garlic  433.463] api: lora deactivate",
+          "[garlic  433.630] api: chat request, 100 bytes, whole reply",
+          "[garlic  433.653] api: prompt of 16 tokens, up to 4 new, T 0.00",
+          "[garlic  433.660] api: generation chatcmpl-6 adapter=base mode=-1",
+          "[garlic  433.897] api: prefill next_token=19, bench_mode=-1",
+          "[garlic  433.959] api: 1 tokens in 0.1 s (17.9 tokens/s), stop",
+          "[garlic  434.028] api: lora activate qwen35-9b-terse",
+          "[garlic  434.196] api: chat request, 100 bytes, whole reply",
+          "[garlic  434.220] api: prompt of 16 tokens, up to 4 new, T 0.00",
+          "[garlic  434.227] api: generation chatcmpl-7 adapter=qwen35-9b-terse mode=0",
+          "[garlic  434.490] api: prefill next_token=18, bench_mode=0",
+          "[garlic  434.666] api: 4 tokens in 0.2 s (23.6 tokens/s), length",
+          "[garlic  434.738] api: lora deactivate",
+          "[garlic  434.895] api: chat request, 100 bytes, whole reply",
+          "[garlic  434.921] api: prompt of 16 tokens, up to 4 new, T 0.00",
+          "[garlic  434.928] api: generation chatcmpl-8 adapter=base mode=-1",
+          "[garlic  435.162] api: prefill next_token=19, bench_mode=-1",
+          "[garlic  435.222] api: 1 tokens in 0.1 s (18.6 tokens/s), stop"
+        ]
+      },
+      "passed": true
+    }
+  },
+  "ftp_cleanup": {
+    "deleted": [
+      "/data/qwen35-9b-terse.lora.bin",
+      "/data/qwen35-9b-terse.lora.json"
+    ],
+    "errors": []
+  },
+  "ftp_lora_leftovers": [],
+  "postflight": {
+    "health": {
+      "status": "ok",
+      "api_job_state": "idle"
+    },
+    "lora": {
+      "active": null,
+      "budget": 16777216,
+      "policy_budget": 16777216,
+      "used": 0,
+      "arena_high_water": 164096,
+      "entries": []
+    }
+  }
+}
