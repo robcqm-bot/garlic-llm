@@ -462,3 +462,34 @@ Wave ejecutada directamente en ambos repositorios (`garlic-llm` + `usb-kbm-ps4`)
     - `build/hardware-s060/api_run_test_verify_w12.exe`: **`1040 checks, 0 failed`**.
     - `python tests/package_api_audit_test.py`: **`Ran 8 tests in 1.599s OK`**.
     - `python pc/coding_battery.py --selftest`: **`PASS`**.
+
+---
+
+## Cierre Wave 13: Despliegue e inspección en vivo PS4 `1.50` (`PR-33`: `PR-30`, `8865018`, `/v1/sidecar`, `/v1/experts`) y Evaluador Fase 3 `q4`/`q3i` (`PR-34`)
+
+Wave ejecutada directamente cerrando en consola física PS4 (`192.168.137.2`, fw `13.508.001`) todos los criterios pendientes de **`1.50`** tras la subida verificada (`cf8a9c87...c8c52e` -> `/data/pkg/Garlic-LLM.pkg`, `41,353,216` B, read-back FTP exacto) e instalación manual del propietario, más la caracterización offline de cuantización Fase 3 (`PR-34`).
+
+### 1. Commits locales en `main` (`git push` no ejecutado)
+- **`d62d8d9`** (`garlic-llm`, **`PR-33`**) — `PR-33: add 1.50 hardware validator and live PS4 1.50 receipts (zero 503 race, PR-30 12-hop direct swap, CPU routes)`:
+  - [pc/validate_150_hardware.py](file:///G:/Dev/Projects/GarlicLLM/garlic-llm/pc/validate_150_hardware.py), [tests/validate_150_hardware_test.py](file:///G:/Dev/Projects/GarlicLLM/garlic-llm/tests/validate_150_hardware_test.py): validador determinista para PS4 `1.50` con pruebas mock (`PASS` + control negativo `503 busy` + fuga en régimen estacionario vs reserva inicial libc), más recibos sanitizados (`PRIVACY_HITS = 0`).
+- **`f2193a8`** (`garlic-llm`, **`PR-34`**) — `PR-34: add Phase 3 q4 vs q3i quantization distortion evaluator and baseline receipt`:
+  - [pc/quant_error_eval.py](file:///G:/Dev/Projects/GarlicLLM/garlic-llm/pc/quant_error_eval.py), [tests/quant_error_eval_test.py](file:///G:/Dev/Projects/GarlicLLM/garlic-llm/tests/quant_error_eval_test.py), [tests/run.py](file:///G:/Dev/Projects/GarlicLLM/garlic-llm/tests/run.py), [docs/validation/quant-q4-vs-q3i-host-eval.json](file:///G:/Dev/Projects/GarlicLLM/garlic-llm/docs/validation/quant-q4-vs-q3i-host-eval.json): evaluador determinista de reconstrucción y proyección matvec (`q4` 4.5 bpw vs `q4_mse` 4.5 bpw vs `q3i` 3.5 bpw) reutilizando [pc/q4.py](file:///G:/Dev/Projects/GarlicLLM/garlic-llm/pc/q4.py), [pc/q3.py](file:///G:/Dev/Projects/GarlicLLM/garlic-llm/pc/q3.py) y [pc/quant_sensitivity_planner.py](file:///G:/Dev/Projects/GarlicLLM/garlic-llm/pc/quant_sensitivity_planner.py).
+
+### 2. Resultados `Medido` en PS4 física `1.50` vs `Medido_Host` / `PENDING_HARDWARE`
+- **Carrera post-200 `503 busy` (`8865018`) ELIMINADA (`0/160` en 2 corridas × 20 ciclos)**:
+  - Corrida 1 (arranque en frío) + Corrida 2 (`steady-state`, [validate-150-hardware-2026-11-23.json](file:///G:/Dev/Projects/GarlicLLM/garlic-llm/docs/validation/validate-150-hardware-2026-11-23.json)): **`20` ciclos × `4` POSTs sin espera ni `/health` intermedio (`80` POSTs por corrida, `160` POSTs totales) con `http_503_busy_count = 0`**, `lora_activated = 20 = lora_retired = lora_freed` (`125–187 ms`).
+- **Rutas CPU-only aisladas DURANTE decodificación GPU activa**:
+  - Mientras `/health` reportaba `api_job_state = "running"` (`saw_running_state = true`, turno chat GPU `200` en `1,922–2,000 ms`), respondieron sin espera ni `503`: `GET /v1/experts` -> `200` (`15 ms`, `4510/4512 MiB`, `headroom_mib: 2`), `POST /v1/experts/route` -> `404 expert_not_found` (`0–16 ms`) y `POST /v1/sidecar` -> `403 sidecar_denied` (`0–31 ms`, fail-closed sin archivos de política; `401` sin key, `400 invalid_body`).
+  - `GET /openapi.json` en consola confirmó `info.version = "1.50"` y `13` rutas; log de arranque read-only (`/data/ps4ai_log.txt`) confirmó teclado/mouse nativos (`opened 17171712` / `opened 460032`), `GPU memory used: 4494 of 4512 MiB` y `lora: arena reserved 16 MiB`.
+- **Hallazgo real de memoria flexible en arranque en frío vs régimen estacionario**:
+  - En el primer ciclo post-arranque de `1.50`, `flexible_pool_available` pasó una única vez de `33,554,432` B (`32 MiB`) a **`30,408,704` B (`-3,145,728` B)** — valor idéntico al estado estacionario observado previamente en `1.49` — y permaneció en **`30,408,704` B exactos (`0` B de deriva)** tanto en la corrida 2 completa (`validate_150_hardware.py`) como tras los `12` saltos + overflow de `PR-30`.
+- **Asignador dual de arena `PR-30` CERRADO en hardware `1.50` (`0` fragmentación, [lora-hotswap-3spec-150-pr30.json](file:///G:/Dev/Projects/GarlicLLM/garlic-llm/docs/validation/lora-hotswap-3spec-150-pr30.json))**:
+  - Cadena `[chart-qa-real, qwen35-9b-terse, chaincheck-judge, qwen35-9b-terse]` × `3` ciclos (**`12` saltos directos sin `--allow-defrag-deactivate`**): **`defrag_fallback_count = 0`**, `all_hops_dispatched = true`, `all_reentries_repeatable = true`, `arena_high_water = 13,271,552` B, `median_hop_decode_tok_s = 16.874 tok/s`, guarda de desbordamiento `chart-qa-real + chaincheck-judge` -> `HTTP 409` fail-closed (`sha256` preservado), `3/3` base restaurada exacta, `post_deactivate_used = 0`, `ftp_cleanup.errors = []` (`6/6` borrados).
+- **Fase 3 offline `q4` vs `q4_mse` vs `q3i` (`PR-34`, `Medido_Host_Sintetico_Con_Calculado_VRAM_PS4`, [quant-q4-vs-q3i-host-eval.json](file:///G:/Dev/Projects/GarlicLLM/garlic-llm/docs/validation/quant-q4-vs-q3i-host-eval.json))**:
+  - Reducción exacta de `-22.22 %` en bytes empaquetados (`4.5 -> 3.5 bpw`, `18.0 MiB` calculados por capa 9B `wgu+wdown`); en `gaussian_deltanet_mlp`, `q4` `21.35 dB` (`cos=0.996121`), `q4_mse` `21.663 dB` (`+0.313 dB`), `q3i` `15.713 dB` (`cos=0.985625`), mientras en `heavy_tail_outliers` `q3i` cae a `11.942 dB` (`cos_min=0.951852`), justificando mantener capas sensibles/full-attention en `q4s`. Rendimiento GCN de `q3s` sigue **`PENDING_HARDWARE`**.
+
+### 3. Regresión host final y estado consola tras Wave 13
+- `python tests/run.py`: **`62/63 tests passed`** (`40/41` C — único fallo `build/api_run_test.exe` bloqueo Windows preexistente; **`22/22` Python** incluyendo `validate_150_hardware_test.py`, `quant_error_eval_test.py` y `pc/coding_battery.py` PASS).
+- Independientes con **0 fallos** tras el último código: `build/hardware-s060/api_run_test_verify_w13.exe` (**`1040 checks, 0 failed`**), `tests/package_api_audit_test.py` (**`Ran 8 tests in 1.295s OK`**), `pc/coding_battery.py --selftest` (**`PASS`**), `PRIVACY_HITS = 0`.
+- Postflight PS4 `1.50` tras todas las pruebas: `/health` `idle`, `/v1/lora` `used=0, active=null`, `/v1/stats` `flexible_pool_available=30408704`, FTP `/data` `[]` `.lora.*`.
+- **`PENDING_HARDWARE` remanente:** prueba física `USB-KBM.elf` / `Garlic-PS.elf` (`XCP_BTN_PS` y cargador ELF), `LoRA x MTP`, `4B` (`1.17`), `PS4 Slim / Pro`, lectura directa de registros `SCLK`/C-state/térmicos, benchmark GCN `q3s` mixto, durabilidad FS `§5.6`, fixture `/v1/sidecar` `200` y Experimentos B/C/D/D5.
