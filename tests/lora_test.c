@@ -451,6 +451,39 @@ static void test_arena(void) {
     CHECK(a.used == 0 && a.high_water == 4096);   // (the head+tail phase peaked at the whole arena)
 }
 
+// Reproduces the measured PS4 1.49 external fragmentation sequence (12.50 -> 0.16 -> 6.25 -> 0.16 -> 12.50 MiB)
+// and proves dual-ended tail placement prevents midpoint pinning across 25 direct-swap cycles.
+static void test_arena_dual_ended_ring(void) {
+    static uint8_t back16[16u << 20] __attribute__((aligned(256)));
+    LoraArena a;
+    lora_arena_init(&a, back16, sizeof(back16));
+    const uint64_t big = 13107456ull;    // chart-qa-real
+    const uint64_t small = 164096ull;    // qwen35-9b-terse
+    const uint64_t mid = 6553856ull;     // chaincheck-judge
+
+    void* cur = lora_arena_alloc(&a, big);
+    CHECK(cur == back16);
+    for (int cyc = 0; cyc < 25; cyc++) {
+        void* p_s1 = lora_arena_alloc(&a, small);
+        CHECK(p_s1 != NULL && (uint8_t*)p_s1 > back16 + big);
+        lora_arena_free(&a, cur);
+
+        void* p_m = lora_arena_alloc(&a, mid);
+        CHECK(p_m == back16);
+        lora_arena_free(&a, p_s1);
+
+        void* p_s2 = lora_arena_alloc(&a, small);
+        CHECK(p_s2 != NULL && (uint8_t*)p_s2 >= back16 + sizeof(back16) - small);
+        lora_arena_free(&a, p_m);
+
+        cur = lora_arena_alloc(&a, big);
+        CHECK(cur == back16);
+        lora_arena_free(&a, p_s2);
+    }
+    lora_arena_free(&a, cur);
+    CHECK(a.used == 0 && a.nblocks == 1 && a.high_water == big + small);
+}
+
 // the registry of the activation tests: a real arena underneath (the same path the console wires)
 static LoraArena act_arena;
 
@@ -830,6 +863,7 @@ int main(void) {
     test_staging();
     fprintf(stderr, "%s", "arena\n");
     test_arena();
+    test_arena_dual_ended_ring();
     fprintf(stderr, "%s", "activation\n");
     test_activation();
     fprintf(stderr, "%s", "plan\n");

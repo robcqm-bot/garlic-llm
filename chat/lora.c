@@ -350,6 +350,18 @@ void* lora_arena_alloc(LoraArena* a, uint64_t bytes) {
         if (!a->block[i].free || a->block[i].bytes < need) continue;
         uint64_t rest = a->block[i].bytes - need;
         if (rest >= 256 && a->nblocks < LORA_ARENA_BLOCKS) {   // split: the front is taken, the tail stays free
+            if (need < a->size / 4 && a->block[i].off > 0 && a->block[i].off + a->block[i].bytes == a->size) {
+                // Place small adapters at the high end of the tail block so [0..rest) stays contiguous for large blocks.
+                uint64_t alloc_off = a->block[i].off + rest;
+                a->block[i].bytes = rest;
+                a->block[a->nblocks].off = alloc_off;
+                a->block[a->nblocks].bytes = need;
+                a->block[a->nblocks].free = 0;
+                a->nblocks++;
+                a->used += need;
+                if (a->used > a->high_water) a->high_water = a->used;
+                return a->base + alloc_off;
+            }
             a->block[a->nblocks].off = a->block[i].off + need;
             a->block[a->nblocks].bytes = rest;
             a->block[a->nblocks].free = 1;
