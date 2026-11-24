@@ -66,6 +66,7 @@ TESTS = [
 
 PYTHON_TESTS = ["pc/spec_sampling_oracle.py", "pc/sampling_protocol.py", "tests/sampling_campaign_test.py", "tests/patch_worker_test.py",
                 "tests/collect_kv_fs_probe_test.py",
+                "tests/quant_weight_samples_test.py",
                 "pc/coding_battery.py", "pc/bench.py", "tests/api_soak_test.py", "tests/package_api_audit_test.py", "pc/import_lora.py", "tests/host_tools_test.py", "tests/bench_observer_test.py", "tests/validate_lora_generation_test.py", "tests/sidecar_sdk_test.py", "tests/neural_desktop_test.py", "tests/adaptive_bench_harness_test.py", "tests/ps4_gpu_profiler_test.py", "tests/lora_census_scanner_test.py", "tests/lora_quality_eval_test.py", "tests/expert_catalog_tool_test.py", "tests/quant_sensitivity_planner_test.py", "tests/validate_150_hardware_test.py", "tests/quant_error_eval_test.py", "tests/lora_gpu04_bench_test.py", "tests/validate_151_hardware_test.py", "tests/validate_153_hardware_test.py"]
 
 
@@ -124,6 +125,7 @@ def main():
     compiler = find_compiler(args.compiler)
     # zig cc rejects its sanitizers on Windows targets; start without them there
     san = not args.no_san and os.name != "nt"
+    BUILD.mkdir(exist_ok=True)  # several fixtures use ROOT/build independently of executable output
     build_dir = args.build_dir.resolve()
     build_dir.mkdir(parents=True, exist_ok=True)
     print(f"compiler: {compiler}")

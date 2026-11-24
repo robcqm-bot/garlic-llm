@@ -134,7 +134,9 @@ def evaluate_quantizers(*, rows: int = 256, cols: int = 512, seed: int = 17, n_v
         "matrix_shape": {"rows": rows, "cols": cols, "weights": rows * cols, "probe_vectors": n_vecs, "seed": seed},
         "distributions": distributions_out,
         "ps4_9b_vram_matrix_summary": {
-            "per_layer_wgu_wdown_q3s_savings_mib": vram_matrix["per_layer_wgu_wdown_q3s_savings_mib"],
+            "planner_schema_version": vram_matrix["schema_version"],
+            "index_sha256": vram_matrix["geometry"]["index_sha256"],
+            "per_layer_mlp_q3_savings_mib": vram_matrix["per_layer_mlp_q3_savings_mib"],
             "scenarios": vram_matrix["scenarios"],
         },
     }

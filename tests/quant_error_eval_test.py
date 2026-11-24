@@ -24,6 +24,7 @@ class QuantErrorEvalTests(unittest.TestCase):
             data = json.loads(out.read_text(encoding="utf-8"))
             self.assertEqual(data["evidence_status"], "Medido_Host_Sintetico_Con_Calculado_VRAM_PS4")
             self.assertEqual(data["gpu_gcn_throughput_status"], "PENDING_HARDWARE")
+            self.assertEqual(data["ps4_9b_vram_matrix_summary"]["per_layer_mlp_q3_savings_mib"], 6.0)
 
             gauss = data["distributions"]["gaussian_deltanet_mlp"]
             heavy = data["distributions"]["heavy_tail_outliers"]

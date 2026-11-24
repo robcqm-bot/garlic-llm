@@ -59,7 +59,7 @@ Evidencia verificada en código:
 | `P3-01..03, 07..08, 12` | `PR-19`..`PR-22` | `worm_archive`, `moe_cache`, `game_gen`, `neural_desktop`, `gameplay_index`, `cluster_coord` | **PASS** | Gates físicos BD-R / DMA / captura / LAN cluster **PENDING** |
 | Fase 0 / Fase 2 | `PR-23..24, 29, 35, 37..43` | `capability_router.{h,c}`, `pc/ps4_gpu_profiler.py`, [pc/lora_gpu04_bench.py](file:///G:/Dev/Projects/GarlicLLM/garlic-llm/pc/lora_gpu04_bench.py), [pc/validate_151_hardware.py](file:///G:/Dev/Projects/GarlicLLM/garlic-llm/pc/validate_151_hardware.py), [pc/validate_153_hardware.py](file:///G:/Dev/Projects/GarlicLLM/garlic-llm/pc/validate_153_hardware.py), [shaders/lora.h](file:///G:/Dev/Projects/GarlicLLM/garlic-llm/shaders/lora.h) | **PASS** | **`GPU-01`, `GPU-02`, `GPU-04` base (`1.49`), K0 (`1.50`), `1.51` y `1.52` `lora_a`/`lora_b` medidos**; **`1.53` default**, `GPU-03`, `Slim/Pro` y `SCLK` **PENDING** |
 | Fase 4 (Expert Library) | `PR-25, 29, 32, 33, 36, 37` | `expert_catalog.{h,c}`, `/v1/experts`, `/v1/experts/route`, `POST /v1/experts/reload` | **PASS** | **Medido en PS4 `1.51`: reload `3/3` (`16–32 ms` durante GPU `running`) y `400 invalid_experts_catalog` fail-closed PASS** |
-| Fase 3 (Quant/Memoria) | `PR-26` + `PR-34` | `quant_budget.{h,c}`, `pc/quant_sensitivity_planner.py`, [pc/quant_error_eval.py](file:///G:/Dev/Projects/GarlicLLM/garlic-llm/pc/quant_error_eval.py) | **PASS (`Medido_Host`)** | **`q3i` `-22.22 %` bytes (`18 MiB/capa`, `15.71 dB` gaussian vs `11.94 dB` outliers, [quant-q4-vs-q3i-host-eval.json](file:///G:/Dev/Projects/GarlicLLM/garlic-llm/docs/validation/quant-q4-vs-q3i-host-eval.json))**; benchmark GCN `q3s` en PS4 **PENDING** |
+| Fase 3 (Quant/Memoria) | `PR-26` + `PR-34` | `quant_budget.{h,c}`, `pc/quant_sensitivity_planner.py`, [pc/quant_error_eval.py](file:///G:/Dev/Projects/GarlicLLM/garlic-llm/pc/quant_error_eval.py) | **PASS (`Medido_Host`)** | **`q3i` `-22.22 %` bytes (corrección PR-46: `6 MiB/capa` adicionales solo en wdown; wgu ya q3s, `15.71 dB` gaussian vs `11.94 dB` outliers, [quant-q4-vs-q3i-host-eval.json](file:///G:/Dev/Projects/GarlicLLM/garlic-llm/docs/validation/quant-q4-vs-q3i-host-eval.json))**; benchmark GCN `q3s` en PS4 **PENDING** |
 | `P3-04..06`, `P3-09..11` | Gates duros | Pixel Shader JIT, Audio 3D, Cámara, Standby propio, Copiloto framebuffer, Kernel Fusion | Fuera de código host | Bloqueados hasta demostrar acceso/perfil en consola |
 
 ---
@@ -86,3 +86,13 @@ Recibo `validate-153-hardware-2026-11-24-cold.json` conserva ok=false por rampa 
 ## Actualización s062 — preflight FS (PR-45)
 
 Candidato local 1.54/4B 1.19 incorpora preflight opt-in de syscalls, sin activar KV persistente. Ver docs/KV-FS-PREFLIGHT.md y docs/validation/kv-fs-preflight-windows.json: reemplazo C rename rechazado en Windows, cleanup limpio. OpenOrbis estricto PASS; 69/69 host PASS desde directorio padre. Atomicidad/durabilidad PS4 y §5.6 siguen PENDING_HARDWARE. PS4 continúa en 1.53 validada; no confundir candidato local con paquete instalado.
+
+
+## Corrección s062 — geometría de cuantización (PR-46)
+
+El índice 9B declara 32 wgu fmt=8/q3s y 32 wdown fmt=6/q4s. La estimación histórica de 18 MiB/capa contaba otra vez el ahorro de wgu. Ahorro incremental correcto al convertir wdown: 6 MiB/capa; 8 capas DeltaNet liberan 48 MiB calculados (no 4 capas). Ver docs/QUANT-INDEX-GEOMETRY.md y recibos index-aware. Medición host de 15 tiles locales: error incremental contra q4s, sin referencia BF16 ni calidad/GPU inferida. El gate GCN pendiente es la conversión adicional de wdown; q3s ya está en el baseline.
+
+
+## Ampliación s063 — PS4 1.53 default (PR-46)
+
+Sin override de bench-mode: math-terse 1/6 -> 4/6 (45.414 tok/s, 0.9929x base); ChainCheck paridad 11/12; ChartQA paridad 7/10. Restauración exacta base 6/6, 12/12 y 10/10. Son baterías pequeñas, no una afirmación de mejora universal. Recibos *default-153.json. Swap 12/12, defrag=0, overflow 409 fail-closed, 3/3 base restaurada; terse 47.393–47.790 tok/s. Postflight idle, used=0, leftovers=[], bench-mode ausente, flex=30,408,704 B. PRIVACY_HITS=0. Host 70/70, con controles negativos de índice/layout y muestras locales.
