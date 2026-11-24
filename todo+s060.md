@@ -424,3 +424,41 @@ Wave ejecutada directamente cerrando **`§6 #1` (`3/3` especialistas LoRA Apache
     - `python tests/package_api_audit_test.py`: **`Ran 8 tests in 1.169s OK`**.
     - `python pc/coding_battery.py --selftest`: **`PASS` (`CODING_BATTERY_RC=0`)**.
   - **Estado PS4**: el postflight posterior a la última escritura en consola confirmó `/health` `idle`, `/v1/lora` `used=0, active=null, entries=[]` y `FTP_LORA_LEFTOVERS: []`; en una comprobación read-only posterior `:8080` devolvió `ConnectionRefusedError (WinError 10061)` (la app/API fue cerrada en consola tras los ensayos).
+
+---
+
+## Cierre Wave 12: Emulación botón PS sin mando inalámbrico (`PR-31` + `usb-kbm-ps4` `330be46`), rutas CPU `/v1/experts` (`PR-32`) y `1.50`/`1.17` locales
+
+Wave ejecutada directamente en ambos repositorios (`garlic-llm` + `usb-kbm-ps4`) para desbloquear la operación de PS4 sin DualShock 4 inalámbrico funcional (mapeo directo en rueda central del mouse, Windows/Super y `Pause/Break`) y avanzar `Garlic Adaptive Runtime` `1.50` con catálogo/router HTTP puro CPU.
+
+### 1. Commits locales en `main` (`git push` no ejecutado)
+- **`4346e6d`** (`garlic-llm`, **`PR-31`**) — `PR-31: add middle-mouse and Pause/Break PS-button triggers in native input`:
+  - [chat/input_map.h](file:///G:/Dev/Projects/GarlicLLM/garlic-llm/chat/input_map.h), [chat/input_map.c](file:///G:/Dev/Projects/GarlicLLM/garlic-llm/chat/input_map.c): flanco `middle_pressed` en `InputFrame` (`buttons & 4`, compatible con giro de rueda `wheel`) y predicado `input_ps_button_held` (`modifiers & 136u || mouse_buttons & 4u || held[72]`, limpiado en desconexión o snapshot inválido).
+  - [chat/input_usb.h](file:///G:/Dev/Projects/GarlicLLM/garlic-llm/chat/input_usb.h), [chat/input_usb.c](file:///G:/Dev/Projects/GarlicLLM/garlic-llm/chat/input_usb.c), [chat/ps_client.h](file:///G:/Dev/Projects/GarlicLLM/garlic-llm/chat/ps_client.h), [chat/main.c](file:///G:/Dev/Projects/GarlicLLM/garlic-llm/chat/main.c): `input_usb_ps_held()` conectado a `ps_client_poll(...)` (`GPS1` hacia `Garlic-PS.elf`).
+  - [chat/ui.h](file:///G:/Dev/Projects/GarlicLLM/garlic-llm/chat/ui.h), [chat/ui.c](file:///G:/Dev/Projects/GarlicLLM/garlic-llm/chat/ui.c): entrada `"Wheel / Win / Pause"` (`S_KB_PS`, 4 idiomas) en ayuda `F11`.
+  - [tests/input_map_test.c](file:///G:/Dev/Projects/GarlicLLM/garlic-llm/tests/input_map_test.c) (`317 checks, 0 failed`), [tests/input_usb_test.c](file:///G:/Dev/Projects/GarlicLLM/garlic-llm/tests/input_usb_test.c) (`18 checks, 0 failed`).
+- **`330be46`** (`usb-kbm-ps4`) — `kbm: map middle mouse click, Win/Super and Pause/Break to PS button`:
+  - [core/include/xcp/kbm.h](file:///G:/Dev/Projects/GarlicLLM/usb-kbm-ps4/core/include/xcp/kbm.h), [core/src/kbm.c](file:///G:/Dev/Projects/GarlicLLM/usb-kbm-ps4/core/src/kbm.c), [ps4/kbm/main.c](file:///G:/Dev/Projects/GarlicLLM/usb-kbm-ps4/ps4/kbm/main.c): clic central del mouse (`r[0] & 4`) sostiene `XCP_BTN_PS` directamente (toque = Home, sostenido ~1.5 s = Menú rápido, activo incluso en modo `native_text`), manteniendo `F10` (`OPTIONS`) y moviendo el conmutador 2 s de `native_text` al acorde `clic central + derecho` (`(r[0] & 6) == 6`). Teclado `!native_text`: `F12` (`69`), `Pause/Break` (`72`) y `Win/Super` (`mods & 0x88`) emiten `XCP_BTN_PS`.
+  - [tests/test_kbm.c](file:///G:/Dev/Projects/GarlicLLM/usb-kbm-ps4/tests/test_kbm.c), [docs/USB-KBM-EXPERIMENTAL.md](file:///G:/Dev/Projects/GarlicLLM/usb-kbm-ps4/docs/USB-KBM-EXPERIMENTAL.md), [docs/GARLIC-PS-SERVICE.md](file:///G:/Dev/Projects/GarlicLLM/usb-kbm-ps4/docs/GARLIC-PS-SERVICE.md): actualizada guía y nota explícita sin DS4 (`XCP_VDA_USER_SELECT` con teclado USB `Enter`, `USB-KBM.elf` o `AnyController.elf`; `sceMbusBindDeviceWithUserId` permanece desactivado por bloqueo observado).
+  - Verificación en `usb-kbm-ps4`: `./build.sh test` (`109 tests, 702 checks, 0 failed` + selftests Python + `check_marker_contract.py` + `crt_policy_test.py` `3/3` + `elf_pages_test.py` `6/6`), `USB-KBM.elf` (`247,328` B) y `Garlic-PS.elf` (`237,536` B) `ELF page check PASS`. **`PENDING_HARDWARE`** validación física de `XCP_BTN_PS` (`OPEN-2`) y loader ELF independiente (`elfldr:9021`; puerto `9090` permanece en cuarentena).
+- **`d911cf5`** (`garlic-llm`, **`PR-32`**) — `PR-32: expose CPU-only GET /v1/experts and POST /v1/experts/route with catalog JSON loader and OpenAPI 1.50`:
+  - [chat/expert_catalog.h](file:///G:/Dev/Projects/GarlicLLM/garlic-llm/chat/expert_catalog.h), [chat/expert_catalog.c](file:///G:/Dev/Projects/GarlicLLM/garlic-llm/chat/expert_catalog.c): `expert_catalog_load_json` sin `malloc`, compatible con el esquema generado por [pc/expert_catalog_tool.py](file:///G:/Dev/Projects/GarlicLLM/garlic-llm/pc/expert_catalog_tool.py), validación fail-closed de fingerprint/SHA-256/targets/bounds (`expert_catalog_test.c`: `41 checks, 0 failed` con `-std=c99 -Wall -Wextra -Werror` en host y OpenOrbis).
+  - [chat/api.h](file:///G:/Dev/Projects/GarlicLLM/garlic-llm/chat/api.h), [chat/api.c](file:///G:/Dev/Projects/GarlicLLM/garlic-llm/chat/api.c), [chat/main.c](file:///G:/Dev/Projects/GarlicLLM/garlic-llm/chat/main.c), [chat/assets/openapi.json](file:///G:/Dev/Projects/GarlicLLM/garlic-llm/chat/assets/openapi.json): `experts_config()` carga opcionalmente `/data/garlic_experts.json`; `GET /v1/experts` y `POST /v1/experts/route` autenticados (bajo `LORA_LOCK()`, resumen Fase 3 `qb_plan` + selección/plan LRU Fase 4 sin bloquear cola GPU ni mutar pesos); `openapi.json` actualizado a `1.50` (`13` rutas); [tests/api_server_test.c](file:///G:/Dev/Projects/GarlicLLM/garlic-llm/tests/api_server_test.c) (`518 checks, 0 failed`).
+
+### 2. Alternativas inmediatas sin mando inalámbrico (sin depender de payloads)
+1. Cable micro-USB de datos conectado directo del DS4 a PS4 + reset por botón pinhole trasero del DS4 (con reinicio o modo de enlace).
+2. Teclado USB estándar nativo: tecla `Pause/Break` (acceso directo nativo en varios menús/screens) + flechas / `Enter` / `Esc`.
+3. Control remoto del televisor vía **HDMI-CEC (HDMI Device Link)** (`Home/Menú`, flechas, `OK`, `Back`) cuando esté habilitado en Ajustes -> Sistema.
+4. **PS Remote Play** o **Chiaki** desde PC/móvil (emula botón PS en pantalla/teclado si el emparejamiento previo está activo).
+5. Cualquier mando USB cableado (Xbox 360 / Switch / genérico HID) vía `AnyController.elf` con un loader compatible.
+
+### 3. Paquetes locales `1.50` / `1.17` y verificación final (`Medido` en host / `PENDING_HARDWARE` en consola)
+- **Build OpenOrbis local (sin `--upload`, tras corrección JSON y antes del commit docs)**:
+  - `build/chat/IV0000-PSAI00001_00-PS4LOCALAICHAT01.pkg` (**9B `1.50`**): **`41,353,216` B**, SHA-256 **`cf8a9c87ca000c55836e7d3dccd81103926f0491873169f98216d23cdbc8c52e`**.
+  - `build/chat/IV0000-PSAI00002_00-PS4LOCALAICHAT02.pkg` (**4B `1.17`**): **`41,156,608` B**, SHA-256 **`4a652fbd2c684b5f65fbae07ced4cb6f1986f5d15241efb84edebbd21ee7fc00`**.
+- **Suite tras el último cambio de código (`PR-32`)**:
+  - `python tests/run.py`: **`60/61 tests passed`** (`40/41` C — único fallo `build/api_run_test.exe` bloqueo Windows preexistente; **`20/20` Python** incluyendo `pc/coding_battery.py` PASS).
+  - Verificados independientemente en el mismo ciclo con **0 fallos**:
+    - `build/hardware-s060/api_run_test_verify_w12.exe`: **`1040 checks, 0 failed`**.
+    - `python tests/package_api_audit_test.py`: **`Ran 8 tests in 1.599s OK`**.
+    - `python pc/coding_battery.py --selftest`: **`PASS`**.
