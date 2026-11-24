@@ -201,7 +201,13 @@ static void api_job(ApiJob* job) {
                   "server_error","lora_spec_unvalidated");
         return;
     }
-    if(uses_lora && bench_config.mode!=SPEC_BENCH_LORA_SPEC_FIXED) bench_config.mode=SPEC_BENCH_NORMAL;
+#ifdef GARLIC_SPEC
+    if(uses_lora && bench_config.mode==SPEC_BENCH_CONFIGURED) {
+        bench_config.mode=api_lora_spec_default_enabled() ? SPEC_BENCH_LORA_SPEC_FIXED : SPEC_BENCH_NORMAL;
+    }
+#else
+    if(uses_lora && bench_config.mode==SPEC_BENCH_CONFIGURED) bench_config.mode=SPEC_BENCH_NORMAL;
+#endif
     // the model answers this request: the conversation on screen starts again from nothing (a request refused
     // above leaves it as it was)
     pos = 0;

@@ -312,6 +312,9 @@ static void show_error(const char* what) {
     longjmp(halt_env, 1);
 }
 
+static int lora_spec_default = 0;
+static int api_lora_spec_default_enabled(void) { return lora_spec_default; }
+
 #include "api_run.inc"
 #undef api_message
 #undef malloc
@@ -799,6 +802,19 @@ static void test_lora_normal_gate(void) {
         CHECK(strstr(wire,"503 Service Unavailable") && strstr(wire,"lora_spec_requires_adapter") &&
               engine_calls==0 && chat_begun==begun && busy_released>=1);
     }
+    lora_reg.active=entry;
+    lora_spec_default=1;
+    bench_mode=SPEC_BENCH_CONFIGURED;
+    spec_before=spec_step_calls;
+    run_job("{\"messages\":[{\"role\":\"user\",\"content\":\"hi\"}],\"max_tokens\":4}",sc,2);
+    CHECK(strstr(wire,"200 OK") && applied_mode==SPEC_BENCH_LORA_SPEC_FIXED && spec_step_calls>spec_before);
+    CHECK(entry->refs==0 && eng.lora==NULL && lora_reg.gen==NULL);
+    bench_mode=SPEC_BENCH_NORMAL;
+    int spec_before_norm=spec_step_calls;
+    run_job(body,sc,2);
+    CHECK(strstr(wire,"200 OK") && applied_mode==SPEC_BENCH_NORMAL && spec_step_calls==spec_before_norm);
+    lora_spec_default=0;
+    lora_reg.active=NULL;
     spec_on=saved_spec_on;
     bench_mode=SPEC_BENCH_CONFIGURED;run_job(body,sc,2);
     CHECK(strstr(wire,"200 OK") && applied_mode==SPEC_BENCH_CONFIGURED && eng.lora==NULL);

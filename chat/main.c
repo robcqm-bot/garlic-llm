@@ -2307,6 +2307,34 @@ static int sidecar_dispatch(void* ctx, const char* principal, const char* app_id
     return -1;
 }
 
+static void sidecar_parse_clients(Sidecar* sc, const char* txt, size_t n, int* out_added, int* out_rejected) {
+    int added = 0, rejected = 0;
+    size_t i = 0;
+    while (i < n) {
+        while (i < n && (txt[i] == '\r' || txt[i] == '\n' || txt[i] == ' ' || txt[i] == '\t')) i++;
+        size_t start = i;
+        while (i < n && txt[i] != '\r' && txt[i] != '\n') i++;
+        size_t len = i - start;
+        if (!len || txt[start] == '#') continue;
+        char line[256];
+        if (len >= sizeof(line)) { rejected++; continue; }
+        memcpy(line, txt + start, len);
+        line[len] = 0;
+        char app_id[SIDECAR_MAX_APP_ID], principal[FW_MAX_TEXT], tok_buf[SIDECAR_MAX_TOKEN];
+        unsigned ops_mask = 0, max_tok = 0, max_rpm = 0;
+        if (sscanf(line, "%47s %95s %63s %x %u %u", app_id, principal, tok_buf, &ops_mask, &max_tok, &max_rpm) == 6 &&
+            sidecar_register_client(sc, app_id, principal, tok_buf, ops_mask, max_tok, max_rpm) == SCAR_OK) {
+            added++;
+        } else {
+            rejected++;
+        }
+        memset(tok_buf, 0, sizeof(tok_buf));
+        memset(line, 0, sizeof(line));
+    }
+    if (out_added) *out_added = added;
+    if (out_rejected) *out_rejected = rejected;
+}
+
 static void sidecar_config(void) {
     if (scePthreadMutexInit(&sidecar_mu, NULL, "garlic_sidecar")) return;
     if (sidecar_init(&sidecar, &firewall, sidecar_dispatch, NULL, sidecar_audit, NULL) != SCAR_OK) return;
@@ -2318,28 +2346,11 @@ static void sidecar_config(void) {
         say("sidecar: no %s (fail-closed 403 default)", SIDECAR_CLIENTS_FILE);
         return;
     }
-    int added = 0;
-    size_t i = 0;
-    while (i < n) {
-        while (i < n && (txt[i] == '\r' || txt[i] == '\n' || txt[i] == ' ' || txt[i] == '\t')) i++;
-        size_t start = i;
-        while (i < n && txt[i] != '\r' && txt[i] != '\n') i++;
-        size_t len = i - start;
-        if (!len || txt[start] == '#') continue;
-        char line[256];
-        if (len >= sizeof(line)) continue;
-        memcpy(line, txt + start, len);
-        line[len] = 0;
-        char app_id[SIDECAR_MAX_APP_ID], principal[FW_MAX_TEXT], tok_buf[SIDECAR_MAX_TOKEN];
-        unsigned ops_mask = 0, max_tok = 0, max_rpm = 0;
-        if (sscanf(line, "%47s %95s %63s %x %u %u", app_id, principal, tok_buf, &ops_mask, &max_tok, &max_rpm) == 6) {
-            if (sidecar_register_client(&sidecar, app_id, principal, tok_buf, ops_mask, max_tok, max_rpm) == SCAR_OK)
-                added++;
-        }
-    }
+    int added = 0, rejected = 0;
+    sidecar_parse_clients(&sidecar, txt, n, &added, &rejected);
     memset(txt, 0, n);
     free(txt);
-    say("sidecar: initialized with %d registered clients", added);
+    say("sidecar: initialized with %d registered clients (%d rejected)", added, rejected);
 }
 
 static int sidecar_parse_op(const char* name, SidecarOp* op) {
@@ -2444,6 +2455,59 @@ void api_sidecar_handle(const char* body, size_t body_len, Sb* out, int* http_st
         *http_status = 400;
         api_json_error(out, "Sidecar request rejected.", "invalid_request_error", sidecar_status_str(rc));
     }
+}
+
+void api_sidecar_reload(Sb* out, int* http_status) {
+    *http_status = 500;
+    if (!out) return;
+    Fw* next_fw = calloc(1, sizeof(*next_fw));
+    Sidecar* next_sc = calloc(1, sizeof(*next_sc));
+    if (!next_fw || !next_sc) {
+        free(next_fw);
+        free(next_sc);
+        out->oom = 1;
+        return;
+    }
+    fw_set_clock(next_fw, now);
+    size_t fw_n = 0;
+    char* fw_txt = (char*)read_all(FW_FILE, &fw_n);
+    int fw_rc = (!fw_txt || !fw_n) ? fw_load(next_fw, "", 0) : fw_load(next_fw, fw_txt, fw_n);
+    free(fw_txt);
+    if (fw_rc != 0) {
+        free(next_fw);
+        free(next_sc);
+        *http_status = 400;
+        api_json_error(out, "Invalid /data/garlic_firewall.txt; previous policy preserved.",
+                       "invalid_request_error", "invalid_firewall_policy");
+        return;
+    }
+    if (sidecar_init(next_sc, &firewall, sidecar_dispatch, NULL, sidecar_audit, NULL) != SCAR_OK) {
+        free(next_fw);
+        free(next_sc);
+        api_json_error(out, "Sidecar init failed.", "server_error", "sidecar_init_failed");
+        return;
+    }
+    int added = 0, rejected = 0;
+    size_t sc_n = 0;
+    char* sc_txt = (char*)read_all(SIDECAR_CLIENTS_FILE, &sc_n);
+    if (sc_txt && sc_n) sidecar_parse_clients(next_sc, sc_txt, sc_n, &added, &rejected);
+    if (sc_txt && sc_n) memset(sc_txt, 0, sc_n);
+    free(sc_txt);
+    scePthreadMutexLock(&sidecar_mu);
+    firewall = *next_fw;
+    sidecar = *next_sc;
+    sidecar.fw = &firewall;
+    sidecar_ready = 1;
+    int rules = firewall.nrules, redact = firewall.nredact;
+    scePthreadMutexUnlock(&sidecar_mu);
+    free(next_fw);
+    free(next_sc);
+    char buf[160];
+    snprintf(buf, sizeof(buf),
+             "{\"ok\":true,\"fw_rules\":%d,\"fw_redact\":%d,\"clients\":%d,\"rejected\":%d}",
+             rules, redact, added, rejected);
+    sb_str(out, buf);
+    *http_status = 200;
 }
 
 // the registry mutates only on the main loop; lora_mu keeps the server thread's GET /v1/lora out of the mutating
@@ -2715,6 +2779,14 @@ void api_experts_reload(Sb* out, int* http_status) {
     sb_str(out, "}");
     LORA_UNLOCK();
     *http_status = 200;
+}
+
+static int api_lora_spec_default_enabled(void) {
+    size_t n = 0;
+    char* txt = (char*)read_all("/data/garlic_lora_spec.txt", &n);
+    int off = txt && n > 0 && txt[0] == '0';
+    free(txt);
+    return !off;
 }
 
 #include "api_run.inc"   // the OpenAI-compatible API's jobs on the model (api.c serves the requests)

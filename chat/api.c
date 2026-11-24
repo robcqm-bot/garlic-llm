@@ -404,11 +404,15 @@ static void handle(int fd, const ApiPeer* peer, WorkerContext* context) {
         serve_lora(fd, &req, 2);
         free(buf);
         return;
-    } else if (!strcmp(req.method, "POST") && !strcmp(req.path, "/v1/sidecar")) {
+    } else if (!strcmp(req.method, "POST") &&
+               (!strcmp(req.path, "/v1/sidecar") || !strcmp(req.path, "/v1/sidecar/reload"))) {
         Sb s;
         sb_init(&s);
         int http_status = 500;
-        api_sidecar_handle(req.body ? req.body : "", req.body_len, &s, &http_status);
+        if (!strcmp(req.path, "/v1/sidecar"))
+            api_sidecar_handle(req.body ? req.body : "", req.body_len, &s, &http_status);
+        else
+            api_sidecar_reload(&s, &http_status);
         const char* reason = http_status == 200 ? "OK"
                            : http_status == 400 ? "Bad Request"
                            : http_status == 401 ? "Unauthorized"

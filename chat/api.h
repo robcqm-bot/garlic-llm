@@ -64,9 +64,10 @@ void api_lora_json(Sb* out);
 // A request was refused before the model saw it (bad request, wrong key, busy, engine error): the figures count
 // it as api_rejected. main.c provides it; api.c calls it from its error replies.
 void api_note_reject(void);
-// POST /v1/sidecar: authenticated CPU-only IPC handler gated by semantic firewall policy (fail-closed -> 403).
+// POST /v1/sidecar{,/reload}: authenticated CPU-only IPC handler and policy hot-reload gated by semantic firewall.
 // Decoupled from sidecar.h so host API audit bundles compile without extra headers.
 void api_sidecar_handle(const char* body, size_t body_len, Sb* out, int* http_status);
+void api_sidecar_reload(Sb* out, int* http_status);
 // GET /v1/experts and POST /v1/experts/{route,reload}: CPU-only catalog & swap-planner handlers isolated from GPU queue.
 void api_experts_json(Sb* out);
 void api_experts_route(const char* body, size_t body_len, Sb* out, int* http_status);

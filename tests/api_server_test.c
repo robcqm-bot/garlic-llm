@@ -264,6 +264,19 @@ void api_sidecar_handle(const char* body, size_t body_len, Sb* out, int* http_st
     *http_status = 200;
     sb_str(out, "{\"ok\":true,\"op\":\"ping\",\"version\":1}");
 }
+static int sidecar_reload_mode = 0; /* 0: ok 200, 1: invalid 400, 2: OOM */
+void api_sidecar_reload(Sb* out, int* http_status) {
+    int mode = __atomic_load_n(&sidecar_reload_mode, __ATOMIC_SEQ_CST);
+    if (mode == 2) { out->oom = 1; *http_status = 200; return; }
+    if (mode == 1) {
+        *http_status = 400;
+        api_json_error(out, "Invalid /data/garlic_firewall.txt; previous policy preserved.",
+                       "invalid_request_error", "invalid_firewall_policy");
+        return;
+    }
+    *http_status = 200;
+    sb_str(out, "{\"ok\":true,\"fw_rules\":2,\"fw_redact\":1,\"clients\":1,\"rejected\":0}");
+}
 static int experts_oom_mode = 0; /* 0: normal, 1: GET OOM, 2: route OOM */
 void api_experts_json(Sb* out) {
     if (__atomic_load_n(&experts_oom_mode, __ATOMIC_SEQ_CST) == 1) { out->oom = 1; return; }
@@ -641,6 +654,49 @@ static void check_sidecar_routes(void) {
     CHECK(strstr(out, "500 Internal Server Error") != NULL && strstr(out, "out_of_memory") != NULL);
     CHECK(__atomic_load_n(&rejected, __ATOMIC_SEQ_CST) == prior_rej + 1);
     __atomic_store_n(&sidecar_policy_mode, 0, __ATOMIC_SEQ_CST);
+
+    /* 6. Sidecar reload endpoint: 401 unauth, 200 ok, 400 invalid policy, concurrent 200 while queued, 500 OOM */
+    c = connect_client(); CHECK(c != BAD_SOCKET);
+    transmit(c, "POST /v1/sidecar/reload HTTP/1.1\r\nContent-Length: 0\r\n\r\n");
+    response(c, out, sizeof(out)); close_socket(c);
+    CHECK(strstr(out, "401 Unauthorized") != NULL);
+
+    c = connect_client(); CHECK(c != BAD_SOCKET);
+    transmit(c, "POST /v1/sidecar/reload HTTP/1.1\r\nAuthorization: Bearer unit-key\r\nContent-Length: 0\r\n\r\n");
+    response(c, out, sizeof(out)); close_socket(c);
+    CHECK(strstr(out, "200 OK") != NULL && strstr(out, "\"fw_rules\":2") != NULL && strstr(out, "\"clients\":1") != NULL);
+
+    __atomic_store_n(&sidecar_reload_mode, 1, __ATOMIC_SEQ_CST);
+    c = connect_client(); CHECK(c != BAD_SOCKET);
+    transmit(c, "POST /v1/sidecar/reload HTTP/1.1\r\nAuthorization: Bearer unit-key\r\nContent-Length: 0\r\n\r\n");
+    response(c, out, sizeof(out)); close_socket(c);
+    CHECK(strstr(out, "400 Bad Request") != NULL && strstr(out, "invalid_firewall_policy") != NULL);
+    __atomic_store_n(&sidecar_reload_mode, 0, __ATOMIC_SEQ_CST);
+
+    Socket c_sc_chat = connect_client(); CHECK(c_sc_chat != BAD_SOCKET);
+    transmit(c_sc_chat, chat_req); CHECK(wait_queued());
+    c = connect_client(); CHECK(c != BAD_SOCKET);
+    transmit(c, "POST /v1/sidecar/reload HTTP/1.1\r\nAuthorization: Bearer unit-key\r\nContent-Length: 0\r\n\r\n");
+    response(c, out, sizeof(out)); close_socket(c);
+    CHECK(strstr(out, "200 OK") != NULL && strstr(out, "\"ok\":true") != NULL);
+    CHECK(health_state("queued"));
+    ApiJob* scjob = api_take(); CHECK(scjob && scjob->kind == 0);
+    if (scjob) {
+        const char* complete = "HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}";
+        CHECK(!api_send(scjob->fd, complete, strlen(complete)));
+        api_done(scjob);
+    }
+    response(c_sc_chat, out, sizeof(out)); close_socket(c_sc_chat);
+    CHECK(strstr(out, "200 OK") != NULL);
+
+    __atomic_store_n(&sidecar_reload_mode, 2, __ATOMIC_SEQ_CST);
+    prior_rej = __atomic_load_n(&rejected, __ATOMIC_SEQ_CST);
+    c = connect_client(); CHECK(c != BAD_SOCKET);
+    transmit(c, "POST /v1/sidecar/reload HTTP/1.1\r\nAuthorization: Bearer unit-key\r\nContent-Length: 0\r\n\r\n");
+    response(c, out, sizeof(out)); close_socket(c);
+    CHECK(strstr(out, "500 Internal Server Error") != NULL && strstr(out, "out_of_memory") != NULL);
+    CHECK(__atomic_load_n(&rejected, __ATOMIC_SEQ_CST) == prior_rej + 1);
+    __atomic_store_n(&sidecar_reload_mode, 0, __ATOMIC_SEQ_CST);
     CHECK(wait_empty()); CHECK(health_state("idle"));
 }
 static void check_experts_routes(void) {
