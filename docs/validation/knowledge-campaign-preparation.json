@@ -1,0 +1,89 @@
+{
+  "kind": "knowledge_campaign_preparation",
+  "source": {
+    "repo": "CohereLabs/Global-MMLU",
+    "revision": "0e619dbeb34206cd48705a1a0ea7fb21cae09993",
+    "files": [
+      {
+        "file": "README.md",
+        "bytes": 53310,
+        "sha256": "80e44287371de876f7b1dbe613494649ace41082e9a7caff8deb96b9b26421d3"
+      },
+      {
+        "file": "es/test-00000-of-00001.parquet",
+        "bytes": 4327396,
+        "sha256": "efbcc4ce1cf14f2f43f7b05be49a9a1153b2893c59d2f660c3bb58679801dccb"
+      }
+    ]
+  },
+  "source_license": "Apache-2.0 as stated by pinned dataset card",
+  "primary_url": "https://huggingface.co/datasets/CohereLabs/Global-MMLU",
+  "paper": "https://aclanthology.org/2025.acl-long.919/",
+  "source_rows": 14042,
+  "subjects": 57,
+  "pilot": {
+    "selected_questions": 114,
+    "requests": 228,
+    "plan_sha256": "6442e43ca9e6e0a13ec2411ad303f741195e67a05cf34a6c715fa8006479249b"
+  },
+  "full": {
+    "selected_questions": 14042,
+    "requests": 28084,
+    "plan_sha256": "54f8b9a04190d5d7e9453d1827ffc97c913e5b2d36dc84ef43aae04fe72b1b76"
+  },
+  "model_responses_collected": 0,
+  "model_quality_measured": false,
+  "tool_tests": 5,
+  "official_logprob_score": false,
+  "existing_pyarrow_version": "25.0.1",
+  "source_integrity_audit": {
+    "rows": 14042,
+    "issues": {
+      "empty_option": {
+        "count": 2,
+        "sample_ids": [
+          "college_physics/test/41",
+          "elementary_mathematics/test/248"
+        ],
+        "pilot_sample_ids": []
+      },
+      "duplicate_option": {
+        "count": 12,
+        "sample_ids": [
+          "business_ethics/test/2",
+          "business_ethics/test/22",
+          "business_ethics/test/83",
+          "electrical_engineering/test/21",
+          "elementary_mathematics/test/113",
+          "high_school_chemistry/test/140",
+          "high_school_macroeconomics/test/183",
+          "high_school_physics/test/99",
+          "international_law/test/51",
+          "marketing/test/31",
+          "public_relations/test/85",
+          "sociology/test/197"
+        ],
+        "pilot_sample_ids": [
+          "business_ethics/test/2"
+        ]
+      },
+      "replacement_character": {
+        "count": 0,
+        "sample_ids": [],
+        "pilot_sample_ids": []
+      }
+    },
+    "policy": "descriptive audit; source answers and selection unchanged; review problematic items before expertise claims",
+    "expected_answer_duplicated": {
+      "count": 6,
+      "sample_ids": [
+        "business_ethics/test/22",
+        "elementary_mathematics/test/113",
+        "high_school_macroeconomics/test/183",
+        "international_law/test/51",
+        "marketing/test/31",
+        "sociology/test/197"
+      ]
+    }
+  }
+}

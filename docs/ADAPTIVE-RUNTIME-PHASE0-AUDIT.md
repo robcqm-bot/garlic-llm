@@ -221,3 +221,16 @@ conservado. Watcher6/6unchanged. Licencia/card4B preservados hashverificados;
 descarga y cola siguen pendientes/vivas. Ver REAL-CODING-CAMPAIGN.md y todo+s074.md.
 
 Cierre s074: host78/78 + APIStandalone1047/0; no runtime nativo cambiado.
+
+## Actualización s075 — control conocimiento español (PR-58)
+
+Global-MMLU oficialpinned,14,042preguntas57materias, fuente4,327,396B SHAvalidado
++cardApache2. Piloto114preguntas228requests contrabalanceados yfull28,084preparados.
+Toolprepare/collect/compare conscore recalculadoraw, perfiles exactos, formato y
+U+FFFD separados.5tests host; no puntuación realnueva (serviciosPS4 timeout).
+NoMMLUlogprobofficial ni expertoamplio. Ver KNOWLEDGE-CAMPAIGN.md. Descarga4B ycola
+siguenvivas, sin salida completa todavía. No runtimeC cambiado.
+
+Cierre s075: full79/79 + APIStandalone1047/0. Auditoría dataset:2vacías,12duplicadas
+(6conrespuestaesperadaduplicada),0U+FFFD. Piloto1casoA/Bincorrectasduplicadas,
+Dcorrectadistinta. Casosconservadossinreparaciónsilenciosa,IDs públicos enreceipt.

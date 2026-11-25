@@ -71,6 +71,7 @@ PYTHON_TESTS = ["pc/spec_sampling_oracle.py", "pc/sampling_protocol.py", "tests/
                 "tests/expert_source_watch_test.py",
                 "tests/convert_qwen35_local_test.py",
                 "tests/coding_real_test.py",
+                "tests/knowledge_campaign_test.py",
                 "tests/collect_kv_fs_probe_test.py",
                 "tests/quant_weight_samples_test.py",
                 "tests/ftp_fixtures_test.py",
