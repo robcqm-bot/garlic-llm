@@ -140,3 +140,18 @@ historia válida pendiente. No se habilita FS nativo.
 Control anterior37 fallos; prueba final173,701/0; journal327/0 y API1,047/0.
 OpenOrbis estricto y ambos paquetes PASS; releases medidos restaurados. Detalle en
 docs/KV-JOURNAL-STREAMING.md. Continúan pendientes §5.6 y atomicidad/durabilidad.
+
+## Actualización s069 — transferencia tipada y nueva prioridad (PR-52)
+
+Gather/restore de K transpuesto, V-int8+escalas, TQ+tabla y recurrente/carry con
+colas/padding cero. View nativa del Engine con bounds, halves y rechazo GpuPending;
+no lee GPU ni aprueba coherencia.2056checks PASS con cuerpoTQ8,650,912B y oráculo
+independiente. OpenOrbis estricto y paquetes9B/4B PASS, originales restaurados.
+No está conectado a endpoint/runtime ni es checkpoint completo. MTP tiene KV y
+metadatos/controlador propios además de Hc: deben capturarse o reconstruirse con
+prueba de equivalencia. Ver docs/KV-TYPED-TRANSFER.md.
+
+Propietario reorientó prioridades a expertos de programación, creación de imágenes
+y vídeos y cultura general. Siguiente sprint: candidatos compatibles y evaluación
+con tareas ejecutables; generación visual requiere motor específico, no un LoRA
+textual presentado como generador de píxeles. Gates KV completos siguen pendientes.
