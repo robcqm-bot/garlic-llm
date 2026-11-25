@@ -1,6 +1,6 @@
 # Garlic Adaptive Runtime — Auditoría Fases 0–4, Matriz P0–P3 y Evidencia Hardware PS4
 
-> **Estado vigente:** `todo+s077.md`. Las tablas iniciales conservan el corte histórico de s060; las actualizaciones posteriores registran los avances medidos.
+> **Estado vigente:** `todo+s078.md`. Las tablas iniciales conservan el corte histórico de s060; las actualizaciones posteriores registran los avances medidos.
 
 > **Propósito:** Auditoría técnica verificada en repositorio (*Fases 0–4* de *Garlic Adaptive Runtime*) sin modificar el backlog congelado (`Garlic_LLM_Backlog_y_Especificaciones_v1_0.docx`) ni declarar capacidades de hardware sin medición física en PS4.
 
@@ -260,3 +260,20 @@ Hostconv2D/GroupNorm2048PASS,negativo650fallos esperados. No runtime integrado.
 Última dirección delpropietario: volver al backlog; detener extensión de búsqueda
 LoRAs/prompts y conservarpreferencia por modelosmenosrestrictivos con calidad.
 Siguiente: gate4B, FSatomicidad/durabilidad y demás pendientes por evidencia física.
+
+## Actualización s078 — gate runtime4B físico cerrado (PR-61)
+
+Instalación/arranque4B1.19 confirmados por propietario; API confirma modelo4B,
+versión1.19 y arena64MiB.4smokes exactosPASS, incluido México enJSONUTF8 correcto.
+100ciclos base->adaptador->base, con ambas clases de dispatchGPU positivas en cada
+ciclo, recuperación de salida base, refs0 yused0 después de desactivar. Últimos20
+samplesflex396,361,728B constantes, deriva0. No equivalente a experto de calidad.
+Fixture cero rank64/wgu24capas64,487,576B (61.5MiB) validada en consumidorC yGPU;
+reserva64,487,680B. Overflow3,014,912B rechazado409 dejando activo y salida intactos;
+desactivar libera todo, adaptador pequeño recupera. Fixture propia borrada trasSHA
+completo y ausencia verificada; archivos del propietario conservados.
+FS4B no ejecutó opt-in (sin reporte enbootlog); no inferir atomicidad/durabilidad.
+Host inicial78/79 por WinError5 al limpiar exe temporal. Reintentos SOLOcleanup
+propioWindowsPermissionError,6intentos/1.55s, sin ocultar persistentes ni repetir
+pruebas.4tests de regresión y mockrealPASS; suite final80/80, API1047/0. No runtime
+C/paquetes cambiados. Receipt native4b-119-runtime-validation.json y todo+s078.md.

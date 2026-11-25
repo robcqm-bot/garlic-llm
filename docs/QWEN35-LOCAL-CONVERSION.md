@@ -94,3 +94,11 @@ SHA256 readback. No installation/start occurred. Public receipts:
 validation/model4b-local-conversion.json, model4b-native-sample-check.json and
 model4b-staged-s077.json. This closes the asset-preparation dependency, not the
 native4B hardware gate. Source/license/card files remain local and preserved.
+
+## Native runtime gate (s078)
+
+Owner manually installed and started4B1.19. The converted backbone now passes
+native inference and100base/adapter/base lifecycle cycles. A61.5MiB zero fixture
+also exercises the64MiB arena and refusal/recovery boundary. This supersedes the
+previous pending runtime-load gate, not the remaining broad quality or FS gates.
+Evidence: validation/native4b-119-runtime-validation.json.

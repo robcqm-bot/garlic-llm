@@ -5,9 +5,11 @@ Only exact, pre-reviewed fixture patches may execute. This is not an executor fo
 arbitrary model output; a real candidate still needs orchestration and review.
 """
 import argparse
+from contextlib import contextmanager
 import hashlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -22,6 +24,26 @@ sys.path.insert(0, str(ROOT / "tests"))
 from coding_battery_fixtures import TASKS
 
 PROFILES = ("mock_baseline", "mock_lora_candidate")
+WINDOWS = os.name == "nt"
+
+
+@contextmanager
+def fixture_directory():
+    directory = tempfile.TemporaryDirectory(prefix="garlic-mock-coding-")
+    try:
+        yield directory.name
+    finally:
+        # Windows may briefly retain an executable after its process has exited.
+        # Retry only cleanup of this owned directory, never rerun the tests or
+        # suppress a persistent permission failure.
+        for attempt in range(6):
+            try:
+                directory.cleanup()
+                break
+            except PermissionError:
+                if not WINDOWS or attempt == 5:
+                    raise
+                time.sleep(0.05 * 2 ** attempt)
 
 
 def canonical_hash(value):
@@ -152,7 +174,7 @@ def run(out):
 
 
 def selftest():
-    with tempfile.TemporaryDirectory() as temp:
+    with fixture_directory() as temp:
         report = run(Path(temp) / "run")
         assert report["complete"] and report["requests"] == 8
         assert report["summaries"]["mock_baseline"] == dict(tasks=4, generated_pass=4, independent_pass=1)
