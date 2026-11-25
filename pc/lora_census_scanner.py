@@ -146,6 +146,12 @@ def evaluate_config(
     estimated: int | None = None
     fused_overflow = False
     invalid_layer_decl = False
+    selected_layers = None
+    try:
+        selected_layers = il.peft_selected_layers(config,fingerprint)
+    except SystemExit as exc:
+        invalid_layer_decl = True
+        reasons.append(str(exc))
     target_breakdown: list[dict[str, Any]] = []
     if targets:
         kinds = il.layer_kinds(fingerprint)
@@ -153,10 +159,7 @@ def evaluate_config(
         r_calc = rank if not rank_bad else 8
         for matrix, _row0, rows, members in targets:
             fused_rank = r_calc * len(members)
-            if fused_rank > il.LORA_MAX_RANK:
-                fused_overflow = True
-                reasons.append(f"{matrix}: fused rank {fused_rank} exceeds {il.LORA_MAX_RANK}")
-            d_in = fingerprint[il.MATRIX_DIMS[matrix][1]]
+            d_in = il.matrix_cols(fingerprint, matrix)
             valid_layers = set(kinds[il.MATRIX_KIND.get(matrix, "all")])
             if explicit_layer_map is not None:
                 declared = sorted(set().union(*(explicit_layer_map.get(m[0], ()) for m in members)))
@@ -164,9 +167,18 @@ def evaluate_config(
                 if bad_layers:
                     invalid_layer_decl = True
                     reasons.append(f"{matrix}: invalid/wrong-kind layers {bad_layers[:4]}")
-                count = len(declared)
+                active = set(declared)
             else:
-                count = len(valid_layers)
+                active = valid_layers
+            if selected_layers is not None:
+                active = active & selected_layers
+            count = len(active)
+            # PEFT does not create a matrix family absent from selected layers.
+            if not count:
+                continue
+            if fused_rank > il.LORA_MAX_RANK:
+                fused_overflow = True
+                reasons.append(f"{matrix}: fused rank {fused_rank} exceeds {il.LORA_MAX_RANK}")
             m_bytes = 40 + count * (4 + 2 * fused_rank * (d_in + rows))
             est += m_bytes
             target_breakdown.append(
@@ -180,7 +192,7 @@ def evaluate_config(
                     "bytes": m_bytes,
                 }
             )
-        estimated = est
+        estimated = est if target_breakdown and not invalid_layer_decl else None
 
     aligned_arena = ((estimated + 255) // 256) * 256 if estimated is not None else None
     if estimated is not None and not refused and not invalid_layer_decl:

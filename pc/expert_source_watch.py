@@ -55,6 +55,7 @@ def sha(value, length):
 def snapshot(source, fetch=get_json):
     provider = source["provider"]
     files = {}
+    extra = {}
     if provider == "huggingface":
         repo = repo_id(source["repo"])
         data = fetch("https://huggingface.co/api/models/" + repo + "?blobs=true")
@@ -71,10 +72,14 @@ def snapshot(source, fetch=get_json):
         branch = source.get("branch", "main")
         if not re.fullmatch(r"[A-Za-z0-9_.-]+", branch):
             raise ValueError("invalid branch")
-        data = fetch("https://api.github.com/repos/" + repo + "/git/trees/" + branch + "?recursive=1")
+        commit = fetch("https://api.github.com/repos/" + repo + "/commits/" + branch)
+        revision = sha(commit["sha"], 40)
+        tree_sha = sha(commit["commit"]["tree"]["sha"], 40)
+        data = fetch("https://api.github.com/repos/" + repo + "/git/trees/" + tree_sha + "?recursive=1")
         if data.get("truncated") is not False:
             raise ValueError("incomplete Git tree")
-        revision = sha(data["sha"], 40)
+        if sha(data["sha"],40) != tree_sha:
+            raise ValueError("tree response disagrees with resolved commit")
         prefixes = source.get("paths", [])
         if not prefixes or not all(isinstance(p, str) and p for p in prefixes):
             raise ValueError("GitHub scope must be explicit")
@@ -84,7 +89,8 @@ def snapshot(source, fetch=get_json):
                 files[name] = {"content_id": sha(item["sha"], 40), "role": role(name)}
         if not files:
             raise ValueError("tracked GitHub scope is empty")
-        kind = "git_tree"  # tree SHA is not a commit SHA or a release tag
+        kind = "git_commit"
+        extra["tree_sha"] = tree_sha
     elif provider == "civitai":
         ident = source["model_id"]
         if type(ident) is not int or ident <= 0:
@@ -103,7 +109,7 @@ def snapshot(source, fetch=get_json):
         kind = "version_and_file_fingerprint"
     else:
         raise ValueError("unsupported tracker provider")
-    return {"revision": revision, "revision_kind": kind, "files": files}
+    return {"revision": revision, "revision_kind": kind, "files": files, **extra}
 
 
 def compare(baseline, current):
@@ -135,6 +141,8 @@ def check(registry, fetch=get_json):
             current = snapshot(source, fetch)
             row.update(compare(source["baseline"], current))
             row["observed_revision"] = current["revision"]
+            if "tree_sha" in current:
+                row["observed_tree_sha"] = current["tree_sha"]
             row["next_action"] = "retain pin" if row["state"] == "unchanged" else "review changes; requalify before adoption"
         except Exception as exc:
             row.update(state="error", error=type(exc).__name__)

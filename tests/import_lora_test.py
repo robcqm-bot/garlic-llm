@@ -19,6 +19,51 @@ sys.path.insert(0,str(ROOT/'tests'))
 import run as host
 
 class ImportTests(unittest.TestCase):
+    def test_peft_selector_rejects_extra_tensors_and_skips_inactive_families(self):
+        self.fixture(['o_proj','down_proj']);self.config['layers_to_transform']=[1]
+        self.write()
+        with self.assertRaisesRegex(SystemExit,'outside PEFT layer selector'):
+            importer.build_pair(self.adapter,self.fp_path)
+        self.tensors={k:v for k,v in self.tensors.items() if '.layers.1.' in k};self.write()
+        _,binary,manifest=importer.build_pair(self.adapter,self.fp_path)
+        self.assertEqual(struct.unpack_from('<I',binary,8)[0],1)
+        self.assertEqual(manifest['targets'],[dict(module='wdown',row0=0,row1=8,rank=2,blocks=1)])
+        self.config['layers_to_transform']=[True];self.write()
+        with self.assertRaisesRegex(SystemExit,'PEFT layer selector'):
+            importer.build_pair(self.adapter,self.fp_path)
+    def test_real_4b_index_rectangular_output_projections(self):
+        import lora_census_scanner as scanner
+        fp=scanner.load_profiles()['4b']
+        source=importer.index_source(ROOT/'chat/assets_4b/model.idx',fp)
+        self.assertEqual(source['nvh']*source['dv'],4096)
+        self.assertEqual(importer.matrix_cols(fp,'wo'),4096)
+        self.assertEqual(importer.matrix_cols(fp,'wout'),4096)
+
+    def test_rectangular_projection_import_shapes(self):
+        self.fp.update(heads=3,qkv=32,delta_in=20,linear_num_key_heads=1,
+                       linear_num_value_heads=2,linear_key_head_dim=2,linear_value_head_dim=3)
+        self.cfg.update(num_attention_heads=3,linear_num_key_heads=1,
+                        linear_num_value_heads=2,linear_key_head_dim=2,linear_value_head_dim=3)
+        self.fp_path.write_text(json.dumps(self.fp))
+        (self.adapter/'base_config.json').write_text(json.dumps(self.cfg))
+        self.fixture(['o_proj','out_proj'])
+        for key,value in list(self.tensors.items()):
+            if '.lora_A.' in key:
+                cols=12 if '.o_proj.' in key else 6
+                self.tensors[key]=np.arange(2*cols,dtype='<f2').reshape(2,cols)/32
+        self.write()
+        _,binary,_=importer.build_pair(self.adapter,self.fp_path)
+        off=16
+        for expected,cols in [('wo',12),('wout',6)]:
+            module,row0,rows,rank,count=struct.unpack_from('<24s4I',binary,off);off+=40
+            self.assertEqual(module.rstrip(b'\0').decode(),expected)
+            self.assertEqual((row0,rows,rank,count),(0,8,2,1))
+            off+=4
+            a=np.frombuffer(binary,dtype='<f2',count=2*cols,offset=off).reshape(2,cols);off+=4*cols
+            self.assertTrue(np.array_equal(a,np.arange(2*cols,dtype='<f2').reshape(2,cols)/32))
+            off+=8*2*2
+        self.assertEqual(off,len(binary))
+
     @classmethod
     def setUpClass(cls):
         (ROOT/'build').mkdir(exist_ok=True)
@@ -150,7 +195,7 @@ class ImportTests(unittest.TestCase):
         records.append((gpu,160,40,8,0,4)); records.append((0,32,0,0,0,0))
         for full in (True,False):
             shapes=[(0,0),(0,0),(0,0),(0,0),(24,8),(8,8),(24,8),(8,12)] if full else [
-                (0,0),(0,0),(16,8),(0,0),(0,0),(0,0),(0,0),(8,8),(24,8),(8,12)]
+                (0,0),(0,0),(16,8),(0,0),(0,0),(0,0),(0,0),(8,4),(24,8),(8,12)]
             for rows,cols in shapes: records.append((len(records)*4096,256,rows,cols,0,6))
         records.extend([(gpu-4096,512,128,8,0,6),(gpu+160,128,32,1,0,7)])
         header=struct.pack('<4s10I2f128sQI',b'PMQ5',2,8,12,2,1,4,32,8192,1,2,1e-6,10000,b'fixture.bin',gpu,len(records))
@@ -269,7 +314,7 @@ class ImportTests(unittest.TestCase):
             sub='mlp' if member=='down_proj' else 'linear_attn'
             for layer in layers:
                 if qualified: tm.append(f'model.language_model.layers.{layer}.{sub}.{member}')
-                cols=12 if member=='down_proj' else 8
+                cols=12 if member=='down_proj' else 4 if member=='out_proj' else 8
                 for half,shape in (('A',(rank,cols)),('B',(rows_map[member],rank))):
                     name=f'model.language_model.layers.{layer}.{sub}.{member}.lora_{half}.weight'
                     self.tensors[name]=(rng.standard_normal(shape)*0.05).astype('<f2')
@@ -325,16 +370,23 @@ class ImportTests(unittest.TestCase):
             with self.subTest(bad=bad),self.assertRaisesRegex(SystemExit,'unsupported qualified'):
                 importer.normalize_target_modules(bad)
         # Layer-qualified targets match the C consumer end-to-end.
-        self._write_split_in_proj(['out_proj','down_proj'],delta_in=16,use_index=False,qualified=True)
+        self._write_split_in_proj(['out_proj','down_proj'],delta_in=16,use_index=True,qualified=True)
         with contextlib.redirect_stdout(io.StringIO()):
-            importer.convert(self.adapter,self.fp_path,self.root)
-        outputs=self.consumer(pattern=True)
+            importer.convert(self.adapter,self.fp_path,self.root,model_index=idx_path)
+        result=subprocess.run([str(self.exe),str(self.root/'adapter.lora.json'),str(self.root/'adapter.lora.bin'),
+                               '--index',str(idx_path),'pattern'],capture_output=True,text=True)
+        self.assertEqual(result.returncode,0,result.stderr)
+        outputs=json.loads(result.stdout)
         self.assertEqual({(o['layer'],o['class']) for o in outputs},{(0,1),(1,1),(1,3)})
+        a=self.tensors['model.language_model.layers.1.linear_attn.out_proj.lora_A.weight'].astype(np.float32)
+        b=(self.tensors['model.language_model.layers.1.linear_attn.out_proj.lora_B.weight'].astype(np.float32)*2).astype(np.float16).astype(np.float32)
+        expected=b@(a@((np.arange(4,dtype=np.int32)%17-8).astype(np.float32)/8))
+        np.testing.assert_allclose(next(o['values'] for o in outputs if o['class']==3),expected,rtol=1e-5,atol=1e-7)
         # Tensor present in safetensors for an undeclared layer in qualified target_modules is refused.
         self.tensors['model.language_model.layers.0.mlp.down_proj.lora_A.weight'] # present
         self.config['target_modules']=['model.language_model.layers.1.linear_attn.out_proj','model.language_model.layers.1.mlp.down_proj']
         self.write()
         with self.assertRaisesRegex(SystemExit,'not declared'):
-            importer.build_pair(self.adapter,self.fp_path)
+            importer.build_pair(self.adapter,self.fp_path,model_index=idx_path)
 
 if __name__=='__main__': unittest.main()

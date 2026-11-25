@@ -1,0 +1,74 @@
+{
+  "schema_version": 1,
+  "kind": "expert_source_update_check",
+  "checked_utc": "2026-11-25T06:21:54.758351+00:00",
+  "complete": true,
+  "sources": [
+    {
+      "id": "terse-current",
+      "provider": "huggingface",
+      "source_url": "https://huggingface.co/glitch401/qwen3.5-9B-terse",
+      "state": "unchanged",
+      "change_roles": [],
+      "changes": [],
+      "observed_revision": "d8d616bc2b0ab76b7ab28d098f5832504d6ac935",
+      "next_action": "retain pin"
+    },
+    {
+      "id": "chaincheck-current",
+      "provider": "huggingface",
+      "source_url": "https://huggingface.co/ThakiCloud/ChainCheck-Judge-Qwen3.5-9B-LoRA",
+      "state": "unchanged",
+      "change_roles": [],
+      "changes": [],
+      "observed_revision": "e9bf063e1fff0d6a085a20a60cb124d0fc1aeb88",
+      "next_action": "retain pin"
+    },
+    {
+      "id": "chart-current",
+      "provider": "huggingface",
+      "source_url": "https://huggingface.co/manifesta/scientific-chart-qa-lora-qwen3.5-9b",
+      "state": "unchanged",
+      "change_roles": [],
+      "changes": [],
+      "observed_revision": "053d68f4080a2473d169dba86e58bfc4f5a79370",
+      "next_action": "retain pin"
+    },
+    {
+      "id": "ruvllm-coding-4b-candidate",
+      "provider": "github",
+      "source_url": "https://github.com/ruvnet/ruvllm/tree/main/weights/coding-4b",
+      "state": "unchanged",
+      "change_roles": [],
+      "changes": [],
+      "observed_revision": "f88f939c7af964d41cc0ce2dbe4caaec96b5db1f",
+      "observed_tree_sha": "ca68c489027d27e0a3adceb8153f2f1135fc302b",
+      "next_action": "retain pin"
+    },
+    {
+      "id": "civitai-landscape-discovery",
+      "provider": "civitai",
+      "source_url": "https://civitai.com/models/192605",
+      "state": "unchanged",
+      "change_roles": [],
+      "changes": [],
+      "observed_revision": "51ffce6194e72b8022a439370daeb61ec9d576fdfd09ab54598a9482b12e31eb",
+      "next_action": "retain pin"
+    }
+  ],
+  "quality_improvement_proven": false,
+  "weights_downloaded": false,
+  "baseline_modified": false,
+  "discovery_only_sources": [
+    {
+      "platform": "ModelScope",
+      "url": "https://www.modelscope.cn/models/Qwen/Qwen3.5-9B",
+      "status": "public revisions endpoint checked; branch master; no content-level watcher implemented"
+    },
+    {
+      "platform": "Kaggle",
+      "url": "https://www.kaggle.com/models?searchQuery=Qwen3.5",
+      "status": "public catalog checked, first page20 models; not exhaustive; no per-model watcher implemented"
+    }
+  ]
+}

@@ -209,7 +209,7 @@
       "qualification": "unconverted GitHub candidate for 4B; not PS4 validated",
       "baseline": {
         "revision": "f88f939c7af964d41cc0ce2dbe4caaec96b5db1f",
-        "revision_kind": "git_tree",
+        "revision_kind": "git_commit",
         "files": {
           "LICENSE": {
             "content_id": "89da8de2ee26288a841a24f65d52f786872000a3",
@@ -339,9 +339,16 @@
             "content_id": "46b5ddbbe211722a708834571772b7e6b086d4df",
             "role": "configuration"
           }
-        }
+        },
+        "tree_sha": "ca68c489027d27e0a3adceb8153f2f1135fc302b"
       },
-      "baseline_checked_utc": "2026-11-25T05:57:15.271720+00:00"
+      "baseline_checked_utc": "2026-11-25T05:57:15.271720+00:00",
+      "baseline_metadata_correction": {
+        "old_revision_kind": "git_tree",
+        "correct_revision_kind": "git_commit",
+        "content_unchanged": true,
+        "reason": "resolve commit and actual tree explicitly; branch tree endpoint identifier was ambiguous"
+      }
     },
     {
       "id": "civitai-landscape-discovery",

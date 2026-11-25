@@ -186,3 +186,18 @@ pesos/config/licencia/evaluación/docs; no rebasa baseline, no descarga/adopta.
 Initial5/5unchanged; SHAfuente de3adaptadoresactuales coincide con archivos locales
 validados. ModelScope/Kaggle discovery-only, no coberturaautomática fingida.6tests
 unitariosPASS; suite enledger. Sin nuevas dependencias, procesosremotos o deploys.
+
+## Actualización s072 — candidato GitHub y geometría4B (PR-55)
+
+FuenteGitHubcoding4B commitf88f939c...db1f y árbolrealca68c489...302b resueltospor
+separado. Corrige etiquetaerrónea del watcher anterior sin cambiarfilehashes/pesos.
+Descargaacotada6,033,952B traspreflight, Gitblob+SHAmanifest verificados. Conversión
+3,014,776B rank8 alpha16 down_proj16..31; nativeCconsumer16/16paridadoracleF16,
+errorL2 máximo0.000651952 respectoFP32 paraentradafija. No es calidad de experto.
+SelectorPEFT compartido preflight/importer; se rechazan tensores fuera del selector.
+4Bwo/wout son2560x4096, no cuadrados2560x2560: corregidas dimensionescolumna y
+validacióníndice. TestsrectangularesyCconsumerPASS;3binarios9BreconvertidosSHAsidénticos.
+Host76/76,importer13,census5,watcher6; APISStandalone1047/0. No fuentesruntime
+cambiadas. No4Bbackbone enpathsestándarlocal/PS4comprobados; prueba física pendiente.
+Ver docs/CODING-4B-GITHUB-CANDIDATE.md. Siguiente: prepararbackbone4Bcompatibley
+bateríapareada más fuerte, sin cambiar prioridad de expertoscoding/visual/general.

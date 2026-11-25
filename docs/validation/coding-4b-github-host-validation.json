@@ -1,0 +1,186 @@
+{
+  "repo": "ruvnet/ruvllm",
+  "commit": "f88f939c7af964d41cc0ce2dbe4caaec96b5db1f",
+  "tree_sha": "ca68c489027d27e0a3adceb8153f2f1135fc302b",
+  "files": {
+    "adapter_config.json": {
+      "bytes": 1374,
+      "sha256": "694187a0c4fa3aa1b416243597938fea3cb69dcb94e24499890098ad3074c7ed",
+      "git_blob_verified": true
+    },
+    "model_pin.json": {
+      "bytes": 145,
+      "sha256": "30b411f7733e596dc65fb6e8ad355f5b46831cba5284218128165e04c21306d4",
+      "git_blob_verified": true
+    },
+    "LICENSE": {
+      "bytes": 11310,
+      "sha256": "a4e33927bbebe7770848714617df236e5dee77c238935631d4d8422143a32bea",
+      "git_blob_verified": true
+    },
+    "NOTICE": {
+      "bytes": 517,
+      "sha256": "eb987c1019c76d0efbf0b7bf4fa3d3f7299ecb9adb0dd89ce552ca8536603a07",
+      "git_blob_verified": true
+    },
+    "README.md": {
+      "bytes": 2314,
+      "sha256": "d8cd6fd836e452d4499a7971dd89b849bd708a4397e7f0513c35c92bec63ed94",
+      "git_blob_verified": true
+    },
+    "adapter_model.safetensors": {
+      "bytes": 6033952,
+      "sha256": "729d235e0c70c545ad15d73afd371f36a84fe828328ff366f450dc2f0a69f674",
+      "git_blob_verified": true
+    }
+  },
+  "preflight_completed_before_payload": true,
+  "ps4_validation": false,
+  "base_config": {
+    "repo": "Qwen/Qwen3.5-4B",
+    "revision": "851bf6e806efd8d0a36b00ddf55e13ccb7b8cd0a",
+    "sha256": "ddc63e1c717afa86c865bb5e01313d89d72bb53b97ad4a8a03ba8510c0621670"
+  },
+  "converted": {
+    "name": "ruvllm-coding-4b",
+    "bytes": 3014776,
+    "sha256": "280a5bd528a3645c193db1c60479ba9fc2ab18451d5577275d1839518001ce30",
+    "targets": [
+      {
+        "module": "wdown",
+        "row0": 0,
+        "row1": 2560,
+        "rank": 8,
+        "blocks": 16
+      }
+    ]
+  },
+  "host_c_validation": {
+    "status": "PASS",
+    "layers": 16,
+    "columns": 9216,
+    "rows": 2560,
+    "source_dtype": "F32",
+    "converted_dtype": "F16",
+    "alpha_over_rank": 2,
+    "rtol": 0.0001,
+    "atol": 1e-05,
+    "relative_source_error_cap": 0.01,
+    "max_source_relative_l2": 0.0006519514136016369,
+    "per_layer": [
+      {
+        "layer": 16,
+        "max_abs_c_vs_f16_oracle": 1.862645149230957e-09,
+        "relative_l2_vs_source_f32": 0.000328216003254056
+      },
+      {
+        "layer": 17,
+        "max_abs_c_vs_f16_oracle": 1.1641532182693481e-09,
+        "relative_l2_vs_source_f32": 0.00024978542933240533
+      },
+      {
+        "layer": 18,
+        "max_abs_c_vs_f16_oracle": 1.862645149230957e-09,
+        "relative_l2_vs_source_f32": 0.0005431091994978487
+      },
+      {
+        "layer": 19,
+        "max_abs_c_vs_f16_oracle": 6.984919309616089e-10,
+        "relative_l2_vs_source_f32": 0.00039970982470549643
+      },
+      {
+        "layer": 20,
+        "max_abs_c_vs_f16_oracle": 2.2118911147117615e-09,
+        "relative_l2_vs_source_f32": 0.0006519514136016369
+      },
+      {
+        "layer": 21,
+        "max_abs_c_vs_f16_oracle": 9.313225746154785e-10,
+        "relative_l2_vs_source_f32": 0.00024225642846431583
+      },
+      {
+        "layer": 22,
+        "max_abs_c_vs_f16_oracle": 1.0477378964424133e-09,
+        "relative_l2_vs_source_f32": 0.0003152119752485305
+      },
+      {
+        "layer": 23,
+        "max_abs_c_vs_f16_oracle": 5.820766091346741e-10,
+        "relative_l2_vs_source_f32": 0.0005574412061832845
+      },
+      {
+        "layer": 24,
+        "max_abs_c_vs_f16_oracle": 1.1641532182693481e-09,
+        "relative_l2_vs_source_f32": 0.0002590811927802861
+      },
+      {
+        "layer": 25,
+        "max_abs_c_vs_f16_oracle": 2.0954757928848267e-09,
+        "relative_l2_vs_source_f32": 0.00040147503023035824
+      },
+      {
+        "layer": 26,
+        "max_abs_c_vs_f16_oracle": 2.7939677238464355e-09,
+        "relative_l2_vs_source_f32": 0.00012779838289134204
+      },
+      {
+        "layer": 27,
+        "max_abs_c_vs_f16_oracle": 1.862645149230957e-09,
+        "relative_l2_vs_source_f32": 0.0002532612707000226
+      },
+      {
+        "layer": 28,
+        "max_abs_c_vs_f16_oracle": 1.3969838619232178e-09,
+        "relative_l2_vs_source_f32": 0.00027207614039070904
+      },
+      {
+        "layer": 29,
+        "max_abs_c_vs_f16_oracle": 9.313225746154785e-10,
+        "relative_l2_vs_source_f32": 0.00018851552158594131
+      },
+      {
+        "layer": 30,
+        "max_abs_c_vs_f16_oracle": 1.280568540096283e-09,
+        "relative_l2_vs_source_f32": 0.0003561347839422524
+      },
+      {
+        "layer": 31,
+        "max_abs_c_vs_f16_oracle": 1.862645149230957e-09,
+        "relative_l2_vs_source_f32": 0.00032804638613015413
+      }
+    ]
+  },
+  "nine_b_binary_regression": {
+    "cases": [
+      {
+        "name": "qwen35-9b-terse",
+        "bytes": 163916,
+        "sha256": "09bea535211b41a12fa526639b561a6b5da77ed55d944ae25b64630c8e74d201",
+        "validated_binary_unchanged": true
+      },
+      {
+        "name": "chaincheck-judge",
+        "bytes": 6553760,
+        "sha256": "3af54896de2f853a5f7dae483d0d24bf484fafa5cb0de256ea2f323b23126d12",
+        "validated_binary_unchanged": true
+      },
+      {
+        "name": "chart-qa-real",
+        "bytes": 13107360,
+        "sha256": "0ce360a4c8dae63c6d92a05297b424d441e9d32aa4fc1f46c0d0b9a402ea6fcd",
+        "validated_binary_unchanged": true
+      }
+    ],
+    "files_replaced": false
+  },
+  "physical_dependency_preflight": {
+    "/data/qwen3.5-4b-q4i.bin": {
+      "present": false
+    },
+    "/data/models/qwen3.5-4b-q4i.bin": {
+      "present": false
+    }
+  },
+  "qualification": "host import and native-C delta parity only; PS4 and quality improvement pending",
+  "base_weights_downloaded": false
+}

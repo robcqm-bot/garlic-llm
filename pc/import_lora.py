@@ -42,7 +42,7 @@ import numpy as np
 LORA_MAX_RANK = 64
 LORA_VERSION = 2
 LORA_MAX_BIN = 64 * 1024 * 1024
-# Garlic matrix -> (d_out key, d_in key) in the fingerprint; qkv/delta_in are explicit row counts there
+# Default symbolic dimensions; matrix_cols resolves rectangular head products.
 MATRIX_DIMS = {
     "wgu": ("2inter", "hidden"),
     "wdown": ("hidden", "inter"),
@@ -115,6 +115,29 @@ def matrix_rows(fingerprint, matrix):
     return fingerprint[out_key]
 
 
+def matrix_cols(fingerprint, matrix):
+    """Output projections consume head products, not necessarily hidden size."""
+    if matrix == 'wo':
+        return fingerprint['heads'] * fingerprint['head_dim']
+    if matrix == 'wout' and all(k in fingerprint for k in DELTA_FP_KEYS):
+        return fingerprint['linear_num_value_heads'] * fingerprint['linear_value_head_dim']
+    # Legacy square-layout fingerprints remain usable; index-aware conversion
+    # enriches this with independently checked DeltaNet geometry below.
+    return fingerprint[MATRIX_DIMS[matrix][1]]
+
+
+def peft_selected_layers(config, fingerprint):
+    selector = config.get('layers_to_transform')
+    if selector is None:
+        return None
+    values = [selector] if type(selector) is int else selector
+    if (not isinstance(values,list) or not values or
+        any(type(v) is not int or not 0 <= v < fingerprint['layers'] for v in values) or
+        len(set(values)) != len(values) or config.get('layers_pattern') not in (None,'layers',['layers'])):
+        raise SystemExit('invalid/unsupported PEFT layer selector or layers_pattern')
+    return set(values)
+
+
 def gated_q(fingerprint):
     query = fingerprint['heads'] * fingerprint['head_dim']
     prefix = query + 2 * fingerprint['kv_heads'] * fingerprint['head_dim']
@@ -155,8 +178,8 @@ def index_source(path, fingerprint):
     delta = fingerprint['delta_in']
     for layer in range(layers):
         full = bool(mask >> layer & 1)
-        shapes = {4:(qkv,hidden),5:(hidden,hidden),6:(2*inter,hidden),7:(hidden,inter)} if full else {
-            2:(delta,hidden),7:(hidden,hidden),8:(2*inter,hidden),9:(hidden,inter)}
+        shapes = {4:(qkv,hidden),5:(hidden,heads*hd),6:(2*inter,hidden),7:(hidden,inter)} if full else {
+            2:(delta,hidden),7:(hidden,nvh*dv),8:(2*inter,hidden),9:(hidden,inter)}
         for offset, shape in shapes.items():
             if records[base+offset][2:4] != shape:
                 raise SystemExit(f'model index matrix shape mismatch at layer {layer}')
@@ -350,10 +373,17 @@ def build_pair(adapter_dir, fingerprint_path, name=None, model_index=None, allow
         raise SystemExit("the adapter base disagrees with the fingerprint")
     rank = config.get("r", 8)
     if type(rank) is not int or not 1 <= rank <= LORA_MAX_RANK: raise SystemExit("rank is out of range")
+    selected_layers = peft_selected_layers(config,fingerprint)
     bare_mods, explicit_layer_map = normalize_target_modules(config.get("target_modules"))
     delta_layout = delta_split_layout(fingerprint, source=source, base_cfg=cfg) if any(m in SPLIT_IN_PROJ for m in bare_mods) else None
     targets, refused = map_targets(bare_mods, fingerprint, delta_layout=delta_layout)
     if refused: raise SystemExit("the adapter has targets Garlic cannot apply: " + "; ".join(refused))
+    geometry = dict(fingerprint)
+    if source is not None:
+        geometry.update(zip(DELTA_FP_KEYS, (source['nkh'],source['nvh'],source['dk'],source['dv'])))
+    elif any(k in cfg for k in DELTA_FP_KEYS):
+        delta_split_layout(fingerprint, base_cfg=cfg)  # validate before consuming dimensions
+        geometry.update({k:cfg[k] for k in DELTA_FP_KEYS})
     tensors = read_safetensors(adapter_dir / "adapter_model.safetensors")
     wanted = set(bare_mods)
     kinds = layer_kinds(fingerprint)
@@ -370,6 +400,8 @@ def build_pair(adapter_dir, fingerprint_path, name=None, model_index=None, allow
         if not match or match[2] not in wanted:
             raise SystemExit("the adapter carries tensors outside the mapped modules: " + tensor)
         layer, member, half = int(match[1]), match[2], match[3]
+        if selected_layers is not None and layer not in selected_layers:
+            raise SystemExit(f"{tensor}: layer outside PEFT layer selector")
         matrix = spell_matrix[member]
         if layer not in kinds[MATRIX_KIND.get(matrix, "all")]:
             raise SystemExit(f"{tensor}: wrong layer kind or layer index")
@@ -392,18 +424,25 @@ def build_pair(adapter_dir, fingerprint_path, name=None, model_index=None, allow
             layers = sorted(set().union(*member_layer_sets))
         else:
             layers = kinds[MATRIX_KIND.get(matrix, "all")]
+        if selected_layers is not None:
+            layers = [l for l in layers if l in selected_layers]
+            if not layers:
+                continue
         if allow_sparse_layers:
             layers = [l for l in layers if any((l, m, h) in index for m, _, _ in members for h in ("A", "B"))]
             if not layers: raise SystemExit(f"{matrix}: no tensors for any compatible layer")
         elif not layers:
             raise SystemExit(f"{matrix}: no compatible layers")
         target_layers[matrix] = layers
-        estimated += 40+len(layers)*(4+2*fused_rank*(fingerprint[MATRIX_DIMS[matrix][1]]+rows))
+        estimated += 40+len(layers)*(4+2*fused_rank*(matrix_cols(geometry,matrix)+rows))
+    if not target_layers: raise SystemExit('PEFT layer selector has no compatible targets')
     if estimated > LORA_MAX_BIN: raise SystemExit("converted adapter exceeds the console budget")
     body = bytearray()
     manifest_targets = []
     for matrix, row0, row1, members in targets:
-        d_out, d_in = row1, fingerprint[MATRIX_DIMS[matrix][1]]
+        if matrix not in target_layers:
+            continue
+        d_out, d_in = row1, matrix_cols(geometry,matrix)
         fused_rank = rank * len(members)
         if fused_rank > LORA_MAX_RANK: raise SystemExit(f"{matrix}: fused rank exceeds {LORA_MAX_RANK}")
         layers = target_layers[matrix]
@@ -454,7 +493,7 @@ def build_pair(adapter_dir, fingerprint_path, name=None, model_index=None, allow
         manifest_targets.append(dict(module=matrix,row0=0,row1=row1,rank=fused_rank,blocks=len(blocks)))
         body += matrix.encode("ascii").ljust(24,b"\0") + struct.pack("<IIII",0,row1,fused_rank,len(blocks))
         for layer, a, b in blocks: body += struct.pack("<I",layer)+a+b
-    out_bin = b"LORA"+struct.pack("<III",LORA_VERSION,len(targets),fingerprint["layers"])+body
+    out_bin = b"LORA"+struct.pack("<III",LORA_VERSION,len(manifest_targets),fingerprint["layers"])+body
     if len(out_bin) > LORA_MAX_BIN: raise SystemExit("the converted adapter exceeds the console budget")
     manifest = dict(name=name,base=fingerprint.get("base"),
                     fingerprint={k:fingerprint[k] for k in ("arch","layers","hidden","inter","heads","kv_heads","head_dim","vocab","rope_dim")},

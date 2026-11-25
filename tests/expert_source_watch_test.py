@@ -57,11 +57,20 @@ class WatchTests(unittest.TestCase):
         meta={"sha":"a"*40,"truncated":False,"tree":[
             {"path":"weights/chosen/a.safetensors","sha":"b"*40,"type":"blob"},
             {"path":"unrelated.bin","sha":"c"*40,"type":"blob"}]}
-        snap=w.snapshot(src,lambda _:meta)
-        self.assertEqual(snap["revision_kind"],"git_tree")
+        commit={"sha":"f"*40,"commit":{"tree":{"sha":"a"*40}}}
+        def fetch(url):
+            if "/commits/" in url:return commit
+            self.assertIn("/git/trees/"+"a"*40,url)
+            return meta
+        snap=w.snapshot(src,fetch)
+        self.assertEqual(snap["revision_kind"],"git_commit")
+        self.assertEqual(snap["revision"],"f"*40)
+        self.assertEqual(snap["tree_sha"],"a"*40)
         self.assertEqual(list(snap["files"]),["weights/chosen/a.safetensors"])
         meta["truncated"]=True
-        with self.assertRaises(ValueError):w.snapshot(src,lambda _:meta)
+        with self.assertRaises(ValueError):w.snapshot(src,fetch)
+        meta["truncated"]=False;meta["sha"]="f"*40
+        with self.assertRaises(ValueError):w.snapshot(src,fetch)
 
     def test_civitai_version_hash_and_license(self):
         src={"provider":"civitai","model_id":123}

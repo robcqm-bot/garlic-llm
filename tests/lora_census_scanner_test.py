@@ -15,6 +15,23 @@ import pc.lora_census_scanner as scanner  # noqa: E402
 
 
 class LoraCensusScannerTests(unittest.TestCase):
+    def test_peft_selected_layers_size_and_rejections(self) -> None:
+        fp = scanner.load_profiles()["4b"]
+        cfg = {"base_model_name_or_path": fp["base"], "r": 8,
+               "target_modules": ["down_proj"], "layers_pattern": "layers",
+               "layers_to_transform": list(range(16,32))}
+        ev = scanner.evaluate_config(cfg,fp)
+        self.assertEqual(ev["verdict"],"COMPATIBLE_ARENA")
+        self.assertEqual(ev["targets"][0]["blocks"],16)
+        self.assertEqual(ev["estimated_bin_bytes"],3014776)
+        cfg["layers_to_transform"] = 18
+        self.assertEqual(scanner.evaluate_config(cfg,fp)["targets"][0]["blocks"],1)
+        for bad in ([], [1,1], [True], [-1], [32], "16", True):
+            cfg["layers_to_transform"] = bad
+            self.assertNotEqual(scanner.evaluate_config(cfg,fp)["verdict"],"COMPATIBLE_ARENA")
+        cfg["layers_to_transform"]=[18];cfg["layers_pattern"]="unknown"
+        self.assertNotEqual(scanner.evaluate_config(cfg,fp)["verdict"],"COMPATIBLE_ARENA")
+
     def test_index_profiles_match_real_binaries(self) -> None:
         profiles = scanner.load_profiles()
         p9 = profiles["9b"]

@@ -26,9 +26,10 @@ their own narrower scopes and measured limits.
 - GitHub: `ruvnet/ruvllm` publishes `weights/coding-4b`, including PEFT config,
   manifest, hashes, model pin and reports. This is a concrete new candidate found
   outside the previous Hub search. BaseQwen3.5-4B, rank8, down_proj layers16..31.
-  Source file is6,033,952B; no payload downloaded yet. The current scanner's6,029,496B
-  estimate assumes32layers; selected16-layer arithmetic gives3,014,776B. Both fit
-  4B's64MiB, but exact tensor/import validation and PS4 measurement are pending.
+  Source file is 6,033,952 B. In s072 it was hash-verified and converted to
+  3,014,776 B; all 16 layers passed the host native-C consumer. The scanner now
+  respects PEFT layer selectors. PS4 measurement and quality improvement remain
+  pending; the 4B backbone was absent at the checked local/console paths.
   The creator explicitly marks it not production-qualified. Its second training
   round was rejected for arithmetic regression, demonstrating why a newer version
   is not automatically a better expert. Primary source:
@@ -61,7 +62,8 @@ remain discovery-only in this tool; do not report them as automated version
 coverage. Run this check at the beginning of each expert-development sprint.
 
 Changes are separated into weights, configuration, license, evaluation and other
-documentation/code. GitHub pins are explicitly treeSHA, not commitSHA. Civitai uses
+documentation/code. GitHub now resolves the commit and its separate tree SHA, then
+fetches that exact tree; both identifiers must agree. Civitai uses
 version/file fingerprints. Errors, oversized/incomplete metadata and inconsistent
 revision/content pairs never become a fresh 'unchanged' result. Baselines are
 never silently advanced; the output cannot overwrite its registry.
@@ -81,6 +83,33 @@ Changes solely to documentation can still change our recommendation, as Terse's
 limitations demonstrate. Creator release cadence or maintenance is not guaranteed.
 
 No scheduled automation or background notification was created. This is a local
-sprint check with explicit reports. Next: verify the small GitHub4B candidate's
-actual tensors and fix the scanner's selected-layer estimate before conversion;
-keep the reusable coding battery and the visual backend decision on the roadmap.
+sprint check with explicit reports. The small GitHub 4B candidate is now converted and checked in host C. Next:
+obtain the matching 4B backbone and complete a paired native quality campaign;
+keep the reusable coding battery and visual backend decision on the roadmap.
+
+
+## Revision-identity correction and actual tensor check (s072)
+
+The initial GitHub branch-tree endpoint returned the same identifier as the
+commit endpoint. We had labeled that value a tree SHA. During source preparation,
+a commit/tree cross-check refused the download before reading any weights. The
+watcher now resolves the commit first and verifies the separately addressed tree.
+The explicit registry correction proved every scoped file hash unchanged:
+commit `f88f939c7af964d41cc0ce2dbe4caaec96b5db1f`, actual tree
+`ca68c489027d27e0a3adceb8153f2f1135fc302b`. This corrects provenance metadata;
+it does not adopt a new weight revision. The earlier receipt remains historical.
+
+Actual conversion also exposed square output-projection assumptions hidden by
+9B: 4B has 2,560 output rows and 4,096 input columns for both attention and DeltaNet
+output projections. Index-aware import and sizing now use those head products.
+The 4B down-projection candidate converts exactly to 3,014,776 B (SHA256
+`280a5bd528a3645c193db1c60479ba9fc2ab18451d5577275d1839518001ce30`).
+All16 layers passed the existing C consumer against an independent fp16 oracle;
+maximum relative L2 error against the original fp32 source on the test input was
+0.000651952. This is arithmetic evidence, not a quality score. Re-converting the
+three validated 9B adapters preserved all three binary SHA256 values.
+
+Evidence: [host receipt](validation/coding-4b-github-host-validation.json).
+Earlier 4B census output-projection size estimates must be refreshed with the
+corrected sizing before candidate admission; historical compatibility counts are
+not a substitute for a new preflight.
