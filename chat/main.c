@@ -45,6 +45,7 @@
 #include "expert_catalog.h"
 #include "quant_budget.h"
 #include "kv_fs_posix.h"
+#include "kv_fs_observer.h"
 #include "telemetry.h"
 #include "tokenizer.h"
 #include "pyrun.h"
@@ -2808,14 +2809,15 @@ static int api_lora_spec_default_enabled(void) {
 
 static void kv_fs_probe_config(void) {
     FILE* flag = fopen("/data/garlic_kv_fs_probe.txt", "rb");
-    int enabled, read_error, close_error;
+    int enabled, mode, read_error, close_error;
     KvFsPosix ctx;
     KvFsProbeOps ops;
     KvFsProbeReport report;
     char json[512];
     if (!flag) return;
     // exact opt-in, before GPU/device work; never probe the live KV namespace.
-    enabled = fgetc(flag) == '1' && fgetc(flag) == EOF;
+    mode = fgetc(flag);
+    enabled = (mode == '1' || mode == '2') && fgetc(flag) == EOF;
     read_error = ferror(flag);
     close_error = fclose(flag);
     if (!enabled || read_error || close_error) {
@@ -2826,6 +2828,20 @@ static void kv_fs_probe_config(void) {
     kv_fs_probe_run(&ops, &report);
     if (kv_fs_probe_json(&report, json, sizeof(json)) >= 0)
         say("kv fs probe: %s", json);
+    if (mode == '2' && report.io_passed) {
+        KvFsObserverReport control, observation;
+        char observation_json[768];
+        kv_fs_observer_run("/data/garlic-kv-fs-observer-control", 2, 1, &control);
+        if (kv_fs_observer_json(&control, observation_json, sizeof(observation_json)) >= 0)
+            say("kv fs observation control: %s", observation_json);
+        // A reader that did not detect the deliberately missing pointer cannot
+        // support a passing observation of the real replacement operation.
+        if (!control.error_code && !control.cleanup_error && control.missing && control.replacements == 2) {
+            kv_fs_observer_run("/data/garlic-kv-fs-observer", KV_FS_OBSERVER_ROUNDS, 0, &observation);
+            if (kv_fs_observer_json(&observation, observation_json, sizeof(observation_json)) >= 0)
+                say("kv fs observation: %s", observation_json);
+        }
+    }
 }
 
 int main(void) {

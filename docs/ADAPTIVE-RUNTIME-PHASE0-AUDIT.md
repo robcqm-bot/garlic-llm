@@ -1,6 +1,6 @@
 # Garlic Adaptive Runtime — Auditoría Fases 0–4, Matriz P0–P3 y Evidencia Hardware PS4
 
-> **Estado vigente:** `todo+s078.md`. Las tablas iniciales conservan el corte histórico de s060; las actualizaciones posteriores registran los avances medidos.
+> **Estado vigente:** `todo+s079.md`. Las tablas iniciales conservan el corte histórico de s060; las actualizaciones posteriores registran los avances medidos.
 
 > **Propósito:** Auditoría técnica verificada en repositorio (*Fases 0–4* de *Garlic Adaptive Runtime*) sin modificar el backlog congelado (`Garlic_LLM_Backlog_y_Especificaciones_v1_0.docx`) ni declarar capacidades de hardware sin medición física en PS4.
 
@@ -277,3 +277,22 @@ Host inicial78/79 por WinError5 al limpiar exe temporal. Reintentos SOLOcleanup
 propioWindowsPermissionError,6intentos/1.55s, sin ocultar persistentes ni repetir
 pruebas.4tests de regresión y mockrealPASS; suite final80/80, API1047/0. No runtime
 C/paquetes cambiados. Receipt native4b-119-runtime-validation.json y todo+s078.md.
+
+
+## Actualización s079 — observación FS concurrente nativa (PR-62)
+
+4B1.20 instalado por propietario, APIversion/modelo/idle verificados. Diagnóstico
+opt-in2 antesGPU: serial9pasosPASS; control2replaces/8reads detectó1hueco deliberado.
+Positivo128replaces/341reads(340durantewriter),128transiciones,last_epoch128,
+0missing/invalid/backwards/error/cleanup. Flagpropio originalmenteausente restaurado
+conguard,3scratchausentes;2smokesinferencia exactosPASS. Receipt público
+native-fs-concurrent-4b-120.json. Observación finitaPASS; NO prueba universal ni
+power-lossdurability, no persistencia/caps nativas habilitadas.
+HostMoveFileEx falló error5 durante replace; corregido con FileRenameInfoExPOSIX
+sinretries/unlink.10repeticionesPASS. Colisión de tests concurrentes en scratchfijo
+provocó otro81/82; aisladosporPID,2ejecutoresparalelosPASS. Final82/82, API1047/0,
+strictC99host/Orbis ybuilds4B1.20/9B1.55PASS.9B1.55solo local, no medido.
+Collector estricto distinguebackendPOSIX/Windows, nunca promuevedurabilidad.
+Aprendizaje conservado en KV-FS-PREFLIGHT.md; tooldeterminista y aislamientoPID,
+sin skill/dependencia nueva. Siguiente: protocolo físico separado de recuperación/
+pérdidaenergía antes delbackendKVnativo. DOCXcongelado intacto, no push.

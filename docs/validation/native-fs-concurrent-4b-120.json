@@ -1,0 +1,123 @@
+{
+  "schema_version": 1,
+  "kind": "kv_fs_concurrent_receipt",
+  "syscall_probe": {
+    "schema_version": 1,
+    "kind": "kv_fs_syscall_probe",
+    "io_passed": true,
+    "completed_mask": 1022,
+    "failed_step": 0,
+    "error_code": 0,
+    "cleanup_error": 0,
+    "payload_bytes": 4096,
+    "atomicity_verified": false,
+    "durability_verified": false
+  },
+  "control": {
+    "schema_version": 1,
+    "kind": "kv_fs_concurrent_observation",
+    "backend": "posix_rename",
+    "payload_bytes": 65536,
+    "rounds": 2,
+    "replacements": 2,
+    "reads": 8,
+    "during_writer": 7,
+    "transitions": 2,
+    "last_epoch": 2,
+    "missing": 1,
+    "invalid": 0,
+    "backwards": 0,
+    "failed_step": 0,
+    "error_code": 0,
+    "cleanup_error": 0,
+    "negative_control": true,
+    "observation_passed": false,
+    "durability_verified": false
+  },
+  "observation": {
+    "schema_version": 1,
+    "kind": "kv_fs_concurrent_observation",
+    "backend": "posix_rename",
+    "payload_bytes": 65536,
+    "rounds": 128,
+    "replacements": 128,
+    "reads": 341,
+    "during_writer": 340,
+    "transitions": 128,
+    "last_epoch": 128,
+    "missing": 0,
+    "invalid": 0,
+    "backwards": 0,
+    "failed_step": 0,
+    "error_code": 0,
+    "cleanup_error": 0,
+    "negative_control": false,
+    "observation_passed": true,
+    "durability_verified": false
+  },
+  "control_detected_gap": true,
+  "bounded_observation_passed": true,
+  "durability_verified": false,
+  "kv_durability_gate": "PENDING_HARDWARE",
+  "capabilities_promoted": false,
+  "source": "ps4_ftp_boot_log",
+  "utc": "2026-11-25T14:08:50.790055+00:00",
+  "observed_app": {
+    "model": "Qwen3.5-4B",
+    "version": "1.20",
+    "health": "idle",
+    "owner_confirmed_install": true,
+    "inference_smokes": 2
+  },
+  "cleanup": {
+    "flag_originally_absent": true,
+    "owned_flag_absence_restored": true,
+    "scratch_directories_remaining": 0
+  },
+  "host": {
+    "suite": "82/82",
+    "standalone_api_checks": 1047,
+    "standalone_api_failures": 0,
+    "observer_checks": 32,
+    "collector_test_cases": 4,
+    "windows_posix_repeated_runs": 10,
+    "parallel_isolated_runs": 2,
+    "strict_c99_host": "passed",
+    "strict_c99_openorbis": "passed",
+    "both_native_packages_built": true
+  },
+  "candidate_manifest": {
+    "schema_version": 1,
+    "kind": "fs_observer_candidate",
+    "native_runtime_measured": true,
+    "durability_verified": false,
+    "capabilities_promoted": false,
+    "sources": {
+      "chat/kv_fs_observer.c": "1bf16f86c73666d246558702270a24b8d4127dab3fd9f0175d22e520bd1e5014",
+      "chat/kv_fs_observer.h": "dfb65ef2aabfefde9c95ca68e0638f2562bbd678729ba5fba3345dad18820120",
+      "chat/main.c": "2849a8d33783601c4001e9cf7905124727d5957b3b96e21825317d331ea5db35",
+      "chat/assets/openapi.json": "7d49a4a4789458335b3d067cc8643622fd4a7d6a9426c5e3bffa6d2dbc6b43f1",
+      "build_chat.py": "36c64277ad63c9a809aa2697e97a2f37cbad208a00469aee03d5c8fcbb89eeb3"
+    },
+    "packages": {
+      "4B1.20": {
+        "bytes": 41156608,
+        "sha256": "e2650c8cfd907c980dfca7e37f693b9e064d0ca4d4de96388fa7bffd1c453550",
+        "staged": true,
+        "installed": true
+      },
+      "9B1.55": {
+        "bytes": 41353216,
+        "sha256": "0f041ee8890c257014ed895129659b16f4d3f236df42af2404effbd8cd8baa3d",
+        "staged": false,
+        "installed": false
+      }
+    }
+  },
+  "limits": [
+    "Finite concurrent observation only; not universal atomicity or power-loss durability",
+    "Native KV persistence remains disabled and capabilities are not promoted",
+    "Software wait counts do not bound blocked filesystem calls or thread join",
+    "Windows host backend cannot qualify native POSIX behavior"
+  ]
+}

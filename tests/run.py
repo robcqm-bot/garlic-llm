@@ -24,6 +24,7 @@ TESTS = [
     ("kvcache_storage_test.c", ["chat/kvcache_registry.c", "chat/kvcache.c", "chat/sha256.c", "chat/time_travel.c"], "c99"),
     ("kv_fs_probe_test.c", ["chat/kv_fs_probe.c"], "c99"),
     ("kv_fs_posix_test.c", ["chat/kv_fs_probe.c", "chat/kv_fs_posix.c"], "c99"),
+    ("kv_fs_observer_test.c", ["chat/kv_fs_observer.c", "chat/kv_fs_posix.c", "chat/sha256.c"], "c99"),
     ("lora_profile_test.c", ["chat/lora_profile.c"], "c99"),
     ("lora_gpu_probe_test.c", ["chat/lora.c", "chat/sha256.c", "chat/api_proto.c"], "c99"),
     ("tokenizer_test.c", [], "c99"),
@@ -74,6 +75,7 @@ PYTHON_TESTS = ["pc/spec_sampling_oracle.py", "pc/sampling_protocol.py", "tests/
                 "tests/coding_fixture_cleanup_test.py",
                 "tests/knowledge_campaign_test.py",
                 "tests/collect_kv_fs_probe_test.py",
+                "tests/collect_kv_fs_observer_test.py",
                 "tests/quant_weight_samples_test.py",
                 "tests/ftp_fixtures_test.py",
                 "tests/swar_weights_test.py",
@@ -105,6 +107,7 @@ def run_one(compiler, test, sources, std, san, build_dir=BUILD):
     if test=="api_server_test.c": includes += ["-I",str(ROOT/"tests")]
     if test=="engine_gpu_pending_test.c": includes += ["-I",str(ROOT/"tests/mock_engine_orbis")]
     libraries = (["-lws2_32"] if os.name == "nt" else ["-lpthread"]) if test == "api_server_test.c" else []
+    if test == "kv_fs_observer_test.c" and os.name != "nt": libraries.append("-lpthread")
     # The real-sized crash matrix hashes hundreds of MiB. Match the console's
     # production optimization without reducing payloads or failure boundaries.
     optimization = ["-O2"] if test in ("kvcache_stream_test.c", "kvcache_transfer_test.c") else []
