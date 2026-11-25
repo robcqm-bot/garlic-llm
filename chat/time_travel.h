@@ -18,7 +18,7 @@
 #include "sha256.h"
 
 #define TT_MAX_SNAPSHOTS 32u
-#define TT_MAX_BLOCKS_PER_SNAP 8u
+#define TT_MAX_BLOCKS_PER_SNAP 64u
 #define TT_MAX_TRACE_TOKENS 64u
 #define TT_MAX_LABEL 48u
 #define TT_MAX_VER_STR 64u

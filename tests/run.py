@@ -19,6 +19,7 @@ BUILD = ROOT / "build"
 
 # one entry per test: the file, the sources it needs (as its header documents), and the C standard it wants
 TESTS = [
+    ("kvcache_stream_test.c", ["chat/kvcache_journal.c", "chat/sha256.c", "chat/kvcache_registry.c", "chat/kvcache.c", "chat/time_travel.c"], "c99"),
     ("kvcache_storage_test.c", ["chat/kvcache_registry.c", "chat/kvcache.c", "chat/sha256.c", "chat/time_travel.c"], "c99"),
     ("kv_fs_probe_test.c", ["chat/kv_fs_probe.c"], "c99"),
     ("kv_fs_posix_test.c", ["chat/kv_fs_probe.c", "chat/kv_fs_posix.c"], "c99"),
@@ -98,9 +99,12 @@ def run_one(compiler, test, sources, std, san, build_dir=BUILD):
     if test=="api_server_test.c": includes += ["-I",str(ROOT/"tests")]
     if test=="engine_gpu_pending_test.c": includes += ["-I",str(ROOT/"tests/mock_engine_orbis")]
     libraries = (["-lws2_32"] if os.name == "nt" else ["-lpthread"]) if test == "api_server_test.c" else []
+    # The real-sized crash matrix hashes hundreds of MiB. Match the console's
+    # production optimization without reducing payloads or failure boundaries.
+    optimization = ["-O2"] if test == "kvcache_stream_test.c" else []
     if os.name != "nt": libraries.append("-lm")
     for flags in (["-fsanitize=address,undefined"], []) if san else ([],):
-        cmd = [*base, f"-std={std}", "-Wall", "-Wextra", "-g", "-I", str(ROOT / "chat"), *includes, *flags,
+        cmd = [*base, f"-std={std}", "-Wall", "-Wextra", "-g", *optimization, "-I", str(ROOT / "chat"), *includes, *flags,
                str(ROOT / "tests" / test), *[str(ROOT / s) for s in sources], *libraries, "-o", str(exe)]
         try:
             r = subprocess.run(cmd, capture_output=True, text=True, timeout=300, cwd=ROOT)

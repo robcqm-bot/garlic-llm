@@ -51,10 +51,11 @@ configured and no new package from this library-only change was deployed.
 
 ## Remaining integration limits
 
-- Journal currently caps a block readback at 64 KiB; it needs bounded streaming
-  verification rather than a whole-file scratch buffer enlarged to many MiB.
-- Manifest has 32 block slots and Time Travel 8. A 16K snapshot can require 16
-  attention bodies plus 24 recurrent bodies, carry and sampler references.
+- PR-50 adds optional bounded block verification and raises manifest/Time Travel
+  limits to 64 references; see [journal evidence](KV-JOURNAL-STREAMING.md). Legacy
+  adapters retain the 64 KiB block limit. Journal.log remains capped at 64 KiB.
+- A 16K snapshot can require 16 attention bodies plus 24 recurrent bodies, carry
+  and sampler references; raising capacity does not implement their capture.
 - Capture must include full attention KV, recurrent state, MTP carry and sampler,
   under a generation lease; unused tail/padding must not export prior-session
   bytes. `engine_state_copy` alone is not a complete snapshot.

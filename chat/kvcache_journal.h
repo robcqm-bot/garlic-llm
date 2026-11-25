@@ -1,9 +1,5 @@
-// KV cache journal (PR-07a3, parte 1): tipos, limites y prototipos. Manifiestos
-// inmutables versionados (magic "GVKM") y records BEGIN/COMMIT (magic "GVKJ")
-// sobre un FS inyectable (KvFsOps) con lease (KvLeaseOps), segun §7 de
-// docs/design/P1-03-kv-cache-contract.md. kv_journal_publish / kv_journal_recover /
-// kv_journal_gc_orphans se declaran aqui; su implementacion llega en el siguiente
-// micro-despacho (parte 2).
+// immutable manifests and BEGIN/COMMIT journal over a capability-checked FS.
+// metadata stays bounded; large block verification uses optional range reads.
 #ifndef CHAT_KVCACHE_JOURNAL_H
 #define CHAT_KVCACHE_JOURNAL_H
 
@@ -12,14 +8,14 @@
 
 #include "sha256.h"
 
-// Limites duros del journal: buffers fijos, sin asignacion dinamica. Todos los
-// IDs/componentes caben en sus buffers incluyendo el NUL final.
+// metadata/list bounds; block readback never allocates its full payload size.
 #define KV_JOURNAL_MAX_ID 96u
 #define KV_JOURNAL_MAX_PRINCIPAL 64u
 #define KV_JOURNAL_MAX_SESSION 64u
-#define KV_MANIFEST_MAX_BLOCKS 32u
+#define KV_MANIFEST_MAX_BLOCKS 64u
 #define KV_JOURNAL_MAX_LIST 128u
 #define KV_JOURNAL_MAX_FILE 65536u
+#define KV_JOURNAL_BLOCK_CHUNK 16384u
 
 typedef enum {
     KV_JOURNAL_OK = 0,
@@ -59,6 +55,14 @@ typedef struct {
     int (*fsync_dir)(void* ctx, const char* reldir);
     int (*remove_file)(void* ctx, const char* relpath);
     int (*list_dir)(void* ctx, const char* reldir, char names[][KV_JOURNAL_MAX_ID], size_t max_names, size_t* out_count);
+    // optional pair: an explicit per-block byte cap and bounded range reader.
+    // read_range: 0 success (0 bytes = EOF, short reads may continue), 1 absent,
+    // <0 I/O failure. offset is absolute; out_len must never exceed cap. files
+    // are immutable under the caller's lease. both fields zero selects legacy
+    // whole-file readback, whose block limit remains KV_JOURNAL_MAX_FILE.
+    uint64_t max_block_bytes;
+    int (*read_range)(void* ctx, const char* relpath, uint64_t offset,
+                      uint8_t* buf, size_t cap, size_t* out_len);
 } KvFsOps;
 
 // Lease (§5/§7): exclusion y quiescencia para publicar/GC; gpu_pending inhibe
@@ -120,7 +124,7 @@ int kv_manifest_parse(const uint8_t* in, size_t len, KvManifest* out, char err[1
 int kv_journal_record_encode(const KvJournalRecord* r, uint8_t* out, size_t cap, size_t* out_len);
 int kv_journal_record_decode(const uint8_t* in, size_t len, KvJournalRecord* out, size_t* consumed);
 
-// --- Operaciones del journal (solo prototipos; implementacion en parte 2) ---
+// publication/recovery/GC; every successful acquire is released on all paths.
 
 int kv_journal_publish(const KvFsOps* fs, const KvLeaseOps* lease, const KvManifest* m, const uint8_t* const* block_bytes, const size_t* block_lens, char err[128]);
 int kv_journal_recover(const KvFsOps* fs, const KvLeaseOps* lease, KvJournalRecovery* out, char err[128]);

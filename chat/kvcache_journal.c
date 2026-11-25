@@ -578,6 +578,14 @@ static int kv_j_begin_ops(const KvFsOps* fs, const KvLeaseOps* lease, char err[1
         lease->acquire == NULL || lease->release == NULL || lease->gpu_pending == NULL) {
         return KV_JOURNAL_ERR_ARG;
     }
+    if ((fs->read_range != NULL) != (fs->max_block_bytes != 0)) {
+        kv_j_set_err(err, "fs: incoherent streaming %s", "policy");
+        return KV_JOURNAL_ERR_ARG;
+    }
+    if (fs->max_block_bytes > UINT64_MAX / 8u) {
+        kv_j_set_err(err, "fs: streaming cap exceeds %s", "SHA256 length range");
+        return KV_JOURNAL_ERR_ARG;
+    }
     if (fs->probe(fs->ctx, &caps) != 0 || caps.atomic_rename != 1 || caps.file_fsync != 1 ||
         caps.dir_fsync != 1) {
         kv_j_set_err(err, "publish: fs sin caps %s", "atomic_rename/file_fsync/dir_fsync");
@@ -591,6 +599,44 @@ static int kv_j_begin_ops(const KvFsOps* fs, const KvLeaseOps* lease, char err[1
         return KV_JOURNAL_ERR_GPU_PENDING;
     }
     return KV_JOURNAL_OK;
+}
+
+// hash complete immutable block files without a payload-sized scratch buffer.
+// probe EOF even at the cap: a correct prefix followed by extra bytes is invalid.
+static int kv_j_block_digest(const KvFsOps* fs, const char* path, uint8_t* scratch,
+                             uint8_t sum[SHA256_DIGEST], uint64_t* length) {
+    size_t got = 0;
+    int rc;
+    *length = 0;
+    if (!fs->read_range) {
+        rc = fs->read_file(fs->ctx, path, scratch, KV_JOURNAL_MAX_FILE, &got);
+        if (rc == 1) return KV_JOURNAL_ERR_NOT_FOUND;
+        if (rc != 0 || got > KV_JOURNAL_MAX_FILE) return KV_JOURNAL_ERR_IO;
+        sha256(scratch, got, sum);
+        *length = got;
+        return KV_JOURNAL_OK;
+    }
+    Sha256 hash;
+    uint64_t offset = 0;
+    sha256_init(&hash);
+    for (;;) {
+        uint64_t remaining = fs->max_block_bytes - offset;
+        size_t want = remaining > KV_JOURNAL_BLOCK_CHUNK ? KV_JOURNAL_BLOCK_CHUNK : (size_t)remaining;
+        // the extra-byte probe is bounded and never incorporated into the hash.
+        if (!want) want = 1;
+        got = 0;
+        rc = fs->read_range(fs->ctx, path, offset, scratch, want, &got);
+        if (rc == 1) return offset == 0 ? KV_JOURNAL_ERR_NOT_FOUND : KV_JOURNAL_ERR_CORRUPT;
+        if (rc != 0 || got > want) return KV_JOURNAL_ERR_IO;
+        if (!got) {
+            sha256_final(&hash, sum);
+            *length = offset;
+            return KV_JOURNAL_OK;
+        }
+        if ((uint64_t)got > remaining) return KV_JOURNAL_ERR_BOUNDS;
+        sha256_update(&hash, scratch, got);
+        offset += (uint64_t)got;
+    }
 }
 
 // Append-only de un record BEGIN/COMMIT al journal.log (write append + fsync).
@@ -635,9 +681,11 @@ int kv_journal_publish(const KvFsOps* fs, const KvLeaseOps* lease, const KvManif
     char ptmp[KV_JOURNAL_MAX_ID + 16u];
     char pfin[KV_JOURNAL_MAX_ID + 16u];
     size_t mlen = 0u;
-    size_t rlen = 0u;
+    uint64_t rlen = 0u;
     uint32_t i;
     int rc;
+    uint8_t reused[KV_MANIFEST_MAX_BLOCKS] = {0};
+    int reused_manifest = 0;
 
     if (err != NULL) {
         err[0] = '\0';
@@ -664,9 +712,20 @@ int kv_journal_publish(const KvFsOps* fs, const KvLeaseOps* lease, const KvManif
         rc = KV_JOURNAL_ERR_BOUNDS;
         goto done;
     }
+    // reject aliases inside this transaction before any file can be overwritten.
+    for (i = 0u; i < m->block_count; i++) {
+        for (uint32_t j = 0; j < i; j++) {
+            if (!strcmp(m->block_ids[i], m->block_ids[j])) {
+                rc = KV_JOURNAL_ERR_ARG;
+                kv_j_set_err(err, "publish: duplicate block id %s", m->block_ids[i]);
+                goto done;
+            }
+        }
+    }
     // Pre-verificacion: longitudes y sha256 de cada bloque contra el manifiesto.
     for (i = 0u; i < m->block_count; i++) {
-        if (block_lens[i] > (size_t)KV_JOURNAL_MAX_FILE) {
+        uint64_t cap = fs->read_range ? fs->max_block_bytes : KV_JOURNAL_MAX_FILE;
+        if ((uint64_t)block_lens[i] > cap) {
             rc = KV_JOURNAL_ERR_BOUNDS;
             goto done;
         }
@@ -680,6 +739,35 @@ int kv_journal_publish(const KvFsOps* fs, const KvLeaseOps* lease, const KvManif
             rc = KV_JOURNAL_ERR_BLOCK_HASH;
             goto done;
         }
+        rc = kv_j_path(pfin, sizeof(pfin), "blocks", m->block_ids[i], NULL);
+        if (rc != KV_JOURNAL_OK) goto done;
+        rc = kv_j_block_digest(fs, pfin, rbuf, sum, &rlen);
+        if (rc == KV_JOURNAL_OK) {
+            if (rlen != (uint64_t)block_lens[i] || memcmp(sum, m->block_shas[i], SHA256_DIGEST)) {
+                rc = KV_JOURNAL_ERR_BLOCK_HASH;
+                kv_j_set_err(err, "publish: immutable block id collision %s", m->block_ids[i]);
+                goto done;
+            }
+            reused[i] = 1;
+        } else if (rc != KV_JOURNAL_ERR_NOT_FOUND) {
+            goto done;
+        }
+    }
+    // a new snapshot may reuse identical immutable data, never overwrite history.
+    rc = kv_j_path(pfin, sizeof(pfin), "manifests", m->manifest_id, NULL);
+    if (rc != KV_JOURNAL_OK) goto done;
+    size_t existing_len = 0;
+    rc = fs->read_file(fs->ctx, pfin, rbuf, KV_JOURNAL_MAX_FILE, &existing_len);
+    if (rc == 0) {
+        if (existing_len != mlen || memcmp(rbuf, mbuf, mlen)) {
+            rc = KV_JOURNAL_ERR_CORRUPT;
+            kv_j_set_err(err, "publish: immutable manifest id collision %s", m->manifest_id);
+            goto done;
+        }
+        reused_manifest = 1;
+    } else if (rc != 1) {
+        rc = KV_JOURNAL_ERR_IO;
+        goto done;
     }
     // (a) record BEGIN.
     rc = kv_j_append_record(fs, KV_JOURNAL_REC_BEGIN, m->seq, m->manifest_id, err);
@@ -697,22 +785,23 @@ int kv_journal_publish(const KvFsOps* fs, const KvLeaseOps* lease, const KvManif
         if (rc != KV_JOURNAL_OK) {
             goto done;
         }
-        if (fs->write_file(fs->ctx, ptmp, data, block_lens[i], 0) != 0 ||
-            fs->fsync_file(fs->ctx, ptmp) != 0 ||
-            fs->rename_atomic(fs->ctx, ptmp, pfin) != 0 ||
+        if ((!reused[i] && (fs->write_file(fs->ctx, ptmp, data, block_lens[i], 0) != 0 ||
+                           fs->fsync_file(fs->ctx, ptmp) != 0 ||
+                           fs->rename_atomic(fs->ctx, ptmp, pfin) != 0)) ||
+            (reused[i] && fs->fsync_file(fs->ctx, pfin) != 0) ||
             fs->fsync_dir(fs->ctx, "blocks") != 0) {
             rc = KV_JOURNAL_ERR_IO;
             goto done;
         }
-        if (fs->read_file(fs->ctx, pfin, rbuf, (size_t)KV_JOURNAL_MAX_FILE, &rlen) != 0) {
-            rc = KV_JOURNAL_ERR_IO;
+        rc = kv_j_block_digest(fs, pfin, rbuf, sum, &rlen);
+        if (rc != KV_JOURNAL_OK) {
+            if (rc == KV_JOURNAL_ERR_NOT_FOUND) rc = KV_JOURNAL_ERR_IO;
             goto done;
         }
-        if (rlen != block_lens[i]) {
+        if (rlen != (uint64_t)block_lens[i]) {
             rc = KV_JOURNAL_ERR_BLOCK_HASH;
             goto done;
         }
-        sha256(rbuf, rlen, sum);
         if (memcmp(sum, m->block_shas[i], SHA256_DIGEST) != 0) {
             rc = KV_JOURNAL_ERR_BLOCK_HASH;
             goto done;
@@ -727,11 +816,21 @@ int kv_journal_publish(const KvFsOps* fs, const KvLeaseOps* lease, const KvManif
     if (rc != KV_JOURNAL_OK) {
         goto done;
     }
-    if (fs->write_file(fs->ctx, ptmp, mbuf, mlen, 0) != 0 ||
-        fs->fsync_file(fs->ctx, ptmp) != 0 ||
-        fs->rename_atomic(fs->ctx, ptmp, pfin) != 0 ||
+    if ((!reused_manifest && (fs->write_file(fs->ctx, ptmp, mbuf, mlen, 0) != 0 ||
+                             fs->fsync_file(fs->ctx, ptmp) != 0 ||
+                             fs->rename_atomic(fs->ctx, ptmp, pfin) != 0)) ||
+        (reused_manifest && fs->fsync_file(fs->ctx, pfin) != 0) ||
         fs->fsync_dir(fs->ctx, "manifests") != 0) {
         rc = KV_JOURNAL_ERR_IO;
+        goto done;
+    }
+    existing_len = 0;
+    if (fs->read_file(fs->ctx, pfin, rbuf, KV_JOURNAL_MAX_FILE, &existing_len) != 0) {
+        rc = KV_JOURNAL_ERR_IO;
+        goto done;
+    }
+    if (existing_len != mlen || memcmp(rbuf, mbuf, mlen)) {
+        rc = KV_JOURNAL_ERR_CORRUPT;
         goto done;
     }
     // (d) linealizacion: current.tmp -> current con fsync de archivo y de ".".
@@ -744,9 +843,20 @@ int kv_journal_publish(const KvFsOps* fs, const KvLeaseOps* lease, const KvManif
         goto done;
     }
     if (fs->write_file(fs->ctx, ptmp, (const uint8_t*)m->manifest_id, strlen(m->manifest_id), 0) != 0 ||
-        fs->fsync_file(fs->ctx, ptmp) != 0 ||
-        fs->rename_atomic(fs->ctx, ptmp, pfin) != 0 ||
-        fs->fsync_dir(fs->ctx, ".") != 0) {
+        fs->fsync_file(fs->ctx, ptmp) != 0) {
+        rc = KV_JOURNAL_ERR_IO;
+        goto done;
+    }
+    existing_len = 0;
+    if (fs->read_file(fs->ctx, ptmp, rbuf, KV_JOURNAL_MAX_ID, &existing_len) != 0) {
+        rc = KV_JOURNAL_ERR_IO;
+        goto done;
+    }
+    if (existing_len != strlen(m->manifest_id) || memcmp(rbuf, m->manifest_id, existing_len)) {
+        rc = KV_JOURNAL_ERR_CORRUPT;
+        goto done;
+    }
+    if (fs->rename_atomic(fs->ctx, ptmp, pfin) != 0 || fs->fsync_dir(fs->ctx, ".") != 0) {
         rc = KV_JOURNAL_ERR_IO;
         goto done;
     }
@@ -980,22 +1090,21 @@ int kv_journal_recover(const KvFsOps* fs, const KvLeaseOps* lease, KvJournalReco
             goto done;
         }
         for (i = 0u; i < tmp_m->block_count; i++) {
+            uint64_t block_len = 0;
             rc = kv_j_path(pth, sizeof(pth), "blocks", tmp_m->block_ids[i], NULL);
             if (rc != KV_JOURNAL_OK) {
                 goto done;
             }
-            rc = kv_j_read_status(fs->read_file(fs->ctx, pth, rbuf,
-                                                (size_t)KV_JOURNAL_MAX_FILE, &flen));
-            if (rc == KV_JOURNAL_ERR_IO) {
-                kv_j_set_err(err, "recover: fallo lectura de bloque %s", tmp_m->block_ids[i]);
-                goto done;
-            }
-            if (rc == 1) {
+            rc = kv_j_block_digest(fs, pth, rbuf, sum, &block_len);
+            if (rc == KV_JOURNAL_ERR_NOT_FOUND) {
                 rc = KV_JOURNAL_ERR_CORRUPT;
                 kv_j_set_err(err, "recover: falta bloque de current %s", tmp_m->block_ids[i]);
                 goto done;
             }
-            sha256(rbuf, flen, sum);
+            if (rc != KV_JOURNAL_OK) {
+                kv_j_set_err(err, "recover: fallo lectura de bloque %s", tmp_m->block_ids[i]);
+                goto done;
+            }
             if (memcmp(sum, tmp_m->block_shas[i], SHA256_DIGEST) != 0) {
                 rc = KV_JOURNAL_ERR_BLOCK_HASH;
                 kv_j_set_err(err, "recover: hash de bloque invalido en %s", tmp_m->block_ids[i]);

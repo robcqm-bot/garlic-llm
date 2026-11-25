@@ -113,3 +113,15 @@ Layouts q4s/q3s puros compartidos, oráculo escalar, hashes legacy y roundtrip d
 PS4 OpenAPI1.54, firmware13.508.001, Pro/Neo0. Paquete versionado subido y readback SHA256 exacto; instalación por propietario. FS preflight nativo io_passed=true (write/fsync archivos, rename sobre existente, fsync directorio, verify/ausencia/cleanup). Flag restaurado a ausente y scratch ausente. Esto NO prueba atomicidad concurrente ni durabilidad de corte; ambas siguen false. Recibos kv-fs-preflight-ps4-154.json y validate-154-hardware-{cold,warm}.json: funcionales PASS; frío ok=false por rampa, caliente ok=true con0deriva y postflight limpio.
 
 El registro tenía límite inline4KiB, incompatible con cuerpoTQ real8,650,912B. Nuevo backend L1 por callbacks, límite y presupuesto independientes, propiedad por copia, pico old+new y liberación diferida con borrado de bytes.239checks host PASS (incl. ref snapshotreal),73/73 suite y API1047/0; OpenOrbis estricto y empaquetadoambosmodelos PASS. No allocator nativo habilitado; snapshotcontinuación y FS§5.6 siguen pendientes. Journal64KiB, manifiesto32refs y TimeTravel8refs requieren ampliación antes del snapshot completo. Ver docs/KV-REAL-PAYLOAD-STORAGE.md.
+
+## Actualización s067 — journal de tamaño real e historia inmutable (PR-50)
+
+Verificación por tramos de hasta16KiB con cap explícito y probe EOF; archivo real
+8,651,294B. Manifiesto y Time Travel admiten64 referencias; escenarios42/64,
+rechazo65, fallos/corrupción/crash simulados y leases balanceados. Se reprodujo y
+corrigió sobrescritura de historia por colisiones de ID; lectura de verificación
+de manifest/current.tmp evita promover escrituras corruptas. Prueba final47,202/0;
+journal327/0 y API1,047/0. OpenOrbis estricto y ambos paquetes PASS, releases
+medidos restaurados. No nuevo despliegue ni habilitación de persistencia nativa.
+Detalles/límites: docs/KV-JOURNAL-STREAMING.md. journal.log aún64KiB; captura typed,
+continuación completa, coherencia y atomicidad/durabilidad PS4 siguen pendientes.
