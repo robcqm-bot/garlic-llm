@@ -1,0 +1,135 @@
+{
+  "kind": "multi_platform_expert_discovery",
+  "checked_utc": "2026-11-25T05:57:57.928881+00:00",
+  "platforms": {
+    "github": {
+      "repo": "ruvnet/ruvllm",
+      "tree_sha": "f88f939c7af964d41cc0ce2dbe4caaec96b5db1f",
+      "candidate_path": "weights/coding-4b",
+      "source": "https://github.com/ruvnet/ruvllm/tree/main/weights/coding-4b",
+      "base": "Qwen/Qwen3.5-4B",
+      "base_revision": "851bf6e806efd8d0a36b00ddf55e13ccb7b8cd0a",
+      "source_weight_sha256": "729d235e0c70c545ad15d73afd371f36a84fe828328ff366f450dc2f0a69f674",
+      "source_weight_bytes": 6033952,
+      "layers_to_transform": [
+        16,
+        17,
+        18,
+        19,
+        20,
+        21,
+        22,
+        23,
+        24,
+        25,
+        26,
+        27,
+        28,
+        29,
+        30,
+        31
+      ],
+      "creator_production_qualified": false,
+      "metadata_preflight": {
+        "verdict": "COMPATIBLE_ARENA",
+        "variant": "4b",
+        "expected_base": "Qwen/Qwen3.5-4B",
+        "declared_base": "Qwen/Qwen3.5-4B",
+        "r": 8,
+        "arena_budget_bytes": 67108864,
+        "import_cap_bytes": 67108864,
+        "estimated_bin_bytes": 6029496,
+        "estimated_aligned_arena_bytes": 6029568,
+        "max_concurrent_in_arena": 11,
+        "partial_lower_bound_only": false,
+        "targets": [
+          {
+            "module": "wdown",
+            "members": [
+              "down_proj"
+            ],
+            "rank": 8,
+            "blocks": 32,
+            "d_out": 2560,
+            "d_in": 9216,
+            "bytes": 6029480
+          }
+        ],
+        "reasons": []
+      },
+      "sparse_selected_layer_estimate_bytes": 3014776,
+      "estimate_requires_tensor_header_check": true,
+      "note": "scanner currently sizes32 layers, config selects16. Existing compatibility fit is conservative; do not call6MB exact."
+    },
+    "modelscope": {
+      "source": "https://www.modelscope.cn/models/Qwen/Qwen3.5-9B",
+      "revision_endpoint_checked": true,
+      "branch": "master",
+      "new_independent_compatible_adapter_verified": false
+    },
+    "kaggle": {
+      "source": "https://www.kaggle.com/models?searchQuery=Qwen3.5",
+      "catalog_page_models": 20,
+      "scope": "first page, not exhaustive",
+      "references": [
+        "shelterw/qwen3.5",
+        "qwen-lm/qwen-3-5",
+        "ashishiitg/qwen3-5-2b-chat",
+        "limamateus/qwen3-5-4b",
+        "abhashchakraborty/qwen3-5-4b-engram",
+        "keras/qwen3-5",
+        "mirzamilanfarabi/qwen3.5",
+        "professorice/qwen3-5-122b-a10b",
+        "alpie/alpie-seed-9b",
+        "jasonthird/qwen3-5-122b-a10b-int4-autoround",
+        "keras/qwen3-5-moe",
+        "nguyenminhtric/qwen3-5-2b",
+        "mjw0708/qwen3-5-9b-singularity-core",
+        "awooooo/qwen3-5-35b-a3b-gptq-int4",
+        "danbth/qwen3-5-9b",
+        "danbth/qwen3-5-2b",
+        "wukeneth/qwen3-5-35b-a3b-fp8",
+        "dangkhoa2016/qwen3-5-35b-a3b-maxtext-tpu",
+        "bang1850/qwen3-5-dark-genius-moe-sovereign",
+        "mniubh/qwen3-5-4b"
+      ],
+      "new_independent_compatible_adapter_verified": false
+    },
+    "civitai": {
+      "source": "https://civitai.com",
+      "metadata_query": "landscape,types=LORA,limit=3,nsfw=false",
+      "examples": [
+        {
+          "id": 192605,
+          "name": "Landscape illustration",
+          "creator": "IceVixen",
+          "url": "https://civitai.com/models/192605",
+          "base_models": [
+            "SD 1.5"
+          ]
+        },
+        {
+          "id": 45218,
+          "name": "landscape architecture design_sketch",
+          "creator": "ryhana",
+          "url": "https://civitai.com/models/45218",
+          "base_models": [
+            "SD 1.5"
+          ]
+        },
+        {
+          "id": 184447,
+          "name": "Landscape Ink",
+          "creator": "Isabelia",
+          "url": "https://civitai.com/models/184447",
+          "base_models": [
+            "SD 1.5"
+          ]
+        }
+      ],
+      "garlic_text_compatible": false
+    }
+  },
+  "weights_downloaded": false,
+  "ps4_validation": false
+}

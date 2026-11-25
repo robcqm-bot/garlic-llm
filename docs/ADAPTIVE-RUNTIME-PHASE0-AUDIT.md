@@ -169,3 +169,20 @@ Preflight metadata confirma candidatos de coding177/291MB incompatibles conarena
 16MiB/ranks64; QuantumCoder20MB se especializa en circuitos cuánticos, no coding
 general. No pesos descargados ni nuevos LoRAs validados. Fuentes/recibos y límites
 en docs/FOCUSED-EXPERTS.md y docs/validation/focused-experts-*.json.
+
+## Actualización s071 — fuentes amplias y revisiones de autores (PR-54)
+
+El propietario pidió calificación real de expertos, seguimiento de mejoras y
+búsqueda fuera deHF. Consultados GitHub/ModelScope/Kaggle/Civitai oficiales además
+deHF. Nuevo candidato GitHubruvllm/coding4B: configuración sparse16..31, source
+6,033,952B y manifestpinned; no payloaddownload. Scannerestima32layers6MB, cálculo
+sparse3,014,776B aún por tensorheader/importcheck. NoPS4validación. ModelScopebranch
+checked, Kaggle20modelosprimera página, Civitai3ejemploslandscapeSD1.5; no confundir
+formatos/mirrors o LoRAvisual con Qwentext. Fuentes/alcance en recibo multiplaforma.
+Terse es ediciónrank1 sin entrenamiento, orientada a brevedad; autor documenta
+regresiones más amplias. No experto general de coding por nuestra batería6ítems.
+Checker metadata-only versionado,5fuentesHF/GitHub/Civitai con huellas separadas de
+pesos/config/licencia/evaluación/docs; no rebasa baseline, no descarga/adopta.
+Initial5/5unchanged; SHAfuente de3adaptadoresactuales coincide con archivos locales
+validados. ModelScope/Kaggle discovery-only, no coberturaautomática fingida.6tests
+unitariosPASS; suite enledger. Sin nuevas dependencias, procesosremotos o deploys.

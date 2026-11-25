@@ -1,0 +1,389 @@
+{
+  "schema_version": 1,
+  "policy": "check metadata only; never automatically download, rebase, qualify or deploy; re-evaluate improvements and regressions",
+  "tracked_sources": [
+    {
+      "id": "terse-current",
+      "provider": "huggingface",
+      "repo": "glitch401/qwen3.5-9B-terse",
+      "source_url": "https://huggingface.co/glitch401/qwen3.5-9B-terse",
+      "qualification": "brevity weight edit; hardware tested; not a general coding expert",
+      "baseline": {
+        "revision": "d8d616bc2b0ab76b7ab28d098f5832504d6ac935",
+        "revision_kind": "git_commit",
+        "files": {
+          ".gitattributes": {
+            "content_id": "3899f1d4aaed8d51d12bb92c31aeb4c5cec1a0e7",
+            "role": "documentation_or_code"
+          },
+          "LICENSE": {
+            "content_id": "f938136e3adacfd92be087f6e113b5d6d97f678f",
+            "role": "license"
+          },
+          "README.md": {
+            "content_id": "eb4eaa39ba440ccf7e964b02cd7194a5e3e4e922",
+            "role": "documentation_or_code"
+          },
+          "adapter_config.json": {
+            "content_id": "b40a931a0b96778ff0063603fd70f5ba0bac3312",
+            "role": "configuration"
+          },
+          "adapter_model.safetensors": {
+            "content_id": "493dcea1c411e2ced1174778a6ba6d928a8e7de12e148acb5c3ed71e7e305d0a",
+            "role": "weights"
+          },
+          "edit_manifest.json": {
+            "content_id": "f705d5cb8d6cde9c272183b6fe4178cdbc778ed5",
+            "role": "configuration"
+          },
+          "edits/manifest.json": {
+            "content_id": "bf2bd776ea10f534a73bd5ec961be8786cc5c7cd",
+            "role": "configuration"
+          },
+          "edits/model.language_model.layers.18.mlp.down_proj.weight.safetensors": {
+            "content_id": "f7042e5c79b30b1f1264b8dfe4dbe727a85e907e31e25d4c965a57709fa63972",
+            "role": "weights"
+          },
+          "edits/model.language_model.layers.20.mlp.down_proj.weight.safetensors": {
+            "content_id": "df239544ff7c134af4872c7753520d20279a0052c360aa9d2bb9501b36485151",
+            "role": "weights"
+          },
+          "edits/model.language_model.layers.22.mlp.down_proj.weight.safetensors": {
+            "content_id": "148475c3e6ab93e30c5cbd259be2219ac8cd8c26081aec9252ebcabdde9038b3",
+            "role": "weights"
+          },
+          "edits/model.language_model.layers.24.mlp.down_proj.weight.safetensors": {
+            "content_id": "25506fc8f4d211389015e53bf9f5f9913bbe33205c9fcc6f9973828824e2de3a",
+            "role": "weights"
+          },
+          "edits/model.language_model.layers.26.mlp.down_proj.weight.safetensors": {
+            "content_id": "f1042e98225a8ba7194c9de810007083f831a0b8127d3c4f8dd7ab48c1278689",
+            "role": "weights"
+          },
+          "eval_math500_confirm.txt": {
+            "content_id": "b90f6d36e9466f65746ae85ba958f58aa9432a01",
+            "role": "evaluation"
+          },
+          "eval_regression.txt": {
+            "content_id": "55d4e776f3597f92b1c320e22f89fdd5841ae522",
+            "role": "evaluation"
+          },
+          "lora_manifest.json": {
+            "content_id": "8e4f7f8506ddd6bacc232f16475956304f0baf53",
+            "role": "configuration"
+          },
+          "qwen3.5-9B-terse-Q4_K_M.gguf": {
+            "content_id": "905bda17823d5bea3c07520d392da045017aaa1a5e41d9fcb3c16d1c974b1c6c",
+            "role": "weights"
+          },
+          "@license": {
+            "content_id": "ce0956e2a0986dae20f5c028b3b4d67f4b8eda4811a48c1a3673913409301023",
+            "role": "license"
+          }
+        }
+      },
+      "baseline_checked_utc": "2026-11-25T05:57:15.247714+00:00",
+      "validated_source_weight_sha256": "493dcea1c411e2ced1174778a6ba6d928a8e7de12e148acb5c3ed71e7e305d0a",
+      "revision_evidence": "locally validated source weights match baseline content; not a claim of recorded historical download revision"
+    },
+    {
+      "id": "chaincheck-current",
+      "provider": "huggingface",
+      "repo": "ThakiCloud/ChainCheck-Judge-Qwen3.5-9B-LoRA",
+      "source_url": "https://huggingface.co/ThakiCloud/ChainCheck-Judge-Qwen3.5-9B-LoRA",
+      "qualification": "RAG sufficiency judge; hardware tested; small paired evaluation",
+      "baseline": {
+        "revision": "e9bf063e1fff0d6a085a20a60cb124d0fc1aeb88",
+        "revision_kind": "git_commit",
+        "files": {
+          ".gitattributes": {
+            "content_id": "a6344aac8c09253b3b630fb776ae94478aa0275b",
+            "role": "documentation_or_code"
+          },
+          "MODEL_CARD.ko.md": {
+            "content_id": "ad8468561579e79431841e3484f7b3ac42010c8b",
+            "role": "documentation_or_code"
+          },
+          "README.md": {
+            "content_id": "2bbeb2781ee07aceebb5548bf3472d86e8b3594b",
+            "role": "documentation_or_code"
+          },
+          "adapter_config.json": {
+            "content_id": "66d4375f42fc592cce0c6f998bd262a59963070d",
+            "role": "configuration"
+          },
+          "adapter_model.safetensors": {
+            "content_id": "277500aa8bfb27c856f085e7874207a4f8a5cee9c924f6e7433ed8fa513c13e2",
+            "role": "weights"
+          },
+          "@license": {
+            "content_id": "ce0956e2a0986dae20f5c028b3b4d67f4b8eda4811a48c1a3673913409301023",
+            "role": "license"
+          }
+        }
+      },
+      "baseline_checked_utc": "2026-11-25T05:57:15.256714+00:00",
+      "validated_source_weight_sha256": "277500aa8bfb27c856f085e7874207a4f8a5cee9c924f6e7433ed8fa513c13e2",
+      "revision_evidence": "locally validated source weights match baseline content; not a claim of recorded historical download revision"
+    },
+    {
+      "id": "chart-current",
+      "provider": "huggingface",
+      "repo": "manifesta/scientific-chart-qa-lora-qwen3.5-9b",
+      "source_url": "https://huggingface.co/manifesta/scientific-chart-qa-lora-qwen3.5-9b",
+      "qualification": "scientific chart QA; tested on text descriptions, not image input",
+      "baseline": {
+        "revision": "053d68f4080a2473d169dba86e58bfc4f5a79370",
+        "revision_kind": "git_commit",
+        "files": {
+          ".gitattributes": {
+            "content_id": "52373fe24473b1aa44333d318f578ae6bf04b49b",
+            "role": "documentation_or_code"
+          },
+          "README.md": {
+            "content_id": "035311ccc251b923c89a45db929f22caf284e52b",
+            "role": "documentation_or_code"
+          },
+          "adapter_config.json": {
+            "content_id": "e4ccf3025680ab8f8647d74c5097371569e72212",
+            "role": "configuration"
+          },
+          "adapter_model.safetensors": {
+            "content_id": "a9bbed92a9377996a9852da8ddc1d3c3805ac798d69d7d995ea8a757ae9ce73d",
+            "role": "weights"
+          },
+          "chat_template.jinja": {
+            "content_id": "ec253346669531e8652a71aee47a638d0c6024bf",
+            "role": "documentation_or_code"
+          },
+          "config.json": {
+            "content_id": "dc3dee25a01c5883ce6b5379da63b1fc3f4923f3",
+            "role": "configuration"
+          },
+          "preprocessor_config.json": {
+            "content_id": "8ed39680d90d989c35a3e308338a24875bafbc42",
+            "role": "configuration"
+          },
+          "processor_config.json": {
+            "content_id": "33818c7f9e991ad735fd240209f4fa73e6c28c50",
+            "role": "configuration"
+          },
+          "special_tokens_map.json": {
+            "content_id": "1b1a4a2cb6e91977835bfc8907fba7bd4e3ce3bd",
+            "role": "configuration"
+          },
+          "tokenizer.json": {
+            "content_id": "06b9509352d2af50381ab2247e083b80d32d5c0aba91c272ca9ff729b6a0e523",
+            "role": "configuration"
+          },
+          "tokenizer_config.json": {
+            "content_id": "48adc15b23f5e0a9f1ad70b5cb3c004f48c43693",
+            "role": "configuration"
+          },
+          "trainer_state.json": {
+            "content_id": "1500a43b02d51a7004a0c9fadeb7d4437eb95e55",
+            "role": "configuration"
+          },
+          "@license": {
+            "content_id": "ce0956e2a0986dae20f5c028b3b4d67f4b8eda4811a48c1a3673913409301023",
+            "role": "license"
+          }
+        }
+      },
+      "baseline_checked_utc": "2026-11-25T05:57:15.266723+00:00",
+      "validated_source_weight_sha256": "a9bbed92a9377996a9852da8ddc1d3c3805ac798d69d7d995ea8a757ae9ce73d",
+      "revision_evidence": "locally validated source weights match baseline content; not a claim of recorded historical download revision"
+    },
+    {
+      "id": "ruvllm-coding-4b-candidate",
+      "provider": "github",
+      "repo": "ruvnet/ruvllm",
+      "branch": "main",
+      "paths": [
+        "weights/coding-4b/",
+        "README.md",
+        "LICENSE",
+        "experiments/model-improvement/results/qwen35-4b-heldout-v4-coding-4b/"
+      ],
+      "source_url": "https://github.com/ruvnet/ruvllm/tree/main/weights/coding-4b",
+      "qualification": "unconverted GitHub candidate for 4B; not PS4 validated",
+      "baseline": {
+        "revision": "f88f939c7af964d41cc0ce2dbe4caaec96b5db1f",
+        "revision_kind": "git_tree",
+        "files": {
+          "LICENSE": {
+            "content_id": "89da8de2ee26288a841a24f65d52f786872000a3",
+            "role": "license"
+          },
+          "README.md": {
+            "content_id": "7145b44460b847d40c5677f1e17e2f77bf375c28",
+            "role": "documentation_or_code"
+          },
+          "experiments/model-improvement/results/qwen35-4b-heldout-v4-coding-4b/adapter/completion.json": {
+            "content_id": "9a9a12d0831f9ab70648bb36b9d4bf3c27355e74",
+            "role": "evaluation"
+          },
+          "experiments/model-improvement/results/qwen35-4b-heldout-v4-coding-4b/adapter/responses.jsonl": {
+            "content_id": "d0f55e30d27fe9ac7f43da9f37577b6b478aea04",
+            "role": "evaluation"
+          },
+          "experiments/model-improvement/results/qwen35-4b-heldout-v4-coding-4b/adapter/runtime.json": {
+            "content_id": "ac7f5841b712070b6bb1025ace5f7cd9719e6fc2",
+            "role": "evaluation"
+          },
+          "experiments/model-improvement/results/qwen35-4b-heldout-v4-coding-4b/base/completion.json": {
+            "content_id": "52ec202d64a56e1633fbbc7ef0fe3a32d8f46512",
+            "role": "evaluation"
+          },
+          "experiments/model-improvement/results/qwen35-4b-heldout-v4-coding-4b/base/responses.jsonl": {
+            "content_id": "b1cb8ff05c2e78c8bd3cee86448b5fd35833c096",
+            "role": "evaluation"
+          },
+          "experiments/model-improvement/results/qwen35-4b-heldout-v4-coding-4b/base/runtime.json": {
+            "content_id": "ac7f5841b712070b6bb1025ace5f7cd9719e6fc2",
+            "role": "evaluation"
+          },
+          "experiments/model-improvement/results/qwen35-4b-heldout-v4-coding-4b/dashboard.html": {
+            "content_id": "221fca93220f4a53fecee47fe3910e4d98f04006",
+            "role": "evaluation"
+          },
+          "experiments/model-improvement/results/qwen35-4b-heldout-v4-coding-4b/failure-report.json": {
+            "content_id": "86cdbfb0ee8f0c79c62a914fbe1b6cb040fca6e5",
+            "role": "evaluation"
+          },
+          "experiments/model-improvement/results/qwen35-4b-heldout-v4-coding-4b/local-scored/report.json": {
+            "content_id": "cf1e1071a6ce151c18fe5d0735951ff3b43b4c18",
+            "role": "evaluation"
+          },
+          "experiments/model-improvement/results/qwen35-4b-heldout-v4-coding-4b/receipts/cleanup-59148451.json": {
+            "content_id": "9cd83419f37ae3522f25cdb13427c2af9117fe01",
+            "role": "evaluation"
+          },
+          "experiments/model-improvement/results/qwen35-4b-heldout-v4-coding-4b/receipts/progress.json": {
+            "content_id": "a05d2890b20dce58a0efd2c6ec8ec6c1c914be8e",
+            "role": "evaluation"
+          },
+          "experiments/model-improvement/results/qwen35-4b-heldout-v4-coding-4b/receipts/submission.json": {
+            "content_id": "694f3183794d45f7cc012e90b531c1317f705243",
+            "role": "evaluation"
+          },
+          "experiments/model-improvement/results/qwen35-4b-heldout-v4-coding-4b/receipts/verification.json": {
+            "content_id": "a1a7a6082c30139902a25e4ee4ce97850989a20c",
+            "role": "evaluation"
+          },
+          "experiments/model-improvement/results/qwen35-4b-heldout-v4-coding-4b/remote-run/download.log": {
+            "content_id": "1769f9c2c158da201c7d6bd6e32899eda42b51f5",
+            "role": "evaluation"
+          },
+          "experiments/model-improvement/results/qwen35-4b-heldout-v4-coding-4b/remote-run/gpu.txt": {
+            "content_id": "9dd730406987b98993add34c694a75caeb48155e",
+            "role": "evaluation"
+          },
+          "experiments/model-improvement/results/qwen35-4b-heldout-v4-coding-4b/remote-run/pip-freeze.txt": {
+            "content_id": "4df898f61d8cb8261156be9d57277fce55679b0b",
+            "role": "evaluation"
+          },
+          "experiments/model-improvement/results/qwen35-4b-heldout-v4-coding-4b/remote-run/remote.log": {
+            "content_id": "0ba0a501dbca4df5a72b43aa90d8601dab1e5906",
+            "role": "evaluation"
+          },
+          "experiments/model-improvement/results/qwen35-4b-heldout-v4-coding-4b/remote-run/run-pair.log": {
+            "content_id": "116e188bbd9bf7c0f035717b02964311ef6d8662",
+            "role": "evaluation"
+          },
+          "experiments/model-improvement/results/qwen35-4b-heldout-v4-coding-4b/remote-run/status.json": {
+            "content_id": "241fdf1dd363c2c57c2586d52502ef86f70b3a57",
+            "role": "evaluation"
+          },
+          "experiments/model-improvement/results/qwen35-4b-heldout-v4-coding-4b/scored/report.json": {
+            "content_id": "cf1e1071a6ce151c18fe5d0735951ff3b43b4c18",
+            "role": "evaluation"
+          },
+          "weights/coding-4b/LICENSE": {
+            "content_id": "89da8de2ee26288a841a24f65d52f786872000a3",
+            "role": "license"
+          },
+          "weights/coding-4b/NOTICE": {
+            "content_id": "08b2d8c9af25d4e0b571cc376425ad30484de969",
+            "role": "license"
+          },
+          "weights/coding-4b/README.md": {
+            "content_id": "2ba9aa7625e689ca10e10af0e5314b407bb19c6e",
+            "role": "documentation_or_code"
+          },
+          "weights/coding-4b/adapter_config.json": {
+            "content_id": "79667b5e1a5bafbed84fb7398be25b531a22444c",
+            "role": "configuration"
+          },
+          "weights/coding-4b/adapter_model.safetensors": {
+            "content_id": "05ca2642a976f248d0cdc405e8a490ce115d89a7",
+            "role": "weights"
+          },
+          "weights/coding-4b/manifest.json": {
+            "content_id": "782499f03ca1f5ed0fc62f3d062f96b3e17be0d0",
+            "role": "configuration"
+          },
+          "weights/coding-4b/mlx/adapter_config.json": {
+            "content_id": "6383b210940054aa9c86f86b12d762dbdd91ed53",
+            "role": "configuration"
+          },
+          "weights/coding-4b/mlx/adapters.safetensors": {
+            "content_id": "8a85186f8f7d249d10cab2f5bbe4184731c3d02d",
+            "role": "weights"
+          },
+          "weights/coding-4b/model_pin.json": {
+            "content_id": "d81b1293db35f7dd5abecb84b378eb3fad82272e",
+            "role": "configuration"
+          },
+          "weights/coding-4b/quantization.json": {
+            "content_id": "46b5ddbbe211722a708834571772b7e6b086d4df",
+            "role": "configuration"
+          }
+        }
+      },
+      "baseline_checked_utc": "2026-11-25T05:57:15.271720+00:00"
+    },
+    {
+      "id": "civitai-landscape-discovery",
+      "provider": "civitai",
+      "model_id": 192605,
+      "source_url": "https://civitai.com/models/192605",
+      "qualification": "discovery example for SD1.5 visual backend; incompatible with Qwen LLM; not selected or validated",
+      "baseline": {
+        "revision": "51ffce6194e72b8022a439370daeb61ec9d576fdfd09ab54598a9482b12e31eb",
+        "revision_kind": "version_and_file_fingerprint",
+        "files": {
+          "versions/216429/@config": {
+            "content_id": "c9610df43b2ed53a4c870e93361dd783a8cb30fa67693744d4570050ba733462",
+            "role": "configuration"
+          },
+          "versions/216429/166516": {
+            "content_id": "fe1c0de7e2e02b5da9baf39934db2a449e015042986b39a440dddea8e54a9e69",
+            "role": "weights"
+          },
+          "@description": {
+            "content_id": "e18a6d68cb09656b788a59b98a8f55dbd56fb77d7351bc7974e2a0c4e23b3ebc",
+            "role": "documentation_or_code"
+          },
+          "@license": {
+            "content_id": "9291f065a4a5d9dcda014363dc345f849d904d81e56baf0d35e5a25fbed0f5a6",
+            "role": "license"
+          }
+        }
+      },
+      "baseline_checked_utc": "2026-11-25T05:57:15.619473+00:00"
+    }
+  ],
+  "discovery_only_sources": [
+    {
+      "platform": "ModelScope",
+      "url": "https://www.modelscope.cn/models/Qwen/Qwen3.5-9B",
+      "status": "public revisions endpoint checked; branch master; no content-level watcher implemented"
+    },
+    {
+      "platform": "Kaggle",
+      "url": "https://www.kaggle.com/models?searchQuery=Qwen3.5",
+      "status": "public catalog checked, first page20 models; not exhaustive; no per-model watcher implemented"
+    }
+  ]
+}

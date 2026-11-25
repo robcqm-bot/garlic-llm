@@ -76,3 +76,13 @@ Reusable learning: model names are insufficient for expert selection; exact base
 module geometry, memory and task scope precede downloads. A small live baseline
 is already more useful than declaring a new expert from a model card. No skill
 addition is needed for this sprint.
+
+## Source breadth and continued qualification
+
+The owner requested broader discovery and creator-update tracking in s071.
+See [source tracking](EXPERT-SOURCE-TRACKING.md), its pinned registry and live
+receipts. GitHub yielded a small coding4B candidate. ModelScope/Kaggle/Civitai were
+also queried, with compatibility and mirror limits recorded. The current bank is
+not broadly qualified for the three new areas; Terse is a brevity weight edit
+with creator-documented regressions outside its narrow goal. Never recommend it
+as a general coding expert based on our small math-terse sample.
