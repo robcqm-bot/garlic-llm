@@ -1,0 +1,47 @@
+{
+  "kind": "isolated_ggml_visual_operator_probe",
+  "ggml": {
+    "repo": "leejet/ggml",
+    "commit": "eeda9ec48fc84a3df0bb9dcc19ae9053075a2539",
+    "source_files": 129,
+    "source_manifest_sha256": "1ccd7cc7bb8636e0094bc6ef3f57c7f95d5c39c9c589cfd4ccbdab2c0a86f691",
+    "port_change": {
+      "reason": "OpenOrbis has no pthread_np.h; the FreeBSD-only include is unused by selected generic priority/affinity fallback",
+      "file": "src/ggml-cpu/ggml-cpu.c",
+      "before_sha256": "38525261982d4aa5923e2062baefdc3c6cc18ff617f2213510a3fe285d5456c4",
+      "after_sha256": "b600857a2493580590e246bcce3567ce5973d4343f437dde0d1c5a975e3dd9eb",
+      "change": "guard optional FreeBSD pthread_np include with !__ORBIS__; retain OS identity; no fake syscall or math stub"
+    }
+  },
+  "probe_sha256": "3667e739b8af01402d49b7a223cb4fad207f8928ef8778d57850dd00ece79d87",
+  "host": {
+    "positive_exit": 0,
+    "positive": {
+      "checks": 2048,
+      "failed": 0,
+      "max_conv_abs": 0,
+      "max_norm_abs": 2.53852695e-07
+    },
+    "negative_exit": 1,
+    "negative": {
+      "checks": 2048,
+      "failed": 650,
+      "max_conv_abs": 1.125,
+      "max_norm_abs": 2.71368623
+    },
+    "simd": "portable baseline, AVX/AVX2/F16C/FMA disabled"
+  },
+  "orbis": {
+    "cross_compiled": true,
+    "linked": true,
+    "elf_bytes": 9567408,
+    "elf_sha256": "92d02affa85d34ece97d07b5316fa4be2f15387774211ab4f5f0580e3c5fce34",
+    "isa": "btver2 + AVX/F16C; AVX2/FMA disabled",
+    "executed": false,
+    "libcxx_minimal_linked": true
+  },
+  "integrated_in_garlic_runtime": false,
+  "images_rendered": 0,
+  "videos_rendered": 0,
+  "new_packages_or_payloads_sent": false
+}

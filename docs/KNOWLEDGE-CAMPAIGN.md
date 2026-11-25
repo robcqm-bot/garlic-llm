@@ -82,3 +82,13 @@ option question (business_ethics/test/2), whose expected D remains distinct from
 the duplicated incorrect A/B choices. No source row or answer was silently
 filtered or repaired. Exact IDs and duplicated-correct-answer cases are retained
 in the public preparation receipt; review these before a full benchmark claim.
+
+## Native9B baseline completed (s077)
+
+Actual1.54/Qwen3.5-9B/adapterNone completed228/228requests:163correct(71.49%),
+0format/integrity/truncation failures.70/114unique questions were correct in both
+orders;28/114changed semantic answer after option rotation. Receipt:
+validation/knowledge-base9b-154-pilot.json. This remains a pilot under generative
+letter scoring, not official MMLU or broad expertise. No revised-prompt experiment
+was run: the owner redirected effort to other LoRA candidates and then back to
+backlog development. Preserve these controls for future comparisons.

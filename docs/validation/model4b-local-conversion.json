@@ -1,0 +1,22 @@
+{
+  "bytes": 2369046528,
+  "sha256": "cbcc50caae9af1ac02cc6f4b3fbd797b8e08f0ae6407a3ba7bb16ab70cbd41a8",
+  "tensors": 306,
+  "index_sha256": "a40e95a7e4a39a297ffc0c761c30d3f5762f357f944536952d5aa2aa0aa949a0",
+  "source_files": [
+    {
+      "path": "model.safetensors-00001-of-00002.safetensors",
+      "bytes": 5329398688,
+      "sha256": "26a93f066e1916adb13453dae5a0c707c0fbc71299ed98779571a907b8e74c61",
+      "modelscope_file_revision": "fcb1a040bb418b0b8add6f6f6c475386abc2cb97"
+    },
+    {
+      "path": "model.safetensors-00002-of-00002.safetensors",
+      "bytes": 3990429408,
+      "sha256": "cb544bd9bfae93dc59b0f22b292f5933573854a7f9b97835c67060d7d910e188",
+      "modelscope_file_revision": "fcb1a040bb418b0b8add6f6f6c475386abc2cb97"
+    }
+  ],
+  "row_tile": 64,
+  "complete": true
+}

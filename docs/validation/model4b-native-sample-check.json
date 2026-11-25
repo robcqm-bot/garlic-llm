@@ -1,0 +1,15 @@
+{
+  "complete": true,
+  "kind": "real_native_backbone_sample_check",
+  "model_sha256": "cbcc50caae9af1ac02cc6f4b3fbd797b8e08f0ae6407a3ba7bb16ab70cbd41a8",
+  "bytes": 2369046528,
+  "tensors": 306,
+  "fp32_values_exact": 961536,
+  "q4_blocks_exact": 1576,
+  "q4_values": 50432,
+  "max_sample_quantization_abs_vs_source": 0.0294189453125,
+  "all_model_values_independently_checked": false,
+  "mapping_plan_shared_with_converter": true,
+  "q4_scalar_rounding_and_byte_decoder_independent": true,
+  "native_gpu_or_quality_measured": false
+}

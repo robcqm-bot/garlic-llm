@@ -86,3 +86,21 @@ also queried, with compatibility and mirror limits recorded. The current bank is
 not broadly qualified for the three new areas; Terse is a brevity weight edit
 with creator-documented regressions outside its narrow goal. Never recommend it
 as a general coding expert based on our small math-terse sample.
+
+## Harder native coding control (s077)
+
+The reusable real coding harness is now implemented (REAL-CODING-CAMPAIGN.md).
+Actual PS4 API/model/OpenAPI preflight confirms1.54,Qwen3.5-9B,adapterNone.
+Three new deterministic first-pass tasks yielded1/3pass: SQL passed60independent
+datasets; C compilation was refused for signed constant overflow (the accumulator
+also lacks a pre-multiply bound); LRU failed as returned. The class-only wording
+may explain its missing OrderedDict import, so that alone is not treated as proof
+of weak logic. A separately reviewed diagnostic supplying only the allowed import
+still reproduces capacity0KeyError and eviction of another key on an existing-key
+update. No model logic was silently repaired and the primary score is unchanged.
+
+Evidence: validation/focused-experts-base-154-hard-coding.json. These are different
+questions from s070's4easyPython functions, not a measured regression of the same
+suite. No new adapter was evaluated. The result makes the need for an independent
+coding expert/verification workflow concrete; it does not qualify or disqualify
+all tasks of the entire model. Keep the same prompt/evaluator hashes for4B/LoRA.

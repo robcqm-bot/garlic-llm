@@ -106,3 +106,10 @@ complete transitive dependency tracking. Four new metadata baselines adopted no
 weights. Live10/10 unchanged, watcher7unit tests passed. Host runtime remains
 unchanged; the latest full79/79 and API1047/0 results are reused from unchanged
 runtime/tools at PR58 rather than represented as a new rendering test.
+
+## Follow-up s077
+
+The pinned GGML CPU dependency now builds statically for OpenOrbis after one
+optional-header guard. A native2D-convolution/GroupNorm probe links; equivalent
+host graphs pass2048checks and reject a deliberately changed kernel. Native
+execution and full rendering remain pending. See GGML-ORBIS-PROBE.md.

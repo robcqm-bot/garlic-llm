@@ -1,0 +1,33 @@
+{
+  "complete": true,
+  "installed": false,
+  "launched": false,
+  "files": [
+    {
+      "remote": "/data/qwen3.5-4b-q4i.bin",
+      "bytes": 2369046528,
+      "sha256": "cbcc50caae9af1ac02cc6f4b3fbd797b8e08f0ae6407a3ba7bb16ab70cbd41a8",
+      "mode": "uploaded partial, full SHA readback, renamed",
+      "full_readback": true
+    },
+    {
+      "remote": "/data/pkg/Garlic-LLM-4B-1.19.pkg",
+      "bytes": 41156608,
+      "sha256": "470418afb7eeff9c11d144502e180664e58478c797982c0acdd04524761f6c2b",
+      "mode": "reused identical artifact",
+      "full_readback": true
+    },
+    {
+      "remote": "/data/ruvllm-coding-4b.lora.bin",
+      "bytes": 3014776,
+      "sha256": "280a5bd528a3645c193db1c60479ba9fc2ab18451d5577275d1839518001ce30",
+      "full_readback": true
+    },
+    {
+      "remote": "/data/ruvllm-coding-4b.lora.json",
+      "bytes": 855,
+      "sha256": "461577f7bf7654f5ef0501d10696b0decdb7c45a300365a637e374e880e2ae97",
+      "full_readback": true
+    }
+  ]
+}

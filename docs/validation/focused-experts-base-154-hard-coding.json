@@ -1,0 +1,79 @@
+{
+  "kind": "focused_harder_coding_native_baseline",
+  "native_version": "1.54",
+  "reported_model": {
+    "object": "list",
+    "data": [
+      {
+        "id": "Qwen3.5-9B",
+        "object": "model",
+        "created": 0,
+        "owned_by": "garlic-llm"
+      }
+    ]
+  },
+  "adapter": null,
+  "task_sha256": "d2e501ec96db57e8a79db4c75dd9fe11402ae1240b6efbf33ff3e342b47f3e5e",
+  "collection_sha256": "c569ddb7904eb8e233505eb954a2fed9fa37c221569f34bf80ac25f848d6ca1e",
+  "evaluator_sha256": "0f3086c9ece7529cb0b5e3476a91399377a865447b99a37246d908ec56859001",
+  "sampling": {
+    "temperature": 0,
+    "seed": 17,
+    "max_tokens": 1024
+  },
+  "complete": true,
+  "passed": 1,
+  "tasks": 3,
+  "code_review": "Codex exact source SHA review before any execution; C compiler refusal prevents C execution",
+  "class_only_wording_ambiguity": true,
+  "lru_import_diagnostic": {
+    "kind": "separate_reviewed_diagnostic_not_primary_score",
+    "original_sha256": "14989f0709ab25e7ee9d3c9bed2226eea765708a5704b63aa3b79b2daf9e5bdd",
+    "explicit_change": "supply allowed OrderedDict import to distinguish class-only prompt ambiguity from logic failures",
+    "source_with_import_sha256": "c002a825540ab9c9f085f2a159c9239e26765bf63a988f97e33e43ad02f8f8d3",
+    "results": {
+      "zero_capacity": "KeyError",
+      "existing_update_keeps_other_key_actual": -1,
+      "existing_update_keeps_other_key_expected": 0
+    },
+    "primary_score_unchanged": true
+  },
+  "cases": [
+    {
+      "id": "c-parse-i32",
+      "source_sha256": "68284cf8ec4473a6a31c236ab4a11513c9ec9c10b801b07ab825d93bea4e474e",
+      "source": "#include <limits.h>\n#include <stdbool.h>\n\nint parse_i32(const char *s, int *out) {\n    const char *p = s;\n    int sign = 1;\n    long long val = 0;\n    bool has_digit = false;\n\n    if (*p == '\\0') return 0;\n\n    if (*p == '+') {\n        p++;\n    } else if (*p == '-') {\n        sign = -1;\n        p++;\n    } else if (*p == ' ' || *p == '\\t' || *p == '\\n' || *p == '\\r' || *p == '\\v' || *p == '\\f') {\n        return 0;\n    }\n\n    if (*p == '\\0') return 0;\n\n    while (*p != '\\0') {\n        char c = *p;\n        if (c >= '0' && c <= '9') {\n            has_digit = true;\n            val = val * 10 + (c - '0');\n            p++;\n        } else if (c == '+' || c == '-') {\n            return 0;\n        } else {\n            return 0;\n        }\n    }\n\n    if (!has_digit) return 0;\n\n    if (sign == -1) {\n        if (val > (long long)LLONG_MAX - (long long)LLONG_MIN) {\n            // Check specifically for -2147483648\n            if (val != 2147483648LL) return 0;\n        }\n        val = -val;\n    }\n\n    if (val > 2147483647LL || val < -2147483648LL) return 0;\n\n    *out = (int)val;\n    return 1;\n}\n",
+      "finish_reason": "stop",
+      "text_integrity": true,
+      "wall_seconds": 11.60999999998603,
+      "passed": false,
+      "checks": null,
+      "failure": "compile refused: constant signed integer overflow; accumulator also lacks pre-multiply overflow guard"
+    },
+    {
+      "id": "sql-customer-leaders",
+      "source_sha256": "c080d07e91a7ddc74920f5b89f94258a607fb7569c010b74f3e69b2da4d0db56",
+      "source": "WITH paid_orders AS (\n    SELECT o.customer_id, o.amount\n    FROM orders o\n    WHERE o.status = 'paid'\n),\ncustomer_totals AS (\n    SELECT \n        c.id AS customer_id,\n        c.region,\n        COALESCE(SUM(po.amount), 0) AS total\n    FROM customers c\n    LEFT JOIN paid_orders po ON c.id = po.customer_id\n    GROUP BY c.id, c.region\n),\nmax_totals AS (\n    SELECT \n        region,\n        MAX(total) AS max_total\n    FROM customer_totals\n    GROUP BY region\n)\nSELECT \n    ct.region,\n    ct.customer_id,\n    ct.total\nFROM customer_totals ct\nJOIN max_totals mt ON ct.region = mt.region AND ct.total = mt.max_total\nORDER BY ct.region ASC, ct.customer_id ASC;\n",
+      "finish_reason": "stop",
+      "text_integrity": true,
+      "wall_seconds": 7.51500000001397,
+      "passed": true,
+      "checks": 60,
+      "failure": null
+    },
+    {
+      "id": "python-lru-repair",
+      "source_sha256": "14989f0709ab25e7ee9d3c9bed2226eea765708a5704b63aa3b79b2daf9e5bdd",
+      "source": "class LRU:\n    def __init__(self, capacity):\n        if capacity < 0:\n            raise ValueError(\"Capacity must be a nonnegative integer.\")\n        self.cap = capacity\n        self.d = OrderedDict()\n\n    def get(self, key):\n        if key in self.d:\n            self.d.move_to_end(key)\n            return self.d[key]\n        return -1\n\n    def put(self, key, value):\n        if len(self.d) >= self.cap:\n            self.d.popitem(last=False)\n        self.d[key] = value\n        if key in self.d:\n            self.d.move_to_end(key)\n",
+      "finish_reason": "stop",
+      "text_integrity": true,
+      "wall_seconds": 6.077999999979511,
+      "passed": false,
+      "checks": null,
+      "failure": "as-returned module has no OrderedDict import; separate supplied-import diagnostic still fails capacity0 and existing-key update"
+    }
+  ],
+  "postflight_adapter": null,
+  "expert_qualification": false,
+  "limit": "single deterministic first pass on three tasks; no new adapter tested; paired4B and9B comparison remains required"
+}

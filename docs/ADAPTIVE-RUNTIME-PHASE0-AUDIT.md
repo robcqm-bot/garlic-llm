@@ -1,5 +1,7 @@
 # Garlic Adaptive Runtime — Auditoría Fases 0–4, Matriz P0–P3 y Evidencia Hardware PS4
 
+> **Estado vigente:** `todo+s077.md`. Las tablas iniciales conservan el corte histórico de s060; las actualizaciones posteriores registran los avances medidos.
+
 > **Propósito:** Auditoría técnica verificada en repositorio (*Fases 0–4* de *Garlic Adaptive Runtime*) sin modificar el backlog congelado (`Garlic_LLM_Backlog_y_Especificaciones_v1_0.docx`) ni declarar capacidades de hardware sin medición física en PS4.
 
 ---
@@ -243,3 +245,18 @@ Tiny/Turbo/SD1.5 tienen diferencias de geometría que impiden asumir LoRA común
 Motor no integrado,0renders. Watcher10/10unchanged,7tests; host79/79 yAPI1047/0
 previos de runtime inalterado. Primer shard4B5,329,398,688B SHAcompleto verificado,
 segundo en curso; cola viva sin conversión todavía. Ver VISUAL-BACKEND-FEASIBILITY.md.
+
+## Actualización s077 — control real y assets4B listos (PR-60)
+
+PS4reconectada1.54/9BsinLoRA. Controlcoding1/3:SQL60PASS,Coverflowrechazado,
+LRUfallosconfirmados incluso suministrandoimport(ambiguëdad class-only registrada).
+Controlconocimiento163/228(71.49%),70/114ambasórdenes correctas,28cambiossemánticos,
+0formato/integridad/truncación. NoLoRAnuevovalidado ni scoreMMLUoficial.
+Fuente4B9.319GBSHAcompleta, conversión2,369,046,528B SHA cbcc50ca...bd41a8,
+306tensores. Decoder muestral y negativoPASS. Modelo+PKG4B1.19+adapterpair ya enPS4
+con lecturaSHAcompleta; NOinstalación/launch. Gate4Bfísico sigue pendiente.
+GGMLaislado:129sources verificados,1guardheader, buildhost+Orbis, ELFlinkPASS.
+Hostconv2D/GroupNorm2048PASS,negativo650fallos esperados. No runtime integrado.
+Última dirección delpropietario: volver al backlog; detener extensión de búsqueda
+LoRAs/prompts y conservarpreferencia por modelosmenosrestrictivos con calidad.
+Siguiente: gate4B, FSatomicidad/durabilidad y demás pendientes por evidencia física.

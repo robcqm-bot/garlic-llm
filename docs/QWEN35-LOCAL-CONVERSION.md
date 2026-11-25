@@ -72,3 +72,25 @@ conversion receipt, independently inspect native output, transfer with complete
 SHA readback, then manual package installation/start. Quality campaign must compare
 4B base, 4B+adapter and the current 9B on the same held-out programming tasks.
 A relative gain over 4B alone does not prove improvement over our existing 9B.
+
+## Completed source/conversion/staging (s077)
+
+Both source shards are now fully hash-verified. ModelScope ended two transfers
+before the declared size; actual terminal processes/queue errors were preserved,
+then exact partial offsets resumed. The final producer used the identical pinned
+HF mirror with32MiB range caps, exact Content-Range checks, bounded retries and
+response deadlines. No restart was triggered merely by an observation timeout.
+
+Local conversion completed306tensors/2,369,046,528B, SHA256
+`cbcc50caae9af1ac02cc6f4b3fbd797b8e08f0ae6407a3ba7bb16ab70cbd41a8`.
+A separate real-output decoder checked961,536FP32values exactly and1,576Q4blocks
+(50,432values) with independent scalar rounding/byte decoding. Tensor mapping
+plan is shared with the converter, so this is not a completely independent
+whole-model conversion proof. An in-memory changed embedding nibble was rejected;
+no model bytes were altered. Native GPU/quality validation remains pending.
+
+The model,4B1.19minimal package and coding4Bpair are staged on PS4 with complete
+SHA256 readback. No installation/start occurred. Public receipts:
+validation/model4b-local-conversion.json, model4b-native-sample-check.json and
+model4b-staged-s077.json. This closes the asset-preparation dependency, not the
+native4B hardware gate. Source/license/card files remain local and preserved.
