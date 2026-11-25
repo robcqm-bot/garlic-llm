@@ -433,6 +433,403 @@
           "model.safetensors.index.json": "fcb1a040bb418b0b8add6f6f6c475386abc2cb97"
         }
       }
+    },
+    {
+      "id": "visual-sd15-backbone-discovery",
+      "provider": "huggingface",
+      "repo": "stable-diffusion-v1-5/stable-diffusion-v1-5",
+      "source_url": "https://huggingface.co/stable-diffusion-v1-5/stable-diffusion-v1-5",
+      "qualification": "visual backbone metadata only; no weights downloaded, no PS4 renderer, not a Qwen LoRA",
+      "baseline": {
+        "revision": "451f4fe16113bff5a5d2269ed5ad43b0592e9a14",
+        "revision_kind": "git_commit",
+        "files": {
+          ".gitattributes": {
+            "content_id": "55d2855c5be698e0572b9f42af95f06bfd5fb002",
+            "role": "documentation_or_code"
+          },
+          "README.md": {
+            "content_id": "2a5ba19664aab2052c4ea484e737dff9aca1aa69",
+            "role": "documentation_or_code"
+          },
+          "feature_extractor/preprocessor_config.json": {
+            "content_id": "5294955ff7801083f720b34b55d0f1f51313c5c5",
+            "role": "configuration"
+          },
+          "model_index.json": {
+            "content_id": "daf7e2e2dfc64fb437a2b44525667111b00cb9fc",
+            "role": "configuration"
+          },
+          "safety_checker/config.json": {
+            "content_id": "5dbd88952e7e521aa665e5052e6db7def3641d03",
+            "role": "configuration"
+          },
+          "safety_checker/model.fp16.safetensors": {
+            "content_id": "08902f19b1cfebd7c989f152fc0507bef6898c706a91d666509383122324b511",
+            "role": "weights"
+          },
+          "safety_checker/model.safetensors": {
+            "content_id": "9d6a233ff6fd5ccb9f76fd99618d73369c52dd3d8222376384d0e601911089e8",
+            "role": "weights"
+          },
+          "safety_checker/pytorch_model.bin": {
+            "content_id": "193490b58ef62739077262e833bf091c66c29488058681ac25cf7df3d8190974",
+            "role": "weights"
+          },
+          "safety_checker/pytorch_model.fp16.bin": {
+            "content_id": "22ba87205445ad5def13e54919b038dcfb7321ec1c3f4b12487d4fba6036125f",
+            "role": "weights"
+          },
+          "scheduler/scheduler_config.json": {
+            "content_id": "82d05b0e688d7ea94675678646c427907419346e",
+            "role": "configuration"
+          },
+          "text_encoder/config.json": {
+            "content_id": "4d3e873ab5086ad989f407abd50fdce66db8d657",
+            "role": "configuration"
+          },
+          "text_encoder/model.fp16.safetensors": {
+            "content_id": "77795e2023adcf39bc29a884661950380bd093cf0750a966d473d1718dc9ef4e",
+            "role": "weights"
+          },
+          "text_encoder/model.safetensors": {
+            "content_id": "d008943c017f0092921106440254dbbe00b6a285f7883ec8ba160c3faad88334",
+            "role": "weights"
+          },
+          "text_encoder/pytorch_model.bin": {
+            "content_id": "770a47a9ffdcfda0b05506a7888ed714d06131d60267e6cf52765d61cf59fd67",
+            "role": "weights"
+          },
+          "text_encoder/pytorch_model.fp16.bin": {
+            "content_id": "05eee911f195625deeab86f0b22b115d7d8bc3adbfc1404f03557f7e4e6a8fd7",
+            "role": "weights"
+          },
+          "tokenizer/merges.txt": {
+            "content_id": "76e821f1b6f0a9709293c3b6b51ed90980b3166b",
+            "role": "documentation_or_code"
+          },
+          "tokenizer/special_tokens_map.json": {
+            "content_id": "2c2130b544c0c5a72d5d00da071ba130a9800fb2",
+            "role": "configuration"
+          },
+          "tokenizer/tokenizer_config.json": {
+            "content_id": "5ba7bf706515bc60487ad0e1816b4929b82542d6",
+            "role": "configuration"
+          },
+          "tokenizer/vocab.json": {
+            "content_id": "469be27c5c010538f845f518c4f5e8574c78f7c8",
+            "role": "configuration"
+          },
+          "unet/config.json": {
+            "content_id": "1a02ee8abc93e840ffbcb2d68b66ccbcb74b3ab3",
+            "role": "configuration"
+          },
+          "unet/diffusion_pytorch_model.bin": {
+            "content_id": "c7da0e21ba7ea50637bee26e81c220844defdf01aafca02b2c42ecdadb813de4",
+            "role": "weights"
+          },
+          "unet/diffusion_pytorch_model.fp16.bin": {
+            "content_id": "30eb3dc47c90e4a55476332b284b2331774c530edbbb83b70cacdd9e7b91af92",
+            "role": "weights"
+          },
+          "unet/diffusion_pytorch_model.fp16.safetensors": {
+            "content_id": "c83908253f9a64d08c25fc90874c9c8aef9a329ce1ca5fb909d73b0c83d1ea21",
+            "role": "weights"
+          },
+          "unet/diffusion_pytorch_model.non_ema.bin": {
+            "content_id": "42bc8b8f3af32866db3c7bb5bcf591ab04438296c2712246d7a640bde5a5ddc1",
+            "role": "weights"
+          },
+          "unet/diffusion_pytorch_model.non_ema.safetensors": {
+            "content_id": "cd1b6db09a81cb1d39fbd245a89c1e3db9da9fe8eba5e8f9098ea6c4994221d3",
+            "role": "weights"
+          },
+          "unet/diffusion_pytorch_model.safetensors": {
+            "content_id": "19da7aaa4b880e59d56843f1fcb4dd9b599c28a1d9d9af7c1143057c8ffae9f1",
+            "role": "weights"
+          },
+          "v1-5-pruned-emaonly.ckpt": {
+            "content_id": "cc6cb27103417325ff94f52b7a5d2dde45a7515b25c255d8e396c90014281516",
+            "role": "documentation_or_code"
+          },
+          "v1-5-pruned-emaonly.safetensors": {
+            "content_id": "6ce0161689b3853acaa03779ec93eafe75a02f4ced659bee03f50797806fa2fa",
+            "role": "weights"
+          },
+          "v1-5-pruned.ckpt": {
+            "content_id": "e1441589a6f3c5a53f5f54d0975a18a7feb7cdf0b0dee276dfc3331ae376a053",
+            "role": "documentation_or_code"
+          },
+          "v1-5-pruned.safetensors": {
+            "content_id": "1a189f0be69d6106a48548e7626207dddd7042a418dbf372cefd05e0cdba61b6",
+            "role": "weights"
+          },
+          "v1-inference.yaml": {
+            "content_id": "d4effe569e897369918625f9d8be5603a0e6a0d6",
+            "role": "configuration"
+          },
+          "vae/config.json": {
+            "content_id": "55d78924fee13e4220f24320127c5f16284e13b9",
+            "role": "configuration"
+          },
+          "vae/diffusion_pytorch_model.bin": {
+            "content_id": "1b134cded8eb78b184aefb8805b6b572f36fa77b255c483665dda931fa0130c5",
+            "role": "weights"
+          },
+          "vae/diffusion_pytorch_model.fp16.bin": {
+            "content_id": "b7643b3e40b9f128eda5fe174fea73c3ef3903562651fb344a79439709c2e503",
+            "role": "weights"
+          },
+          "vae/diffusion_pytorch_model.fp16.safetensors": {
+            "content_id": "4fbcf0ebe55a0984f5a5e00d8c4521d52359af7229bb4d81890039d2aa16dd7c",
+            "role": "weights"
+          },
+          "vae/diffusion_pytorch_model.safetensors": {
+            "content_id": "a2b5134f4dbc140d9c11f11cba3233099e00af40f262f136c691fb7d38d2194c",
+            "role": "weights"
+          },
+          "@license": {
+            "content_id": "a0cc7e7ceac7c0af6b30b853bec99777a003e851abf3f0e4da93553399013f60",
+            "role": "license"
+          }
+        }
+      }
+    },
+    {
+      "id": "visual-tiny-backbone-discovery",
+      "provider": "huggingface",
+      "repo": "segmind/tiny-sd",
+      "source_url": "https://huggingface.co/segmind/tiny-sd",
+      "qualification": "visual backbone metadata only; no weights downloaded, no PS4 renderer, not a Qwen LoRA",
+      "baseline": {
+        "revision": "cad0bd7495fa6c4bcca01b19a723dc91627fe84f",
+        "revision_kind": "git_commit",
+        "files": {
+          ".gitattributes": {
+            "content_id": "a6344aac8c09253b3b630fb776ae94478aa0275b",
+            "role": "documentation_or_code"
+          },
+          "README.md": {
+            "content_id": "47723de66d378bfb319a8f880f182f75a6692e6b",
+            "role": "documentation_or_code"
+          },
+          "comparision1.png": {
+            "content_id": "05dea8a3c9a747bb72789777f2a4e72dfe8b0fe9",
+            "role": "documentation_or_code"
+          },
+          "graph.png": {
+            "content_id": "b1efe84d888ee7d55140ceaa447248b7fe9aa90e",
+            "role": "documentation_or_code"
+          },
+          "grid_tiny.png": {
+            "content_id": "c25ba2617f180db15c6ac5dda1033070e948226d",
+            "role": "documentation_or_code"
+          },
+          "model_index.json": {
+            "content_id": "2e4ef72e7255fde4b11688a97e10f32c63d7e4f1",
+            "role": "configuration"
+          },
+          "scheduler/scheduler_config.json": {
+            "content_id": "58c09c1f9552d43923bc5b091eab2c08f10cb0c2",
+            "role": "configuration"
+          },
+          "text_encoder/config.json": {
+            "content_id": "d7ebd88e52a8a3918c9482b0f208d84a03bf0f7c",
+            "role": "configuration"
+          },
+          "text_encoder/pytorch_model.bin": {
+            "content_id": "f99d8915149c782551f7d14aae5ca0b6e76a6e94d30e5dc86a349b228fbf92ad",
+            "role": "weights"
+          },
+          "tokenizer/merges.txt": {
+            "content_id": "76e821f1b6f0a9709293c3b6b51ed90980b3166b",
+            "role": "documentation_or_code"
+          },
+          "tokenizer/special_tokens_map.json": {
+            "content_id": "2c2130b544c0c5a72d5d00da071ba130a9800fb2",
+            "role": "configuration"
+          },
+          "tokenizer/tokenizer_config.json": {
+            "content_id": "2e8612a429492973fe60635b3f44a28b065cfac0",
+            "role": "configuration"
+          },
+          "tokenizer/vocab.json": {
+            "content_id": "469be27c5c010538f845f518c4f5e8574c78f7c8",
+            "role": "configuration"
+          },
+          "unet/config.json": {
+            "content_id": "98ffc6c7143ac70bec9519a3d15f2fb2d432f959",
+            "role": "configuration"
+          },
+          "unet/diffusion_pytorch_model.bin": {
+            "content_id": "c9b63e57cb1479c946c73bf5484bc1a823dbe565158ea0ee40015a18844d9f29",
+            "role": "weights"
+          },
+          "vae/config.json": {
+            "content_id": "44895ace6f42cff1b08a3e27de530348118c2ad9",
+            "role": "configuration"
+          },
+          "vae/diffusion_pytorch_model.bin": {
+            "content_id": "279228e5296858f5d330db506ff6a51fdcad0d69f87634b5e9133406110af9bf",
+            "role": "weights"
+          },
+          "val_imgs_grid.png": {
+            "content_id": "4b5a24873e50686b962801d78c732be1c56e3bee",
+            "role": "documentation_or_code"
+          },
+          "@license": {
+            "content_id": "a0cc7e7ceac7c0af6b30b853bec99777a003e851abf3f0e4da93553399013f60",
+            "role": "license"
+          }
+        }
+      }
+    },
+    {
+      "id": "visual-turbo-backbone-discovery",
+      "provider": "huggingface",
+      "repo": "stabilityai/sd-turbo",
+      "source_url": "https://huggingface.co/stabilityai/sd-turbo",
+      "qualification": "visual backbone metadata only; no weights downloaded, no PS4 renderer, not a Qwen LoRA",
+      "baseline": {
+        "revision": "b261bac6fd2cf515557d5d0707481eafa0485ec2",
+        "revision_kind": "git_commit",
+        "files": {
+          ".gitattributes": {
+            "content_id": "a6344aac8c09253b3b630fb776ae94478aa0275b",
+            "role": "documentation_or_code"
+          },
+          "LICENSE.md": {
+            "content_id": "1d9ce2ee1067327543544de197291726e4fc57a4",
+            "role": "license"
+          },
+          "README.md": {
+            "content_id": "a016be12ea42e3d836e86565c02d78efcfc2f47b",
+            "role": "documentation_or_code"
+          },
+          "image_quality_one_step.png": {
+            "content_id": "7c1f01436114b26f7a5c577186f0e3da51e8abc7",
+            "role": "documentation_or_code"
+          },
+          "model_index.json": {
+            "content_id": "f74ca1646745f23bd748f47468afd60f73951da9",
+            "role": "configuration"
+          },
+          "output_tile.jpg": {
+            "content_id": "3a0713b763100a3f16f4fb180774aed5ba1e86a4",
+            "role": "documentation_or_code"
+          },
+          "prompt_alignment_one_step.png": {
+            "content_id": "10f3f959edd89da113c24e61587ef35d9a84c5a1",
+            "role": "documentation_or_code"
+          },
+          "scheduler/scheduler_config.json": {
+            "content_id": "d1cbb1cb9d43687fd217cdbb65a03065b2855375",
+            "role": "configuration"
+          },
+          "sd_turbo.safetensors": {
+            "content_id": "3f067a1b943cf162f2b8f8588f6cf5824bd5b4c7d1d88d87164b9ca123616549",
+            "role": "weights"
+          },
+          "text_encoder/config.json": {
+            "content_id": "97ea68ede5facd8fc42ac4947694c9000016b83f",
+            "role": "configuration"
+          },
+          "text_encoder/model.fp16.safetensors": {
+            "content_id": "bc1827c465450322616f06dea41596eac7d493f4e95904dcb51f0fc745c4e13f",
+            "role": "weights"
+          },
+          "text_encoder/model.safetensors": {
+            "content_id": "67e013543d4fac905c882e2993d86a2d454ee69dc9e8f37c0c23d33a48959d15",
+            "role": "weights"
+          },
+          "tokenizer/merges.txt": {
+            "content_id": "76e821f1b6f0a9709293c3b6b51ed90980b3166b",
+            "role": "documentation_or_code"
+          },
+          "tokenizer/special_tokens_map.json": {
+            "content_id": "eaf8780e3c90b1af01a8574bf8596a9acebe6858",
+            "role": "configuration"
+          },
+          "tokenizer/tokenizer_config.json": {
+            "content_id": "bd2abe19377557ff5771584921f9b65fa041fef0",
+            "role": "configuration"
+          },
+          "tokenizer/vocab.json": {
+            "content_id": "469be27c5c010538f845f518c4f5e8574c78f7c8",
+            "role": "configuration"
+          },
+          "unet/config.json": {
+            "content_id": "de5b42a487ee4dddb17df5092e4c4a7b3da24a4e",
+            "role": "configuration"
+          },
+          "unet/diffusion_pytorch_model.fp16.safetensors": {
+            "content_id": "40ec400881e27d1376c7c95c5bd495f407b33756e80eb6365e301c33a07af6e5",
+            "role": "weights"
+          },
+          "unet/diffusion_pytorch_model.safetensors": {
+            "content_id": "438da6db739c8651ec4152341b8133d6896db452ea27afdb6b9b0344f0c40532",
+            "role": "weights"
+          },
+          "vae/config.json": {
+            "content_id": "c4ee4e6c26ec43107d0684bf5ad1d6d60424f791",
+            "role": "configuration"
+          },
+          "vae/diffusion_pytorch_model.fp16.safetensors": {
+            "content_id": "3e4c08995484ee61270175e9e7a072b66a6e4eeb5f0c266667fe1f45b90daf9a",
+            "role": "weights"
+          },
+          "vae/diffusion_pytorch_model.safetensors": {
+            "content_id": "2aa1f43011b553a4cba7f37456465cdbd48aab7b54b9348b890e8058ea7683ec",
+            "role": "weights"
+          },
+          "@license": {
+            "content_id": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+            "role": "license"
+          }
+        }
+      }
+    },
+    {
+      "id": "visual-sd-cpp-engine-discovery",
+      "provider": "github",
+      "repo": "leejet/stable-diffusion.cpp",
+      "source_url": "https://github.com/leejet/stable-diffusion.cpp",
+      "branch": "master",
+      "paths": [
+        "README.md",
+        "CMakeLists.txt",
+        "include/stable-diffusion.h",
+        "src/model/diffusion/unet.hpp",
+        "thirdparty/CMakeLists.txt"
+      ],
+      "qualification": "scoped source research only; excludes GGML submodule/backend internals; not integrated or linked for PS4",
+      "baseline": {
+        "revision": "79dc7ca9074d79419a46380cdb95a4524db9b74c",
+        "revision_kind": "git_commit",
+        "files": {
+          "CMakeLists.txt": {
+            "content_id": "550cc3dca3032a5a0e6e553c023f59820523e471",
+            "role": "documentation_or_code"
+          },
+          "README.md": {
+            "content_id": "b5ddd2a03f874f733dc0553469566e3d9ce71b15",
+            "role": "documentation_or_code"
+          },
+          "include/stable-diffusion.h": {
+            "content_id": "92a7fba70501123fec37d8f3f7b91a43db3cac83",
+            "role": "documentation_or_code"
+          },
+          "src/model/diffusion/unet.hpp": {
+            "content_id": "85a8e8ab7d90e9a26b04a377b260c59af1b86e2e",
+            "role": "documentation_or_code"
+          },
+          "thirdparty/CMakeLists.txt": {
+            "content_id": "84f0fceb07ad682e136aa266a11413072e2b11a2",
+            "role": "documentation_or_code"
+          }
+        },
+        "tree_sha": "4c6cc59dff36eb8f002a0a38f97be4089ab1bb5f"
+      }
     }
   ],
   "discovery_only_sources": [

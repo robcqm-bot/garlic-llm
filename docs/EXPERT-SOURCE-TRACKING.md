@@ -56,9 +56,9 @@ Distinguish publisher claims from locally reproduced results.
 
 `pc/expert_source_watch.py --out build/expert-source-check.json` checks the pinned
 registry in docs/expert-source-watch.json without downloading or adopting weights.
-Six sources now have content-level checks: three current Hub adapters, the
-GitHub coding4B scope, one Civitai visual-discovery example and the ModelScope
-4B base model. ModelScope checks explicit scoped file SHA256 and per-file
+Ten sources now have content-level checks: three current Hub adapters, the
+GitHub coding4B scope, one Civitai visual-discovery example, the ModelScope
+4B base model, three visual backbones and a scoped diffusion-engine source. ModelScope checks explicit scoped file SHA256 and per-file
 revisions; missing files fail the check. Kaggle remains discovery-only. Run this check at the beginning of each expert-development sprint.
 
 Changes are separated into weights, configuration, license, evaluation and other
@@ -121,3 +121,11 @@ used by the GitHub adapter. This is a verified mirror relationship, not a new
 expert. Live watcher: validation/expert-source-watch-s073.json, 6/6 unchanged.
 The source download and native conversion remain pending until their full receipts
 say complete; see QWEN35-LOCAL-CONVERSION.md.
+
+## Visual discovery scope (s076)
+
+SD1.5, Tiny-SD and SD-Turbo now have whole-repository metadata baselines. The
+stable-diffusion.cpp engine has a small explicit source scope; its GGML submodule
+and backend internals are not covered by that scope. These four entries are
+discovery candidates, not installed models or new experts. Initial live check
+10/10 unchanged. See VISUAL-BACKEND-FEASIBILITY.md for measured/calculated limits.

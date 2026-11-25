@@ -1,0 +1,103 @@
+{
+  "kind": "visual_backend_source_preflight",
+  "engine": {
+    "repo": "leejet/stable-diffusion.cpp",
+    "commit": "79dc7ca9074d79419a46380cdb95a4524db9b74c",
+    "tree": "4c6cc59dff36eb8f002a0a38f97be4089ab1bb5f",
+    "native_runtime_integrated": false
+  },
+  "models": {
+    "sd15": {
+      "repo": "stable-diffusion-v1-5/stable-diffusion-v1-5",
+      "revision": "451f4fe16113bff5a5d2269ed5ad43b0592e9a14",
+      "files": [
+        {
+          "path": "text_encoder/model.fp16.safetensors",
+          "bytes": 246144864,
+          "source_sha256": "77795e2023adcf39bc29a884661950380bd093cf0750a966d473d1718dc9ef4e"
+        },
+        {
+          "path": "unet/diffusion_pytorch_model.fp16.safetensors",
+          "bytes": 1719125304,
+          "source_sha256": "c83908253f9a64d08c25fc90874c9c8aef9a329ce1ca5fb909d73b0c83d1ea21"
+        },
+        {
+          "path": "vae/diffusion_pytorch_model.fp16.safetensors",
+          "bytes": 167335342,
+          "source_sha256": "4fbcf0ebe55a0984f5a5e00d8c4521d52359af7229bb4d81890039d2aa16dd7c"
+        }
+      ],
+      "serialized_component_bytes": 2132605510,
+      "serialized_component_gib": 1.9861436542123556,
+      "weights_downloaded": false,
+      "activation_memory_measured": false
+    },
+    "tiny": {
+      "repo": "segmind/tiny-sd",
+      "revision": "cad0bd7495fa6c4bcca01b19a723dc91627fe84f",
+      "files": [
+        {
+          "path": "text_encoder/pytorch_model.bin",
+          "bytes": 246187869,
+          "source_sha256": "f99d8915149c782551f7d14aae5ca0b6e76a6e94d30e5dc86a349b228fbf92ad"
+        },
+        {
+          "path": "unet/diffusion_pytorch_model.bin",
+          "bytes": 646923637,
+          "source_sha256": "c9b63e57cb1479c946c73bf5484bc1a823dbe565158ea0ee40015a18844d9f29"
+        },
+        {
+          "path": "vae/diffusion_pytorch_model.bin",
+          "bytes": 167407857,
+          "source_sha256": "279228e5296858f5d330db506ff6a51fdcad0d69f87634b5e9133406110af9bf"
+        }
+      ],
+      "serialized_component_bytes": 1060519363,
+      "serialized_component_gib": 0.9876856235787272,
+      "weights_downloaded": false,
+      "activation_memory_measured": false
+    },
+    "turbo": {
+      "repo": "stabilityai/sd-turbo",
+      "revision": "b261bac6fd2cf515557d5d0707481eafa0485ec2",
+      "files": [
+        {
+          "path": "text_encoder/model.fp16.safetensors",
+          "bytes": 680820392,
+          "source_sha256": "bc1827c465450322616f06dea41596eac7d493f4e95904dcb51f0fc745c4e13f"
+        },
+        {
+          "path": "unet/diffusion_pytorch_model.fp16.safetensors",
+          "bytes": 1731904736,
+          "source_sha256": "40ec400881e27d1376c7c95c5bd495f407b33756e80eb6365e301c33a07af6e5"
+        },
+        {
+          "path": "vae/diffusion_pytorch_model.fp16.safetensors",
+          "bytes": 167335342,
+          "source_sha256": "3e4c08995484ee61270175e9e7a072b66a6e4eeb5f0c266667fe1f45b90daf9a"
+        }
+      ],
+      "serialized_component_bytes": 2580060470,
+      "serialized_component_gib": 2.4028685595840216,
+      "weights_downloaded": false,
+      "activation_memory_measured": false
+    }
+  },
+  "dense_attention_example": {
+    "batch": 2,
+    "heads": 8,
+    "spatial_tokens": 4096,
+    "element_bytes": 4,
+    "score_buffer_bytes": 1073741824,
+    "measured": false,
+    "peak_estimate": false
+  },
+  "native_cpp17_header_probe": {
+    "baseline_flags_compile": false,
+    "with_GNU_SOURCE_compile": true,
+    "linked": false,
+    "ps4_executed": false
+  },
+  "actual_images_rendered": 0,
+  "actual_videos_rendered": 0
+}

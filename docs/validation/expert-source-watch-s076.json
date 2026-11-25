@@ -1,0 +1,125 @@
+{
+  "schema_version": 1,
+  "kind": "expert_source_update_check",
+  "checked_utc": "2026-11-25T07:20:25.331298+00:00",
+  "complete": true,
+  "sources": [
+    {
+      "id": "terse-current",
+      "provider": "huggingface",
+      "source_url": "https://huggingface.co/glitch401/qwen3.5-9B-terse",
+      "state": "unchanged",
+      "change_roles": [],
+      "changes": [],
+      "observed_revision": "d8d616bc2b0ab76b7ab28d098f5832504d6ac935",
+      "next_action": "retain pin"
+    },
+    {
+      "id": "chaincheck-current",
+      "provider": "huggingface",
+      "source_url": "https://huggingface.co/ThakiCloud/ChainCheck-Judge-Qwen3.5-9B-LoRA",
+      "state": "unchanged",
+      "change_roles": [],
+      "changes": [],
+      "observed_revision": "e9bf063e1fff0d6a085a20a60cb124d0fc1aeb88",
+      "next_action": "retain pin"
+    },
+    {
+      "id": "chart-current",
+      "provider": "huggingface",
+      "source_url": "https://huggingface.co/manifesta/scientific-chart-qa-lora-qwen3.5-9b",
+      "state": "unchanged",
+      "change_roles": [],
+      "changes": [],
+      "observed_revision": "053d68f4080a2473d169dba86e58bfc4f5a79370",
+      "next_action": "retain pin"
+    },
+    {
+      "id": "ruvllm-coding-4b-candidate",
+      "provider": "github",
+      "source_url": "https://github.com/ruvnet/ruvllm/tree/main/weights/coding-4b",
+      "state": "unchanged",
+      "change_roles": [],
+      "changes": [],
+      "observed_revision": "f88f939c7af964d41cc0ce2dbe4caaec96b5db1f",
+      "observed_tree_sha": "ca68c489027d27e0a3adceb8153f2f1135fc302b",
+      "next_action": "retain pin"
+    },
+    {
+      "id": "civitai-landscape-discovery",
+      "provider": "civitai",
+      "source_url": "https://civitai.com/models/192605",
+      "state": "unchanged",
+      "change_roles": [],
+      "changes": [],
+      "observed_revision": "51ffce6194e72b8022a439370daeb61ec9d576fdfd09ab54598a9482b12e31eb",
+      "next_action": "retain pin"
+    },
+    {
+      "id": "qwen4b-modelscope-base",
+      "provider": "modelscope",
+      "source_url": "https://modelscope.cn/models/Qwen/Qwen3.5-4B",
+      "state": "unchanged",
+      "change_roles": [],
+      "changes": [],
+      "observed_revision": "209543e212bd54a1e684d3b388bdd9cad0b520bc64035a3240a268480391b4e2",
+      "next_action": "retain pin"
+    },
+    {
+      "id": "visual-sd15-backbone-discovery",
+      "provider": "huggingface",
+      "source_url": "https://huggingface.co/stable-diffusion-v1-5/stable-diffusion-v1-5",
+      "state": "unchanged",
+      "change_roles": [],
+      "changes": [],
+      "observed_revision": "451f4fe16113bff5a5d2269ed5ad43b0592e9a14",
+      "next_action": "retain pin"
+    },
+    {
+      "id": "visual-tiny-backbone-discovery",
+      "provider": "huggingface",
+      "source_url": "https://huggingface.co/segmind/tiny-sd",
+      "state": "unchanged",
+      "change_roles": [],
+      "changes": [],
+      "observed_revision": "cad0bd7495fa6c4bcca01b19a723dc91627fe84f",
+      "next_action": "retain pin"
+    },
+    {
+      "id": "visual-turbo-backbone-discovery",
+      "provider": "huggingface",
+      "source_url": "https://huggingface.co/stabilityai/sd-turbo",
+      "state": "unchanged",
+      "change_roles": [],
+      "changes": [],
+      "observed_revision": "b261bac6fd2cf515557d5d0707481eafa0485ec2",
+      "next_action": "retain pin"
+    },
+    {
+      "id": "visual-sd-cpp-engine-discovery",
+      "provider": "github",
+      "source_url": "https://github.com/leejet/stable-diffusion.cpp",
+      "state": "unchanged",
+      "change_roles": [],
+      "changes": [],
+      "observed_revision": "79dc7ca9074d79419a46380cdb95a4524db9b74c",
+      "observed_tree_sha": "4c6cc59dff36eb8f002a0a38f97be4089ab1bb5f",
+      "next_action": "retain pin"
+    }
+  ],
+  "quality_improvement_proven": false,
+  "weights_downloaded": false,
+  "baseline_modified": false,
+  "discovery_only_sources": [
+    {
+      "platform": "ModelScope",
+      "url": "https://www.modelscope.cn/models/Qwen/Qwen3.5-9B",
+      "status": "Qwen9B remains discovery-only; content tracking now covers Qwen4B separately"
+    },
+    {
+      "platform": "Kaggle",
+      "url": "https://www.kaggle.com/models?searchQuery=Qwen3.5",
+      "status": "public catalog checked, first page20 models; not exhaustive; no per-model watcher implemented"
+    }
+  ]
+}

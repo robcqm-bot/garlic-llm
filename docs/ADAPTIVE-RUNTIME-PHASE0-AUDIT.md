@@ -234,3 +234,12 @@ siguenvivas, sin salida completa todavía. No runtimeC cambiado.
 Cierre s075: full79/79 + APIStandalone1047/0. Auditoría dataset:2vacías,12duplicadas
 (6conrespuestaesperadaduplicada),0U+FFFD. Piloto1casoA/Bincorrectasduplicadas,
 Dcorrectadistinta. Casosconservadossinreparaciónsilenciosa,IDs públicos enreceipt.
+
+## Actualización s076 — viabilidad visual nativa (PR-59)
+
+Fuente motor/configs verificadas; C++17 header probe OpenOrbis compila con
+_GNU_SOURCE, sin enlace/runtime. Memoria calculada serializada no equivale a peak;
+Tiny/Turbo/SD1.5 tienen diferencias de geometría que impiden asumir LoRA común.
+Motor no integrado,0renders. Watcher10/10unchanged,7tests; host79/79 yAPI1047/0
+previos de runtime inalterado. Primer shard4B5,329,398,688B SHAcompleto verificado,
+segundo en curso; cola viva sin conversión todavía. Ver VISUAL-BACKEND-FEASIBILITY.md.
