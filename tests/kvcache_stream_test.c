@@ -14,6 +14,7 @@ typedef struct { char name[128]; uint8_t* data; size_t len; int used; } File;
 typedef struct {
     File files[FILES]; int operations, fail_at, crashed, acquired, released;
     int ranges, fail_read, missing_read, bad_count_read, whole_block_reads, block_writes;
+    int log_ranges, fail_log_read, missing_log_read, bad_log_count, whole_log_reads;
     size_t short_read, max_request; const char* corrupt_write;
 } Fs;
 static Fs fs, baseline;
@@ -48,12 +49,19 @@ static int probe(void* c, KvFsCaps* out) { (void)c; *out = (KvFsCaps){1,1,1}; re
 static int read_file(void* c, const char* name, uint8_t* out, size_t cap, size_t* len) {
     Fs* f = c; File* p = lookup(f, name, 0); *len = 0;
     if (!strncmp(name, "blocks/", 7)) f->whole_block_reads++;
+    if (!strcmp(name,"journal.log")) f->whole_log_reads++;
     if (!p) return 1;
     if (p->len > cap) return -1;
     memcpy(out, p->data, p->len); *len = p->len; return 0;
 }
 static int read_range(void* c, const char* name, uint64_t off, uint8_t* out, size_t cap, size_t* len) {
     Fs* f = c; File* p = lookup(f, name, 0); *len = 0; f->ranges++;
+    if (!strcmp(name,"journal.log")) {
+        f->log_ranges++;
+        if (f->log_ranges==f->fail_log_read) return -1;
+        if (f->log_ranges==f->missing_log_read) return 1;
+        if (f->log_ranges==f->bad_log_count) { *len=cap+1; return 0; }
+    }
     CHECK(cap <= KV_JOURNAL_BLOCK_CHUNK);
     if (cap > f->max_request) f->max_request = cap;
     if (f->ranges == f->fail_read) return -1;
@@ -225,6 +233,137 @@ static void full_reference_capacity(uint8_t* data, size_t n, unsigned count) {
     CHECK(!tt_delete_snapshot(&snapshots,&caller,sid,1,2,NULL));uint32_t dropped,freed;
     CHECK(!kv_reg_delete_principal(&registry,&caller,"alice",&dropped,&freed,NULL));CHECK(dropped==count && freed==count);
 }
+static void bounded_long_journal(void) {
+    uint8_t tiny=4; KvManifest m=manifest("old","tiny",&tiny,1);
+    clear(&fs); REQUIRE(!publish(&fs,&m,&tiny,1,1024));
+    size_t cap=256*1024, used=0, length=0;
+    uint8_t* log=malloc(cap); REQUIRE(log);
+    KvJournalRecord rec={0}; rec.seq=1; snprintf(rec.manifest_id,sizeof rec.manifest_id,"old");
+    for(unsigned i=0;i<1001;i++) {
+        rec.seq=i+1;
+        if(i)snprintf(rec.manifest_id,sizeof rec.manifest_id,"history");
+        for(unsigned kind=1;kind<=2;kind++) {
+            rec.type=(uint8_t)kind;
+            REQUIRE(!kv_journal_record_encode(&rec,log+used,cap-used,&length));used+=length;
+        }
+    }
+    REQUIRE(used>KV_JOURNAL_MAX_FILE); REQUIRE(!write_file(&fs,"journal.log",log,used,0));
+    clone(&baseline,&fs);
+    const size_t shorts[]={1,14,15,47,997,KV_JOURNAL_BLOCK_CHUNK};
+    KvJournalRecovery r; KvFsOps o; KvLeaseOps l;
+    for(unsigned i=0;i<sizeof shorts/sizeof shorts[0];i++) {
+        clone(&fs,&baseline);fs.short_read=shorts[i];o=ops(&fs,1024);l=lease(&fs);
+        o.max_journal_bytes=used;o.max_journal_records=2002;
+        CHECK(!kv_journal_recover(&o,&l,&r,NULL));CHECK(r.has_current && r.valid_journal_records==2002);
+        CHECK(!r.orphaned_begins && !r.repaired_commits);
+        CHECK(fs.log_ranges>1 && fs.whole_log_reads==0 && fs.acquired==fs.released);
+    }
+    for(unsigned mode=0;mode<5;mode++) {
+        clone(&fs,&baseline);o=ops(&fs,1024);l=lease(&fs);o.max_journal_bytes=cap;o.max_journal_records=4096;
+        int before=fs.operations;
+        if(mode==0)o.max_journal_bytes=used-1;
+        if(mode==1)o.max_journal_records=2001;
+        if(mode==2)fs.fail_log_read=2;
+        if(mode==3)fs.missing_log_read=2;
+        if(mode==4)fs.bad_log_count=2;
+        CHECK(kv_journal_recover(&o,&l,&r,NULL)==(mode>=2?KV_JOURNAL_ERR_IO:KV_JOURNAL_ERR_BOUNDS));
+        CHECK(fs.operations==before && fs.acquired==fs.released);
+    }
+    clone(&fs,&baseline);o=ops(&fs,1024);l=lease(&fs);
+    CHECK(kv_journal_recover(&o,&l,&r,NULL)==KV_JOURNAL_ERR_IO); // legacy 64 KiB
+    o.max_journal_records=1;
+    CHECK(kv_journal_recover(&o,&l,&r,NULL)==KV_JOURNAL_ERR_ARG);
+    o.max_journal_bytes=cap;o.max_journal_records=65537;
+    CHECK(kv_journal_recover(&o,&l,&r,NULL)==KV_JOURNAL_ERR_ARG);
+    // A healthy long log remains appendable, with the entire transaction budgeted.
+    o.max_journal_records=4096;
+    KvManifest next=manifest("new","tiny",&tiny,1);next.seq=2000;
+    const uint8_t* bytes[]={&tiny};size_t sizes[]={1};
+    CHECK(!kv_journal_publish(&o,&l,&next,bytes,sizes,NULL));
+    CHECK(!kv_journal_recover(&o,&l,&r,NULL));CHECK(r.valid_journal_records==2004);
+    CHECK(r.has_current && !strcmp(r.current.manifest_id,"new"));
+    // Exact-cap and record-budget publication refusals do not even append BEGIN.
+    for(unsigned mode=0;mode<2;mode++) {
+        clone(&fs,&baseline);o=ops(&fs,1024);l=lease(&fs);o.max_journal_bytes=cap;o.max_journal_records=4096;
+        if(mode==0)o.max_journal_bytes=used;else o.max_journal_records=2003;
+        CHECK(kv_journal_publish(&o,&l,&next,bytes,sizes,NULL)==KV_JOURNAL_ERR_BOUNDS);
+        CHECK(!fs.operations);current_is(&fs,"old");
+    }
+    // An invalid suffix is tolerable only when current's COMMIT is already visible.
+    clone(&fs,&baseline);REQUIRE(!write_file(&fs,"journal.log",(const uint8_t*)"bad",3,1));
+    o=ops(&fs,1024);l=lease(&fs);o.max_journal_bytes=cap;o.max_journal_records=4096;
+    int before=fs.operations;
+    CHECK(!kv_journal_recover(&o,&l,&r,NULL));CHECK(!r.repaired_commits);
+    CHECK(kv_journal_publish(&o,&l,&next,bytes,sizes,NULL)==KV_JOURNAL_ERR_CORRUPT);
+    CHECK(fs.operations==before);current_is(&fs,"old");
+    // A missing COMMIT must not be 'repaired' repeatedly behind a torn suffix.
+    clear(&fs);REQUIRE(!publish(&fs,&m,&tiny,1,1024));
+    rec.type=KV_JOURNAL_REC_BEGIN;rec.seq=1;snprintf(rec.manifest_id,sizeof rec.manifest_id,"old");
+    REQUIRE(!kv_journal_record_encode(&rec,log,cap,&length));
+    REQUIRE(!write_file(&fs,"journal.log",log,length,0));
+    REQUIRE(!write_file(&fs,"journal.log",(const uint8_t*)"bad",3,1));
+    o=ops(&fs,1024);l=lease(&fs);o.max_journal_bytes=cap;o.max_journal_records=4096;before=fs.operations;
+    CHECK(!kv_journal_recover(&o,&l,&r,NULL));CHECK(r.repaired_commits==1);
+    before=fs.operations;
+    CHECK(!kv_journal_recover(&o,&l,&r,NULL));CHECK(!r.repaired_commits && fs.operations==before);
+    REQUIRE(!write_file(&fs,"journal.log",log,length,0));
+    REQUIRE(!write_file(&fs,"journal.log",(const uint8_t*)"bad",3,1));
+    o.max_journal_bytes=0;o.max_journal_records=0;
+    CHECK(!kv_journal_recover(&o,&l,&r,NULL));CHECK(r.repaired_commits==1);
+    o.max_journal_bytes=cap;o.max_journal_records=4096;
+    // A clean post-swap/pre-COMMIT log still gets the original idempotent repair.
+    REQUIRE(!write_file(&fs,"journal.log",log,length,0));
+    before=fs.operations;o.max_journal_bytes=length;
+    CHECK(kv_journal_recover(&o,&l,&r,NULL)==KV_JOURNAL_ERR_BOUNDS);CHECK(fs.operations==before);
+    o.max_journal_bytes=cap;o.max_journal_records=1;
+    CHECK(kv_journal_recover(&o,&l,&r,NULL)==KV_JOURNAL_ERR_BOUNDS);CHECK(fs.operations==before);
+    o.max_journal_records=4096;
+    CHECK(!kv_journal_recover(&o,&l,&r,NULL));CHECK(r.repaired_commits==1);
+    CHECK(!kv_journal_recover(&o,&l,&r,NULL));CHECK(!r.repaired_commits);
+    CHECK(fs.acquired==fs.released);free(log);
+}
+static void torn_repair_fault_matrix(void) {
+    uint8_t tiny=5; KvManifest m=manifest("repair-current","tiny",&tiny,1);
+    clear(&fs); REQUIRE(!publish(&fs,&m,&tiny,1,1024));
+    size_t cap=256*1024, used=0, length=0;uint8_t* log=malloc(cap);REQUIRE(log);
+    KvJournalRecord record={0};snprintf(record.manifest_id,sizeof record.manifest_id,"history");
+    for(unsigned i=0;i<1000;i++) {
+        record.seq=i+10;
+        for(unsigned type=1;type<=2;type++) {
+            record.type=(uint8_t)type;
+            REQUIRE(!kv_journal_record_encode(&record,log+used,cap-used,&length));used+=length;
+        }
+    }
+    record.type=KV_JOURNAL_REC_BEGIN;record.seq=m.seq;
+    snprintf(record.manifest_id,sizeof record.manifest_id,"%s",m.manifest_id);
+    REQUIRE(!kv_journal_record_encode(&record,log+used,cap-used,&length));used+=length;
+    REQUIRE(!write_file(&fs,"journal.log",log,used,0));
+    REQUIRE(!write_file(&fs,"journal.log",(const uint8_t*)"broken",6,1));clone(&baseline,&fs);
+    KvJournalRecovery r;KvFsOps o=ops(&fs,1024);KvLeaseOps l=lease(&fs);
+    o.max_journal_bytes=cap;o.max_journal_records=4096;
+    clone(&fs,&baseline);REQUIRE(!kv_journal_recover(&o,&l,&r,NULL));int total=fs.operations;
+    CHECK(total>=10 && r.repaired_commits==1 && r.valid_journal_records==2001);
+    File* repaired=lookup(&fs,"journal.log",0);REQUIRE(repaired);
+    CHECK(repaired->len==used+length && !memcmp(repaired->data,log,used));
+    for(int cut=0;cut<=total;cut++) {
+        clone(&fs,&baseline);fs.fail_at=cut;
+        int rc=kv_journal_recover(&o,&l,&r,NULL);
+        CHECK(cut==total ? rc==KV_JOURNAL_OK : rc!=KV_JOURNAL_OK);
+        fs.fail_at=-1;fs.crashed=0;
+        CHECK(!kv_journal_recover(&o,&l,&r,NULL));CHECK(r.has_current);
+        CHECK(!kv_journal_recover(&o,&l,&r,NULL));CHECK(!r.repaired_commits && r.valid_journal_records==2002);
+        current_is(&fs,"repair-current");CHECK(fs.acquired==fs.released);
+        File* p=lookup(&fs,"journal.log",0);CHECK(p && p->len==used+length && !memcmp(p->data,log,used));
+    }
+    clone(&fs,&baseline);fs.corrupt_write="journal.tmp";
+    CHECK(kv_journal_recover(&o,&l,&r,NULL)==KV_JOURNAL_ERR_CORRUPT);
+    File* p=lookup(&fs,"journal.log",0);CHECK(p && p->len==used+6 && !memcmp(p->data,log,used));
+    fs.corrupt_write=NULL;CHECK(!kv_journal_recover(&o,&l,&r,NULL));
+    clone(&fs,&baseline);fs.fail_log_read=9; // 7 windows + EOF, then first prefix-copy read
+    CHECK(kv_journal_recover(&o,&l,&r,NULL)==KV_JOURNAL_ERR_IO);
+    p=lookup(&fs,"journal.log",0);CHECK(p && p->len==used+6 && !memcmp(p->data,log,used));
+    CHECK(fs.acquired==fs.released);free(log);
+}
 int main(void) {
     size_t n=8650912u+KV_BLOCK_HEADER_SIZE;
     uint8_t* data=malloc(n);uint8_t* other=malloc(n);REQUIRE(data&&other);
@@ -238,7 +377,7 @@ int main(void) {
     sha256(data+KV_BLOCK_HEADER_SIZE,n-KV_BLOCK_HEADER_SIZE,header.body_sha);
     REQUIRE(!kv_block_header_serialize(&header,data));
     memcpy(other,data,n);other[n-1]^=7;
-    large_and_negative_reads(data,n);immutable_and_metadata_failures(data,other,n);crash_matrix(data,other,n);full_reference_capacity(data,n,42);full_reference_capacity(data,n,64);
+    large_and_negative_reads(data,n);immutable_and_metadata_failures(data,other,n);crash_matrix(data,other,n);full_reference_capacity(data,n,42);full_reference_capacity(data,n,64);bounded_long_journal();torn_repair_fault_matrix();
     clear(&fs);clear(&baseline);free(data);free(other);
     printf("%d checks, %d failed; streamed block %llu bytes, snapshot refs 42 and 64\n",checks,failures,(unsigned long long)n);
     return failures!=0;

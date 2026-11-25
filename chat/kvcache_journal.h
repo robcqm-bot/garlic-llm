@@ -16,6 +16,7 @@
 #define KV_JOURNAL_MAX_LIST 128u
 #define KV_JOURNAL_MAX_FILE 65536u
 #define KV_JOURNAL_BLOCK_CHUNK 16384u
+#define KV_JOURNAL_MAX_RECORDS 65536u
 
 typedef enum {
     KV_JOURNAL_OK = 0,
@@ -63,6 +64,11 @@ typedef struct {
     uint64_t max_block_bytes;
     int (*read_range)(void* ctx, const char* relpath, uint64_t offset,
                       uint8_t* buf, size_t cap, size_t* out_len);
+    // optional bounded journal scan policy (both zero keeps legacy 64 KiB).
+    // both nonzero require read_range; records <= KV_JOURNAL_MAX_RECORDS.
+    // record count also bounds BEGIN tracking; reaching either cap refuses append.
+    uint64_t max_journal_bytes;
+    uint32_t max_journal_records;
 } KvFsOps;
 
 // Lease (§5/§7): exclusion y quiescencia para publicar/GC; gpu_pending inhibe

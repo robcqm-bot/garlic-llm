@@ -586,6 +586,12 @@ static int kv_j_begin_ops(const KvFsOps* fs, const KvLeaseOps* lease, char err[1
         kv_j_set_err(err, "fs: streaming cap exceeds %s", "SHA256 length range");
         return KV_JOURNAL_ERR_ARG;
     }
+    if ((fs->max_journal_bytes != 0) != (fs->max_journal_records != 0) ||
+        (fs->max_journal_bytes && (!fs->read_range || fs->max_journal_bytes > UINT64_MAX / 8u)) ||
+        fs->max_journal_records > KV_JOURNAL_MAX_RECORDS) {
+        kv_j_set_err(err, "fs: invalid bounded %s", "journal policy");
+        return KV_JOURNAL_ERR_ARG;
+    }
     if (fs->probe(fs->ctx, &caps) != 0 || caps.atomic_rename != 1 || caps.file_fsync != 1 ||
         caps.dir_fsync != 1) {
         kv_j_set_err(err, "publish: fs sin caps %s", "atomic_rename/file_fsync/dir_fsync");
@@ -637,6 +643,127 @@ static int kv_j_block_digest(const KvFsOps* fs, const char* path, uint8_t* scrat
         sha256_update(&hash, scratch, got);
         offset += (uint64_t)got;
     }
+}
+
+// one bounded metadata window; incomplete records survive arbitrary short reads.
+typedef struct {
+    const KvFsOps* fs;
+    uint8_t* buffer;
+    size_t length, offset;
+    uint64_t read_offset, valid_bytes;
+    int streaming, eof;
+} KvJLogReader;
+
+static int kv_j_log_open(KvJLogReader* r, const KvFsOps* fs, uint8_t* buffer) {
+    memset(r, 0, sizeof *r);
+    r->fs = fs; r->buffer = buffer;
+    r->streaming = fs->max_journal_bytes != 0;
+    r->eof = !r->streaming;
+    if (!r->streaming) {
+        int rc = fs->read_file(fs->ctx, "journal.log", buffer, KV_JOURNAL_MAX_FILE, &r->length);
+        if (rc == 1) { r->length = 0; return KV_JOURNAL_OK; }
+        if (rc != 0 || r->length > KV_JOURNAL_MAX_FILE) return KV_JOURNAL_ERR_IO;
+    }
+    return KV_JOURNAL_OK;
+}
+
+// 0 record, 1 clean EOF, 2 malformed/torn tail; negative means a hard error.
+static int kv_j_log_next(KvJLogReader* r, KvJournalRecord* record) {
+    for (;;) {
+        size_t available = r->length-r->offset, needed = 15;
+        uint8_t* p = r->buffer+r->offset;
+        if (available >= 15) {
+            size_t id_len = (size_t)p[13] | ((size_t)p[14] << 8);
+            if (id_len >= KV_JOURNAL_MAX_ID) return 2;
+            needed += id_len + SHA256_DIGEST;
+        }
+        if (available < needed && !r->eof) {
+            memmove(r->buffer, p, available);
+            r->length = available; r->offset = 0;
+            uint64_t remaining = r->fs->max_journal_bytes-r->read_offset;
+            size_t want = remaining > KV_JOURNAL_BLOCK_CHUNK ? KV_JOURNAL_BLOCK_CHUNK : (size_t)remaining;
+            if (!want) want = 1;
+            size_t got = 0;
+            int rc = r->fs->read_range(r->fs->ctx, "journal.log", r->read_offset,
+                                       r->buffer+r->length, want, &got);
+            if (rc == 1 && r->read_offset == 0) { r->eof = 1; continue; }
+            if (rc != 0 || got > want) return KV_JOURNAL_ERR_IO;
+            if ((uint64_t)got > remaining) return KV_JOURNAL_ERR_BOUNDS;
+            r->length += got; r->read_offset += got;
+            if (!got) r->eof = 1;
+            continue;
+        }
+        if (!available) return 1;
+        size_t consumed = 0;
+        int rc = kv_journal_record_decode(p, available, record, &consumed);
+        if (rc != KV_JOURNAL_OK || !consumed) return 2;
+        r->offset += consumed; r->valid_bytes += consumed;
+        return KV_JOURNAL_OK;
+    }
+}
+
+// never append behind an unreadable tail or cross the configured recovery budget.
+static int kv_j_log_can_append(const KvFsOps* fs, uint8_t* scratch, const char* id) {
+    KvJLogReader reader;
+    KvJournalRecord record;
+    uint32_t records = 0;
+    int rc = kv_j_log_open(&reader, fs, scratch);
+    if (rc != KV_JOURNAL_OK) return rc;
+    while ((rc = kv_j_log_next(&reader, &record)) == KV_JOURNAL_OK) {
+        records++;
+        if (fs->max_journal_records && records > fs->max_journal_records) return KV_JOURNAL_ERR_BOUNDS;
+    }
+    if (rc < 0) return rc;
+    if (rc == 2) return KV_JOURNAL_ERR_CORRUPT;
+    uint64_t cap = fs->max_journal_bytes ? fs->max_journal_bytes : KV_JOURNAL_MAX_FILE;
+    uint64_t added = 2u * (15u+strlen(id)+SHA256_DIGEST);
+    if (reader.valid_bytes > cap || added > cap-reader.valid_bytes) return KV_JOURNAL_ERR_BOUNDS;
+    if (fs->max_journal_records && (uint64_t)records+2u > fs->max_journal_records) return KV_JOURNAL_ERR_BOUNDS;
+    return KV_JOURNAL_OK;
+}
+
+// replace only an invalid suffix, preserving every complete record. The missing
+// COMMIT is included before rename so retries never append behind unreadable data.
+static int kv_j_repair_torn_log(const KvFsOps* fs, uint8_t* scratch, uint64_t prefix,
+                                const KvManifest* current) {
+    uint8_t encoded[15u+KV_JOURNAL_MAX_ID+SHA256_DIGEST], expected[SHA256_DIGEST], actual[SHA256_DIGEST];
+    KvJournalRecord record;
+    size_t encoded_len = 0;
+    record.type = KV_JOURNAL_REC_COMMIT; record.seq = current->seq;
+    snprintf(record.manifest_id, sizeof record.manifest_id, "%s", current->manifest_id);
+    int rc = kv_journal_record_encode(&record, encoded, sizeof encoded, &encoded_len);
+    if (rc != KV_JOURNAL_OK) return rc;
+    Sha256 hash;
+    sha256_init(&hash);
+    if (fs->write_file(fs->ctx, "journal.tmp", encoded, 0, 0) != 0) return KV_JOURNAL_ERR_IO;
+    if (!fs->max_journal_bytes) {
+        sha256_update(&hash, scratch, (size_t)prefix);
+        if (fs->write_file(fs->ctx, "journal.tmp", scratch, (size_t)prefix, 1) != 0) return KV_JOURNAL_ERR_IO;
+    } else {
+        uint64_t offset = 0;
+        while (offset < prefix) {
+            size_t want = prefix-offset > KV_JOURNAL_BLOCK_CHUNK ? KV_JOURNAL_BLOCK_CHUNK : (size_t)(prefix-offset);
+            size_t got = 0;
+            if (fs->read_range(fs->ctx, "journal.log", offset, scratch, want, &got) != 0 ||
+                !got || got > want) return KV_JOURNAL_ERR_IO;
+            sha256_update(&hash, scratch, got);
+            if (fs->write_file(fs->ctx, "journal.tmp", scratch, got, 1) != 0) return KV_JOURNAL_ERR_IO;
+            offset += got;
+        }
+    }
+    sha256_update(&hash, encoded, encoded_len); sha256_final(&hash, expected);
+    if (fs->write_file(fs->ctx, "journal.tmp", encoded, encoded_len, 1) != 0 ||
+        fs->fsync_file(fs->ctx, "journal.tmp") != 0) return KV_JOURNAL_ERR_IO;
+    KvFsOps verify = *fs;
+    verify.max_block_bytes = fs->max_journal_bytes;
+    if (!fs->max_journal_bytes) verify.read_range = NULL;
+    uint64_t read_len = 0;
+    rc = kv_j_block_digest(&verify, "journal.tmp", scratch, actual, &read_len);
+    if (rc != KV_JOURNAL_OK) return rc;
+    if (read_len != prefix+encoded_len || memcmp(actual, expected, SHA256_DIGEST)) return KV_JOURNAL_ERR_CORRUPT;
+    if (fs->rename_atomic(fs->ctx, "journal.tmp", "journal.log") != 0 ||
+        fs->fsync_dir(fs->ctx, ".") != 0) return KV_JOURNAL_ERR_IO;
+    return KV_JOURNAL_OK;
 }
 
 // Append-only de un record BEGIN/COMMIT al journal.log (write append + fsync).
@@ -767,6 +894,11 @@ int kv_journal_publish(const KvFsOps* fs, const KvLeaseOps* lease, const KvManif
         reused_manifest = 1;
     } else if (rc != 1) {
         rc = KV_JOURNAL_ERR_IO;
+        goto done;
+    }
+    rc = kv_j_log_can_append(fs, rbuf, m->manifest_id);
+    if (rc != KV_JOURNAL_OK) {
+        kv_j_set_err(err, "publish: journal cannot accept %s", "transaction");
         goto done;
     }
     // (a) record BEGIN.
@@ -1015,8 +1147,6 @@ int kv_journal_recover(const KvFsOps* fs, const KvLeaseOps* lease, KvJournalReco
     char pth[KV_JOURNAL_MAX_ID + 16u];
     size_t cur_len = 0u;
     size_t flen = 0u;
-    size_t off;
-    size_t consumed;
     uint32_t i;
     int saw_current_commit = 0;
     int rc;
@@ -1114,45 +1244,40 @@ int kv_journal_recover(const KvFsOps* fs, const KvLeaseOps* lease, KvJournalReco
         out->current = *tmp_m;
         out->has_current = 1;
     }
-    // --- Paso B: escanear journal.log; cola truncada/parcial no es fatal.
-    flen = 0u;
-    rc = kv_j_read_status(fs->read_file(fs->ctx, "journal.log", rbuf,
-                                        (size_t)KV_JOURNAL_MAX_FILE, &flen));
-    if (rc == KV_JOURNAL_ERR_IO) {
-        kv_j_set_err(err, "recover: fallo lectura de %s", "journal.log");
-        goto done;
-    }
-    if (rc == 1) {
-        flen = 0u; // journal.log ausente: sin records
-    }
-    off = 0u;
-    while (off < flen) {
-        consumed = 0u;
-        rc = kv_journal_record_decode(rbuf + off, flen - off, &rec, &consumed);
-        if (rc != KV_JOURNAL_OK || consumed == 0u) {
-            break; // conservar los registros validos ya leidos
+    KvJLogReader reader;
+    rc = kv_j_log_open(&reader, fs, rbuf);
+    if (rc != KV_JOURNAL_OK) goto done;
+    while ((rc = kv_j_log_next(&reader, &rec)) == KV_JOURNAL_OK) {
+        if (fs->max_journal_records && out->valid_journal_records >= fs->max_journal_records) {
+            rc = KV_JOURNAL_ERR_BOUNDS; goto done;
         }
         out->valid_journal_records++;
-        if (rec.type == (uint8_t)KV_JOURNAL_REC_BEGIN) {
+        if (rec.type == KV_JOURNAL_REC_BEGIN) {
             if (kv_j_begins_find(&begins, rec.seq, rec.manifest_id) < 0 &&
                 kv_j_begins_push(&begins, rec.seq, rec.manifest_id) != 0) {
-                rc = KV_JOURNAL_ERR_IO;
-                kv_j_set_err(err, "recover: sin memoria para %s", "journal");
-                goto done;
+                rc = KV_JOURNAL_ERR_IO; goto done;
             }
         } else {
             kv_j_begins_mark(&begins, rec.seq, rec.manifest_id);
-            if (out->has_current == 1 && rec.seq == out->current.seq &&
-                strcmp(rec.manifest_id, out->current.manifest_id) == 0) {
-                saw_current_commit = 1;
-            }
+            if (out->has_current && rec.seq == out->current.seq &&
+                !strcmp(rec.manifest_id, out->current.manifest_id)) saw_current_commit = 1;
         }
-        off += consumed;
+    }
+    if (rc < 0) goto done;
+    int torn_tail = rc == 2;
+    if (out->has_current && !saw_current_commit) {
+        uint64_t cap = fs->max_journal_bytes ? fs->max_journal_bytes : KV_JOURNAL_MAX_FILE;
+        uint64_t added = 15u+strlen(out->current.manifest_id)+SHA256_DIGEST;
+        if (reader.valid_bytes > cap || added > cap-reader.valid_bytes ||
+            (fs->max_journal_records && out->valid_journal_records >= fs->max_journal_records)) {
+            rc = KV_JOURNAL_ERR_BOUNDS; goto done;
+        }
     }
     rc = KV_JOURNAL_OK;
     // Post-swap/pre-COMMIT: anexar el COMMIT faltante (reparacion unica).
     if (out->has_current == 1 && !saw_current_commit) {
-        rc = kv_j_append_record(fs, KV_JOURNAL_REC_COMMIT, out->current.seq,
+        rc = torn_tail ? kv_j_repair_torn_log(fs, rbuf, reader.valid_bytes, &out->current) :
+            kv_j_append_record(fs, KV_JOURNAL_REC_COMMIT, out->current.seq,
                                 out->current.manifest_id, err);
         if (rc != KV_JOURNAL_OK) {
             goto done;

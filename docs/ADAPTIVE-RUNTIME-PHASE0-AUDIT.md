@@ -125,3 +125,18 @@ journal327/0 y API1,047/0. OpenOrbis estricto y ambos paquetes PASS, releases
 medidos restaurados. No nuevo despliegue ni habilitación de persistencia nativa.
 Detalles/límites: docs/KV-JOURNAL-STREAMING.md. journal.log aún64KiB; captura typed,
 continuación completa, coherencia y atomicidad/durabilidad PS4 siguen pendientes.
+
+## Actualización s068 — recuperación acotada de logs largos (PR-51)
+
+KvFsOps permite caps separados de bytes/registros del journal, opt-in con lectura
+por tramos; legacy conserva64KiB. Recupera108,100B/2,002records con short reads1B
+hasta16KiB. Antes de BEGIN se verifica salud y espacio para ambos records; recovery
+verifica espacio de cualquier COMMIT reparador. Errores y cap no causan mutaciones.
+Cola inválida con COMMIT actual visible permite recuperar, pero bloquea publicar;
+si falta ese COMMIT se reconstruye prefijo válido+COMMIT en temp, fsync y readback
+SHA/longitud antes de rename+fsyncdir. Matriz de fallos en cada frontera demuestra
+retry idempotente y preserva todos los registros completos. Compactación de
+historia válida pendiente. No se habilita FS nativo.
+Control anterior37 fallos; prueba final173,701/0; journal327/0 y API1,047/0.
+OpenOrbis estricto y ambos paquetes PASS; releases medidos restaurados. Detalle en
+docs/KV-JOURNAL-STREAMING.md. Continúan pendientes §5.6 y atomicidad/durabilidad.

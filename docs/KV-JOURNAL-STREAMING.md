@@ -44,8 +44,8 @@ release artifacts are restored rather than replaced with these library checks.
 
 ## Pending integration
 
-- `journal.log` and metadata reads still have a 64 KiB cap; long-session journal
-  scanning/compaction needs an explicit design and boundary tests.
+- PR-51 adds optional bounded range scanning of `journal.log` (see below).
+  Metadata and legacy log adapters retain 64 KiB limits; compaction is pending.
 - Full typed attention/recurrent/carry/sampler capture and validated restore,
   identity binding, zeroed unused tails and GPU coherence are not connected.
 - No native range adapter, storage allocator or persistence policy is enabled.
@@ -56,3 +56,46 @@ The reusable improvement is the real-sized failure matrix in the normal runner
 (with production optimization to keep hashing bounded in runtime), rather than
 another skill. Next integration should preserve complete-state semantics instead
 of treating the raised reference limit as a completed snapshot feature.
+
+## Long journal policy (PR-51, s068)
+
+The optional pair `max_journal_bytes` / `max_journal_records` enables range reads
+for the log using the same bounded 16 KiB window. Both values must be nonzero,
+`read_range` must exist, and the record limit is at most 65,536. The byte cap is
+independent of the block cap. Both zero preserve the legacy whole-file log read.
+Incomplete records survive window boundaries and arbitrary short reads. An exact
+byte cap still gets an EOF probe, and exceeding either cap fails explicitly.
+BEGIN tracking is bounded by the record policy; it still uses dynamic storage
+and linear searches, so this is not a measured latency/memory budget for PS4.
+
+Before BEGIN, publication scans the existing log and budgets both new records.
+An unhealthy suffix or insufficient byte/record capacity refuses the transaction
+before mutation. Recovery similarly budgets any missing-COMMIT repair. A clean
+post-swap/pre-COMMIT log retains the original one-time repair behavior. A malformed
+suffix after an already visible current COMMIT may be ignored on recovery, but
+publication refuses to append behind it. If that COMMIT is missing, recovery
+preserves every complete record and writes that prefix plus the missing COMMIT
+to journal.tmp. It syncs and verifies the full SHA-256/length before replacing
+journal.log and syncing its directory. Appending after the invalid suffix would
+hide the new COMMIT and repeat the repair on every recovery. Always check the return
+code; a populated verified-current field on failure is not success.
+
+Compaction of valid history is not implemented. Capacity exhaustion still fails
+closed. Automatic torn-suffix replacement only accompanies a missing-current
+COMMIT repair; it preserves every valid record and never changes current or its
+manifest. Other invalid tails still block new publication. No native policy has
+been enabled.
+
+Executed tests use a 108,100-byte / 2,002-record log, short reads of 1, 14, 15, 47,
+997 and 16,384 bytes, exact cap, record/byte budget refusal before BEGIN, read
+errors/disappearance/invalid byte counts, legacy refusal, healthy append, corrupt
+suffixes and idempotent clean-COMMIT repair. PR-50 code failed 37 controls in the
+initial long-log battery. Final code passes
+173,701 checks including PR-50's real-sized blocks and reference/crash tests.
+A separate repair matrix uses a >105 KiB valid prefix and injects failure at
+every temporary write, sync, rename and directory-sync boundary. Retry recovers
+the original snapshot and a visible COMMIT exactly once; prefix bytes are
+preserved. Corrupt temporary writes and a source read error leave the original
+log intact. This models atomic rename, not physical power-loss persistence. Both
+model packages link and original measured
+release files are restored. Complete native continuation remains pending.

@@ -53,7 +53,8 @@ configured and no new package from this library-only change was deployed.
 
 - PR-50 adds optional bounded block verification and raises manifest/Time Travel
   limits to 64 references; see [journal evidence](KV-JOURNAL-STREAMING.md). Legacy
-  adapters retain the 64 KiB block limit. Journal.log remains capped at 64 KiB.
+  adapters retain the 64 KiB block limit. PR-51 adds opt-in bounded log scanning;
+  legacy logs remain capped at 64 KiB and atomic compaction is still pending.
 - A 16K snapshot can require 16 attention bodies plus 24 recurrent bodies, carry
   and sampler references; raising capacity does not implement their capture.
 - Capture must include full attention KV, recurrent state, MTP carry and sampler,
