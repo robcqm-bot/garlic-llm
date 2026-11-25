@@ -211,3 +211,13 @@ procesos downloader15744/cola1572 observados vivos. No evidencia de modelo compl
 ni calidad nueva. ModelScope añadido al watcher por SHA/revisión de archivos;
 live6/6unchanged,7tests. Full77/77 y APIStandalone1047/0. No runtime modificado.
 Ver QWEN35-LOCAL-CONVERSION.md y todo+s073.md para resumption y límites.
+
+## Actualización s074 — campaña coding real preparada (PR-57)
+
+Collector real sin ejecución + evaluador con revisión de todos los hashes para
+C/SQL/LRU.4tests de tooling pasan referencias y detectan bugs conocidos; no son
+calidad del modelo. IntentoPS4 API8080refused,0respuestas y receiptincompleto
+conservado. Watcher6/6unchanged. Licencia/card4B preservados hashverificados;
+descarga y cola siguen pendientes/vivas. Ver REAL-CODING-CAMPAIGN.md y todo+s074.md.
+
+Cierre s074: host78/78 + APIStandalone1047/0; no runtime nativo cambiado.
