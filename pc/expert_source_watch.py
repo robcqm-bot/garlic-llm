@@ -91,6 +91,29 @@ def snapshot(source, fetch=get_json):
             raise ValueError("tracked GitHub scope is empty")
         kind = "git_commit"
         extra["tree_sha"] = tree_sha
+    elif provider == "modelscope":
+        repo=repo_id(source["repo"])
+        branch=source.get("branch","master")
+        if not re.fullmatch(r"[A-Za-z0-9_.-]+",branch):
+            raise ValueError("invalid branch")
+        wanted=source.get("paths")
+        if not isinstance(wanted,list) or not wanted or not all(isinstance(p,str) for p in wanted):
+            raise ValueError("ModelScope file scope must be explicit")
+        data=fetch("https://modelscope.cn/api/v1/models/"+repo+"/repo/files?Revision="+branch+"&Recursive=true")
+        if data.get("Code")!=200 or data.get("Success") is not True:
+            raise ValueError("ModelScope metadata request failed")
+        revisions={}
+        for item in data["Data"]["Files"]:
+            path=item["Path"]
+            if item.get("Type")=="blob" and path in wanted:
+                if path in files:raise ValueError("duplicate scoped ModelScope file")
+                files[path]={"content_id":sha(item["Sha256"],64),"role":role(path)}
+                revisions[path]=sha(item["Revision"],40)
+        if set(files)!=set(wanted):
+            raise ValueError("incomplete scoped ModelScope file metadata")
+        revision=digest({"files":files,"file_revisions":revisions})
+        kind="scoped_file_and_revision_fingerprint"
+        extra["file_revisions"]=revisions
     elif provider == "civitai":
         ident = source["model_id"]
         if type(ident) is not int or ident <= 0:

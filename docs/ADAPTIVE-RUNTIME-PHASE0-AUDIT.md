@@ -201,3 +201,13 @@ Host76/76,importer13,census5,watcher6; APISStandalone1047/0. No fuentesruntime
 cambiadas. No4Bbackbone enpathsestándarlocal/PS4comprobados; prueba física pendiente.
 Ver docs/CODING-4B-GITHUB-CANDIDATE.md. Siguiente: prepararbackbone4Bcompatibley
 bateríapareada más fuerte, sin cambiar prioridad de expertoscoding/visual/general.
+
+## Actualización s073 — preparación local 4B (PR-56)
+
+Conversor NumPy sin cloud, tiles64 y SHA fuente completo; seis pruebas incluyen
+igualdad de toda salida con referencia independiente y no-clobber. Plan de índice
+real306records/2,369,046,528B. Descarga9,319,828,096B y conversión todavía pendientes;
+procesos downloader15744/cola1572 observados vivos. No evidencia de modelo completo
+ni calidad nueva. ModelScope añadido al watcher por SHA/revisión de archivos;
+live6/6unchanged,7tests. Full77/77 y APIStandalone1047/0. No runtime modificado.
+Ver QWEN35-LOCAL-CONVERSION.md y todo+s073.md para resumption y límites.

@@ -56,10 +56,10 @@ Distinguish publisher claims from locally reproduced results.
 
 `pc/expert_source_watch.py --out build/expert-source-check.json` checks the pinned
 registry in docs/expert-source-watch.json without downloading or adopting weights.
-Five sources currently have content-level checks: three current Hub adapters, the
-GitHub coding4B scope and one Civitai visual-discovery example. ModelScope/Kaggle
-remain discovery-only in this tool; do not report them as automated version
-coverage. Run this check at the beginning of each expert-development sprint.
+Six sources now have content-level checks: three current Hub adapters, the
+GitHub coding4B scope, one Civitai visual-discovery example and the ModelScope
+4B base model. ModelScope checks explicit scoped file SHA256 and per-file
+revisions; missing files fail the check. Kaggle remains discovery-only. Run this check at the beginning of each expert-development sprint.
 
 Changes are separated into weights, configuration, license, evaluation and other
 documentation/code. GitHub now resolves the commit and its separate tree SHA, then
@@ -113,3 +113,11 @@ Evidence: [host receipt](validation/coding-4b-github-host-validation.json).
 Earlier 4B census output-projection size estimates must be refreshed with the
 corrected sizing before candidate admission; historical compatibility counts are
 not a substitute for a new preflight.
+
+## Local backbone preparation (s073)
+
+ModelScope official 4B shard metadata matches the pinned Hugging Face base revision
+used by the GitHub adapter. This is a verified mirror relationship, not a new
+expert. Live watcher: validation/expert-source-watch-s073.json, 6/6 unchanged.
+The source download and native conversion remain pending until their full receipts
+say complete; see QWEN35-LOCAL-CONVERSION.md.

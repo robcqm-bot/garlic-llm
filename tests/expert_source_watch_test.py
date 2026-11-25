@@ -81,6 +81,20 @@ class WatchTests(unittest.TestCase):
         meta["modelVersions"][0]["files"][0]["hashes"]={}
         with self.assertRaises(ValueError):w.snapshot(src,lambda _:meta)
 
+    def test_modelscope_file_hashes_revisions_and_partial_metadata(self):
+        src={"provider":"modelscope","repo":"Qwen/model","paths":["weights.safetensors","README.md"]}
+        meta={"Code":200,"Success":True,"Data":{"Files":[
+            {"Path":"weights.safetensors","Type":"blob","Sha256":"a"*64,"Revision":"b"*40},
+            {"Path":"README.md","Type":"blob","Sha256":"c"*64,"Revision":"d"*40}]}}
+        base=w.snapshot(src,lambda _:meta)
+        meta["Data"]["Files"][0]["Sha256"]="e"*64
+        self.assertEqual(w.compare(base,w.snapshot(src,lambda _:meta))["change_roles"],["weights"])
+        meta["Data"]["Files"][0]["Sha256"]="a"*64
+        meta["Data"]["Files"][0]["Revision"]="f"*40
+        self.assertEqual(w.compare(base,w.snapshot(src,lambda _:meta))["state"],"revision_only")
+        meta["Data"]["Files"].pop()
+        with self.assertRaises(ValueError):w.snapshot(src,lambda _:meta)
+
     def test_errors_never_report_fresh_unchanged(self):
         src=self.source();src["baseline"]=w.snapshot(src,lambda _:self.metadata())
         def failed(_):raise OSError("offline")

@@ -379,13 +379,67 @@
         }
       },
       "baseline_checked_utc": "2026-11-25T05:57:15.619473+00:00"
+    },
+    {
+      "id": "qwen4b-modelscope-base",
+      "provider": "modelscope",
+      "repo": "Qwen/Qwen3.5-4B",
+      "branch": "master",
+      "paths": [
+        "config.json",
+        "model.safetensors.index.json",
+        "model.safetensors-00001-of-00002.safetensors",
+        "model.safetensors-00002-of-00002.safetensors",
+        "README.md",
+        "LICENSE"
+      ],
+      "source_url": "https://modelscope.cn/models/Qwen/Qwen3.5-4B",
+      "qualification": "base-model mirror with source hashes matching pinned HF4B; not an additional expert",
+      "baseline": {
+        "revision": "209543e212bd54a1e684d3b388bdd9cad0b520bc64035a3240a268480391b4e2",
+        "revision_kind": "scoped_file_and_revision_fingerprint",
+        "files": {
+          "LICENSE": {
+            "content_id": "50cbab8a892c5f2993b8c7351a99182507472def3b1374558308605d99b86b32",
+            "role": "license"
+          },
+          "README.md": {
+            "content_id": "1406be1b6b8fd8a6545870da516912804756593628a1d0fb0a7965211e82a7bb",
+            "role": "documentation_or_code"
+          },
+          "config.json": {
+            "content_id": "ddc63e1c717afa86c865bb5e01313d89d72bb53b97ad4a8a03ba8510c0621670",
+            "role": "configuration"
+          },
+          "model.safetensors-00001-of-00002.safetensors": {
+            "content_id": "26a93f066e1916adb13453dae5a0c707c0fbc71299ed98779571a907b8e74c61",
+            "role": "weights"
+          },
+          "model.safetensors-00002-of-00002.safetensors": {
+            "content_id": "cb544bd9bfae93dc59b0f22b292f5933573854a7f9b97835c67060d7d910e188",
+            "role": "weights"
+          },
+          "model.safetensors.index.json": {
+            "content_id": "cf3f798ee02ba45f9622aa8892a47369ab667d0afbf154ee7c2212de42e6302d",
+            "role": "configuration"
+          }
+        },
+        "file_revisions": {
+          "LICENSE": "f09dfc75214c5f2f4940ae6a26c126ce93828a9b",
+          "README.md": "f09dfc75214c5f2f4940ae6a26c126ce93828a9b",
+          "config.json": "fcb1a040bb418b0b8add6f6f6c475386abc2cb97",
+          "model.safetensors-00001-of-00002.safetensors": "fcb1a040bb418b0b8add6f6f6c475386abc2cb97",
+          "model.safetensors-00002-of-00002.safetensors": "fcb1a040bb418b0b8add6f6f6c475386abc2cb97",
+          "model.safetensors.index.json": "fcb1a040bb418b0b8add6f6f6c475386abc2cb97"
+        }
+      }
     }
   ],
   "discovery_only_sources": [
     {
       "platform": "ModelScope",
       "url": "https://www.modelscope.cn/models/Qwen/Qwen3.5-9B",
-      "status": "public revisions endpoint checked; branch master; no content-level watcher implemented"
+      "status": "Qwen9B remains discovery-only; content tracking now covers Qwen4B separately"
     },
     {
       "platform": "Kaggle",
