@@ -1,6 +1,6 @@
 # Garlic Adaptive Runtime — Auditoría Fases 0–4, Matriz P0–P3 y Evidencia Hardware PS4
 
-> **Estado vigente:** `todo+s080.md`. Las tablas iniciales conservan el corte histórico de s060; las actualizaciones posteriores registran los avances medidos.
+> **Estado vigente:** `todo+s082.md`. Las tablas iniciales conservan el corte histórico de s060; las actualizaciones posteriores registran los avances medidos.
 
 > **Propósito:** Auditoría técnica verificada en repositorio (*Fases 0–4* de *Garlic Adaptive Runtime*) sin modificar el backlog congelado (`Garlic_LLM_Backlog_y_Especificaciones_v1_0.docx`) ni declarar capacidades de hardware sin medición física en PS4.
 
@@ -313,3 +313,22 @@ Planificador/recolector estricto mantiene false durabilidad/caps. Aprendizajes y
 límites en KV-FS-RECOVERY-PROBE.md; mismoPKGadmitefronteras1..4/prepare/verify.
 Siguiente: backendPOSIXjournal ennamespaceexperimental, no promovercapsproducción;
 pérdidaenergía necesita protocoloexterno separado. DOCXcongelado intacto, no push.
+
+
+## s082 / PR-64 — 9B con biblioteca local, Wikipedia offline y comparación RAG
+
+Dirección actual: 9B; LoRAs/persistencia avanzada/multimodelos pausados. ClientePC
+con SQLiteFTS5+Kiwix autorizado solo loopback; expansión/selección opt-in/respuesta
+por GPU nativaPS4. No nueva pantalla/ruta RAG en la app. Índicev2:98fuentes,
+158583fragmentos/24dominios; Wikipedia13.3GB con SHA del editor verificado.
+ExtracciónPDF por bloques, política versionada;15páginas de3PDF conservan todos
+los caracteres no blancos con menos relleno. No implica tablas/OCR perfectos.
+Programación:0/3base->1/3RAG, mismo resultado al invertir orden (3tareas únicas).
+Piloto amplio8preguntas/16respuestas:8/8base y7/8RAG completas,81.783s/317.671s;
+no mejora general demostrada. Se conservan errores de recuperación y respaldo,
+no se deduce verdad de identificadores de cita. SelecciónGPU separada mejoró
+pasajes pero aún confundió una tabla; no habilitada por defecto. API limita15000
+bytes de texto; guard14500UTF8 añadido. Informe docs/validation/native9b-rag-s082.json.
+Full88/89 por enlaceWindowsPermissionDenied; misma prueba independiente1047/0;
+21casosRAG finalesPASS. FuenteC nativa intacta, sin despliegue/push ni cambioDOCX.
+Próximo: estructura de fragmentos y verificación numérica antes de ampliar corpus.

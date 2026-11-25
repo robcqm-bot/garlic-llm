@@ -14,6 +14,10 @@ import tempfile
 
 from coding_real_tasks import TASKS
 from coding_real_collect import digest, source_text
+try:
+    from .owned_temp import owned_directory
+except ImportError:
+    from owned_temp import owned_directory
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -186,7 +190,7 @@ def evaluate(folder, review, output):
         sources.append((item,raw.decode("utf-8")))
     results=[]
     for item,source in sources:
-        with tempfile.TemporaryDirectory(prefix="garlic-reviewed-real-") as tmp:
+        with owned_directory(prefix="garlic-reviewed-real-") as tmp:
             try:
                 checks=evaluate_source(item["language"],source,Path(tmp))
                 row={"id":item["id"],"passed":True,"checks":checks}

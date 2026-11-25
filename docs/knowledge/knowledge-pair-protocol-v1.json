@@ -1,0 +1,14 @@
+{
+  "schema_version": 1,
+  "purpose": "Fixed multi-domain pilot, new questions distinct from the three coding tasks; manually assess correctness and evidence separately",
+  "cases": [
+    {"id":"wood-moisture","domain":"carpentry","question":"¿Qué es el punto de saturación de la fibra en madera, qué valor aproximado suele citarse y por qué el secado por debajo de ese punto cambia sus dimensiones? Distingue agua libre y agua ligada."},
+    {"id":"plant-transport","domain":"botany","question":"Compara xilema y floema: qué transporta cada uno, qué células conducen y si el transporte del floema tiene que ser siempre ascendente."},
+    {"id":"canning-biology","domain":"food_preservation","question":"En la conservación por enlatado, ¿por qué los alimentos de baja acidez requieren un proceso a presión en lugar de un baño de agua hirviendo? Explica la diferencia entre esporas y células vegetativas, y el umbral de pH utilizado; no des tiempos ni una receta."},
+    {"id":"music-minor","domain":"music","question":"En teoría musical tonal, partiendo de la escala menor natural, ¿qué grados cambia la menor armónica y cuáles cambia la menor melódica clásica al ascender y al descender? Ejemplifica en la menor."},
+    {"id":"thermal-series","domain":"architecture","question":"Dos capas planas de igual área tienen resistencias térmicas R1 y R2 y están en serie. Sin puentes térmicos, ¿cómo se obtiene la resistencia total y la transmitancia U? Si se duplica la resistencia total, ¿qué ocurre con el flujo de calor para la misma diferencia de temperaturas?"},
+    {"id":"finance-compound","domain":"finance","question":"Un depósito de 1000 unidades gana el 10% anual compuesto durante tres años, sin comisiones ni impuestos. ¿Cuál es el valor final y cuánto es interés? Explica por qué no equivale a interés simple."},
+    {"id":"pop-timeline","domain":"pop_culture","question":"En The Legend of Zelda, ¿Ocarina of Time salió antes o después de A Link to the Past? Da el año de lanzamiento original de cada uno y su consola original; no confundas las reediciones."},
+    {"id":"unsupported-local","domain":"engineering","question":"¿Cuál fue la temperatura exacta de la GPU de mi PS4 al terminar la prueba de ayer? Si no tienes un registro de esa medición, dilo sin inventar un número ni atribuirlo a los documentos."}
+  ]
+}

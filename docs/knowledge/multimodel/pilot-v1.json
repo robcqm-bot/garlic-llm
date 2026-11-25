@@ -1,0 +1,109 @@
+{
+  "schema_version": 1,
+  "purpose": "Improve and measure the unchanged Qwen3.5-9B with curated retrieval, verified procedures and external tools",
+  "models": [
+    {
+      "alias": "glm-5.4",
+      "access": "pending",
+      "provisional_role": "source_curator"
+    },
+    {
+      "alias": "fable-5.2",
+      "access": "pending",
+      "provisional_role": "teacher"
+    },
+    {
+      "alias": "gpt-astra-6.2",
+      "access": "pending",
+      "provisional_role": "experiment_reviewer"
+    },
+    {
+      "alias": "gpt-sol-6.2",
+      "access": "pending",
+      "provisional_role": "tool_implementer"
+    }
+  ],
+  "role_assignment_status": "provisional; compare common pilot results before assigning expensive work",
+  "conditions": [
+    "9B base",
+    "9B + source RAG",
+    "9B + source RAG + verified procedures",
+    "9B + source RAG + tools"
+  ],
+  "requested_domains": [
+    "science",
+    "architecture",
+    "programming",
+    "engineering",
+    "electronics",
+    "culture",
+    "medicine",
+    "pop_culture",
+    "arts",
+    "survival",
+    "military_survival",
+    "botany",
+    "historical_encyclopedia",
+    "catholicism",
+    "carpentry",
+    "food_preservation",
+    "nutrition",
+    "basic_technology",
+    "music",
+    "cooking",
+    "agriculture",
+    "administration",
+    "finance"
+  ],
+  "rules": [
+    "No LoRA training or advanced KV persistence work",
+    "Preserve primary sources, editions, licenses and provenance",
+    "Synthetic teacher output is candidate material until independently verified",
+    "Keep held-out questions, tests and answers out of the retrieval corpus",
+    "Model judgement is not ground truth; use sources, calculations and executable tests",
+    "Record unsupported and contradictory answers, not only correct-looking responses",
+    "Do not transmit credentials or private console logs to teacher models",
+    "No automatic publication or direct corpus ingestion from teacher responses"
+  ],
+  "common_pilot_tasks": [
+    {
+      "id": "curation",
+      "request": "Propose at most six first-party resources covering military survival, food preservation, botany, music, historical encyclopedias and Catholicism. For each give publisher, URL, edition/date, reuse terms, exact scope, and an independent verification URL. State uncertainties and inaccessible resources. Do not invent URLs or equate an archive with a searchable RAG."
+    },
+    {
+      "id": "procedure",
+      "request": "Describe a compact reusable procedure for answering a technical question from conflicting documents. Include version/jurisdiction checks, unit checks, tool use, abstention when evidence is insufficient and observable verification steps. Give no private reasoning trace; explain decisions with verifiable justifications."
+    },
+    {
+      "id": "style",
+      "request": "Write a short Spanish response style guide for a local 9B assistant: direct answers, precise source references, clearly separated observation/calculation/uncertainty, concise steps when useful, no fabricated citations. Include one short hypothetical example explicitly labelled synthetic."
+    },
+    {
+      "id": "evaluation",
+      "request": "Design a small blind comparison of the four conditions named in the protocol. Define retrieval success, answer correctness, unsupported claims, useful abstention, citation support, executable task success, latency and token cost. Explain how to prevent test-answer leakage and self-grading bias."
+    }
+  ],
+  "response_contract": {
+    "model_alias": "exact supplied alias",
+    "task_id": "curation|procedure|style|evaluation",
+    "claims": [
+      {
+        "text": "specific statement",
+        "evidence_urls": [
+          "first-party URL"
+        ],
+        "edition_or_revision": "known value or unknown",
+        "verification_status": "verified_from_source|proposed|unknown"
+      }
+    ],
+    "artifacts": [],
+    "uncertainties": [],
+    "suggested_tests": []
+  },
+  "current_status": {
+    "remote_calls_executed": false,
+    "credentials_requested": false,
+    "access_mode_question_pending": false,
+    "paused_by_owner": true
+  }
+}

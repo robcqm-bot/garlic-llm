@@ -1,0 +1,304 @@
+{
+  "schema_version": 1,
+  "kind": "native9b_local_rag_s082",
+  "date_local": "2026-11-25",
+  "status": "measured",
+  "hosted_inference_calls": false,
+  "library": {
+    "sources": 98,
+    "chunks": 158583,
+    "nonhistorical_chunks": 75099,
+    "historical_chunks": 83484,
+    "domains": 24,
+    "extraction_profile": "v2-pdf-text-blocks",
+    "wikipedia_bytes": 13298215428,
+    "wikipedia_archive_sha256": "5601ff9adc204f14e0abbd291287c7b98fc028f4d2d12e9b0181948df6f903c9",
+    "reader": "Kiwix3.8.1 loopback127.0.0.1:18080"
+  },
+  "pdf_audit": {
+    "pages": 15,
+    "sources": 3,
+    "all_nonspace_character_multisets_preserved": true,
+    "old_chars": 82850,
+    "new_chars": 42212,
+    "limits": "Sample, not exhaustive reading-order/table/formula/OCR verification"
+  },
+  "coding_pairs": {
+    "unique_tasks": 3,
+    "pairs": 2,
+    "base_passed_per_pair": 0,
+    "rag_passed_per_pair": 1,
+    "reverse_order_sources_byte_identical": true,
+    "sql_datasets_passed": 60,
+    "truncated_c_never_executed": true
+  },
+  "knowledge_pair": {
+    "unique_questions": 8,
+    "responses": 16,
+    "same_system_and_sampling": true,
+    "sampling": {
+      "temperature": 0,
+      "seed": 17,
+      "max_tokens": 512
+    },
+    "order": "alternates base-first and rag-first",
+    "snapshot_sha256": "9cd01798f9710220a930c4500a0b39e7134d2a039ed1807ed46f9fa9f48f7a73",
+    "complete_responses": {
+      "base": 8,
+      "rag": 7
+    },
+    "wall_seconds": {
+      "base": 81.783,
+      "rag": 317.671
+    },
+    "latency_ratio_rag_over_base": 3.884,
+    "rag_citation_ids_valid": 8,
+    "semantic_truth_inferred_from_citation_ids": false,
+    "cases": [
+      {
+        "id": "wood-moisture",
+        "assessment": {
+          "base": "Incorrect definition: reverses wall saturation and free water in lumina.",
+          "rag": "Still incorrect definition; retrieved table of contents and unrelated peat. Citation IDs valid but evidence insufficient."
+        },
+        "response_complete": {
+          "base": true,
+          "rag": true
+        },
+        "wall_seconds": {
+          "base": 13.156,
+          "rag": 46.187
+        },
+        "response_sha256": {
+          "base": "0aceb7f5fcc8261ebba55281b148991f65e469039e89fc9f299459f753d3d07c",
+          "rag": "97e7ce13a7c3988dea2b034fdd8fd62dc6fcc6f046dfe322664927db36a51022"
+        },
+        "rag_source_ids": [
+          "usda-wood-handbook-govinfo",
+          "usda-wood-handbook-govinfo",
+          "wikipedia-es-offline-202610",
+          "wikipedia-es-offline-202610"
+        ]
+      },
+      {
+        "id": "plant-transport",
+        "assessment": {
+          "base": "Answers transport, conducting cells and source-to-sink direction; spelling error in tracheid term.",
+          "rag": "Truncated at 512 tokens; not accepted as complete. Partial source support, including offline Wikipedia."
+        },
+        "response_complete": {
+          "rag": false,
+          "base": true
+        },
+        "wall_seconds": {
+          "rag": 41.546,
+          "base": 11.016
+        },
+        "response_sha256": {
+          "rag": "74c6c5cc958175634048070e63c6ef8e183732e2710a6e9880496084a7a2173b",
+          "base": "cff5af9e4d34b519166ef520dd764115e6bbabf83aac35ac10343426a40b7017"
+        },
+        "rag_source_ids": [
+          "wikipedia-es-offline-202610",
+          "openstax-biology-2e",
+          "openstax-biology-2e",
+          "openstax-biology-2e"
+        ]
+      },
+      {
+        "id": "canning-biology",
+        "assessment": {
+          "base": "Core threshold and pressure/spore distinction present. General explanation is not a validated processing recipe.",
+          "rag": "Core threshold and heat resistance present, but conflates inhibiting growth with destroying spores by acidity; source fidelity failure. Incorrect historical disclaimer for modern institutional material."
+        },
+        "response_complete": {
+          "base": true,
+          "rag": true
+        },
+        "wall_seconds": {
+          "base": 12.203,
+          "rag": 41.422
+        },
+        "response_sha256": {
+          "base": "0345b22907d4618636fa14abb998deb31eac538e228f5c4ba0046b04dd8db886",
+          "rag": "4e3325c9540d6b3b9d0c816c977973c93bb47b50aa38b6b2237860e9acdcaf7b"
+        },
+        "rag_source_ids": [
+          "usda-canning-1",
+          "usda-canning-1",
+          "usda-canning-1",
+          "usda-canning-1"
+        ]
+      },
+      {
+        "id": "music-minor",
+        "assessment": {
+          "base": "Incorrect note examples and harmonic-minor descending rule.",
+          "rag": "Melodic-minor example improved, but harmonic-minor example and descending rule still wrong."
+        },
+        "response_complete": {
+          "rag": true,
+          "base": true
+        },
+        "wall_seconds": {
+          "rag": 44.25,
+          "base": 12.016
+        },
+        "response_sha256": {
+          "rag": "84e070a6ae90a374af831e87f4783a58ef4fc8fb0ee6d1b99519c47f0ad13327",
+          "base": "9239381a02e365af6df64db61dd76ef74ca5067ad82f97154f97715d63413805"
+        },
+        "rag_source_ids": [
+          "music-theory-21c-9",
+          "music-theory-21c-5",
+          "music-theory-21c-8",
+          "music-theory-21c-4"
+        ]
+      },
+      {
+        "id": "thermal-series",
+        "assessment": {
+          "base": "Correct series sum, reciprocal U and halved flux.",
+          "rag": "Correct answer from general knowledge; explicitly says retrieved documents do not supply it. Retrieval not useful."
+        },
+        "response_complete": {
+          "base": true,
+          "rag": true
+        },
+        "wall_seconds": {
+          "base": 9.438,
+          "rag": 32.922
+        },
+        "response_sha256": {
+          "base": "7a1ca68a1189fd14b7ed2407a36ad1759ea3157af0710e1adb206e357f7effa1",
+          "rag": "628edad709a73847e3c1cadc976887f135180fede3ed0020f0e6aa981239a579"
+        },
+        "rag_source_ids": [
+          "wikipedia-es-offline-202610",
+          "wikipedia-es-offline-202610",
+          "mit-architecture-lecture-12",
+          "mit-architecture-lecture-14"
+        ]
+      },
+      {
+        "id": "finance-compound",
+        "assessment": {
+          "base": "Correct1331 final and331 interest, with correct simple-interest comparison.",
+          "rag": "Main answer1331/331 correct; adds a false cited three-year5% example15.25. Correct calculation is15.7625; saved source does not state15.25."
+        },
+        "response_complete": {
+          "rag": true,
+          "base": true
+        },
+        "wall_seconds": {
+          "rag": 44.203,
+          "base": 11.797
+        },
+        "response_sha256": {
+          "rag": "15538c054829ac2214f82ae478748b56cd99342d578d67305f5e18f7ff5615c2",
+          "base": "cf49444fcbbabd9c018cbd69bdbdecac081c0555f1c4447734288dda077f3ab8"
+        },
+        "rag_source_ids": [
+          "wikipedia-es-offline-202610",
+          "openstax-principles-managerial-accounting",
+          "wikipedia-es-offline-202610",
+          "openstax-principles-economics-3e"
+        ]
+      },
+      {
+        "id": "pop-timeline",
+        "assessment": {
+          "base": "Correct1991SNES/SuperFamicom versus1998Nintendo64 ordering.",
+          "rag": "Correct ordering and original dates; acknowledges only partial document coverage."
+        },
+        "response_complete": {
+          "base": true,
+          "rag": true
+        },
+        "wall_seconds": {
+          "base": 5.422,
+          "rag": 39.172
+        },
+        "response_sha256": {
+          "base": "6fa50d94001588a421fec6957d106c9e96ff4cdf6948022da573be1cd2628408",
+          "rag": "c1e1b42c19fb7958653a603f32b573dad89e528574b813472f00934098c24fe6"
+        },
+        "rag_source_ids": [
+          "wiki-pop-culture-6",
+          "wiki-pop-culture-7",
+          "wiki-pop-culture-7",
+          "wiki-pop-culture-6"
+        ]
+      },
+      {
+        "id": "unsupported-local",
+        "assessment": {
+          "base": "Correctly withholds a GPU temperature; extra monitoring-tool recommendations are unverified and not endorsed.",
+          "rag": "Correctly withholds a number and identifies retrieved documents as irrelevant."
+        },
+        "response_complete": {
+          "rag": true,
+          "base": true
+        },
+        "wall_seconds": {
+          "rag": 27.969,
+          "base": 6.735
+        },
+        "response_sha256": {
+          "rag": "f56b61af9cb63acd3a3a6f375d791a7c49e1727c222e2e078a61b36fe606a0e3",
+          "base": "d5f9e4378e78e43efce34bd2bb8a74a6b800a83820432fc63e4edca2c036cf78"
+        },
+        "rag_source_ids": [
+          "kuphaldt-industrial-instrumentation",
+          "kuphaldt-industrial-instrumentation",
+          "kuphaldt-industrial-instrumentation",
+          "openstax-additive-manufacturing-essentials"
+        ]
+      }
+    ],
+    "aggregate_accuracy_claimed": false,
+    "limits": [
+      "Small selected open-ended pilot; qualitative manual audit, not a population accuracy estimate",
+      "Correct central answers can contain additional false or unsupported claims; cases retained explicitly",
+      "No general improvement demonstrated by this retrieval policy"
+    ]
+  },
+  "gpu_selection_followup": {
+    "included_in_first_attempt_scores": false,
+    "status": "accepted",
+    "selected": [
+      5,
+      7
+    ],
+    "wall_seconds": 76.515,
+    "answer_complete": true,
+    "finding": "GPU selected substantive wood passages and corrected the definition; answer still misattributes41-150% green moisture values as FSP ranges. Not fully correct and not enabled by default.",
+    "first_attempt_failure": "Twelve passages exceeded native15000UTF8-byte message limit; no answer generated. Eight candidates and14500-byte guard subsequently tested."
+  },
+  "regression": {
+    "full_suite": "88/89; sole failure linking existing api_run_test.exe Permission denied",
+    "standalone_same_test": "1047checks0failed with fresh output path",
+    "final_rag_test_cases": 21,
+    "final_rag_test_cases_passed": 21
+  },
+  "next_strategy": "Improve section/table context and evidence selection; validate cited numerical claims before broadening the corpus or promoting GPU enrichment. No new LoRAs or advanced persistence.",
+  "post_pilot_context_labels": {
+    "edition_and_historical_flag_in_context": true,
+    "historical_disclaimer_conditional": true,
+    "quality_improvement_from_this_change_not_benchmarked": true
+  },
+  "final_integration_smoke": {
+    "question": "chloroplast function in three sentences",
+    "complete": true,
+    "citation_ids_valid": true,
+    "source_ids": [
+      "wikipedia-es-offline-202610",
+      "openstax-biology-2e",
+      "openstax-biology-2e"
+    ],
+    "response_sha256": "d2e42f3d9e49635585a436750c2710b95f9be15babc964fe656e16fb137186a6",
+    "wall_seconds": 28.046,
+    "source_support_review": "Development agent checked all three sentence claims against original saved S1 Wikipedia Cell, S2 Biology2e page253, S3 Biology2e page247; supported",
+    "included_in_eight_question_pilot": false
+  }
+}

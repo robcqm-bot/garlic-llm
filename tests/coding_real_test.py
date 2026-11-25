@@ -12,6 +12,7 @@ sys.path.insert(0,str(ROOT/"pc"))
 import coding_real_collect as collect
 import coding_real_eval as evaluate
 from coding_real_tasks import TASKS
+from owned_temp import cleanup_directory
 
 GOOD_C='''#include <limits.h>
 int parse_i32(const char *s,int *out) {
@@ -62,7 +63,7 @@ class Client:
 
 class RealCodingTests(unittest.TestCase):
     def setUp(self):
-        self.temp=tempfile.TemporaryDirectory();self.addCleanup(self.temp.cleanup)
+        self.temp=tempfile.TemporaryDirectory();self.addCleanup(cleanup_directory,self.temp)
         self.root=Path(self.temp.name)
         os.environ.setdefault("ZIG_GLOBAL_CACHE_DIR",str(ROOT/"build/zig-cache"))
         os.environ.setdefault("ZIG_LOCAL_CACHE_DIR",str(ROOT/"build/zig-local"))

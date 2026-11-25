@@ -18,6 +18,7 @@ import threading
 import time
 
 import patch_worker as worker
+from owned_temp import cleanup_directory
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tests"))
@@ -36,14 +37,7 @@ def fixture_directory():
         # Windows may briefly retain an executable after its process has exited.
         # Retry only cleanup of this owned directory, never rerun the tests or
         # suppress a persistent permission failure.
-        for attempt in range(6):
-            try:
-                directory.cleanup()
-                break
-            except PermissionError:
-                if not WINDOWS or attempt == 5:
-                    raise
-                time.sleep(0.05 * 2 ** attempt)
+        cleanup_directory(directory,windows=WINDOWS,sleeper=time.sleep)
 
 
 def canonical_hash(value):

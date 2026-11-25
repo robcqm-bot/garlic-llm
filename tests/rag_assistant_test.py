@@ -1,0 +1,101 @@
+import json
+from pathlib import Path
+import sys
+import unittest
+from unittest.mock import patch
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
+from pc import rag_assistant as assistant
+
+HIT=dict(key='K0123456789abcdef',source='official',locator='section:rank',url='https://example.test/reference',
+         text='The rank function leaves gaps after ties, whereas dense_rank does not leave gaps.',metadata={'title':'Independent reference'})
+
+
+class Client:
+    answer='RANK deja huecos; DENSE_RANK no. [S1]'
+    expand='{"es":["rango","empates"],"en":["rank","ties"]}'
+    model='Qwen3.5-9B'
+    def __init__(self):self.calls=[]
+    def wait_idle(self):pass
+    def get_json(self,path):return {'/v1/models':{'data':[{'id':self.model}]},'/v1/lora':{'active':None}}[path]
+    def post_json(self,path,payload):
+        self.calls.append(payload)
+        raw=self.expand if len(self.calls)==1 and payload['messages'][0]['content']==assistant.EXPAND_SYSTEM else self.answer
+        return {'choices':[{'finish_reason':'stop','message':{'content':raw}}]}
+
+
+class AssistantTests(unittest.TestCase):
+    def test_local_expansion_original_evidence_and_short_citations(self):
+        c=Client()
+        with patch.object(assistant,'fused',return_value=[HIT]) as retrieval:
+            result=assistant.ask(c,'unused.sqlite','¿Diferencia entre rangos y empates?','programming')
+        self.assertEqual(len(c.calls),2);self.assertEqual(result['query_expansion']['status'],'accepted')
+        self.assertTrue(result['citation_ids_valid']);self.assertFalse(result['hosted_model_calls'])
+        self.assertEqual(result['sources'][0]['id'],'S1');self.assertEqual(result['sources'][0]['key'],HIT['key'])
+        self.assertIn(HIT['text'],c.calls[-1]['messages'][-1]['content'])
+        self.assertFalse(result['citation_support_independently_verified'])
+        self.assertEqual(len(retrieval.call_args.args[1]),3)
+
+    def test_bad_expansion_has_explicit_local_fallback_and_fake_citations_fail(self):
+        c=Client();c.expand='not JSON';c.answer='Inventado [S99]'
+        with patch.object(assistant,'fused',return_value=[HIT]):result=assistant.ask(c,'unused.sqlite','Pregunta')
+        self.assertEqual(result['query_expansion']['status'],'rejected');self.assertTrue(result['query_expansion']['original_query_retained'])
+        self.assertFalse(result['citation_ids_valid']);self.assertEqual(result['unknown_citation_ids'],['S99'])
+
+    def test_wrong_backbone_is_refused_before_any_language_request(self):
+        c=Client();c.model='Qwen3.5-4B'
+        with self.assertRaises(ValueError):assistant.ask(c,'unused.sqlite','Pregunta')
+        self.assertEqual(c.calls,[])
+        for data in ['{}','{"es":[],"en":[]}','{"es":["a"],"en":["b"],"execute":"command"}']:
+            with self.assertRaises(ValueError):assistant.expansion(data)
+
+    def test_base_has_identical_generation_policy_without_retrieval_or_expansion(self):
+        c=Client()
+        with patch.object(assistant,'fused',side_effect=AssertionError('base must not retrieve')):
+            base=assistant.ask(c,'unused.sqlite','Pregunta',rag=False)
+        self.assertEqual(len(c.calls),1);self.assertFalse(base['rag_enabled']);self.assertEqual(base['sources'],[])
+        other=Client()
+        with patch.object(assistant,'fused',return_value=[HIT]):
+            rag=assistant.ask(other,'unused.sqlite','Pregunta',rewrite=False)
+        self.assertEqual(base['sampling'],rag['sampling'])
+        self.assertEqual(base['messages'][0],rag['messages'][0])
+        self.assertEqual(base['sampling']['max_tokens'],512)
+
+    def test_gpu_reranking_selects_only_original_passages_and_rejects_invented_ids(self):
+        hits=[dict(HIT,key='K'+str(i),text='Original passage '+str(i)) for i in range(3)]
+        class RankClient(Client):
+            selection='{"selected":[3,1]}'
+            def post_json(self,path,payload):
+                if payload['messages'][0]['content']==assistant.RERANK_SYSTEM:
+                    self.calls.append(payload)
+                    return {'choices':[{'finish_reason':'stop','message':{'content':self.selection}}]}
+                return super().post_json(path,payload)
+        c=RankClient()
+        with patch.object(assistant,'fused',return_value=hits):
+            result=assistant.ask(c,'unused.sqlite','Pregunta',rewrite=False,rerank=True)
+        self.assertEqual(result['gpu_reranking']['status'],'accepted')
+        self.assertEqual([s['key'] for s in result['sources']],['K2','K0'])
+        self.assertIn('Original passage 2',result['messages'][-1]['content'])
+        self.assertNotIn('Original passage 1',result['messages'][-1]['content'])
+        c=RankClient();c.selection='{"selected":[99]}'
+        with patch.object(assistant,'fused',return_value=hits):
+            result=assistant.ask(c,'unused.sqlite','Pregunta',rewrite=False,rerank=True)
+        self.assertEqual(result['gpu_reranking']['status'],'rejected')
+        self.assertEqual([s['key'] for s in result['sources']],['K0','K1','K2'])
+
+    def test_native_utf8_message_budget_is_enforced_before_requests(self):
+        hits=[dict(HIT,key='K'+str(i),text='漢'*1400) for i in range(8)]
+        class BudgetClient(Client):
+            def post_json(self,path,payload):
+                self.calls.append(payload)
+                self_bytes=sum(len(m['content'].encode('utf-8')) for m in payload['messages'])
+                if self_bytes>14500:raise AssertionError('native UTF-8 budget exceeded')
+                raw='{"selected":[1]}' if payload['messages'][0]['content']==assistant.RERANK_SYSTEM else self.answer
+                return {'choices':[{'finish_reason':'stop','message':{'content':raw}}]}
+        for rerank in (False,True):
+            c=BudgetClient()
+            with patch.object(assistant,'fused',return_value=hits):
+                result=assistant.ask(c,'unused.sqlite','漢'*2000,rewrite=False,rerank=rerank)
+            self.assertTrue(result['answer_complete'])
+
+
+if __name__=='__main__':unittest.main()

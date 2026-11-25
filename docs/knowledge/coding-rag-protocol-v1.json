@@ -1,0 +1,17 @@
+{
+  "schema_version": 1,
+  "frozen_before_rag_generation": true,
+  "k": 5,
+  "max_context_chars": 8000,
+  "queries": {
+    "c-parse-i32": "signed integer overflow INT_MIN INT_MAX multiplication addition decimal conversion",
+    "sql-customer-leaders": "SQLite rank dense_rank partition aggregate sum coalesce ties",
+    "python-lru-repair": "OrderedDict move_to_end popitem last LRU cache capacity"
+  },
+  "sampling": {
+    "temperature": 0,
+    "seed": 17,
+    "max_tokens": 1024
+  },
+  "policy": "same wrapper and sampling in base/RAG; only retrieved evidence differs; no golden solutions indexed"
+}
