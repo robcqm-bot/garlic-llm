@@ -155,3 +155,17 @@ Propietario reorientó prioridades a expertos de programación, creación de im�
 y vídeos y cultura general. Siguiente sprint: candidatos compatibles y evaluación
 con tareas ejecutables; generación visual requiere motor específico, no un LoRA
 textual presentado como generador de píxeles. Gates KV completos siguen pendientes.
+
+## Actualización s070 — nuevas áreas y baseline físico (PR-53)
+
+Prioridad del propietario: programación, creación imagen/vídeo y cultura general.
+PS4base9B1.54 generó4funciones Python, revisadas por SHA antes de ejecutar:4/4,
+4,832checks independientes (dedupe estable, binarysearch primera coincidencia,
+RLE, mergeintervalos), sin mutación de inputs ni nuevas deps. Cultura6/6 preguntas
+básicas en español, no benchmark exhaustivo. Promptimagen y storyboard12s JSON
+estructuralPASS;0imágenes/0vídeos renderizados. Una narraciónU+FFFD;2probes de
+acentos posterioresPASS, raíz no confirmada. Postflightidle/activeNone/used0.
+Preflight metadata confirma candidatos de coding177/291MB incompatibles conarena
+16MiB/ranks64; QuantumCoder20MB se especializa en circuitos cuánticos, no coding
+general. No pesos descargados ni nuevos LoRAs validados. Fuentes/recibos y límites
+en docs/FOCUSED-EXPERTS.md y docs/validation/focused-experts-*.json.

@@ -1,0 +1,639 @@
+{
+  "kind": "focused-experts-preflight",
+  "utc": "2026-11-25T05:39:15.788342+00:00",
+  "weights_downloaded": false,
+  "rows": [
+    {
+      "repo": "blackshell69/Qwen3.5-9B-distilled-coding-agentic",
+      "revision": "5b04891d777b23a85f9ed25fee8e40b8e7bd9a58",
+      "files": [
+        "adapter_config.json",
+        "adapter_model.safetensors",
+        "tokenizer.json",
+        "tokenizer_config.json"
+      ],
+      "config": {
+        "alora_invocation_tokens": null,
+        "alpha_pattern": {},
+        "arrow_config": null,
+        "auto_mapping": null,
+        "base_model_name_or_path": "D:\\aimodels\\hf\\Qwen3.5-9B",
+        "bias": "none",
+        "corda_config": null,
+        "ensure_weight_tying": false,
+        "eva_config": null,
+        "exclude_modules": null,
+        "fan_in_fan_out": false,
+        "inference_mode": true,
+        "init_lora_weights": true,
+        "layer_replication": null,
+        "layers_pattern": null,
+        "layers_to_transform": null,
+        "loftq_config": {},
+        "lora_alpha": 32,
+        "lora_bias": false,
+        "lora_dropout": 0.05,
+        "megatron_config": null,
+        "megatron_core": "megatron.core",
+        "modules_to_save": null,
+        "peft_type": "LORA",
+        "peft_version": "0.18.1",
+        "qalora_group_size": 16,
+        "r": 32,
+        "rank_pattern": {},
+        "revision": null,
+        "target_modules": [
+          "o_proj",
+          "down_proj",
+          "up_proj",
+          "k_proj",
+          "v_proj",
+          "gate_proj",
+          "q_proj"
+        ],
+        "target_parameters": null,
+        "task_type": "CAUSAL_LM",
+        "trainable_token_indices": null,
+        "use_dora": false,
+        "use_qalora": false,
+        "use_rslora": false
+      },
+      "evaluation": {
+        "verdict": "REFUSED_BASE",
+        "variant": "9b",
+        "expected_base": "Qwen/Qwen3.5-9B",
+        "declared_base": "D:\\aimodels\\hf\\Qwen3.5-9B",
+        "r": 32,
+        "arena_budget_bytes": 16777216,
+        "import_cap_bytes": 67108864,
+        "estimated_bin_bytes": 177209840,
+        "estimated_aligned_arena_bytes": 177209856,
+        "max_concurrent_in_arena": 0,
+        "partial_lower_bound_only": false,
+        "targets": [
+          {
+            "module": "wqkv",
+            "members": [
+              "q_proj",
+              "k_proj",
+              "v_proj"
+            ],
+            "rank": 96,
+            "blocks": 8,
+            "d_out": 10240,
+            "d_in": 4096,
+            "bytes": 22020168
+          },
+          {
+            "module": "wdown",
+            "members": [
+              "down_proj"
+            ],
+            "rank": 32,
+            "blocks": 32,
+            "d_out": 4096,
+            "d_in": 12288,
+            "bytes": 33554600
+          },
+          {
+            "module": "wgu",
+            "members": [
+              "gate_proj",
+              "up_proj"
+            ],
+            "rank": 64,
+            "blocks": 32,
+            "d_out": 24576,
+            "d_in": 4096,
+            "bytes": 117440680
+          },
+          {
+            "module": "wo",
+            "members": [
+              "o_proj"
+            ],
+            "rank": 32,
+            "blocks": 8,
+            "d_out": 4096,
+            "d_in": 4096,
+            "bytes": 4194376
+          }
+        ],
+        "reasons": [
+          "base mismatch: declared='D:\\\\aimodels\\\\hf\\\\Qwen3.5-9B', expected='Qwen/Qwen3.5-9B'",
+          "wqkv: fused rank 96 exceeds 64",
+          "estimated 177209840 B exceeds LORA_MAX_BIN (67108864 B)"
+        ]
+      }
+    },
+    {
+      "repo": "deanoshuang/qwen3.5-9b-agent-sft-lora",
+      "revision": "8f8cf4b071a6844c40f0629e533acdf2971e9765",
+      "files": [
+        "adapter_config.json",
+        "adapter_model.safetensors",
+        "base_model.json",
+        "tokenizer.json",
+        "tokenizer_config.json"
+      ],
+      "config": {
+        "alora_invocation_tokens": null,
+        "alpha_pattern": {},
+        "arrow_config": null,
+        "auto_mapping": null,
+        "base_model_name_or_path": "Qwen/Qwen3.5-9B",
+        "bias": "none",
+        "corda_config": null,
+        "ensure_weight_tying": false,
+        "eva_config": null,
+        "exclude_modules": null,
+        "fan_in_fan_out": false,
+        "inference_mode": true,
+        "init_lora_weights": true,
+        "kasa_config": null,
+        "layer_replication": null,
+        "layers_pattern": null,
+        "layers_to_transform": null,
+        "loftq_config": {},
+        "lora_alpha": 64,
+        "lora_bias": false,
+        "lora_dropout": 0.05,
+        "lora_ga_config": null,
+        "megatron_config": null,
+        "megatron_core": "megatron.core",
+        "modules_to_save": null,
+        "monteclora_config": null,
+        "peft_type": "LORA",
+        "peft_version": "0.21.2",
+        "qalora_group_size": 16,
+        "r": 32,
+        "rank_pattern": {},
+        "revision": "c202236235762e1c871ad0ccb60c8ee5ba337b9a",
+        "target_modules": [
+          "down_proj",
+          "up_proj",
+          "gate_proj",
+          "k_proj",
+          "in_proj_b",
+          "o_proj",
+          "q_proj",
+          "in_proj_qkv",
+          "v_proj",
+          "out_proj",
+          "in_proj_a",
+          "in_proj_z"
+        ],
+        "target_parameters": null,
+        "task_type": "CAUSAL_LM",
+        "trainable_token_indices": null,
+        "use_bdlora": null,
+        "use_dora": false,
+        "use_qalora": false,
+        "use_rslora": false,
+        "velora_config": null
+      },
+      "evaluation": {
+        "verdict": "REFUSED_RANK",
+        "variant": "9b",
+        "expected_base": "Qwen/Qwen3.5-9B",
+        "declared_base": "Qwen/Qwen3.5-9B",
+        "r": 32,
+        "arena_budget_bytes": 16777216,
+        "import_cap_bytes": 67108864,
+        "estimated_bin_bytes": 291242752,
+        "estimated_aligned_arena_bytes": 291242752,
+        "max_concurrent_in_arena": 0,
+        "partial_lower_bound_only": false,
+        "targets": [
+          {
+            "module": "wqkv",
+            "members": [
+              "q_proj",
+              "k_proj",
+              "v_proj"
+            ],
+            "rank": 96,
+            "blocks": 8,
+            "d_out": 10240,
+            "d_in": 4096,
+            "bytes": 22020168
+          },
+          {
+            "module": "w_in",
+            "members": [
+              "in_proj_qkv",
+              "in_proj_z",
+              "in_proj_b",
+              "in_proj_a"
+            ],
+            "rank": 128,
+            "blocks": 24,
+            "d_out": 12416,
+            "d_in": 4096,
+            "bytes": 101449864
+          },
+          {
+            "module": "wdown",
+            "members": [
+              "down_proj"
+            ],
+            "rank": 32,
+            "blocks": 32,
+            "d_out": 4096,
+            "d_in": 12288,
+            "bytes": 33554600
+          },
+          {
+            "module": "wgu",
+            "members": [
+              "gate_proj",
+              "up_proj"
+            ],
+            "rank": 64,
+            "blocks": 32,
+            "d_out": 24576,
+            "d_in": 4096,
+            "bytes": 117440680
+          },
+          {
+            "module": "wo",
+            "members": [
+              "o_proj"
+            ],
+            "rank": 32,
+            "blocks": 8,
+            "d_out": 4096,
+            "d_in": 4096,
+            "bytes": 4194376
+          },
+          {
+            "module": "wout",
+            "members": [
+              "out_proj"
+            ],
+            "rank": 32,
+            "blocks": 24,
+            "d_out": 4096,
+            "d_in": 4096,
+            "bytes": 12583048
+          }
+        ],
+        "reasons": [
+          "wqkv: fused rank 96 exceeds 64",
+          "w_in: fused rank 128 exceeds 64",
+          "estimated 291242752 B exceeds LORA_MAX_BIN (67108864 B)"
+        ]
+      }
+    },
+    {
+      "repo": "deanoshuang/qwen3.5-9b-agent-sft-v5ep2-lora",
+      "revision": "997dfe27213ecf4fe8fc20691fbbf5e2de0a052c",
+      "files": [
+        "adapter_config.json",
+        "adapter_model.safetensors",
+        "tokenizer.json",
+        "tokenizer_config.json"
+      ],
+      "config": {
+        "alora_invocation_tokens": null,
+        "alpha_pattern": {},
+        "arrow_config": null,
+        "auto_mapping": null,
+        "base_model_name_or_path": "Qwen/Qwen3.5-9B",
+        "bias": "none",
+        "corda_config": null,
+        "ensure_weight_tying": false,
+        "eva_config": null,
+        "exclude_modules": null,
+        "fan_in_fan_out": false,
+        "inference_mode": true,
+        "init_lora_weights": true,
+        "kasa_config": null,
+        "layer_replication": null,
+        "layers_pattern": null,
+        "layers_to_transform": null,
+        "loftq_config": {},
+        "lora_alpha": 64,
+        "lora_bias": false,
+        "lora_dropout": 0.05,
+        "lora_ga_config": null,
+        "megatron_config": null,
+        "megatron_core": "megatron.core",
+        "modules_to_save": null,
+        "monteclora_config": null,
+        "peft_type": "LORA",
+        "peft_version": "0.21.2",
+        "qalora_group_size": 16,
+        "r": 32,
+        "rank_pattern": {},
+        "revision": "c202236235762e1c871ad0ccb60c8ee5ba337b9a",
+        "target_modules": [
+          "k_proj",
+          "v_proj",
+          "up_proj",
+          "in_proj_a",
+          "q_proj",
+          "in_proj_z",
+          "o_proj",
+          "in_proj_b",
+          "down_proj",
+          "gate_proj",
+          "out_proj",
+          "in_proj_qkv"
+        ],
+        "target_parameters": null,
+        "task_type": "CAUSAL_LM",
+        "trainable_token_indices": null,
+        "use_bdlora": null,
+        "use_dora": false,
+        "use_qalora": false,
+        "use_rslora": false,
+        "velora_config": null
+      },
+      "evaluation": {
+        "verdict": "REFUSED_RANK",
+        "variant": "9b",
+        "expected_base": "Qwen/Qwen3.5-9B",
+        "declared_base": "Qwen/Qwen3.5-9B",
+        "r": 32,
+        "arena_budget_bytes": 16777216,
+        "import_cap_bytes": 67108864,
+        "estimated_bin_bytes": 291242752,
+        "estimated_aligned_arena_bytes": 291242752,
+        "max_concurrent_in_arena": 0,
+        "partial_lower_bound_only": false,
+        "targets": [
+          {
+            "module": "wqkv",
+            "members": [
+              "q_proj",
+              "k_proj",
+              "v_proj"
+            ],
+            "rank": 96,
+            "blocks": 8,
+            "d_out": 10240,
+            "d_in": 4096,
+            "bytes": 22020168
+          },
+          {
+            "module": "w_in",
+            "members": [
+              "in_proj_qkv",
+              "in_proj_z",
+              "in_proj_b",
+              "in_proj_a"
+            ],
+            "rank": 128,
+            "blocks": 24,
+            "d_out": 12416,
+            "d_in": 4096,
+            "bytes": 101449864
+          },
+          {
+            "module": "wdown",
+            "members": [
+              "down_proj"
+            ],
+            "rank": 32,
+            "blocks": 32,
+            "d_out": 4096,
+            "d_in": 12288,
+            "bytes": 33554600
+          },
+          {
+            "module": "wgu",
+            "members": [
+              "gate_proj",
+              "up_proj"
+            ],
+            "rank": 64,
+            "blocks": 32,
+            "d_out": 24576,
+            "d_in": 4096,
+            "bytes": 117440680
+          },
+          {
+            "module": "wo",
+            "members": [
+              "o_proj"
+            ],
+            "rank": 32,
+            "blocks": 8,
+            "d_out": 4096,
+            "d_in": 4096,
+            "bytes": 4194376
+          },
+          {
+            "module": "wout",
+            "members": [
+              "out_proj"
+            ],
+            "rank": 32,
+            "blocks": 24,
+            "d_out": 4096,
+            "d_in": 4096,
+            "bytes": 12583048
+          }
+        ],
+        "reasons": [
+          "wqkv: fused rank 96 exceeds 64",
+          "w_in: fused rank 128 exceeds 64",
+          "estimated 291242752 B exceeds LORA_MAX_BIN (67108864 B)"
+        ]
+      }
+    },
+    {
+      "repo": "nynxz/Qwen3.5-9B",
+      "revision": "238a68f998e923bfb1eda27627c572e601f72801",
+      "files": [
+        "loras/minimax-h3-prompt-rewriter-9b-fl2va_lora_rank32_bf16.safetensors",
+        "loras/minimax-h3-prompt-rewriter-9b-ref2va_lora_rank32_bf16.safetensors",
+        "loras/qwen35-9b-hauhaucs_uncensored_lora_rank4_fp32.safetensors"
+      ],
+      "error": "HTTPError: HTTP Error 404: Not Found"
+    },
+    {
+      "repo": "xdannys9/Qwen3.5-9B-pi-codemode-adapted",
+      "revision": "b2c4c928e3bdf040068d85f7edcd94613ad635ed",
+      "files": [
+        "README.md",
+        "adapter_config.json",
+        "adapter_model.safetensors",
+        "v1-unconstrained/checkpoint-12/README.md",
+        "v1-unconstrained/checkpoint-12/adapter_config.json",
+        "v1-unconstrained/checkpoint-12/adapter_model.safetensors",
+        "v1-unconstrained/checkpoint-4/README.md",
+        "v1-unconstrained/checkpoint-4/adapter_config.json",
+        "v1-unconstrained/checkpoint-4/adapter_model.safetensors",
+        "v1-unconstrained/checkpoint-8/README.md",
+        "v1-unconstrained/checkpoint-8/adapter_config.json",
+        "v1-unconstrained/checkpoint-8/adapter_model.safetensors",
+        "v2-strict-codemode/checkpoint-12/README.md",
+        "v2-strict-codemode/checkpoint-12/adapter_config.json",
+        "v2-strict-codemode/checkpoint-12/adapter_model.safetensors",
+        "v2-strict-codemode/checkpoint-4/README.md",
+        "v2-strict-codemode/checkpoint-4/adapter_config.json",
+        "v2-strict-codemode/checkpoint-4/adapter_model.safetensors",
+        "v2-strict-codemode/checkpoint-8/README.md",
+        "v2-strict-codemode/checkpoint-8/adapter_config.json",
+        "v2-strict-codemode/checkpoint-8/adapter_model.safetensors",
+        "v3-repo-strict-codemode/checkpoint-12/adapter_config.json",
+        "v3-repo-strict-codemode/checkpoint-12/adapter_model.safetensors",
+        "v3-repo-strict-codemode/checkpoint-4/adapter_config.json",
+        "v3-repo-strict-codemode/checkpoint-4/adapter_model.safetensors",
+        "v3-repo-strict-codemode/checkpoint-8/adapter_config.json",
+        "v3-repo-strict-codemode/checkpoint-8/adapter_model.safetensors"
+      ],
+      "evaluation": {
+        "verdict": "REFUSED_RANK",
+        "variant": "9b",
+        "expected_base": "Qwen/Qwen3.5-9B",
+        "declared_base": "Qwen/Qwen3.5-9B",
+        "r": 32,
+        "arena_budget_bytes": 16777216,
+        "import_cap_bytes": 67108864,
+        "estimated_bin_bytes": 177209840,
+        "estimated_aligned_arena_bytes": 177209856,
+        "max_concurrent_in_arena": 0,
+        "partial_lower_bound_only": false,
+        "targets": [
+          {
+            "module": "wqkv",
+            "members": [
+              "q_proj",
+              "k_proj",
+              "v_proj"
+            ],
+            "rank": 96,
+            "blocks": 8,
+            "d_out": 10240,
+            "d_in": 4096,
+            "bytes": 22020168
+          },
+          {
+            "module": "wdown",
+            "members": [
+              "down_proj"
+            ],
+            "rank": 32,
+            "blocks": 32,
+            "d_out": 4096,
+            "d_in": 12288,
+            "bytes": 33554600
+          },
+          {
+            "module": "wgu",
+            "members": [
+              "gate_proj",
+              "up_proj"
+            ],
+            "rank": 64,
+            "blocks": 32,
+            "d_out": 24576,
+            "d_in": 4096,
+            "bytes": 117440680
+          },
+          {
+            "module": "wo",
+            "members": [
+              "o_proj"
+            ],
+            "rank": 32,
+            "blocks": 8,
+            "d_out": 4096,
+            "d_in": 4096,
+            "bytes": 4194376
+          }
+        ],
+        "reasons": [
+          "wqkv: fused rank 96 exceeds 64",
+          "estimated 177209840 B exceeds LORA_MAX_BIN (67108864 B)"
+        ]
+      }
+    },
+    {
+      "repo": "itsalissonsilva/CTFAgent-9B-Offline-Labs",
+      "revision": "a8ee9711526d3cb9bc547c84388ab209b17a3a88",
+      "files": [
+        "README.md",
+        "adapter_config.json",
+        "adapter_model.safetensors",
+        "convert_ctf_adapter.py"
+      ],
+      "evaluation": {
+        "verdict": "OVER_ARENA_IMPORTABLE",
+        "variant": "9b",
+        "expected_base": "Qwen/Qwen3.5-9B",
+        "declared_base": "Qwen/Qwen3.5-9B",
+        "r": 16,
+        "arena_budget_bytes": 16777216,
+        "import_cap_bytes": 67108864,
+        "estimated_bin_bytes": 44761520,
+        "estimated_aligned_arena_bytes": 44761600,
+        "max_concurrent_in_arena": 0,
+        "partial_lower_bound_only": false,
+        "targets": [
+          {
+            "module": "wqkv",
+            "members": [
+              "q_proj",
+              "k_proj",
+              "v_proj"
+            ],
+            "rank": 48,
+            "blocks": 8,
+            "d_out": 10240,
+            "d_in": 4096,
+            "bytes": 11010120
+          },
+          {
+            "module": "w_in",
+            "members": [
+              "in_proj_qkv",
+              "in_proj_z"
+            ],
+            "rank": 32,
+            "blocks": 24,
+            "d_out": 12416,
+            "d_in": 4096,
+            "bytes": 25362568
+          },
+          {
+            "module": "wo",
+            "members": [
+              "o_proj"
+            ],
+            "rank": 16,
+            "blocks": 8,
+            "d_out": 4096,
+            "d_in": 4096,
+            "bytes": 2097224
+          },
+          {
+            "module": "wout",
+            "members": [
+              "out_proj"
+            ],
+            "rank": 16,
+            "blocks": 24,
+            "d_out": 4096,
+            "d_in": 4096,
+            "bytes": 6291592
+          }
+        ],
+        "reasons": [
+          "aligned 44761600 B exceeds active arena (16777216 B)"
+        ]
+      }
+    },
+    {
+      "repo": "yoikoarmor/Qwen3.5-9B-yoiko-img-prompt-gen-instruct-7-Q4_K_M-GGUF",
+      "revision": "b34bc0c3e42d9ad91b19f4755b9039c5ec987fbd",
+      "files": [
+        "README.md"
+      ],
+      "error": "HTTPError"
+    }
+  ]
+}
