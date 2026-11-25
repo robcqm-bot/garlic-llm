@@ -1,6 +1,6 @@
 # Garlic Adaptive Runtime — Auditoría Fases 0–4, Matriz P0–P3 y Evidencia Hardware PS4
 
-> **Estado vigente:** `todo+s079.md`. Las tablas iniciales conservan el corte histórico de s060; las actualizaciones posteriores registran los avances medidos.
+> **Estado vigente:** `todo+s080.md`. Las tablas iniciales conservan el corte histórico de s060; las actualizaciones posteriores registran los avances medidos.
 
 > **Propósito:** Auditoría técnica verificada en repositorio (*Fases 0–4* de *Garlic Adaptive Runtime*) sin modificar el backlog congelado (`Garlic_LLM_Backlog_y_Especificaciones_v1_0.docx`) ni declarar capacidades de hardware sin medición física en PS4.
 
@@ -296,3 +296,20 @@ Collector estricto distinguebackendPOSIX/Windows, nunca promuevedurabilidad.
 Aprendizaje conservado en KV-FS-PREFLIGHT.md; tooldeterminista y aislamientoPID,
 sin skill/dependencia nueva. Siguiente: protocolo físico separado de recuperación/
 pérdidaenergía antes delbackendKVnativo. DOCXcongelado intacto, no push.
+
+
+## Actualización s080 — registros entre relanzamientos nativos (PR-63)
+
+4B1.21 instalado porpropietario, API1.21/4B/idle. Frontera4 (fsyncfile+rename+
+fsyncdir) ennamespace privado conrunID: preparemask4094,oldbaselinesynced,
+currentNEW/nextMISSING; tras cierre/reapertura manual confirmados, verifyreadonly
+mask0,currentNEW/nextMISSING,error0.2smokes exactosPASS. Esto es apprelaunch,
+NOreboot/powerloss ni KVnativo integrado. Receipt native-fs-recovery-4b-121.json.
+Flagpropio originalmenteausente restaurado conguard. Directorio0700 FTPvisible
+pero traversal/SIZErefusados; causaerrno no confirmada. Recordverificado completo
+pornativo, NOhashFTP. Experimento privado retenido, sin weakeningpermisos/CLEAN.
+C694checks yPy5casos, full84/84, API1047/0; strictC99host/Orbis ybuilds1.56/4B1.21.
+Planificador/recolector estricto mantiene false durabilidad/caps. Aprendizajes y
+límites en KV-FS-RECOVERY-PROBE.md; mismoPKGadmitefronteras1..4/prepare/verify.
+Siguiente: backendPOSIXjournal ennamespaceexperimental, no promovercapsproducción;
+pérdidaenergía necesita protocoloexterno separado. DOCXcongelado intacto, no push.

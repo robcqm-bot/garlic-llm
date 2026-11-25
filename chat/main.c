@@ -46,6 +46,7 @@
 #include "quant_budget.h"
 #include "kv_fs_posix.h"
 #include "kv_fs_observer.h"
+#include "kv_fs_recovery.h"
 #include "telemetry.h"
 #include "tokenizer.h"
 #include "pyrun.h"
@@ -2844,11 +2845,30 @@ static void kv_fs_probe_config(void) {
     }
 }
 
+static void kv_fs_recovery_config(void) {
+    FILE* flag=fopen("/data/garlic_kv_recovery.txt","rb");
+    char bytes[36],id[33],json[768];KvFsRecoveryReport report;
+    if (!flag) return;
+    size_t size=fread(bytes,1,sizeof(bytes),flag);
+    int bad=ferror(flag),closed=fclose(flag);
+    // P/V + 32 lower-case hex digits + boundary 1..4 + schema byte 1.
+    // A single boundary per boot avoids later probe writes washing it out.
+    if (size!=35 || bad || closed || (bytes[0]!='P' && bytes[0]!='V') ||
+        bytes[33]<'1' || bytes[33]>'4' || bytes[34]!='1') {
+        say("kv fs recovery: skipped invalid opt-in");return;
+    }
+    memcpy(id,bytes+1,32);id[32]=0;
+    if (!kv_fs_recovery_id(id)) { say("kv fs recovery: skipped invalid run id");return; }
+    kv_fs_recovery_native("/data",id,(unsigned)(bytes[33]-'0'),bytes[0]=='V',&report);
+    if (kv_fs_recovery_json(&report,json,sizeof(json))>=0) say("kv fs recovery: %s",json);
+}
+
 int main(void) {
     if (rename(LOG_FILE, LOG_PREV)) unlink(LOG_FILE);   // the last log of this app is kept, as LOG_PREV
     say("starting");
     boot_report();
     kv_fs_probe_config();
+    kv_fs_recovery_config();
     scePthreadMutexInit(&tel_mu, NULL, "garlic_tel");
     telemetry_set_clock(&api_tel, now);   // (now(): the TSC in seconds, the same clock the requests are timed with)
     telemetry_set_lock(&api_tel, tel_lock, tel_unlock, NULL);

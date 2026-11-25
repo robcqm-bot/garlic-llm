@@ -1,0 +1,129 @@
+{
+  "schema_version": 1,
+  "kind": "kv_fs_restart_observation",
+  "plan": {
+    "schema_version": 1,
+    "kind": "kv_fs_recovery_plan",
+    "run_id": "40a20544c4b0c24784459a7edeaefe00",
+    "boundary": 4,
+    "payload_bytes": 4096,
+    "directory": "/data/garlic-kv-recovery-40a20544c4b0c24784459a7edeaefe00-4",
+    "expected_records": {
+      "old": "3d542b104f1bb56dbaecdba38e8483a2c900af6b22773ffa0d9fbe4c24dbedbc",
+      "new": "11244888063c791087f7095f2853a9dd2b673dfcdff9df7968e2440a14829762"
+    },
+    "flags": {
+      "prepare": "5034306132303534346334623063323437383434353961376564656165666530303431",
+      "verify": "5634306132303534346334623063323437383434353961376564656165666530303431"
+    }
+  },
+  "prepare": {
+    "schema_version": 1,
+    "kind": "kv_fs_recovery_boundary",
+    "backend": "posix",
+    "action": "prepare",
+    "run_id": "40a20544c4b0c24784459a7edeaefe00",
+    "boundary": 4,
+    "payload_bytes": 4096,
+    "completed_mask": 4094,
+    "baseline_synced": true,
+    "current_state": 2,
+    "next_state": 0,
+    "failed_step": 0,
+    "error_code": 0,
+    "observation_passed": true,
+    "durability_verified": false
+  },
+  "verify": {
+    "schema_version": 1,
+    "kind": "kv_fs_recovery_boundary",
+    "backend": "posix",
+    "action": "verify",
+    "run_id": "40a20544c4b0c24784459a7edeaefe00",
+    "boundary": 4,
+    "payload_bytes": 4096,
+    "completed_mask": 0,
+    "baseline_synced": false,
+    "current_state": 2,
+    "next_state": 0,
+    "failed_step": 0,
+    "error_code": 0,
+    "observation_passed": true,
+    "durability_verified": false
+  },
+  "recovery_consistent": true,
+  "operator_reported_restart_kind": "app_relaunch",
+  "restart_independently_verified": false,
+  "durability_verified": false,
+  "capabilities_promoted": false,
+  "kv_durability_gate": "PENDING_HARDWARE",
+  "observed_app": {
+    "version": "1.21",
+    "model": "Qwen3.5-4B",
+    "health": "idle",
+    "owner_confirmed_install": true,
+    "post_verification_smokes": 2
+  },
+  "host": {
+    "suite": "84/84",
+    "c_checks": 694,
+    "campaign_test_cases": 5,
+    "standalone_api_checks": 1047,
+    "standalone_api_failures": 0,
+    "strict_c99_host": "passed",
+    "strict_c99_openorbis": "passed",
+    "both_native_packages_built": true
+  },
+  "candidate_manifest": {
+    "schema_version": 1,
+    "kind": "fs_recovery_candidate",
+    "sources": {
+      "chat/kv_fs_recovery.c": "fbf5337ccc0d55d705dfb223a1875b2d6fd545446e4cbebe5084339096c55980",
+      "chat/kv_fs_recovery.h": "687c232b833020cc7d8af1eb9b7c6c8acb441458ad310956d2a40aaadd3b94bf",
+      "chat/main.c": "871196da0c3bfe3323309c8a2c432e4ea25af968636e818df0c80ff8f1ffeb6a",
+      "chat/assets/openapi.json": "08fe5deaa6efeca057fb718b83f29fd36cd2528b89a706fc62e14a51dc6237a4",
+      "build_chat.py": "e30c55ce9b57989dbf4f492f13c2670d20693b737645dac0d8a2085c3dfc8db8"
+    },
+    "packages": {
+      "4B1.21": {
+        "bytes": 41156608,
+        "sha256": "97cd40d198fcd57a48b6c53c2f7b48ea4805fe85f101b9ef97352ba9ec674f88",
+        "staged": true
+      },
+      "9B1.56": {
+        "bytes": 41353216,
+        "sha256": "e64eb34b53ad220b013e1699867241c3a202072753d8cad5aea072775d1d6319",
+        "staged": false
+      }
+    },
+    "durability_verified": false,
+    "native_kv_enabled": false
+  },
+  "staging": {
+    "version": "1.21",
+    "model": "Qwen3.5-4B",
+    "remote": "/data/pkg/Garlic-LLM-4B-1.21.pkg",
+    "bytes": 41156608,
+    "sha256": "97cd40d198fcd57a48b6c53c2f7b48ea4805fe85f101b9ef97352ba9ec674f88",
+    "full_readback_verified": true,
+    "installed": true
+  },
+  "cleanup": {
+    "flag_originally_absent": true,
+    "flag_absence_restored": true,
+    "experiment_removed": false,
+    "experiment_intentionally_retained": true,
+    "directory_mode_observed": "0700",
+    "ftp_record_sha_readback": false,
+    "native_exact_record_readback": true,
+    "ftp_access_rejection_root_cause": "unconfirmed; no permission changes attempted"
+  },
+  "limits": [
+    "Owner explicitly confirmed the requested normal app close/reopen; power state not independently measured",
+    "No independent power-state or storage-durability proof",
+    "Native verification is read-only; normal app logging still writes/syncs elsewhere",
+    "Only boundary 4 measured on console in this campaign",
+    "Private experiment retained; no remote CLEAN or permission weakening",
+    "No native KV persistence or capability promotion"
+  ]
+}
