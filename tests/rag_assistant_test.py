@@ -90,6 +90,7 @@ class AssistantTests(unittest.TestCase):
         with patch.object(assistant,'fused',return_value=hits):
             result=assistant.ask(c,'unused.sqlite','Pregunta',rewrite=False,rerank=True)
         self.assertEqual(result['gpu_reranking']['status'],'accepted')
+        self.assertEqual(result['gpu_reranking']['candidates'][0]['text'],'Original passage 0')
         self.assertEqual([s['key'] for s in result['sources']],['K2','K0'])
         self.assertIn('Original passage 2',result['messages'][-1]['content'])
         self.assertNotIn('Original passage 1',result['messages'][-1]['content'])

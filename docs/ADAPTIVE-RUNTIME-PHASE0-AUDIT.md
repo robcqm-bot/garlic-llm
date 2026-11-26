@@ -1,6 +1,6 @@
 # Garlic Adaptive Runtime — Auditoría Fases 0–4, Matriz P0–P3 y Evidencia Hardware PS4
 
-> **Estado vigente:** `todo+s084.md`. Las tablas iniciales conservan el corte histórico de s060; las actualizaciones posteriores registran los avances medidos.
+> **Estado vigente:** `todo+s085.md`. Las tablas iniciales conservan el corte histórico de s060; las actualizaciones posteriores registran los avances medidos.
 
 > **Propósito:** Auditoría técnica verificada en repositorio (*Fases 0–4* de *Garlic Adaptive Runtime*) sin modificar el backlog congelado (`Garlic_LLM_Backlog_y_Especificaciones_v1_0.docx`) ni declarar capacidades de hardware sin medición física en PS4.
 
@@ -363,3 +363,18 @@ Lastbook revisado a commit fijo:14guías,819referencias/223IDs; candidato select
 paquetes/permisos no verificados por403 del manifiesto. No se admite corpus nuevo.
 Referencia baremetal0.6B revisada sin ejecutar; no demuestra recuperación de2GB ni
 operación del9BGPU sinOrbis. Detalles y límites en todo+s084.md y docs/knowledge/.
+
+
+## s085 / PR-67 — diagnóstico controlado antes de ampliar corpus
+
+76 solicitudes GPU PS4, sin corpus nuevo. Mensajes base/RAG congelados y modos
+normal/MTP alternados: normal4/8base y7/8RAG; MTP3/8base+1porverificar y
+4/8RAG+2porverificar. Revisión manual no ciega de ocho preguntas de desarrollo;
+no exactitud poblacional ni nueva campaña integral de recuperación/auditoría.
+Música/finanzas idénticas en tres ejecuciones por modo, diferentes entre modos.
+Paridad del motor queda abierta; no atribuir todo al modelo original. Prompt y
+cobertura también contribuyen; fichas conocidas no eliminan errores de música.
+Tokenizador8/8prompts; referencia CPU primer token coincidente, alcance limitado.
+Selector restaurado,9B idle/sinLoRA, suite92/92. Registro de candidatos mejorado.
+Detalles: todo+s085.md y docs/validation/native9b-diagnosis-s085.json.
+Siguiente gate: instrumentar primer estado divergente normal/MTP, corpus congelado.

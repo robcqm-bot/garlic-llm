@@ -76,6 +76,7 @@ PYTHON_TESTS = ["pc/spec_sampling_oracle.py", "pc/sampling_protocol.py", "tests/
                 "tests/coding_fixture_cleanup_test.py",
                 "tests/knowledge_rag_test.py",
                 "tests/rag_pair_eval_test.py",
+                "tests/rag_diagnosis_test.py",
                 "tests/local_rag_enrich_test.py",
                 "tests/rag_assistant_test.py",
                 "tests/rag_kiwix_test.py",

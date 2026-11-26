@@ -95,7 +95,8 @@ def ask(client,index,question,domain=None,k=4,rewrite=True,historical=False,max_
             {'role':'user','content':json.dumps({'question':question,'passages':candidates},ensure_ascii=False)}],
             'temperature':0,'seed':17,'max_tokens':96,'stream':False})
         client.wait_idle();choice=ranked['choices'][0];raw=choice['message']['content']
-        ranking={'status':'rejected','raw_response':raw,'candidate_keys':[h['key'] for h in hits],'usage':ranked.get('usage')}
+        ranking={'status':'rejected','raw_response':raw,'candidate_keys':[h['key'] for h in hits],'usage':ranked.get('usage'),
+                 'candidates':[{key:h[key] for key in ('key','source','locator','url','text')} for h in hits]}
         try:
             data=json.loads(raw);numbers=data['selected']
             if choice.get('finish_reason')!='stop' or set(data)!={'selected'} or not isinstance(numbers,list) or not 0<=len(numbers)<=min(4,k) or any(type(i) is not int or not 1<=i<=len(hits) for i in numbers) or len(set(numbers))!=len(numbers):
