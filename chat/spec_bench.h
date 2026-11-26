@@ -13,7 +13,8 @@ typedef enum {
     SPEC_BENCH_FIXED_LEGACY = 5,
     SPEC_BENCH_FIXED_PROBE = 6,
     SPEC_BENCH_NORMAL_LEGACY = 7,
-    SPEC_BENCH_FIXED_157 = 8
+    SPEC_BENCH_FIXED_157 = 8,
+    SPEC_BENCH_FIXED_SERIAL = 9
 } SpecBenchMode;
 typedef struct {
     SpecBenchMode mode;

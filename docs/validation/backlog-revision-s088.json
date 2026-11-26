@@ -1,0 +1,79 @@
+{
+  "source": "G:\\Dev\\Projects\\GarlicLLM\\Garlic_LLM_Backlog_y_Especificaciones_v1_0.docx",
+  "source_sha256": "99210b2cf82b6cd5c88c9f8a366fc65a1f511fea72e65a6ccb9b1a880bdeae58",
+  "output": "G:\\Dev\\Projects\\GarlicLLM\\Garlic_LLM_Backlog_y_Especificaciones_v1_1.docx",
+  "output_sha256": "4a2196b324e640299a6b11ed641c90f177aa68655b4f35fad80849be2050a809",
+  "ids_preserved": 31,
+  "original_proposals_preserved": 26,
+  "specification_paragraphs_preserved": 88,
+  "scope_cancelled": false,
+  "footer_field_repaired": true,
+  "priority_rows": [
+    [
+      "Transversal",
+      "P0-01 a P0-03",
+      "Mantener observabilidad, API y políticas deterministas. Ningún router o modelo concede permisos por sí mismo."
+    ],
+    [
+      "Inmediato",
+      "P1-02",
+      "Recuperar velocidad de MTP sin perder paridad greedy. Comparar normal, candidato y referencia serial en el mismo arranque, con entradas y corpus congelados."
+    ],
+    [
+      "Siguiente",
+      "P2-01 y P0-01",
+      "Evaluaciones por tarea, base sin RAG y BM25 como referencia. Enrutar corpus y herramientas mediante reglas; medir errores antes de probar MLP o reranking adicional."
+    ],
+    [
+      "Capacidad práctica",
+      "P2-03 y P2-04",
+      "Adelantar herramientas concretas y su integración Sidecar, con permisos, cuotas y validación. Evaluar cálculos, Python y consultas documentales de extremo a extremo."
+    ],
+    [
+      "Especialización",
+      "P2-01 y P1-01",
+      "Redes pequeñas para clasificación, reranking o voz y adaptadores para 2 o 3 tareas críticas, conforme cada evaluación pruebe una ganancia adicional. Mantener el mecanismo de hot-swap ya construido."
+    ],
+    [
+      "Después",
+      "P1-03 y P2-02",
+      "Retomar persistencia avanzada y memoria semántica tras consolidar tareas y RAG. Mantener el KV necesario para inferencia y los requisitos de recuperación e aislamiento."
+    ],
+    [
+      "Hoja de ruta completa",
+      "Resto de P1 P2 P3",
+      "Conservar todas las demás líneas y sus experimentos, incluidas térmica, DS4, experiencias y agentes. Ejecutarlas según dependencias y gates de hardware; ninguna se cancela por esta revisión."
+    ]
+  ],
+  "evaluation_rows": [
+    [
+      "Router por reglas o MLP",
+      "Precisión por intención y dominio, consultas ambiguas, fuera de dominio y fallback. Medir coste de error, latencia y memoria. Comparar MLP con reglas antes de integrarlo."
+    ],
+    [
+      "Generalista y BM25",
+      "Mismas preguntas, corpus, contexto y parámetros para cada base. Medir corrección final, recuperación relevante, soporte de citas, abstención, latencia y memoria real."
+    ],
+    [
+      "Adherencia al contexto",
+      "Probar contexto correcto, ausente, insuficiente, contradictorio y con instrucciones ajenas. Verificar fidelidad a fuentes sin delegar permisos ni usar al propio modelo como único juez."
+    ],
+    [
+      "LoRAs de tareas críticas",
+      "Base, base con RAG o herramientas y base con adaptador. Pruebas ejecutables cuando proceda; conjunto reservado, compatibilidad, arena, coste y regresiones de otras tareas."
+    ],
+    [
+      "Redes pequeñas especializadas",
+      "Clasificación y reranking por su tarea y por su efecto en la respuesta final. STT con evaluación propia de transcripción, ruido, acentos, latencia y memoria; el tamaño pequeño no sustituye la medición."
+    ]
+  ],
+  "cell_formatting_preserved": 13,
+  "repeat_table_headers": true,
+  "visual_qa": {
+    "pages": 12,
+    "reviewed": 12,
+    "renderer": "Microsoft Word PDF export; bundled Poppler rasterization",
+    "result": "PASS"
+  },
+  "owner_clarification": "Todo el alcance permanece; se modifica el orden y los gates, no se cancelan lineas."
+}

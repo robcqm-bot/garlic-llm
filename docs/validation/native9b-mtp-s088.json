@@ -1,0 +1,622 @@
+{
+  "schema_version": 1,
+  "date_local": "2026-11-26",
+  "status": "VALIDATED_SAME_LAUNCH_GREEDY_PARITY_AND_SPEED_1_59",
+  "scope": "PS4 GPU Qwen3.5-9B, no LoRA, temp0 seed17 max512, 8 development questions in base/RAG conditions",
+  "corpus_frozen": true,
+  "snapshot_sha256": "79bf80899e92a10c718e7eb492d3eed90650ab1bc05fa27e02eb27b7c2b5a087",
+  "hosted_inference_calls": false,
+  "gpu_api_requests_total": 70,
+  "collections": {
+    "build\\hardware-s088\\gpu-probe-159\\collection.json": {
+      "sha256": "c7e2dfdbcc97f137fc5bb28340b328b12ecd64fa71c1b6ce5fcc78fd11b7abdd",
+      "requests": 1,
+      "restoration": "verified"
+    },
+    "build\\hardware-s088\\gpu-short-159\\collection.json": {
+      "sha256": "4f65a425716db4e9b5caad1ebbcd475f5a87091ea057b4f1fcac9ea43f2bc85b",
+      "requests": 9,
+      "restoration": "verified"
+    },
+    "build\\hardware-s088\\gpu-paired-159\\collection.json": {
+      "sha256": "33f67f76bfb361978f6ffce3e8d099d5ebe578746bdf586cd570c61f7f5c0505",
+      "requests": 51,
+      "restoration": "verified"
+    },
+    "build\\hardware-s088\\gpu-repeat-159\\collection.json": {
+      "sha256": "4f65a425716db4e9b5caad1ebbcd475f5a87091ea057b4f1fcac9ea43f2bc85b",
+      "requests": 9,
+      "restoration": "verified"
+    }
+  },
+  "package": {
+    "remote": "/data/pkg/Garlic-LLM-1.59.pkg",
+    "bytes": 41418752,
+    "sha256": "48b245d0ac59305ebd24ceff7f1e9ac04b699bf6544312036a21abfe862395e6",
+    "full_readback_verified": true
+  },
+  "evaluation": {
+    "status": "PASS",
+    "probe": {
+      "shapes": 18,
+      "legacy_mismatches": 807137,
+      "canonical_mismatches": 0,
+      "legacy_difference_reproduced": true,
+      "canonical_products_bit_equal": true
+    },
+    "operation_probe": {
+      "canonical_mismatches": 0,
+      "legacy_mismatches": 2076,
+      "canonical_bit_equal": true,
+      "rows": [
+        {
+          "op": "conv",
+          "shared": 0,
+          "rows": 1,
+          "output_mismatches": 0,
+          "state_mismatches": 0,
+          "output_max_abs": 0,
+          "state_max_abs": 0
+        },
+        {
+          "op": "conv",
+          "shared": 0,
+          "rows": 3,
+          "output_mismatches": 0,
+          "state_mismatches": 0,
+          "output_max_abs": 0,
+          "state_max_abs": 0
+        },
+        {
+          "op": "conv",
+          "shared": 1,
+          "rows": 1,
+          "output_mismatches": 0,
+          "state_mismatches": 0,
+          "output_max_abs": 0,
+          "state_max_abs": 0
+        },
+        {
+          "op": "conv",
+          "shared": 1,
+          "rows": 3,
+          "output_mismatches": 0,
+          "state_mismatches": 0,
+          "output_max_abs": 0,
+          "state_max_abs": 0
+        },
+        {
+          "op": "delta",
+          "shared": 0,
+          "rows": 1,
+          "output_mismatches": 1038,
+          "state_mismatches": 0,
+          "output_max_abs": 1.1920929e-07,
+          "state_max_abs": 0
+        },
+        {
+          "op": "delta",
+          "shared": 0,
+          "rows": 3,
+          "output_mismatches": 1038,
+          "state_mismatches": 0,
+          "output_max_abs": 1.1920929e-07,
+          "state_max_abs": 0
+        },
+        {
+          "op": "delta",
+          "shared": 1,
+          "rows": 1,
+          "output_mismatches": 0,
+          "state_mismatches": 0,
+          "output_max_abs": 0,
+          "state_max_abs": 0
+        },
+        {
+          "op": "delta",
+          "shared": 1,
+          "rows": 3,
+          "output_mismatches": 0,
+          "state_mismatches": 0,
+          "output_max_abs": 0,
+          "state_max_abs": 0
+        },
+        {
+          "op": "residual",
+          "separate": 0,
+          "mismatches": 0,
+          "max_abs": 0
+        },
+        {
+          "op": "residual",
+          "separate": 1,
+          "mismatches": 0,
+          "max_abs": 0
+        }
+      ]
+    },
+    "cases": [
+      {
+        "case": "reference_first",
+        "reference_only": true,
+        "fixed_byte_equal": true,
+        "serial_byte_equal": true,
+        "control_mode": "fixed_serial",
+        "control_common_unicode_prefix": 1
+      },
+      {
+        "case": "base-canning-biology",
+        "reference_only": false,
+        "fixed_byte_equal": true,
+        "serial_byte_equal": true,
+        "control_mode": "fixed_serial",
+        "control_common_unicode_prefix": 909
+      },
+      {
+        "case": "base-finance-compound",
+        "reference_only": false,
+        "fixed_byte_equal": true,
+        "serial_byte_equal": true,
+        "control_mode": "fixed_serial",
+        "control_common_unicode_prefix": 859
+      },
+      {
+        "case": "base-music-minor",
+        "reference_only": false,
+        "fixed_byte_equal": true,
+        "serial_byte_equal": true,
+        "control_mode": "fixed_serial",
+        "control_common_unicode_prefix": 615
+      },
+      {
+        "case": "base-plant-transport",
+        "reference_only": false,
+        "fixed_byte_equal": true,
+        "serial_byte_equal": true,
+        "control_mode": "fixed_serial",
+        "control_common_unicode_prefix": 665
+      },
+      {
+        "case": "base-pop-timeline",
+        "reference_only": false,
+        "fixed_byte_equal": true,
+        "serial_byte_equal": true,
+        "control_mode": "fixed_serial",
+        "control_common_unicode_prefix": 595
+      },
+      {
+        "case": "base-thermal-series",
+        "reference_only": false,
+        "fixed_byte_equal": true,
+        "serial_byte_equal": true,
+        "control_mode": "fixed_serial",
+        "control_common_unicode_prefix": 642
+      },
+      {
+        "case": "base-unsupported-local",
+        "reference_only": false,
+        "fixed_byte_equal": true,
+        "serial_byte_equal": true,
+        "control_mode": "fixed_serial",
+        "control_common_unicode_prefix": 673
+      },
+      {
+        "case": "base-wood-moisture",
+        "reference_only": false,
+        "fixed_byte_equal": true,
+        "serial_byte_equal": true,
+        "control_mode": "fixed_serial",
+        "control_common_unicode_prefix": 819
+      },
+      {
+        "case": "rag-canning-biology",
+        "reference_only": false,
+        "fixed_byte_equal": true,
+        "serial_byte_equal": true,
+        "control_mode": "fixed_serial",
+        "control_common_unicode_prefix": 1078
+      },
+      {
+        "case": "rag-finance-compound",
+        "reference_only": false,
+        "fixed_byte_equal": true,
+        "serial_byte_equal": true,
+        "control_mode": "fixed_serial",
+        "control_common_unicode_prefix": 707
+      },
+      {
+        "case": "rag-music-minor",
+        "reference_only": false,
+        "fixed_byte_equal": true,
+        "serial_byte_equal": true,
+        "control_mode": "fixed_serial",
+        "control_common_unicode_prefix": 718
+      },
+      {
+        "case": "rag-plant-transport",
+        "reference_only": false,
+        "fixed_byte_equal": true,
+        "serial_byte_equal": true,
+        "control_mode": "fixed_serial",
+        "control_common_unicode_prefix": 801
+      },
+      {
+        "case": "rag-pop-timeline",
+        "reference_only": false,
+        "fixed_byte_equal": true,
+        "serial_byte_equal": true,
+        "control_mode": "fixed_serial",
+        "control_common_unicode_prefix": 637
+      },
+      {
+        "case": "rag-thermal-series",
+        "reference_only": false,
+        "fixed_byte_equal": true,
+        "serial_byte_equal": true,
+        "control_mode": "fixed_serial",
+        "control_common_unicode_prefix": 642
+      },
+      {
+        "case": "rag-unsupported-local",
+        "reference_only": false,
+        "fixed_byte_equal": true,
+        "serial_byte_equal": true,
+        "control_mode": "fixed_serial",
+        "control_common_unicode_prefix": 673
+      },
+      {
+        "case": "rag-wood-moisture",
+        "reference_only": false,
+        "fixed_byte_equal": true,
+        "serial_byte_equal": true,
+        "control_mode": "fixed_serial",
+        "control_common_unicode_prefix": 818
+      }
+    ],
+    "raw_sha256": {
+      "reference_first-normal.json": "9bd027361966cc5643ade1b06a04d3bc401a07a593e7b659247a946421be2863",
+      "reference_first-fixed.json": "f89929e1db218e3317ede95478c00f67d692cffc10093c0157c19992b5bdc2b4",
+      "reference_first-fixed_serial.json": "cef984e7677c1072cd433b4ec4e852a467c0aab430ee1f19ec2ac71f429b64f7",
+      "base-canning-biology-fixed_serial.json": "2fcd78d0681c5b352d88fbb3576d81e7aa9ac34215ac1593be47a9f88725548c",
+      "base-canning-biology-fixed.json": "215d5808bebf250e8e8675f910122a514b1af3cf391fe181f8e646d1e419a6eb",
+      "base-canning-biology-normal.json": "ffb6dc6eb89228c1e57119397f801676cc6016520d918dae61dc2002202049a4",
+      "base-finance-compound-normal.json": "155996f89c6b3e1b1d399fca3058927c39d78e8f6b019db265a2e5581af5d009",
+      "base-finance-compound-fixed.json": "46aa203f8515cb9c0d6b90d5bebfce9c7173cab9be692faf7b0f4c23a459cbe4",
+      "base-finance-compound-fixed_serial.json": "caa5e6444aeacd519fd0988f5a9b54ba12022c956b57e2e3e7c16a060c847185",
+      "base-music-minor-fixed_serial.json": "528b74d7feacab16f5db0d813336864ab77fd16943781db3b73adcfdf71f7241",
+      "base-music-minor-fixed.json": "8f78efe8dc4a479cce47cff1f0d820c8fd9f7ff508611950eea962871d1a46c7",
+      "base-music-minor-normal.json": "c65f5584ffa2bd384368ea0a3a1418f6a41838fd5b108693d7f5ae83a33c5080",
+      "base-plant-transport-normal.json": "3b124065bc2983167857cc872cd993f220e304cb751d2a296b468b3782718237",
+      "base-plant-transport-fixed.json": "195dd2b33c00792238e0a6607685824cb3e98877e79b141d07a55d21b4725279",
+      "base-plant-transport-fixed_serial.json": "36389f5bc4b39c5f5e88d22ea1f52e88aa6cbceb301c61751d43df314529c589",
+      "base-pop-timeline-fixed_serial.json": "e9a73c95a95df2956c452f0fbb503d0f3ba691e1698cb2056734cc5d70ebf1c6",
+      "base-pop-timeline-fixed.json": "22d545e4acde5ddbe494b9d0c9b1d4cdc5582cd551a40bd557b68a32026bdc46",
+      "base-pop-timeline-normal.json": "6a9244335cb71a2fa9e58b541707f37e60494e678034ce2a5475754eb77f09dd",
+      "base-thermal-series-normal.json": "594e2065c7bddf6e597ddffac324f07da4b75b3c17befdefb22f500a19b4015e",
+      "base-thermal-series-fixed.json": "05bc4e0f81260e49e1d516b674187107ae22f9530b4ff660af3f12e67253f0f2",
+      "base-thermal-series-fixed_serial.json": "af8c1d9ac5ef873e25dccb3759f89143b83ec8abf0827deb226bc2f9405bb68a",
+      "base-unsupported-local-fixed_serial.json": "7b41d3a4a039c1ace8ca44897bbbd66940b0805b264215f331a8a373b2daf978",
+      "base-unsupported-local-fixed.json": "d524fd42bac4af71ca1195672ce59ff145c4a230be19cccd59d9f6c40da1e3c5",
+      "base-unsupported-local-normal.json": "77085545053e049c5c17ee8171830b5bc8e49f33c94004a92d9b98b7b679a75a",
+      "base-wood-moisture-normal.json": "ca722fe7c288a3f4686824a5256748a327bb80bddb73558debc227f80979fcde",
+      "base-wood-moisture-fixed.json": "2755ac1c521274850128775b6b66483d025e075513ee3df6633f433b70b32228",
+      "base-wood-moisture-fixed_serial.json": "eb96254db95ae20746e3ce18b2862c9742f1a7eba44ebc4e98660e841e162d65",
+      "rag-canning-biology-fixed_serial.json": "943ca034f053f9eae21ed8de5fb9a6a7babd7fc93363c7f956f0ec2c2c7ae869",
+      "rag-canning-biology-fixed.json": "7880a3a9b2aaa2152dde97c779e01dddcd031d22e4c8d8b110a9c962edf7ec60",
+      "rag-canning-biology-normal.json": "753c59b3e14b777b9acc733a073565ee6f1474ba70705980895fb7029b43a6df",
+      "rag-finance-compound-normal.json": "ee2d4eb5e29238a675c2b4be0318e453aba0f1c156584aa53405e85dd41adb61",
+      "rag-finance-compound-fixed.json": "356e31e40cef725cf63d0f3ba142d6e7a32c2df00cbae8d65ddc02ee1197b466",
+      "rag-finance-compound-fixed_serial.json": "519da47e1de43e4c7cd687e243838d9e2c9eb9d277c885cb94456187fec08cec",
+      "rag-music-minor-fixed_serial.json": "c6caa373bc57acb7356808d83865111640325d8647a2266eebc1cd40886e66fa",
+      "rag-music-minor-fixed.json": "f8f947aafa7f3d101ff1f07058da3e54501d67416928b6797462f77a80a03742",
+      "rag-music-minor-normal.json": "350772eae790d98140cade744abf2fe28c0fa76d1f97fb02b71fd04ffa6f01fa",
+      "rag-plant-transport-normal.json": "ea99c7d086ab185eef9d50fbae122c5ea606a430ac1a4a0e3f71a690a37267d0",
+      "rag-plant-transport-fixed.json": "1da96332e573b5417795d4e747007f78846cae3fc88808d96bd568cbb2eb9180",
+      "rag-plant-transport-fixed_serial.json": "9fe70c58929910b682067b0e34c117767ebdd9fbe47143808b7384007a2140e7",
+      "rag-pop-timeline-fixed_serial.json": "35f43cacce73001125a08fd3d90276a58e1c7e656eb56d793d89e320a15a832f",
+      "rag-pop-timeline-fixed.json": "3e631dc4863c3ae6aa2ad4cb11044d603fcefdfe5af9e41766e552926eb2a181",
+      "rag-pop-timeline-normal.json": "f5ed5371b6ccf1d155e8dc845b5e5e7bdf7aa1c9da45615ff4fc557b2f6fa490",
+      "rag-thermal-series-normal.json": "180ff9c772ac6b1cfea8d108b19c57d2dfa9e7b656f62bcbdc39254fe4ae7123",
+      "rag-thermal-series-fixed.json": "280097853a2f920e99aa9f996b1b1d3687e608008a4f0df1a4aa2142ca4383ac",
+      "rag-thermal-series-fixed_serial.json": "f70af6eb4914e6c09df9dda5c4af389cc4b672fdd5532c39828cf5b0d826d802",
+      "rag-unsupported-local-fixed_serial.json": "7d37820a10a3365455d660217a98e8126272df238054915c36dce0eeb830df58",
+      "rag-unsupported-local-fixed.json": "295d8d3e35ea68b2e2086e383525a381691da7247b5a1dd9f8b2f1e428f43706",
+      "rag-unsupported-local-normal.json": "fc5482bfeeec5d6e7e7890e82af3dbae4e35fefc57b9c14efce666ae79b81918",
+      "rag-wood-moisture-normal.json": "d58dcff02b3d4e6ded36d83204ca7ede5cc7eaf2b8cd3374960be288a5191aab",
+      "rag-wood-moisture-fixed.json": "c3ad53b2165964ca9a36d7f1b54f6ad962348f559c07a3847be2800738913f0d",
+      "rag-wood-moisture-fixed_serial.json": "718323c88563586fab0ffc80b2629276cea09893b9b20dc6bfd1d995b0d4af95"
+    },
+    "fixed_proposed": 2500,
+    "fixed_kept": 1406,
+    "control_proposed": 2500,
+    "control_kept": 1406,
+    "draft_counts_equal": true,
+    "performance": {
+      "wall_seconds": {
+        "normal": 247.95399999979418,
+        "fixed": 217.36200000019744,
+        "fixed_serial": 289.48400000005495
+      },
+      "matched_completion_tokens": 2656,
+      "fixed_over_normal": 0.87662227671414,
+      "fixed_over_serial": 0.7508601511660616,
+      "median_fixed_over_normal": 0.8135584275214672,
+      "minimum_gain": 0.05,
+      "passes": true,
+      "scope": "Matched answer wall time, includes prefill/client overhead; not pure kernel throughput or statistical significance"
+    },
+    "frozen_plan_verified": true,
+    "limits": [
+      "Exact equality in tested inputs only, not full model correctness",
+      "Unicode prefix is not a native token or layer trace",
+      "Corpus and source context must remain frozen separately"
+    ]
+  },
+  "repeatability": {
+    "cases": [
+      {
+        "case": "finance-compound",
+        "mode": "normal",
+        "repetitions": 3,
+        "identical": true,
+        "wall_seconds": [
+          22.04700000002049,
+          21.82799999997951,
+          21.81200000003446
+        ],
+        "raw_sha256": {
+          "gpu-short-159\\finance-compound-normal.json": "62ce265bd884acebb45a2c30ada6b580b35d93a5ee5ddbe0d04cf08fffcb6b49",
+          "gpu-paired-159\\rag-finance-compound-normal.json": "ee2d4eb5e29238a675c2b4be0318e453aba0f1c156584aa53405e85dd41adb61",
+          "gpu-repeat-159\\finance-compound-normal.json": "356efee0b7c5251b094a079d561d39d9a07428f552d292ae4c10a5d174231861"
+        }
+      },
+      {
+        "case": "finance-compound",
+        "mode": "fixed",
+        "repetitions": 3,
+        "identical": true,
+        "wall_seconds": [
+          20.65700000000652,
+          20.640999999945052,
+          20.625
+        ],
+        "raw_sha256": {
+          "gpu-short-159\\finance-compound-fixed.json": "d5e8afb5158e516d4c08e0ee4ddc44364d05fcb65b25ac436c7f5094248bcfb4",
+          "gpu-paired-159\\rag-finance-compound-fixed.json": "356e31e40cef725cf63d0f3ba142d6e7a32c2df00cbae8d65ddc02ee1197b466",
+          "gpu-repeat-159\\finance-compound-fixed.json": "67ee6054a1ccdab378aa09ed7024c48304685bca0f780912ff99e34f58b4893c"
+        }
+      },
+      {
+        "case": "finance-compound",
+        "mode": "fixed_serial",
+        "repetitions": 3,
+        "identical": true,
+        "wall_seconds": [
+          25.016000000061467,
+          24.984000000054948,
+          24.969000000040978
+        ],
+        "raw_sha256": {
+          "gpu-short-159\\finance-compound-fixed_serial.json": "94232f5067cd4e54059ee9a2afc221a6855d301c24963932e490f42dd41813df",
+          "gpu-paired-159\\rag-finance-compound-fixed_serial.json": "519da47e1de43e4c7cd687e243838d9e2c9eb9d277c885cb94456187fec08cec",
+          "gpu-repeat-159\\finance-compound-fixed_serial.json": "fb5e9c4e2e26712b5e70fe767049ad7a5df6e50af64ed8bf84a8534cb9c2f153"
+        }
+      },
+      {
+        "case": "music-minor",
+        "mode": "normal",
+        "repetitions": 3,
+        "identical": true,
+        "wall_seconds": [
+          14.03200000000652,
+          13.905999999959022,
+          13.890999999945052
+        ],
+        "raw_sha256": {
+          "gpu-short-159\\music-minor-normal.json": "b25c6d121ee81c23c409c0af9244a5f21250b99f75472dc5296982273178f935",
+          "gpu-paired-159\\rag-music-minor-normal.json": "350772eae790d98140cade744abf2fe28c0fa76d1f97fb02b71fd04ffa6f01fa",
+          "gpu-repeat-159\\music-minor-normal.json": "969c7c3842ad7e9498028dee6190ca64a07114b25563e1342ffffeb056f97d31"
+        }
+      },
+      {
+        "case": "music-minor",
+        "mode": "fixed",
+        "repetitions": 3,
+        "identical": true,
+        "wall_seconds": [
+          11.858999999938533,
+          11.875,
+          11.875
+        ],
+        "raw_sha256": {
+          "gpu-short-159\\music-minor-fixed.json": "d88ee95db702febaf53ea47a7b0db705a1f0df069ce59200542503990450a200",
+          "gpu-paired-159\\rag-music-minor-fixed.json": "f8f947aafa7f3d101ff1f07058da3e54501d67416928b6797462f77a80a03742",
+          "gpu-repeat-159\\music-minor-fixed.json": "9092d6a854aa66e7cf2e6f3ddc07a9c6be8821f0d37ffc25538d40fe4fb26dda"
+        }
+      },
+      {
+        "case": "music-minor",
+        "mode": "fixed_serial",
+        "repetitions": 3,
+        "identical": true,
+        "wall_seconds": [
+          15.891000000061467,
+          15.875,
+          15.890999999945052
+        ],
+        "raw_sha256": {
+          "gpu-short-159\\music-minor-fixed_serial.json": "b1a1baa89fc0081f35704dd6b3f73aa5964978a2b819127f79c17ba70a916a02",
+          "gpu-paired-159\\rag-music-minor-fixed_serial.json": "c6caa373bc57acb7356808d83865111640325d8647a2266eebc1cd40886e66fa",
+          "gpu-repeat-159\\music-minor-fixed_serial.json": "98f3d583cde5d75bf5fe7677fb45c64ac952d2e6860c38371189d5e9ea5eab2e"
+        }
+      }
+    ],
+    "status": "PASS"
+  },
+  "cross_launch_observation": {
+    "kind": "cross_launch_158_159_observation",
+    "status": "OBSERVED_NOT_CAUSALLY_ISOLATED",
+    "same_inputs": true,
+    "equal": 1,
+    "total": 17,
+    "cases": [
+      {
+        "file": "base-canning-biology-normal.json",
+        "answer_equal": false,
+        "old_tokens": 228,
+        "new_tokens": 210
+      },
+      {
+        "file": "base-finance-compound-normal.json",
+        "answer_equal": false,
+        "old_tokens": 186,
+        "new_tokens": 187
+      },
+      {
+        "file": "base-music-minor-normal.json",
+        "answer_equal": false,
+        "old_tokens": 219,
+        "new_tokens": 144
+      },
+      {
+        "file": "base-plant-transport-normal.json",
+        "answer_equal": false,
+        "old_tokens": 144,
+        "new_tokens": 142
+      },
+      {
+        "file": "base-pop-timeline-normal.json",
+        "answer_equal": false,
+        "old_tokens": 141,
+        "new_tokens": 137
+      },
+      {
+        "file": "base-thermal-series-normal.json",
+        "answer_equal": false,
+        "old_tokens": 148,
+        "new_tokens": 145
+      },
+      {
+        "file": "base-unsupported-local-normal.json",
+        "answer_equal": false,
+        "old_tokens": 115,
+        "new_tokens": 129
+      },
+      {
+        "file": "base-wood-moisture-normal.json",
+        "answer_equal": false,
+        "old_tokens": 197,
+        "new_tokens": 178
+      },
+      {
+        "file": "rag-canning-biology-normal.json",
+        "answer_equal": false,
+        "old_tokens": 244,
+        "new_tokens": 261
+      },
+      {
+        "file": "rag-finance-compound-normal.json",
+        "answer_equal": false,
+        "old_tokens": 140,
+        "new_tokens": 155
+      },
+      {
+        "file": "rag-music-minor-normal.json",
+        "answer_equal": false,
+        "old_tokens": 128,
+        "new_tokens": 160
+      },
+      {
+        "file": "rag-plant-transport-normal.json",
+        "answer_equal": false,
+        "old_tokens": 160,
+        "new_tokens": 180
+      },
+      {
+        "file": "rag-pop-timeline-normal.json",
+        "answer_equal": false,
+        "old_tokens": 153,
+        "new_tokens": 151
+      },
+      {
+        "file": "rag-thermal-series-normal.json",
+        "answer_equal": false,
+        "old_tokens": 148,
+        "new_tokens": 145
+      },
+      {
+        "file": "rag-unsupported-local-normal.json",
+        "answer_equal": false,
+        "old_tokens": 115,
+        "new_tokens": 129
+      },
+      {
+        "file": "rag-wood-moisture-normal.json",
+        "answer_equal": false,
+        "old_tokens": 198,
+        "new_tokens": 203
+      },
+      {
+        "file": "reference_first-normal.json",
+        "answer_equal": true,
+        "old_tokens": 1,
+        "new_tokens": 1
+      }
+    ],
+    "limit": "Different versions and launches; autotuning is a hypothesis, not a proven cause. Same-launch performance comparison remains separate."
+  },
+  "postflight": {
+    "version": "1.59",
+    "health": {
+      "status": "ok",
+      "api_job_state": "idle"
+    },
+    "models": {
+      "object": "list",
+      "data": [
+        {
+          "id": "Qwen3.5-9B",
+          "object": "model",
+          "created": 0,
+          "owned_by": "garlic-llm"
+        }
+      ]
+    },
+    "lora": {
+      "active": null,
+      "budget": 16777216,
+      "policy_budget": 16777216,
+      "used": 0,
+      "arena_high_water": 0,
+      "entries": []
+    },
+    "selector_restored": true,
+    "corpus_sha256": "79bf80899e92a10c718e7eb492d3eed90650ab1bc05fa27e02eb27b7c2b5a087",
+    "corpus_unchanged": true
+  },
+  "host_validation": {
+    "suite": "94/94",
+    "api_standalone_checks": 1047,
+    "parser_checks": 40,
+    "dispatch_checks": 33,
+    "evaluator_tests": 21,
+    "collector_tests": 8,
+    "strict_engine_c99": "9B/4B PASS with M_PI compatibility define",
+    "openorbis_builds": "9B/4B PASS"
+  },
+  "artifacts_sha256": {
+    "gate-plan.json": "81b7494bd2e2db8be973c04287e719f442cf74a57a3d7d830c5c2e7ea29799aa",
+    "gpu-math-159.jsonl": "fa17f075d21459d867412b423927df14865aaf4c885ffad34f4dffb1653ac2e1",
+    "gpu-ops-159.jsonl": "14687431073b23e3db096ca4d78f9de7781d7187c8112202a1956131cc74b8cc",
+    "gpu-evaluation-159.json": "ddf5882ac2b331efee23217a66e9d6987395cc0c618558101f74ea3bcf3f87fb",
+    "repeatability-159.json": "69b5b3c2f4c9c98a2b6ec50015d380707d1b0fd43714def5008e15bf658c6ed2",
+    "cross-launch-158-159.json": "c5792eb2f014ab88ffff134b8a7862c3fe664367caf9ac941d1f8ad5b7818045",
+    "postflight.json": "822a9ebad397fca6db963312906c6a24fd4c0c0c3a348af33398b6330b2b400a"
+  },
+  "limits": [
+    "Same-launch tested inputs only; no cross-boot reproducibility claim",
+    "Wall time includes prefill and client overhead; no pure decode throughput or statistical-significance claim",
+    "Parity is not factual accuracy; no held-out RAG quality claim",
+    "No LoRA, stochastic sampling, adaptive-policy or 4B GPU validation in this gate"
+  ]
+}

@@ -94,6 +94,7 @@ static int spec_ops_probe(Engine* e) {
     if(submit(e))goto done;
     memcpy(reference,(void*)(uintptr_t)e->pf_x,(size_t)3*H*4);
     for(int separate=0;separate<2;separate++) {
+        e->swar_reference=2;
         for(uint32_t j=0;j<3*H;j++)((float*)(uintptr_t)e->pf_x)[j]=((int)(j%43u)-21)/8.0f;
         __asm__ volatile("sfence" ::: "memory");begin(e);
         if(separate)target_mmr(e,idx,e->pf_h,e->pf_x,3,1);

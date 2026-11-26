@@ -66,6 +66,7 @@ typedef struct {
     int trace;                    // (unused)
     int legacy_math;              // explicit diagnostic negative control, reset for each generation
     int legacy_residual;
+    int serial_math;              // same-launch 1.58 performance reference
     // The head's own index of conversation position p is p - pbase: after voice mode it starts again from where the
     // conversation is (pbase), seeing only what comes after. RoPE attention depends only on the distance between
     // positions, so for the head this is the same as a conversation that began there.
@@ -277,6 +278,7 @@ void spec_generation_begin(Engine* e, int pos) {
     s->pending_cost = 0;
     s->legacy_math = 0;
     s->legacy_residual = 0;
+    s->serial_math = 0;
     e->delta_legacy = 0;
     e->swar_reference = 0;
     s->adaptive = s->adaptive_ok && s->fixed_k > 0;
@@ -323,7 +325,7 @@ static int spec_math_probe(Engine* e) {
         }
         for (uint32_t tokens = 2; tokens <= 4; tokens++) {
             for (int canonical = 0; canonical < 2; canonical++) {
-                e->swar_reference = canonical;
+                e->swar_reference = canonical ? 2 : 0;
                 begin(e);
                 swar_mm(e, i, e->pf_xn, g_spec.L, tokens, 0, 0);
                 e->swar_reference = 0;
@@ -380,11 +382,13 @@ int spec_bench_apply(Engine* e, const SpecBenchConfig* config) {
         return -1;
     }
     if(config->mode == SPEC_BENCH_FIXED || config->mode == SPEC_BENCH_LORA_SPEC_FIXED ||
-       config->mode == SPEC_BENCH_FIXED_LEGACY || config->mode == SPEC_BENCH_FIXED_PROBE || config->mode == SPEC_BENCH_FIXED_157) {
+       config->mode == SPEC_BENCH_FIXED_LEGACY || config->mode == SPEC_BENCH_FIXED_PROBE ||
+       config->mode == SPEC_BENCH_FIXED_157 || config->mode == SPEC_BENCH_FIXED_SERIAL) {
         s->adaptive = 0;
         s->kmax = s->fixed_k;
         s->legacy_math = config->mode == SPEC_BENCH_FIXED_LEGACY;
         s->legacy_residual = s->legacy_math || config->mode == SPEC_BENCH_FIXED_157;
+        s->serial_math = config->mode == SPEC_BENCH_FIXED_SERIAL || config->mode == SPEC_BENCH_FIXED_157;
         if(config->mode == SPEC_BENCH_FIXED_PROBE && (spec_math_probe(e) || spec_ops_probe(e))) return -1;
         return 0;
     }
@@ -575,7 +579,7 @@ static int spec_verify(Engine* e, uint32_t tok, uint32_t pos, uint32_t K, float 
     int staged = r0 < 0 || (uint32_t)r0 >= s->nd;
     if (staged && fetch_row(e, tok, (float*)(uintptr_t)e->staging)) return -1;
     __asm__ volatile("sfence" ::: "memory");
-    e->swar_reference = !s->legacy_math;
+    e->swar_reference = s->legacy_math ? 0 : (s->serial_math ? 1 : 2);
     begin(e);
     if (staged)
         dispatch(e, e->k_copy, args(e, "ppu", e->staging, e->pf_x, H), H / 256, 256);

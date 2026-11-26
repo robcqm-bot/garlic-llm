@@ -3,6 +3,7 @@ import argparse
 import hashlib
 import json
 import math
+import statistics
 from pathlib import Path
 
 
@@ -52,14 +53,35 @@ def operations_result(text):
     return {'canonical_mismatches':canonical_bad,'legacy_mismatches':legacy_bad,'canonical_bit_equal':canonical_bad==0,'rows':rows[1:-1]}
 
 
+def speed_result(cases,minimum_gain=0.05):
+    if not math.isfinite(minimum_gain) or not 0<minimum_gain<1:raise ValueError('invalid predeclared speed gain')
+    totals={m:0.0 for m in ('normal','fixed','fixed_serial')};tokens=0;ratios=[]
+    for case,arms in cases.items():
+        if arms['normal']['sampling']['max_tokens']==1:continue
+        counts=[arms[m].get('usage',{}).get('completion_tokens') for m in totals]
+        if any(type(n) is not int or n<=0 for n in counts) or len(set(counts))!=1:raise ValueError('matched output token counts required')
+        for mode in totals:
+            seconds=arms[mode]['wall_seconds']
+            if not math.isfinite(seconds) or seconds<=0:raise ValueError('invalid measured time')
+            totals[mode]+=seconds
+        tokens+=counts[0];ratios.append(arms['fixed']['wall_seconds']/arms['normal']['wall_seconds'])
+    if not ratios:raise ValueError('full timing pairs required')
+    normal_ratio=totals['fixed']/totals['normal'];serial_ratio=totals['fixed']/totals['fixed_serial']
+    return {'wall_seconds':totals,'matched_completion_tokens':tokens,'fixed_over_normal':normal_ratio,'fixed_over_serial':serial_ratio,
+            'median_fixed_over_normal':statistics.median(ratios),'minimum_gain':minimum_gain,
+            'passes':normal_ratio<=1-minimum_gain and serial_ratio<=1-minimum_gain and statistics.median(ratios)<1,
+            'scope':'Matched answer wall time, includes prefill/client overhead; not pure kernel throughput or statistical significance'}
+
+
 def evaluate(folder,probe_text,plan=None,ops_text=None):
     folder=Path(folder);collection=json.loads((folder/'collection.json').read_text(encoding='utf-8'))
     version=collection.get('expected_version')
-    if not collection['complete'] or collection['restoration']!='verified' or version not in ('1.57','1.58'):
+    if not collection['complete'] or collection['restoration']!='verified' or version not in ('1.57','1.58','1.59'):
         raise ValueError('complete restored versioned collection required')
     if plan is not None and plan.get('expected_version',version)!=version:raise ValueError('frozen plan version changed')
-    modes={'normal','fixed','fixed_legacy'}
-    if set(collection['modes'])!=modes:raise ValueError('normal/fixed/legacy controls required')
+    control='fixed_serial' if version=='1.59' else 'fixed_legacy'
+    modes={'normal','fixed',control}
+    if set(collection['modes'])!=modes:raise ValueError('normal/fixed/versioned control required')
     cases={};manifest={}
     for item in collection['items']:
         path=folder/item['file']
@@ -68,25 +90,28 @@ def evaluate(folder,probe_text,plan=None,ops_text=None):
         if row['case_id']!=item['case'] or row['mode']!=item['mode'] or row['mode'] not in modes:raise ValueError('record identity')
         if row['mode'] in cases.setdefault(row['case_id'],{}):raise ValueError('duplicate case/mode')
         cases[row['case_id']][row['mode']]=row;manifest[path.name]=hashlib.sha256(raw).hexdigest()
-    output=[];proposed=kept=0
+    output=[];proposed=kept=control_proposed=control_kept=0;draft_counts_equal=True
     for case,arms in cases.items():
         if set(arms)!=modes:raise ValueError('unpaired case')
-        a,b,old=(arms[m] for m in ['normal','fixed','fixed_legacy'])
+        a,b,old=(arms[m] for m in ['normal','fixed',control])
         if any(r['messages']!=a['messages'] or r['sampling']!=a['sampling'] or not r['mode_observed'] for r in arms.values()):
             raise ValueError('unmatched payload or unobserved mode')
         is_reference=a['sampling']['max_tokens']==1
         if not is_reference and any(r['finish_reason']!='stop' for r in arms.values()):raise ValueError('incomplete answer')
         if a['spec_proposed_delta']!=0:raise ValueError('normal path proposed drafts')
         proposed+=b['spec_proposed_delta'];kept+=b['spec_kept_delta']
+        control_proposed+=old['spec_proposed_delta'];control_kept+=old['spec_kept_delta']
+        draft_counts_equal=draft_counts_equal and b['spec_proposed_delta']==old['spec_proposed_delta'] and b['spec_kept_delta']==old['spec_kept_delta']
         prefix=0
         for x,y in zip(a['answer'],old['answer']):
             if x!=y:break
             prefix+=1
         output.append({'case':case,'reference_only':is_reference,'fixed_byte_equal':a['answer']==b['answer'],
-                       'legacy_byte_equal':a['answer']==old['answer'],'legacy_common_unicode_prefix':prefix})
+                       ('serial_byte_equal' if control=='fixed_serial' else 'legacy_byte_equal'):a['answer']==old['answer'],
+                       'control_mode':control,'control_common_unicode_prefix':prefix})
     probe=probe_result(probe_text)
     ops=operations_result(ops_text) if ops_text is not None else None
-    if version=='1.58' and ops is None:raise ValueError('1.58 operation probe required')
+    if version in ('1.58','1.59') and ops is None:raise ValueError('operation probe required')
     full=[r for r in output if not r['reference_only']]
     if plan is not None:
         expected={row['file'][:-9]:row for row in plan['cases']}
@@ -96,8 +121,10 @@ def evaluate(folder,probe_text,plan=None,ops_text=None):
             digest=hashlib.sha256(json.dumps(messages,ensure_ascii=False,sort_keys=True).encode('utf-8')).hexdigest()
             if digest!=wanted['messages_sha256']:raise ValueError('frozen input messages changed')
     passed=bool(full) and all(r['fixed_byte_equal'] for r in output) and proposed>0 and kept>0 and probe['canonical_products_bit_equal'] and probe['legacy_difference_reproduced'] and (ops is None or ops['canonical_bit_equal'])
+    performance=speed_result(cases,plan.get('minimum_speed_gain',0.05) if plan else 0.05) if version=='1.59' else None
+    if version=='1.59':passed=passed and all(r['serial_byte_equal'] for r in output) and control_proposed>0 and control_kept>0 and draft_counts_equal and performance['passes']
     return {'status':'PASS' if passed else 'NOT_VALIDATED','probe':probe,'operation_probe':ops,'cases':output,'raw_sha256':manifest,
-            'fixed_proposed':proposed,'fixed_kept':kept,'frozen_plan_verified':plan is not None,'limits':['Exact equality in tested inputs only, not full model correctness',
+            'fixed_proposed':proposed,'fixed_kept':kept,'control_proposed':control_proposed,'control_kept':control_kept,'draft_counts_equal':draft_counts_equal,'performance':performance,'frozen_plan_verified':plan is not None,'limits':['Exact equality in tested inputs only, not full model correctness',
             'Unicode prefix is not a native token or layer trace','Corpus and source context must remain frozen separately']}
 
 

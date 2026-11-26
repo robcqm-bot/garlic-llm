@@ -1,6 +1,6 @@
 # Garlic Adaptive Runtime — Auditoría Fases 0–4, Matriz P0–P3 y Evidencia Hardware PS4
 
-> **Estado vigente:** `todo+s087.md`. Las tablas iniciales conservan el corte histórico de s060; las actualizaciones posteriores registran los avances medidos.
+> **Estado vigente:** `todo+s088.md`. Las tablas iniciales conservan el corte histórico de s060; las actualizaciones posteriores registran los avances medidos.
 
 > **Propósito:** Auditoría técnica verificada en repositorio (*Fases 0–4* de *Garlic Adaptive Runtime*) sin modificar el backlog congelado (`Garlic_LLM_Backlog_y_Especificaciones_v1_0.docx`) ni declarar capacidades de hardware sin medición física en PS4.
 
@@ -404,3 +404,21 @@ Tiempo normal249.640s/fixed289.844s para2664tokens:16.1%más latencia, no aceler
 Suite94/94, API1047checks, builds9B/4B PASS. Alcance9B sinLoRA,temp0; no exactitud
 RAG poblacional ni validación estocástica/4B. Informe native9b-mtp-s087.json.
 Siguiente: recuperar velocidad conservando gates; no ampliar corpus todavía.
+
+
+## s088 / PR-70 — MTP1.59 recupera velocidad con paridad en el mismo arranque
+
+SWAR agrupa tokens manteniendo waves/split de normal para un token; control
+fixed_serial conserva1.58 en el mismo arranque. 18 combinaciones matriciales y
+operadores canónicos0diferencias. Gate16/16entradas completas idénticas en los
+tres modos,2656tokens,2500propuestos/1406aceptados, contadores MTP iguales.
+Wall normal247.954s/fixed217.362s/serial289.484s:12.34%menos tiempo vsnormal,
+24.91%menos vsserial; umbral previo5%PASS. Música/finanzas tres veces por modo
+idénticas;70solicitudesGPU. Selector restaurado,APIidle,LoRA=None,corpusintacto.
+Límite:16respuestas normales difieren del arranque1.58 con iguales entradas;
+causa no aislada,autotuning hipótesis. Sin promesa cross-boot/calidadpoblacional.
+Host94/94,API1047,parser40,dispatch33,evaluador21,recolector8,builds9B/4BPASS.
+Backlogv1.1 autorizado conserva31IDs/26propuestas; solo secuencia/gates revisados.
+Informes: native9b-mtp-s088.json,backlog-revision-s088.json,
+MTP-PERFORMANCE-s088.md,BACKLOG-PRIORITIES-s088.md. Siguiente:topologías entre
+arranques y evals reservadas por tarea antes de expandir corpus o adaptadores.

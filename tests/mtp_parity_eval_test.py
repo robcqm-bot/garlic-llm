@@ -5,7 +5,7 @@ import sys
 import tempfile
 import unittest
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
-from pc.mtp_parity_eval import evaluate,probe_result,operations_result
+from pc.mtp_parity_eval import evaluate,probe_result,operations_result,speed_result
 
 
 PROBE=[{'kind':'swar_target_parity','rows':4},
@@ -16,6 +16,19 @@ def text(rows):return '\n'.join(json.dumps(x) for x in rows)
 
 
 class Tests(unittest.TestCase):
+    def speed_cases(self):
+        return {'q':{m:{'sampling':{'max_tokens':512},'usage':{'completion_tokens':100},'wall_seconds':t}
+                         for m,t in [('normal',10.),('fixed',7.),('fixed_serial',12.)]}}
+    def test_speed_matched_and_faster(self):self.assertTrue(speed_result(self.speed_cases())['passes'])
+    def test_serial_recovery_without_normal_gain_fails(self):
+        cases=self.speed_cases();cases['q']['fixed']['wall_seconds']=10.5
+        self.assertFalse(speed_result(cases)['passes'])
+    def test_tiny_gain_fails(self):
+        cases=self.speed_cases();cases['q']['fixed']['wall_seconds']=9.9
+        self.assertFalse(speed_result(cases)['passes'])
+    def test_shorter_output_not_a_speed_gain(self):
+        cases=self.speed_cases();cases['q']['fixed']['usage']['completion_tokens']=50
+        with self.assertRaises(ValueError):speed_result(cases)
     def ops(self):
         rows=[{'kind':'target_operation_parity','layer':0}]
         for op in ['conv','delta']:
@@ -31,20 +44,36 @@ class Tests(unittest.TestCase):
         self.assertFalse(operations_result(text(rows))['canonical_bit_equal'])
     def test_operation_incomplete_rejected(self):
         with self.assertRaises(ValueError):operations_result(text(self.ops()[:-1]))
-    def collect(self,change=None,plan=None):
+    def collect(self,change=None,plan=None,version='1.57'):
         with tempfile.TemporaryDirectory() as tmp:
             folder=Path(tmp);items=[]
-            for mode in ['normal','fixed','fixed_legacy']:
+            names=['normal','fixed','fixed_serial' if version=='1.59' else 'fixed_legacy']
+            for mode in names:
                 row={'case_id':'case','mode':mode,'messages':[{'role':'user','content':'same input'}],
                      'sampling':{'max_tokens':512,'temperature':0,'seed':17},'mode_observed':True,
                      'answer':'same' if mode!='fixed_legacy' else 'changed','finish_reason':'stop',
                      'spec_proposed_delta':0 if mode=='normal' else 4,'spec_kept_delta':0 if mode=='normal' else 2}
+                if version=='1.59':
+                    row.update(wall_seconds={'normal':10.,'fixed':7.,'fixed_serial':12.}[mode],usage={'completion_tokens':100})
                 if change:change(mode,row)
                 name='case-'+mode+'.json';(folder/name).write_text(json.dumps(row),encoding='utf-8')
                 items.append({'file':name,'case':'case','mode':mode})
-            (folder/'collection.json').write_text(json.dumps({'complete':True,'restoration':'verified','expected_version':'1.57',
-                'modes':['normal','fixed','fixed_legacy'],'items':items}),encoding='utf-8')
-            return evaluate(folder,text(PROBE),plan)
+            (folder/'collection.json').write_text(json.dumps({'complete':True,'restoration':'verified','expected_version':version,
+                'modes':names,'items':items}),encoding='utf-8')
+            return evaluate(folder,text(PROBE),plan,text(self.ops()) if version=='1.59' else None)
+    def test_complete_speed_gate(self):self.assertEqual(self.collect(version='1.59')['status'],'PASS')
+    def test_speed_cannot_replace_parity(self):
+        def change(mode,row):
+            if mode=='fixed':row['answer']='different'
+        self.assertEqual(self.collect(change,version='1.59')['status'],'NOT_VALIDATED')
+    def test_control_must_speculate(self):
+        def change(mode,row):
+            if mode=='fixed_serial':row['spec_proposed_delta']=row['spec_kept_delta']=0
+        self.assertEqual(self.collect(change,version='1.59')['status'],'NOT_VALIDATED')
+    def test_different_draft_counts_rejected(self):
+        def change(mode,row):
+            if mode=='fixed_serial':row['spec_proposed_delta']+=1
+        self.assertEqual(self.collect(change,version='1.59')['status'],'NOT_VALIDATED')
     def test_complete_evidence_passes(self):self.assertEqual(self.collect()['status'],'PASS')
     def test_no_speculation_does_not_pass(self):
         def change(mode,row):

@@ -61,5 +61,14 @@ int main(void) {
     nc=0; e.t[0].fmt=8; e.swar_tab[0].fmt=8;
     swar_mm(&e,0,input,output,1,0,gate);
     CHECK(nc==2 && calls[1].kernel==1);
+    nc=0; e.t[0].fmt=e.swar_tab[0].fmt=6; e.yp_rows=128; e.swar_reference=2;
+    swar_mm(&e,0,input,output,3,0,gate);
+    CHECK(nc==3 && calls[1].kernel==23 && calls[1].threads==512);
+    CHECK(calls[2].kernel==101 && calls[2].a[2]==384 && calls[2].a[3]==2);
+    nc=0;
+    swar_mm(&e,0,input,output,6,0,gate);
+    CHECK(nc==5 && calls[1].kernel==33 && calls[3].kernel==13);
+    CHECK(calls[3].a[2]==e.x8+4ull*4096*4);
+    CHECK(calls[4].a[1]==output+4ull*128*4 && calls[4].a[2]==256);
     printf("%d checks, %d failed\n",checks,failed); return failed!=0;
 }
