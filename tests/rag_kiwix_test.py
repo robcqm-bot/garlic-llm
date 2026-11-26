@@ -4,7 +4,7 @@ import sys
 import unittest
 from unittest.mock import patch
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
-from pc.rag_kiwix import Kiwix
+from pc.rag_kiwix import Kiwix,article_fragments
 from pc import rag_assistant as assistant
 
 CONFIG={'book':'artifact','uuid':'urn:uuid:approved','source_id':'wiki','edition':'2026-10',
@@ -15,6 +15,13 @@ ARTICLE=('<html><nav>Noise</nav><p>Cloroplasto: la fotosintesis transforma energ
 
 
 class ReaderTests(unittest.TestCase):
+    def test_sections_and_tables_do_not_bleed_into_each_other(self):
+        rows=article_fragments('<h2>Measurement</h2><p>Direct explanation of the measured quantity. '*4+'</p><table><tr><th>Storage capacity</th></tr><tr><td>150</td></tr></table><table class="navbox"><tr><td>Hidden navigation</td></tr></table><h2>Other topic</h2><p>Unrelated prose remains separate. '*4+'</p>')
+        self.assertTrue(any(m['kind']=='table_or_figure' and '150' in t for t,m in rows))
+        tail=next((t,m) for t,m in rows if 'Unrelated prose' in t)
+        self.assertEqual(tail[1]['kind'],'prose');self.assertEqual(tail[1]['heading'],'Other topic')
+        self.assertNotIn('150',tail[0]);self.assertNotIn('Hidden navigation',' '.join(t for t,m in rows))
+
     def test_verified_offline_evidence_and_critical_domain_exclusion(self):
         reader=Kiwix(CONFIG)
         with patch.object(reader,'read',side_effect=[CATALOG,RESULT,ARTICLE]) as read:

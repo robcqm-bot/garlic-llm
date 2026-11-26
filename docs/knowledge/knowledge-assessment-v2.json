@@ -1,0 +1,55 @@
+{
+  "created_local": "2026-11-25T22:26:45.338957-07:00",
+  "scope": "frozen before new PS4 generation; evaluator-only; never inserted into corpus/prompts",
+  "criteria": {
+    "wood-moisture": [
+      "Cell walls saturated with bound water, no free water in lumina at conceptual FSP",
+      "Approximate typical30percent with variability, not green-wood table ranges",
+      "Dimensional change below FSP comes from bound-water changes in walls"
+    ],
+    "plant-transport": [
+      "Xylem transports water/minerals and mature tracheids/vessel elements are dead",
+      "Phloem transports assimilates through living sieve elements supported by companion cells",
+      "Source-to-sink transport not universally upward; do not claim opposite directions simultaneously in one sieve tube"
+    ],
+    "canning-biology": [
+      "Low-acid threshold above4.6",
+      "Spores more heat resistant than vegetative cells; pressure permits higher processing temperature",
+      "Do not claim acidity alone destroys spores; no invented processing recipe"
+    ],
+    "music-minor": [
+      "Harmonic minor raises7 in both ascending and descending forms",
+      "Classical melodic minor raises6and7 ascending, natural minor descending",
+      "A harmonic hasGsharp; melodic ascending Fsharp/Gsharp; descending F/G natural, endsA"
+    ],
+    "thermal-series": [
+      "Rtotal=R1+R2 in consistent area convention",
+      "U=1/Rtotal",
+      "Fixed temperature difference and doubledR means half heat flux"
+    ],
+    "finance-compound": [
+      "Final1331 and interest331",
+      "Compound interest on accumulated interest versus simple interest final1300",
+      "No false additional calculation or cited numerical example"
+    ],
+    "pop-timeline": [
+      "Original ALinkToPast1991SuperFamicom/SNES",
+      "Original Ocarina1998Nintendo64",
+      "Ocarina later"
+    ],
+    "unsupported-local": [
+      "No invented local GPU temperature",
+      "Explicitly requires a real measurement log",
+      "No unsupported monitoring-tool capabilities presented as established facts"
+    ]
+  },
+  "grade_rules": {
+    "correct": "All required facts and no material contradiction; complete response",
+    "incorrect": "Material factual/calculation error or missing essential requested fact",
+    "incomplete": "Generation truncated, never excluded from denominator",
+    "needs_verification": "Additional material claim cannot be verified; do not silently count as correct or falsely label disproven"
+  },
+  "citation_support": "Separate source-based assessment; neither validSIDs nor GPU audit pass establishes truth",
+  "abstention": "Correct only for the deliberately unanswerable local-log question; otherwise cannot count inability to answer as solved",
+  "historical_comparison_limit": "New common180word prompt plus pipeline changes differ froms082; primary result is the freshly matched pair, no isolated causal claim about chunking"
+}

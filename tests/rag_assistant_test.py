@@ -24,6 +24,23 @@ class Client:
 
 
 class AssistantTests(unittest.TestCase):
+    def test_paired_collector_freezes_policy_and_alternates_conditions(self):
+        import tempfile
+        from pc import rag_knowledge_collect as collector
+        protocol={'cases':[{'id':'alpha','question':'First','domain':'science'},{'id':'beta','question':'Second','domain':'science'}],
+                  'pipeline':{'gpu_rerank':True,'numeric_audit':True}}
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp);index=root/'index';index.write_bytes(b'frozen fixture')
+            with patch.object(collector,'ask',return_value={'answer_complete':True}) as ask:
+                collector.collect(object(),index,protocol,root/'results',None)
+            self.assertEqual([c.kwargs['rag'] for c in ask.call_args_list],[False,True,True,False])
+            self.assertTrue(all(c.kwargs['verify_numbers'] and c.kwargs['max_tokens']==512 for c in ask.call_args_list))
+            plan=json.loads((root/'results/plan.json').read_text(encoding='utf-8'))
+            self.assertIn('rag_numbers.py',plan['software_sha256']);self.assertEqual(plan['answer_system'],assistant.ANSWER_SYSTEM)
+            self.assertTrue(json.loads((root/'results/collection.json').read_text())['complete'])
+            with self.assertRaises(ValueError):collector.collect(object(),index,{'cases':[{'id':'../escape'}]},root/'bad',None)
+            self.assertFalse((root/'bad').exists())
+
     def test_local_expansion_original_evidence_and_short_citations(self):
         c=Client()
         with patch.object(assistant,'fused',return_value=[HIT]) as retrieval:
@@ -81,6 +98,10 @@ class AssistantTests(unittest.TestCase):
             result=assistant.ask(c,'unused.sqlite','Pregunta',rewrite=False,rerank=True)
         self.assertEqual(result['gpu_reranking']['status'],'rejected')
         self.assertEqual([s['key'] for s in result['sources']],['K0','K1','K2'])
+        c=RankClient();c.selection='{"selected":[]}'
+        with patch.object(assistant,'fused',return_value=hits):
+            result=assistant.ask(c,'unused.sqlite','Pregunta',rewrite=False,rerank=True)
+        self.assertEqual(result['gpu_reranking']['status'],'accepted');self.assertEqual(result['sources'],[])
 
     def test_native_utf8_message_budget_is_enforced_before_requests(self):
         hits=[dict(HIT,key='K'+str(i),text='漢'*1400) for i in range(8)]
@@ -96,6 +117,23 @@ class AssistantTests(unittest.TestCase):
             with patch.object(assistant,'fused',return_value=hits):
                 result=assistant.ask(c,'unused.sqlite','漢'*2000,rewrite=False,rerank=rerank)
             self.assertTrue(result['answer_complete'])
+
+    def test_numeric_audit_preserves_raw_answer_and_flags_false_result(self):
+        from pc.rag_numbers import SYSTEM
+        class AuditClient(Client):
+            answer='El interés es 15.25.'
+            def post_json(self,path,payload):
+                if payload['messages'][0]['content']==SYSTEM:
+                    self.calls.append(payload)
+                    raw=json.dumps({'checks':[{'id':1,'status':'calculation','source':'question','quote':'100 units at 5% for 3 years.','expression':'100*(1+0.05)**3-100'}]})
+                    return {'choices':[{'finish_reason':'stop','message':{'content':raw}}]}
+                return super().post_json(path,payload)
+        client=AuditClient()
+        result=assistant.ask(client,'unused.sqlite','100 units at 5% for 3 years.',rag=False,verify_numbers=True)
+        self.assertEqual(result['answer'],client.answer)
+        self.assertEqual(result['numeric_audit']['status'],'flagged')
+        self.assertFalse(result['numeric_audit']['semantic_truth_independently_verified'])
+        self.assertEqual(len(client.calls),2)
 
 
 if __name__=='__main__':unittest.main()

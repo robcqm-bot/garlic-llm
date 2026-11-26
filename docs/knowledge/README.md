@@ -9,6 +9,49 @@ que esas operaciones de disco estén aceleradas por la GPU.
 Esta integración pertenece al cliente de PC. No añade todavía una pantalla ni
 una ruta RAG a la aplicación nativa de PS4.
 
+## Fragmentos y revisión numérica de s083
+
+El índice nuevo `library-v3-final.sqlite` conserva secciones y separa tablas o
+figuras numéricas de la prosa. Los encabezados se guardan como metadatos y se
+incluyen en la búsqueda y en el contexto; las tablas conservan su rótulo, sin
+dar por verificada la interpretación de sus columnas. Se empaquetan párrafos
+completos y se evita el solapamiento que empezaba a mitad de una palabra.
+Wikipedia offline conserva también sus encabezados HTML y límites de tablas.
+Los índices v1/v2 y las primeras respuestas permanecen intactos.
+
+La detección de estructura PDF es heurística por geometría, tamaño de fuente y
+densidad numérica. No equivale a OCR ni demuestra lectura perfecta de fórmulas,
+gráficas, tablas o columnas. La documentación ZIP conserva su indentación.
+
+```powershell
+python pc/rag_assistant.py --index E:/GarlicKnowledge/index/library-v3-final.sqlite --kiwix-config docs/knowledge/kiwix-wikipedia-es-v1.json --domain carpentry --question "¿Cómo afecta la humedad a las dimensiones de la madera?" --rerank --verify-numbers --key-file build/hardware-s057/api-key.txt --out build/mi-consulta-v3-nueva.json
+```
+
+`--verify-numbers` solicita al 9B de PS4 una propuesta de respaldo para cada
+afirmación que contiene cifras. Después se comprueban las citas literales
+(o con diferencias solo de espacios), la presencia de las cifras en el pasaje
+y las operaciones aritméticas mediante `Decimal`. La calculadora admite solo
+operaciones acotadas sobre números: no ejecuta código generado, funciones,
+atributos ni nombres. Un resultado truncado, incompleto o sin respaldo queda
+marcado, nunca aprobado por omisión.
+
+El resultado está en `numeric_audit`, separado de la respuesta original. No se
+reescribe ni oculta una respuesta incorrecta. `mechanically_checked` significa
+que pasaron esas comprobaciones mecánicas; no prueba que la fórmula, las
+unidades o la interpretación semántica sean correctas. Los números escritos
+con palabras, las notas musicales y las afirmaciones no numéricas necesitan
+otra revisión. El límite actual es de ocho fragmentos de afirmación; superar
+el presupuesto deja un estado explícito de revisión pendiente.
+
+El selector GPU puede devolver una lista vacía cuando ningún pasaje es útil;
+no se fuerza a insertar documentos irrelevantes. La respuesta usa el mismo
+prompt breve y presupuesto en base y RAG. El protocolo de repetición está en
+`knowledge-pair-protocol-v2.json`, con criterios separados en
+`knowledge-assessment-v2.json`; estos criterios no se introducen en el corpus
+ni se envían al modelo evaluado. La comparación histórica con s082 cambia
+varios componentes, por lo que no permite atribuir diferencias solo al
+fragmentado. La comparación principal será el par nuevo bajo iguales ajustes.
+
 ## Consulta
 
 Con Garlic LLM 9B abierto y API activa, y Kiwix escuchando solo en loopback:

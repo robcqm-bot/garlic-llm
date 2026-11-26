@@ -1,6 +1,6 @@
 # Garlic Adaptive Runtime — Auditoría Fases 0–4, Matriz P0–P3 y Evidencia Hardware PS4
 
-> **Estado vigente:** `todo+s082.md`. Las tablas iniciales conservan el corte histórico de s060; las actualizaciones posteriores registran los avances medidos.
+> **Estado vigente:** `todo+s083.md`. Las tablas iniciales conservan el corte histórico de s060; las actualizaciones posteriores registran los avances medidos.
 
 > **Propósito:** Auditoría técnica verificada en repositorio (*Fases 0–4* de *Garlic Adaptive Runtime*) sin modificar el backlog congelado (`Garlic_LLM_Backlog_y_Especificaciones_v1_0.docx`) ni declarar capacidades de hardware sin medición física en PS4.
 
@@ -332,3 +332,17 @@ bytes de texto; guard14500UTF8 añadido. Informe docs/validation/native9b-rag-s0
 Full88/89 por enlaceWindowsPermissionDenied; misma prueba independiente1047/0;
 21casosRAG finalesPASS. FuenteC nativa intacta, sin despliegue/push ni cambioDOCX.
 Próximo: estructura de fragmentos y verificación numérica antes de ampliar corpus.
+
+
+## s083 / PR-65 — límites de fragmentos y auditor numérico, medición nativa pendiente
+
+Índice final v3:98fuentes/195656fragmentos/24dominios; secciones y tablas separadas,
+encabezados en FTS/contexto y estructura HTML para Wikipedia offline. Snapshot,
+protocolo de las mismas8preguntas, criterios y software congelados. Se conservan
+v1/v2 y todos los resultados s082. El prototipo con fallo de bloquePDF vacío no
+se usa en la comparación; final limpio sin fallos e integridadSQLite/FTS correcta.
+Auditor: propuestaGPU más citas literales y cálculoDecimal acotado; no ejecuta
+código generado ni sustituye el borrador. No demuestra unidades/semántica/fórmula.
+Regresión91/91 con salida nueva, API1047/0,30casosRAG finalesPASS. CódigoC intacto.
+API PS4 rechaza conexión:0/16respuestas nuevas; calidad/latencia nativas PENDIENTES.
+Informe docs/validation/native9b-rag-s083.json. Sin LoRAs, persistencia ni despliegue.

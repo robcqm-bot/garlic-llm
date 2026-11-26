@@ -1,0 +1,65 @@
+{
+  "schema_version": 1,
+  "date_local": "2026-11-25",
+  "status": "HOST_VERIFIED_NATIVE_COMPARISON_PENDING",
+  "measured_host": {
+    "sources": 98,
+    "chunks": 195656,
+    "domains": 24,
+    "fragment_kinds": {
+      "contents": 181,
+      "prose": 188412,
+      "table_or_figure": 7063
+    },
+    "historical_chunks": 95512,
+    "nonhistorical_chunks": 100144,
+    "snapshot_sha256": "79bf80899e92a10c718e7eb492d3eed90650ab1bc05fa27e02eb27b7c2b5a087",
+    "sqlite_integrity": "ok",
+    "stored_fts_integrity": "ok",
+    "full_suite": "91/91 in fresh output directory",
+    "standalone_api": "1047checks0failed",
+    "final_targeted_rag_cases_passed": 30,
+    "old_coding_and_knowledge_snapshots_unchanged": true
+  },
+  "implemented": {
+    "pdf_section_and_table_boundaries": true,
+    "wikipedia_html_section_and_table_boundaries": true,
+    "paragraph_packing_without_midword_overlap": true,
+    "gpu_rerank_can_select_no_passages": true,
+    "gpu_numeric_support_proposals": true,
+    "literal_quote_and_grounded_decimal_arithmetic_checks": true,
+    "raw_answers_preserved": true,
+    "new_common_answer_instruction": "180words maximum; no unsolicited numerical examples"
+  },
+  "calculated": {
+    "old_false_interest_claim": "15.25",
+    "correct_three_year_interest_for100_at5percent": "15.7625",
+    "old_false_citation_rejected_in_deterministic_replay": true
+  },
+  "native_pair": {
+    "complete": false,
+    "questions_planned": 8,
+    "answers_planned": 16,
+    "answers_collected": 0,
+    "pipeline_protocol": "docs/knowledge/knowledge-pair-protocol-v2.json",
+    "assessment_criteria": "docs/knowledge/knowledge-assessment-v2.json",
+    "quality_improvement_measured": null,
+    "blocker": "PS4 API192.168.137.2:8080 connection refused; manual9B opening/API activation requested once"
+  },
+  "limits": [
+    "PDF geometry/fonts/numeric-density heuristics can misclassify layouts; no OCR or guaranteed formula/table interpretation",
+    "Numbers written entirely as words and nonnumeric claims are not automatically audited; basic word numbers are recognized as calculation inputs",
+    "GPU audit verdict plus matching digits is not independent semantic proof; units and formula selection can still be wrong",
+    "Numeric audit flags and preserves the original answer; it does not automatically rewrite it",
+    "Eight fixed questions are a selected development pilot; no broad expertise or statistical accuracy claim",
+    "New matched pair changes common prompt and pipeline versus historicals082; no isolated causal claim about chunking"
+  ],
+  "prototype": "First index retained with97sources and failed empty-blockPDF extraction; not used for comparison. Final clean index98sources has no extraction failures.",
+  "memory_discussion": {
+    "measured_historical_direct_memory_MiB": 4512,
+    "baremetal_extra_recoverable_GB": null,
+    "status": "feasibility discussion only; recovery of2GB not demonstrated",
+    "primary_precedent": "https://github.com/fail0verflow/ps4-kexec"
+  },
+  "next_step": "When9B API responds, collect all16 first answers with unchanged frozen snapshot/protocol, audit against independent criteria, retain truncations and failures."
+}

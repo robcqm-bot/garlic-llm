@@ -17,7 +17,7 @@ except ModuleNotFoundError:
     from knowledge_corpus import digest_file
 
 STOP=set('de del la las el los un una unos unas y o en a al por para con sin es son se su sus que como cual cuales qué cómo cuál what which how is are the a an of to in on for and or by with'.split())
-EXTRACTION_PROFILE='v2-pdf-text-blocks'
+EXTRACTION_PROFILE='v3-sections-stored-fts'
 
 
 class Text(HTMLParser):
@@ -94,14 +94,34 @@ def units(path,source):
     else:raise ValueError('archive requires an additional reader; not falsely marked indexed')
 
 
+def structured_units(path,source):
+    try:from pc.rag_structure import pdf_records,fragments
+    except ModuleNotFoundError:from rag_structure import pdf_records,fragments
+    if source['format']=='pdf':
+        for ordinal,(text,meta) in enumerate(fragments(pdf_records(path))):
+            first=meta['first_page'];last=meta['last_page']
+            if meta.get('heading','').lower() in ('contents','table of contents','índice','contenido'):meta['kind']='contents'
+            yield f'page:{first}:fragment:{ordinal}',clean(text),source['url']+'#page='+str(first),{**meta,'page_range':[first,last]}
+    else:
+        for locator,text,url in units(path,source):
+            heading='';records=[]
+            for paragraph in re.split(r'\n\s*\n',text):
+                paragraph=paragraph.strip('\n').rstrip()
+                if not paragraph.strip():continue
+                if not paragraph.startswith((' ','\t')) and len(paragraph)<120 and '\n' not in paragraph and not re.search(r'[.;,:]$',paragraph):heading=paragraph
+                records.append((paragraph,{'kind':'prose','heading':heading,'page':0,'preserve_indentation':source['format']=='zip_text'}))
+            for ordinal,(part,meta) in enumerate(fragments(records)):
+                yield locator+':fragment:'+str(ordinal),part,url,meta
+
+
 def connect(path):
     c=sqlite3.connect(path);c.row_factory=sqlite3.Row
     c.executescript('''PRAGMA journal_mode=WAL;
     CREATE TABLE IF NOT EXISTS sources(id TEXT PRIMARY KEY, artifact_sha TEXT NOT NULL, metadata TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS chunks(id INTEGER PRIMARY KEY, key TEXT UNIQUE NOT NULL, source TEXT NOT NULL,
        domain TEXT NOT NULL, historical INTEGER NOT NULL, tier INTEGER NOT NULL, locator TEXT NOT NULL,
-       url TEXT NOT NULL, text TEXT NOT NULL);
-    CREATE VIRTUAL TABLE IF NOT EXISTS search USING fts5(text,content='chunks',content_rowid='id',tokenize='unicode61 remove_diacritics 2');''')
+       url TEXT NOT NULL, text TEXT NOT NULL, structure TEXT NOT NULL DEFAULT '{}');
+    CREATE VIRTUAL TABLE IF NOT EXISTS search USING fts5(text,tokenize='unicode61 remove_diacritics 2');''')
     return c
 
 
@@ -137,15 +157,15 @@ def ingest(root,index,source_ids=None):
             count=0;sparse=0;replaced=0
             try:
                 with connection:
-                    for locator,text,url in units(artifact,source):
+                    for locator,text,url,structure in structured_units(artifact,source):
                         if len(text)<60:sparse+=1;continue
                         replaced+=text.count('\ufffd')
                         if text.count('\ufffd')/len(text)>.01:raise ValueError('extraction replacement rate exceeds quality threshold')
-                        for ordinal,part in enumerate(chunks(text)):
+                        for ordinal,part in enumerate([text]):
                             key='K'+hashlib.sha256((source['id']+'\0'+locator+'\0'+str(ordinal)+'\0'+part).encode()).hexdigest()[:16]
-                            cursor=connection.execute('INSERT INTO chunks(key,source,domain,historical,tier,locator,url,text) VALUES(?,?,?,?,?,?,?,?)',
-                                (key,source['id'],source['domain'],int(source.get('historical',False)),source.get('tier',2),locator,url,part))
-                            connection.execute('INSERT INTO search(rowid,text) VALUES(?,?)',(cursor.lastrowid,part));count+=1
+                            cursor=connection.execute('INSERT INTO chunks(key,source,domain,historical,tier,locator,url,text,structure) VALUES(?,?,?,?,?,?,?,?,?)',
+                                (key,source['id'],source['domain'],int(source.get('historical',False)),source.get('tier',2),locator,url,part,json.dumps(structure,ensure_ascii=False)))
+                            connection.execute('INSERT INTO search(rowid,text) VALUES(?,?)',(cursor.lastrowid,structure.get('heading','')+'\n'+part));count+=1
                     if not count:raise ValueError('no usable text extracted; source not marked indexed')
                     metadata={**source,'artifact_sha256':receipt['sha256'],'retrieved_utc':receipt['retrieved_utc'],
                               'chunks':count,'sparse_units':sparse,'replacement_characters':replaced,'extraction_profile':EXTRACTION_PROFILE}
@@ -184,9 +204,11 @@ def search(index,query,domain=None,k=4,historical=False):
         # Diversity prevents one repeated chapter from occupying all context.
         selected=[];seen={}
         for row in rows:
+            structure=json.loads(dict(row).get('structure','{}'))
+            if structure.get('kind')=='contents':continue
             signature=(row['source'],row['locator'])
             if seen.get(signature,0)>=2:continue
-            seen[signature]=seen.get(signature,0)+1;value=dict(row);value['metadata']=json.loads(value['metadata']);selected.append(value)
+            seen[signature]=seen.get(signature,0)+1;value=dict(row);value['metadata']=json.loads(value['metadata']);value['structure']=json.loads(value.get('structure','{}'));selected.append(value)
             if len(selected)==k:break
         return selected
     finally:connection.close()
@@ -197,7 +219,11 @@ def context(hits,max_chars=6500):
     for hit in hits:
         edition=hit['metadata'].get('source_updated',hit['metadata'].get('edition','no especificada'))
         historical='sí' if hit.get('historical') else 'no'
-        block=f"[{hit['key']}] {hit['metadata']['title']} | {hit['locator']} | {hit['url']}\nEdición: {edition} | Marcada histórica: {historical}\n{hit['text']}"
+        structure=hit.get('structure',{});section=' / '.join(dict.fromkeys(s for s in (structure.get('chapter',''),structure.get('heading','')) if s));kind=structure.get('kind','prose')
+        label=f"\nSección: {section} | Tipo: {kind}" if section or kind!='prose' else ''
+        if structure.get('page_range'):label+=' | Páginas: '+str(structure['page_range'])
+        if kind!='prose':label+=' | Las cifras solo describen esta tabla/figura; no trasladarlas a otra magnitud.'
+        block=f"[{hit['key']}] {hit['metadata']['title']} | {hit['locator']} | {hit['url']}\nEdición: {edition} | Marcada histórica: {historical}{label}\n{hit['text']}"
         if used+len(block)>max_chars:break
         output.append(block);used+=len(block)
     return '\n\n'.join(output)

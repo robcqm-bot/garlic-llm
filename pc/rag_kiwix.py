@@ -10,9 +10,34 @@ from urllib.request import build_opener,HTTPRedirectHandler,ProxyHandler
 import xml.etree.ElementTree as ET
 
 try:
-    from pc.rag_library import html_text,chunks,terms
+    from pc.rag_library import Text,clean,html_text,chunks,terms
+    from pc.rag_structure import fragments
 except ModuleNotFoundError:
-    from rag_library import html_text,chunks,terms
+    from rag_library import Text,clean,html_text,chunks,terms
+    from rag_structure import fragments
+
+
+def article_fragments(raw):
+    class Sections(Text):
+        def __init__(self):super().__init__();self.records=[];self.heading='';self.kind='prose';self.in_heading=False;self.table_depth=0
+        def flush(self):
+            value=clean(''.join(self.parts));self.parts=[]
+            if value:self.records.append((value,{'kind':self.kind,'heading':self.heading,'page':0}))
+        def handle_starttag(self,tag,attrs):
+            super().handle_starttag(tag,attrs)
+            if not self.stack or not self.stack[-1][1]:
+                if tag in ('h1','h2','h3','h4','h5','h6') and not self.table_depth:self.flush();self.in_heading=True
+                elif tag=='table':self.flush();self.kind='table_or_figure';self.table_depth+=1
+                elif tag in ('td','th'):self.parts.append('\t')
+        def handle_endtag(self,tag):
+            active=not self.stack or not self.stack[-1][1]
+            super().handle_endtag(tag)
+            if active and tag in ('h1','h2','h3','h4','h5','h6') and self.in_heading:
+                self.heading=clean(''.join(self.parts));self.parts=[];self.in_heading=False
+            elif active and tag=='table':
+                self.flush();self.table_depth=max(0,self.table_depth-1);self.kind='table_or_figure' if self.table_depth else 'prose'
+    parser=Sections();parser.feed(raw);parser.close();parser.flush()
+    return list(fragments(parser.records))
 
 
 class NoRedirect(HTTPRedirectHandler):
@@ -67,13 +92,13 @@ class Kiwix:
                 raise ValueError('foreign article link refused')
             article=unquote(path[len(prefix):])
             if not article or any(p in ('.','..') for p in article.split('/')):raise ValueError('invalid article path')
-            raw=self.read(path);text=html_text(raw.decode('utf-8'))
-            candidates=list(chunks(text));ranked=sorted(enumerate(candidates),key=lambda pair:(-len(words & set(re.findall(r'[^\W_]+',pair[1].lower()))),pair[0]))
-            for ordinal,part in ranked[:2]:
+            raw=self.read(path)
+            candidates=article_fragments(raw.decode('utf-8'));ranked=sorted(enumerate(candidates),key=lambda pair:(-len(words & set(re.findall(r'[^\W_]+',(pair[1][1].get('heading','')+' '+pair[1][0]).lower()))),pair[0]))
+            for ordinal,(part,structure) in ranked[:2]:
                 key='K'+hashlib.sha256((self.config['archive_sha256']+'\0'+article+'\0'+str(ordinal)+'\0'+part).encode()).hexdigest()[:16]
                 hits.append({'key':key,'source':self.config['source_id'],'domain':domain or 'culture','tier':3,'historical':0,
                     'locator':article+':chunk:'+str(ordinal),'url':'https://es.wikipedia.org/wiki/'+quote(article,safe='/_()'),
-                    'text':part,'metadata':{'title':item.findtext('title',article),'edition':self.config['edition'],
+                    'text':part,'structure':structure,'metadata':{'title':item.findtext('title',article),'edition':self.config['edition'],
                         'artifact_sha256':self.config['archive_sha256'],'license':self.config['license'],'reader_url':self.url,
                         'article_html_sha256':hashlib.sha256(raw).hexdigest(),'retrieval':'kiwix-offline'}})
         self.cache[query,k,domain]=hits[:k]

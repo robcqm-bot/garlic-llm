@@ -127,6 +127,9 @@ class KnowledgeTests(unittest.TestCase):
             with zipfile.ZipFile(p,'w') as z:z.writestr('../outside.txt','Actual reference content. '*20)
             s=source();s['format']='zip_text';units=list(rag.units(p,s));self.assertEqual(len(units),1)
             self.assertFalse((Path(temp).parent/'outside.txt').exists())
+            with zipfile.ZipFile(p,'w') as z:z.writestr('example.rst','Example\n\n    if condition:\n        preserve_indentation()\n        return result\n')
+            structured=list(rag.structured_units(p,s))
+            self.assertIn('    if condition:',structured[0][1]);self.assertIn('        preserve_indentation()',structured[0][1])
             with zipfile.ZipFile(p,'w',compression=zipfile.ZIP_DEFLATED) as z:z.writestr('large.txt',b'x'*((32<<20)+1))
             with self.assertRaises(ValueError):list(rag.units(p,s))
 

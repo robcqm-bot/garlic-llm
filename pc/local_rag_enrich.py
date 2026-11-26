@@ -4,6 +4,7 @@ import argparse
 import hashlib
 import ipaddress
 import json
+import re
 from pathlib import Path
 import sqlite3
 import sys
@@ -41,7 +42,8 @@ def plan(index,count=8):
     try:
         for row in connection.execute('SELECT c.*,s.metadata FROM chunks c JOIN sources s ON s.id=c.source WHERE c.historical=0 AND c.tier<=2 ORDER BY c.domain,c.source,c.id'):
             if row['domain'] in seen or len(row['text'])<400:continue
-            if row['locator'].startswith('page:') and int(row['locator'].split(':')[1])<12:continue
+            page=re.match(r'page:(\d+)',row['locator'])
+            if page and int(page[1])<12:continue
             if any(t in row['text'].lower() for t in ['creative commons','all rights reserved','isbn','table of contents']):continue
             metadata=json.loads(row['metadata']);seen.add(row['domain'])
             selected.append({key:row[key] for key in ['key','source','domain','locator','url','text']})
