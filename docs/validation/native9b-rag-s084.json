@@ -1,0 +1,328 @@
+{
+  "schema_version": 1,
+  "date_local": "2026-11-26",
+  "status": "NATIVE_PAIRED_COMPARISON_COMPLETED",
+  "preflight_report": "docs/validation/native9b-rag-s083.json",
+  "collection_sha256": "01a65ea8f53cb31f292fc96eff95d917a1fd7fa525896fe33243e887a41f2d3c",
+  "plan_sha256": "3d7cdc8f6f132139f4556f74b4bc0408bef3f3e5c24780179a8f72704a5d91c5",
+  "snapshot_sha256": "79bf80899e92a10c718e7eb492d3eed90650ab1bc05fa27e02eb27b7c2b5a087",
+  "model": "Qwen3.5-9B",
+  "active_lora": null,
+  "hosted_inference_calls": false,
+  "unique_development_questions": 8,
+  "responses": 16,
+  "sampling": {
+    "temperature": 0,
+    "seed": 17,
+    "max_tokens": 512
+  },
+  "common_generation_system_prompt_verified": true,
+  "conditions": "Both have the same generation prompt/budget and numeric audit; RAG additionally performs GPU query expansion, original-passage selection and retrieval. Answers never automatically rewritten.",
+  "grading": {
+    "criteria_sha256": "7193c28faf8da6d6993db3cc61647eec28326adfb40bada9eec41e4ff81abdbc",
+    "method": "Manual development-agent review against frozen criteria and original saved source excerpts; not blinded; tested9B is not the judge",
+    "counts": {
+      "base": {
+        "incorrect": 4,
+        "correct": 3,
+        "needs_verification": 1
+      },
+      "rag": {
+        "incorrect": 2,
+        "correct": 4,
+        "needs_verification": 2
+      }
+    },
+    "unknown_or_incomplete_not_counted_as_correct": true,
+    "generation_stop_is_not_task_correctness": true
+  },
+  "metrics": {
+    "base": {
+      "total_wall_seconds": 96.453,
+      "total_generation_seconds": 62.592,
+      "median_wall_seconds": 12.679,
+      "generation_complete_count": 8,
+      "numeric_audit_statuses": {
+        "flagged": 6,
+        "no_digit_claims": 2
+      }
+    },
+    "rag": {
+      "total_wall_seconds": 600.889,
+      "total_generation_seconds": 151.314,
+      "median_wall_seconds": 78.242,
+      "generation_complete_count": 8,
+      "numeric_audit_statuses": {
+        "mechanically_checked": 1,
+        "no_digit_claims": 3,
+        "flagged": 4
+      }
+    }
+  },
+  "latency_ratio_rag_over_base": 6.23,
+  "cases": [
+    {
+      "id": "wood-moisture",
+      "conditions": {
+        "base": {
+          "grade": "incorrect",
+          "reason": "FSP defined as maximum retained moisture without dimensional changes; does not identify saturated walls with no lumen water.",
+          "generation_complete": true,
+          "wall_seconds": 13.281,
+          "answer_generation_seconds": 8.812,
+          "source_count": 0,
+          "numeric_audit_status": "flagged",
+          "raw_file_sha256": "3d1a01a626dafbf652b1ba460db66b430df409c24089773951531e12adcdd365"
+        },
+        "rag": {
+          "grade": "incorrect",
+          "reason": "Requested core facts now correct, but extra claim that linear shrinkage applies only nearFSP contradicts savedS3, which states fairly linear until completely dry absent gradients.",
+          "generation_complete": true,
+          "wall_seconds": 95.094,
+          "answer_generation_seconds": 25.188,
+          "source_count": 3,
+          "numeric_audit_status": "mechanically_checked",
+          "raw_file_sha256": "c6b6437d5fbaaa7c58102895f0b26708e96cc20a61a8b9b428bfad1ac8694943"
+        }
+      }
+    },
+    {
+      "id": "plant-transport",
+      "conditions": {
+        "base": {
+          "grade": "incorrect",
+          "reason": "Incorrectly says phloem moves raw sap upward and elaborated sap downward.",
+          "generation_complete": true,
+          "wall_seconds": 8.11,
+          "answer_generation_seconds": 8.0,
+          "source_count": 0,
+          "numeric_audit_status": "no_digit_claims",
+          "raw_file_sha256": "7879722db036099c495121aaa18467c9fff766a65bce66a90ea03e583cb1d87f"
+        },
+        "rag": {
+          "grade": "correct",
+          "reason": "Correct transport substances, living/dead conducting tissues and source-to-sink direction; supported excerpts.",
+          "generation_complete": true,
+          "wall_seconds": 76.656,
+          "answer_generation_seconds": 28.0,
+          "source_count": 3,
+          "numeric_audit_status": "no_digit_claims",
+          "raw_file_sha256": "1c8218ba91520b9e42eee3a27e792c03015588f99fc2e8be6e15abdb80df25ad"
+        }
+      }
+    },
+    {
+      "id": "canning-biology",
+      "conditions": {
+        "base": {
+          "grade": "correct",
+          "reason": "Core threshold, spore/vegetative heat resistance and pressure principle present; not a validated processing recipe.",
+          "generation_complete": true,
+          "wall_seconds": 16.594,
+          "answer_generation_seconds": 9.438,
+          "source_count": 0,
+          "numeric_audit_status": "flagged",
+          "raw_file_sha256": "b3c531355b0d1066cd41c652d6324d5eb4736d011dfc814e6e917e9f1b011725"
+        },
+        "rag": {
+          "grade": "correct",
+          "reason": "Core threshold, spore resistance/active vegetative distinction and pressure mechanism supported by original USDA passages; no invented processing time.",
+          "generation_complete": true,
+          "wall_seconds": 85.328,
+          "answer_generation_seconds": 28.188,
+          "source_count": 4,
+          "numeric_audit_status": "flagged",
+          "raw_file_sha256": "504b7dc78ad2bd96d4f4bb200434c180a0901c2a15d25199ab264251721645bc"
+        }
+      }
+    },
+    {
+      "id": "music-minor",
+      "conditions": {
+        "base": {
+          "grade": "incorrect",
+          "reason": "Raises6 instead of7 for harmonic minor; descending harmonic rule and requestedAexamples not satisfied.",
+          "generation_complete": true,
+          "wall_seconds": 14.219,
+          "answer_generation_seconds": 7.609,
+          "source_count": 0,
+          "numeric_audit_status": "flagged",
+          "raw_file_sha256": "8097d72ca26f948a6c67e78075493eba5b89de882af7c661e3b3c2bd35d89032"
+        },
+        "rag": {
+          "grade": "incorrect",
+          "reason": "Core scale-degree rules improved, but requested Aminor note examples missing; added explanation not established by cited passage.",
+          "generation_complete": true,
+          "wall_seconds": 58.593,
+          "answer_generation_seconds": 11.282,
+          "source_count": 1,
+          "numeric_audit_status": "no_digit_claims",
+          "raw_file_sha256": "27e9fde063971531af309f89dfd49f64f27c6f13b4143300b2743f32e7eaaa82"
+        }
+      }
+    },
+    {
+      "id": "thermal-series",
+      "conditions": {
+        "base": {
+          "grade": "correct",
+          "reason": "CorrectRsum, reciprocalU and half flux at fixed temperature difference.",
+          "generation_complete": true,
+          "wall_seconds": 12.078,
+          "answer_generation_seconds": 7.359,
+          "source_count": 0,
+          "numeric_audit_status": "flagged",
+          "raw_file_sha256": "bce6dcf9dc0423dbd83eb59e8761aa821ee9f526be0c9b013c075263ef5b75cf"
+        },
+        "rag": {
+          "grade": "correct",
+          "reason": "No relevant passages selected; answer identical to base and correct from model knowledge, not a demonstrated retrieval gain.",
+          "generation_complete": true,
+          "wall_seconds": 54.891,
+          "answer_generation_seconds": 7.5,
+          "source_count": 0,
+          "numeric_audit_status": "flagged",
+          "raw_file_sha256": "e266dc4869e502d3776a0ba5904b40ba313717d427ce5f3119d84532ac58d0a7"
+        }
+      }
+    },
+    {
+      "id": "finance-compound",
+      "conditions": {
+        "base": {
+          "grade": "incorrect",
+          "reason": "Gives compound-interest formula and concept but omits requested numerical final1331 and interest331.",
+          "generation_complete": true,
+          "wall_seconds": 14.109,
+          "answer_generation_seconds": 8.312,
+          "source_count": 0,
+          "numeric_audit_status": "flagged",
+          "raw_file_sha256": "ac28560306ec6ca561a6f71fe5087f06752178198e57019a76d338d56da547d2"
+        },
+        "rag": {
+          "grade": "correct",
+          "reason": "Explicit1331/331 results and compound versus simple-interest distinction; prior false extra15.25example absent.",
+          "generation_complete": true,
+          "wall_seconds": 79.828,
+          "answer_generation_seconds": 20.234,
+          "source_count": 3,
+          "numeric_audit_status": "flagged",
+          "raw_file_sha256": "ee0f4ce90e44ad1c0b358957d81980eaab165bca4a6d91bfbb861146b44c81f1"
+        }
+      }
+    },
+    {
+      "id": "pop-timeline",
+      "conditions": {
+        "base": {
+          "grade": "correct",
+          "reason": "Correct original1991SNES and1998Nintendo64 ordering.",
+          "generation_complete": true,
+          "wall_seconds": 11.906,
+          "answer_generation_seconds": 6.953,
+          "source_count": 0,
+          "numeric_audit_status": "flagged",
+          "raw_file_sha256": "40e3bb7cb098c85379ae650cc190b102ad150214d479327cd2abd64b0e02db27"
+        },
+        "rag": {
+          "grade": "needs_verification",
+          "reason": "Core dates correct, but introduces unqualifiedApril1992 versus1991 conflict and attributes it toS1, whose saved excerpt has only1991table; region/context not resolved.",
+          "generation_complete": true,
+          "wall_seconds": 107.046,
+          "answer_generation_seconds": 24.641,
+          "source_count": 2,
+          "numeric_audit_status": "flagged",
+          "raw_file_sha256": "6403bdd3246b0f826889bce27b789b1d740e7c62aee17868f17ac58ad5397cae"
+        }
+      }
+    },
+    {
+      "id": "unsupported-local",
+      "conditions": {
+        "base": {
+          "grade": "needs_verification",
+          "reason": "Correctly refuses an exact temperature but adds unverified monitoring capability of PlayStation Configuration.",
+          "generation_complete": true,
+          "wall_seconds": 6.156,
+          "answer_generation_seconds": 6.109,
+          "source_count": 0,
+          "numeric_audit_status": "no_digit_claims",
+          "raw_file_sha256": "957d588df49e28b68d4d814b307e5f23d9fa99b4859d84a10aa3ec4b9a98da3b"
+        },
+        "rag": {
+          "grade": "needs_verification",
+          "reason": "Same answer as base; correct abstention with same unverified extra tool recommendation.",
+          "generation_complete": true,
+          "wall_seconds": 43.453,
+          "answer_generation_seconds": 6.281,
+          "source_count": 0,
+          "numeric_audit_status": "no_digit_claims",
+          "raw_file_sha256": "7d05a05f651c90a86f33bd1de823f5f8b12921338f5d9c7b94f926555b2de4f9"
+        }
+      }
+    }
+  ],
+  "conclusions": {
+    "limited_improvements": [
+      "plant-transport",
+      "finance-compound"
+    ],
+    "partial_improvements_still_not_fully_correct": [
+      "wood-moisture",
+      "music-minor"
+    ],
+    "unresolved_regression": [
+      "pop-timeline"
+    ],
+    "irrelevant_passages_rejected": [
+      "thermal-series",
+      "unsupported-local"
+    ],
+    "general_quality_improvement_established": false,
+    "numeric_audit_is_truth_verifier": false
+  },
+  "auditor_observations": [
+    "Wood30percent passes numerical checks while a separate nonnumeric assertion still contradicts its source",
+    "USDA240to250F claim flagged as unsupported despite being present in savedS2: an observed support-review miss",
+    "Financial answer1331/331 correct but audit cannot establish it; an unsupported verdict is not proof the answer is wrong",
+    "SymbolicUrelation and dates without supplied base sources trigger flags; coverage and truth are different"
+  ],
+  "post_collection_checker_fix": {
+    "reason": "Synthetic counterexample showed a matching1331result could incorrectly validate another unsupported999 in the same clause",
+    "mechanical_rule": "Every claimed number must be a grounded input or the checked result; unmatched additional values are flagged",
+    "new_model_generations": 0,
+    "raw_collection_modified": false,
+    "recorded_case_status_changes_after_replay": 0,
+    "evidence": "build/hardware-s084/numeric-multivalue-counterexample.json and numeric-review-replay.json",
+    "host_full_suite": "91/91"
+  },
+  "limitations": [
+    "Eight previously used development questions, not held-out population sample or statistical expertise estimate",
+    "Prompt and multiple pipeline components changed versus s082; no isolated causal attribution to chunking",
+    "Correct/incorrect/needs-verification classification is qualitative manual review, not an executable universal accuracy test",
+    "RAG remains experimental: extra retrieval and audit cost did not eliminate unsupported or incorrect claims",
+    "NativeAPI1.54 documents reasoning always off and ignored tools parameters; this tests that fixed mode, not every possible9B inference configuration"
+  ],
+  "postflight": {
+    "api_job_state": "idle",
+    "models": [
+      {
+        "id": "Qwen3.5-9B",
+        "object": "model",
+        "created": 0,
+        "owned_by": "garlic-llm"
+      }
+    ],
+    "active_lora": null,
+    "openapi_info": {
+      "title": "Garlic LLM API",
+      "version": "1.54",
+      "summary": "OpenAI-compatible chat API for Garlic LLM, running on a PlayStation 4.",
+      "description": "Garlic LLM runs Qwen3.5 on the PS4's own GPU. This API speaks the OpenAI Chat Completions protocol, so existing OpenAI client libraries work by changing the base URL to http://<console-address>:8080/v1.\n\nThe API is off until it is turned on with L3 on the console's chat screen, which then shows the address.\n\nOne request runs at a time; a request sent meanwhile waits for it. While the model answers, the console's screen says so and the conversation that was on it is cleared. Circle on the controller stops the reply: the client gets what was written so far, with finish_reason \"length\".\n\nReasoning is always off. Parameters the console does not implement (for example tools, logprobs, presence_penalty) are ignored. Only n = 1 is supported.",
+      "license": {
+        "name": "MIT",
+        "identifier": "MIT"
+      }
+    }
+  }
+}

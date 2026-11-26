@@ -1,5 +1,8 @@
 # s083 — estructura de fuentes y revisión numérica
 
+> Seguimiento completado el26-11-2026en todo+s084.md. El estado pendiente que sigue
+> corresponde al cierre de preparación anterior a las16respuestas nativas.
+
 Estado: implementación y validación de host terminadas; comparación nativa pendiente
 porque la API de PS4 rechaza conexiones. No hay nuevas medidas de calidad del 9B.
 Predecesor: todo+s082.md / PR-64. No sustituir los resultados anteriores.

@@ -146,3 +146,18 @@ al contexto. Un smoke posterior de cloroplastos produjo una respuesta completa y
 respaldada por Wikipedia offline y OpenStax; no se suma al piloto ni demuestra una
 mejora general. La selección GPU corrigió la definición de madera, pero confundió
 una tabla de humedad verde con rangos de saturación: sigue siendo experimental.
+
+
+## Resultado de la repetición s084
+
+La comparación nativa ya terminó. Véase [RAG-RESULTS-s084.md](RAG-RESULTS-s084.md):
+3/8 respuestas correctas sin RAG y 4/8 con RAG bajo los criterios del piloto; otras
+respuestas requieren verificación y no se cuentan como correctas. Las 16 generaciones
+terminaron sin truncarse. RAG costó 6.23 veces el tiempo total. Son ocho preguntas de
+desarrollo previamente utilizadas, no una estimación de exactitud general.
+
+El auditor mostró alertas sobre respuestas respaldadas y dejó fuera errores no
+numéricos. Se corrigió un falso pase mecánico en frases con varias cifras; el
+reprocesamiento no cambió los 16 estados registrados ni generó respuestas nuevas.
+RAG y revisión numérica permanecen experimentales. Lastbook está revisado como
+candidato selectivo, sin importar su corpus mientras falte validar los paquetes.

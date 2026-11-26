@@ -1,0 +1,59 @@
+{
+  "schema_version": 1,
+  "reviewed_local_date": "2026-11-26",
+  "repository": "https://github.com/Immortal-Protocols/lastbook",
+  "revision": "51658f5c0d442c19c36184794fce511dc5aaf95a",
+  "status": "CANDIDATE_FOR_SELECTIVE_IMPORT_PACK_CONTENTS_NOT_YET_VERIFIED",
+  "executed": false,
+  "new_dependencies_installed": false,
+  "corpus_imported": false,
+  "frozen_benchmark_changed": false,
+  "inspected": [
+    "README, original-code license, third-party notices",
+    "All14 topic guides and their source-reference shapes",
+    "Source schema and editorial gaps/disagreements",
+    "Pack specification and catalog field allow-list",
+    "Retrieval, citation identity/page-range checks and setup manifest loader"
+  ],
+  "observed": {
+    "topic_guides": 14,
+    "source_references_in_guides_including_repeats": 819,
+    "distinct_referenced_document_ids": 223,
+    "invalid_reference_shapes_in_checked_fields": 0,
+    "reference_targets_resolved_against_full_catalog": false,
+    "document_pages_or_assertions_independently_verified": false,
+    "retrieval": "FTS5/BM25 plus optional BGE-small-en-v1.5 ONNX embeddings with reciprocal-rank fusion",
+    "embedding_execution_provider_in_inspected_code": "CPUExecutionProvider",
+    "citation_checks": "Cited keys must belong to the turn and a known library item; document page must be a positive integer within known page count. This is not semantic entailment verification.",
+    "editorial_gaps": "Project explicitly records absent institutional guidance, old assumptions and conflicting recommendations. Transparency is useful, not independent clinical certification."
+  },
+  "rights": {
+    "original_code_and_documentation": "MIT per repository license",
+    "library_packs": "Third-party notices state manuals/videos/encyclopedias/maps are outside the repository; each pack has a Sources and permissions page for individual items",
+    "blanket_MIT_for_all_library_content": false,
+    "individual_pack_permissions_verified": false
+  },
+  "access_limit": {
+    "url": "https://downloads.lastbook.org/manifest-v1.json",
+    "http_status_observed": 403,
+    "bypass_attempted": false,
+    "packs_or_app_downloaded": false,
+    "consequence": "Cannot yet validate actual pack catalog, documents, licenses, hashes or page references end-to-end"
+  },
+  "fit_for_garlic": {
+    "priority_domains": ["survival", "water", "agriculture", "food_preservation", "repair", "shelter", "basic_technology", "electricity"],
+    "reuse": "Select source documents and editorial navigation; retain current native9B and reader pipeline",
+    "original_guides_role": "Discovery/navigation candidates, not automatic primary authority for safety-critical instructions",
+    "critical_domain_gate": "Check original institutional publisher, edition, conflicting guidance and source-specific permissions before admitting medical/survival/food-safety evidence",
+    "deduplication": "Compare original URL, edition and SHA256 against existing USDA/NCHFP/FAO/Wikipedia holdings",
+    "application_installation_required_for_text_rag": false,
+    "wholesale_library_admission_recommended": false
+  },
+  "next_steps": [
+    "Obtain an accessible official pack or reading catalog with Sources and permissions",
+    "Resolve the223 referenced IDs, document editions and page ranges",
+    "Choose a small institutional subset, preserve provenance and deduplicate",
+    "Validate on new held-out queries; never modify the currently frozen8question comparison"
+  ],
+  "evidence": "build/hardware-s084/lastbook-review/provenance.json and guide-reference-audit.json"
+}

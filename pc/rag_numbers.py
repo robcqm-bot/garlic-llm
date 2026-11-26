@@ -97,6 +97,10 @@ def check(raw,items,question,sources):
                 if not set(literals)<=inputs:raise ValueError('calculation contains ungrounded inputs')
                 if not any(abs(value-v)<=max(Decimal('0.000001'),abs(v)*Decimal('0.000001')) for v in values):
                     raise ValueError('calculation does not match claimed result')
+                # One correct result cannot validate other, unrelated values in
+                # the same sentence. Those require their own support/calculation.
+                remaining={v for v in values if v not in inputs and abs(value-v)>max(Decimal('0.000001'),abs(v)*Decimal('0.000001'))}
+                if remaining:raise ValueError('additional claimed numbers not verified by this calculation')
                 outcome.update(expression=row['expression'],calculated_result=str(value))
             outcome['mechanical_check_passed']=True
         except (ValueError,TypeError,SyntaxError) as error:outcome['reason']=str(error)

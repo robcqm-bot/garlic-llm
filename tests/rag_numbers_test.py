@@ -8,6 +8,14 @@ from pc import rag_numbers as num
 
 
 class NumberTests(unittest.TestCase):
+    def test_one_correct_result_does_not_validate_an_unchecked_second_number(self):
+        question='Deposit 1000 at 10% for three years.'
+        raw=json.dumps({'checks':[{'id':1,'status':'calculation','source':'question','quote':question,'expression':'1000*(1+0.1)**3'}]})
+        bad=num.check(raw,num.claims('The final balance is 1331 and the interest is 999.'),question,[])
+        self.assertFalse(bad[0]['mechanical_check_passed'])
+        good=num.check(raw,num.claims('After three years at 10%, the final balance is 1331.'),question,[])
+        self.assertTrue(good[0]['mechanical_check_passed'])
+
     def test_exact_calculation_and_no_generated_code_execution(self):
         self.assertEqual(num.calculate('100*(1+0.05)**3-100')[0],Decimal('15.762500'))
         for expression in ['__import__("os").system("echo x")','x+1','2**999','1/0','1e100','[1][0]','True+1','1+']:

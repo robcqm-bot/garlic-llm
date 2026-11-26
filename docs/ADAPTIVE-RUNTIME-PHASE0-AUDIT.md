@@ -1,6 +1,6 @@
 # Garlic Adaptive Runtime — Auditoría Fases 0–4, Matriz P0–P3 y Evidencia Hardware PS4
 
-> **Estado vigente:** `todo+s083.md`. Las tablas iniciales conservan el corte histórico de s060; las actualizaciones posteriores registran los avances medidos.
+> **Estado vigente:** `todo+s084.md`. Las tablas iniciales conservan el corte histórico de s060; las actualizaciones posteriores registran los avances medidos.
 
 > **Propósito:** Auditoría técnica verificada en repositorio (*Fases 0–4* de *Garlic Adaptive Runtime*) sin modificar el backlog congelado (`Garlic_LLM_Backlog_y_Especificaciones_v1_0.docx`) ni declarar capacidades de hardware sin medición física en PS4.
 
@@ -346,3 +346,20 @@ código generado ni sustituye el borrador. No demuestra unidades/semántica/fór
 Regresión91/91 con salida nueva, API1047/0,30casosRAG finalesPASS. CódigoC intacto.
 API PS4 rechaza conexión:0/16respuestas nuevas; calidad/latencia nativas PENDIENTES.
 Informe docs/validation/native9b-rag-s083.json. Sin LoRAs, persistencia ni despliegue.
+
+
+## s084 / PR-66 — medición nativa RAG y revisión de fuentes propuestas
+
+Comparación v2 terminada en PS4/API1.54:16respuestas/8preguntas de desarrollo,
+base3correctas4incorrectas1porverificar, RAG4correctas2incorrectas2porverificar.
+Evaluación manual no ciega con criterios previos; no autoevaluación del9B ni exactitud
+poblacional. Ambas8/8generaciones completas;96.453s frente600.889s,6.23xlatencia.
+Mejoran transporte vegetal y resultado financiero; persisten afirmaciones no
+respaldadas/incorrectas. Sin cambio de corpus ni mejores reintentos. Informe s084.
+Después de la tanda se corrige pase numérico de una frase con una segunda cifra
+sin comprobar; se conserva contraejemplo, y replay sin nuevas generaciones no
+cambia los16estados del auditor. Regresión91/91, sin C/despliegue/push.
+Lastbook revisado a commit fijo:14guías,819referencias/223IDs; candidato selectivo,
+paquetes/permisos no verificados por403 del manifiesto. No se admite corpus nuevo.
+Referencia baremetal0.6B revisada sin ejecutar; no demuestra recuperación de2GB ni
+operación del9BGPU sinOrbis. Detalles y límites en todo+s084.md y docs/knowledge/.

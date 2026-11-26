@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "date_local": "2026-11-25",
-  "status": "HOST_VERIFIED_NATIVE_COMPARISON_PENDING",
+  "status": "NATIVE_COMPARISON_COMPLETED_SEE_S084",
   "measured_host": {
     "sources": 98,
     "chunks": 195656,
@@ -37,14 +37,16 @@
     "old_false_citation_rejected_in_deterministic_replay": true
   },
   "native_pair": {
-    "complete": false,
+    "complete": true,
     "questions_planned": 8,
     "answers_planned": 16,
-    "answers_collected": 0,
+    "answers_collected": 16,
     "pipeline_protocol": "docs/knowledge/knowledge-pair-protocol-v2.json",
     "assessment_criteria": "docs/knowledge/knowledge-assessment-v2.json",
-    "quality_improvement_measured": null,
-    "blocker": "PS4 API192.168.137.2:8080 connection refused; manual9B opening/API activation requested once"
+    "quality_improvement_measured": "Limited case gains; general reliability not established",
+    "blocker": null,
+    "followup_report": "docs/validation/native9b-rag-s084.json",
+    "followup_date_local": "2026-11-26"
   },
   "limits": [
     "PDF geometry/fonts/numeric-density heuristics can misclassify layouts; no OCR or guaranteed formula/table interpretation",
