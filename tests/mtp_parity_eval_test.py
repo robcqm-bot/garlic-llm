@@ -1,0 +1,64 @@
+import copy
+import json
+from pathlib import Path
+import sys
+import tempfile
+import unittest
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
+from pc.mtp_parity_eval import evaluate,probe_result
+
+
+PROBE=[{'kind':'swar_target_parity','rows':4},
+       {'tensor':2,'fmt':6,'out':128,'in':64,'tokens':4,'canonical':0,'mismatches':2,'max_abs':0.001},
+       {'tensor':2,'fmt':6,'out':128,'in':64,'tokens':4,'canonical':1,'mismatches':0,'max_abs':0},
+       {'complete':True,'shapes':1,'legacy_mismatches':2,'canonical_mismatches':0}]
+def text(rows):return '\n'.join(json.dumps(x) for x in rows)
+
+
+class Tests(unittest.TestCase):
+    def collect(self,change=None,plan=None):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder=Path(tmp);items=[]
+            for mode in ['normal','fixed','fixed_legacy']:
+                row={'case_id':'case','mode':mode,'messages':[{'role':'user','content':'same input'}],
+                     'sampling':{'max_tokens':512,'temperature':0,'seed':17},'mode_observed':True,
+                     'answer':'same' if mode!='fixed_legacy' else 'changed','finish_reason':'stop',
+                     'spec_proposed_delta':0 if mode=='normal' else 4,'spec_kept_delta':0 if mode=='normal' else 2}
+                if change:change(mode,row)
+                name='case-'+mode+'.json';(folder/name).write_text(json.dumps(row),encoding='utf-8')
+                items.append({'file':name,'case':'case','mode':mode})
+            (folder/'collection.json').write_text(json.dumps({'complete':True,'restoration':'verified','expected_version':'1.57',
+                'modes':['normal','fixed','fixed_legacy'],'items':items}),encoding='utf-8')
+            return evaluate(folder,text(PROBE),plan)
+    def test_complete_evidence_passes(self):self.assertEqual(self.collect()['status'],'PASS')
+    def test_no_speculation_does_not_pass(self):
+        def change(mode,row):
+            if mode=='fixed':row['spec_proposed_delta']=row['spec_kept_delta']=0
+        self.assertEqual(self.collect(change)['status'],'NOT_VALIDATED')
+    def test_changed_payload_rejected(self):
+        def change(mode,row):
+            if mode=='fixed':row['messages'][0]['content']='different question'
+        with self.assertRaises(ValueError):self.collect(change)
+    def test_truncated_answer_rejected(self):
+        def change(mode,row):
+            if mode=='fixed':row['finish_reason']='length'
+        with self.assertRaises(ValueError):self.collect(change)
+    def test_residual_divergence_retained(self):
+        def change(mode,row):
+            if mode=='fixed':row['answer']='still different'
+        self.assertEqual(self.collect(change)['status'],'NOT_VALIDATED')
+    def test_incomplete_probe_rejected(self):
+        with self.assertRaises(ValueError):probe_result(text(PROBE[:-1]))
+    def test_forged_summary_rejected(self):
+        rows=copy.deepcopy(PROBE);rows[-1]['canonical_mismatches']=4
+        with self.assertRaises(ValueError):probe_result(text(rows))
+    def test_nonfinite_probe_rejected(self):
+        rows=copy.deepcopy(PROBE);rows[1]['max_abs']=float('nan')
+        with self.assertRaises(ValueError):probe_result(text(rows))
+    def test_missing_frozen_case_rejected(self):
+        with self.assertRaises(ValueError):self.collect(plan={'cases':[{'file':'absent-rag.json','messages_sha256':'bad'}]})
+    def test_changed_frozen_input_rejected(self):
+        with self.assertRaises(ValueError):self.collect(plan={'cases':[{'file':'case-rag.json','messages_sha256':'bad'}]})
+
+
+if __name__=='__main__':unittest.main()

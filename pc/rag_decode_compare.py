@@ -11,10 +11,16 @@ from bench import stats_counter
 from ps4_gpu_profiler import ProfilerClient,load_key
 
 
-def run(client,ftp,source,out,reference_messages):
+ALLOWED_MODES=('normal','fixed','fixed_legacy','fixed_probe')
+
+
+def run(client,ftp,source,out,reference_messages,modes=('normal','fixed'),expected_version=None):
+    if not modes or len(set(modes))!=len(modes) or any(m not in ALLOWED_MODES for m in modes):raise ValueError('invalid diagnostic modes')
+    if expected_version and client.get_json('/openapi.json').get('info',{}).get('version')!=expected_version:
+        raise ValueError('unexpected application version; no selector was changed')
     out=Path(out);out.mkdir(parents=True,exist_ok=False)
     client.wait_idle();original=fetch(ftp,MODE)
-    report={'kind':'same_launch_native9b_decode_modes','complete':False,'original_mode_hex':None if original is None else original.hex(),'restoration':'pending','items':[]}
+    report={'kind':'same_launch_native9b_decode_modes','complete':False,'expected_version':expected_version,'modes':list(modes),'original_mode_hex':None if original is None else original.hex(),'restoration':'pending','items':[]}
     def save():(out/'collection.json').write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding='utf-8')
     save()
     try:
@@ -22,7 +28,7 @@ def run(client,ftp,source,out,reference_messages):
         jobs=[('reference_first',reference_messages,1)]
         jobs += [(p.name[:-9],json.loads(p.read_text(encoding='utf-8'))['messages'],512) for p in paths]
         for i,(name,messages,max_tokens) in enumerate(jobs):
-            for mode in (['normal','fixed'] if i%2==0 else ['fixed','normal']):
+            for mode in (list(modes) if i%2==0 else list(reversed(modes))):
                 client.wait_idle()
                 if client.get_json('/v1/lora').get('active','missing') is not None:raise ValueError('no LoRA required')
                 if [x['id'] for x in client.get_json('/v1/models').get('data',[])]!=['Qwen3.5-9B']:raise ValueError('9B required')
@@ -33,22 +39,24 @@ def run(client,ftp,source,out,reference_messages):
                 if delta('bench_mode_'+mode)!=1:raise ValueError('mode application not observed')
                 row={'case_id':name,'mode':mode,'messages':messages,'sampling':{'temperature':0,'seed':17,'max_tokens':max_tokens},'answer':reply['choices'][0]['message']['content'],
                     'finish_reason':reply['choices'][0].get('finish_reason'),'usage':reply.get('usage'),'wall_seconds':time.monotonic()-started,
-                    'mode_observed':True,'spec_proposed_delta':delta('spec_proposed'),'spec_kept_delta':delta('api_spec_kept')}
+                    'mode_observed':True,'spec_proposed_delta':delta('spec_proposed'),'spec_kept_delta':delta('api_spec_kept'),'stats_before':before,'stats_after':after}
                 path=out/(name+'-'+mode+'.json');path.write_text(json.dumps(row,ensure_ascii=False,indent=2),encoding='utf-8');report['items'].append({'file':path.name,'case':name,'mode':mode});save()
                 print(name,mode,row['finish_reason'],flush=True)
         report['complete']=True
     finally:
         client.wait_idle();current=fetch(ftp,MODE)
-        if current not in (b'normal\n',b'fixed\n',original):raise RuntimeError('selector changed externally; restoration requires inspection')
+        if current not in tuple((m+'\n').encode('ascii') for m in modes)+(original,):raise RuntimeError('selector changed externally; restoration requires inspection')
         restore(ftp,MODE,original);report['restoration']='verified' if fetch(ftp,MODE)==original else 'failed';save()
 
 
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     for x in ['source','out','key-file','reference-messages']:p.add_argument('--'+x,type=Path,required=True)
+    p.add_argument('--modes',nargs='+',choices=ALLOWED_MODES,default=['normal','fixed'])
+    p.add_argument('--expected-version')
     a=p.parse_args();c=ProfilerClient('http://192.168.137.2:8080',load_key(a.key_file),timeout=180)
     f=ftplib.FTP();f.connect('192.168.137.2',2121,timeout=20);f.login()
-    try:run(c,f,a.source,a.out,json.loads(a.reference_messages.read_text(encoding='utf-8')))
+    try:run(c,f,a.source,a.out,json.loads(a.reference_messages.read_text(encoding='utf-8')),a.modes,a.expected_version)
     finally:f.quit()
 
 

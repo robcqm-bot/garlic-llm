@@ -1,0 +1,206 @@
+{
+  "schema_version": 1,
+  "date_local": "2026-11-26",
+  "status": "CANDIDATE_TRANSFERRED_WAITING_MANUAL_INSTALL",
+  "native_app_candidate": "1.57",
+  "corpus_frozen": true,
+  "snapshot_sha256": "79bf80899e92a10c718e7eb492d3eed90650ab1bc05fa27e02eb27b7c2b5a087",
+  "hypothesis": "Batch-dependent SWAR reduction topology changes target logits; causal contribution awaits GPU product/full-answer gate",
+  "implemented": "Target verification dispatches same single-row kernels and tuned reduction as normal; prefill/draft unchanged",
+  "candidate_gpu_validated": false,
+  "remaining_possible_sources": [
+    "DeltaNet/conv kernels",
+    "residual accumulation",
+    "fast-math compiler arithmetic",
+    "state commit"
+  ],
+  "baseline": {
+    "api_version": "1.54",
+    "requests": 6,
+    "complete": true,
+    "restoration": "verified",
+    "collection_sha256": "3093c3ef93d39b80733d7b04fcde6caa7f15b3ac5894b4c2dbe877f0ba36cdf9",
+    "cases": [
+      {
+        "case": "finance-compound",
+        "normal_fixed_equal": false,
+        "normal_equal_s085": true,
+        "fixed_equal_s085": true
+      },
+      {
+        "case": "music-minor",
+        "normal_fixed_equal": false,
+        "normal_equal_s085": true,
+        "fixed_equal_s085": true
+      }
+    ]
+  },
+  "transfer": {
+    "remote": "/data/pkg/Garlic-LLM-1.57.pkg",
+    "bytes": 41418752,
+    "sha256": "98b3ddb21b7c819c4f6e849aff1ff7368cf94748500433042e3b8fa23541514e",
+    "full_readback_verified": true
+  },
+  "plan": {
+    "kind": "mtp_normal_correction_gate",
+    "expected_version": "1.57",
+    "corpus_frozen": true,
+    "snapshot_sha256": "79bf80899e92a10c718e7eb492d3eed90650ab1bc05fa27e02eb27b7c2b5a087",
+    "cases": [
+      {
+        "condition": "base",
+        "case": "canning-biology",
+        "file": "base-canning-biology-rag.json",
+        "source_sha256": "b3c531355b0d1066cd41c652d6324d5eb4736d011dfc814e6e917e9f1b011725",
+        "messages_sha256": "45483ef06ebbbea21fe0512a0b379a69019dd24377e98d19fd5e94d8d03cb109"
+      },
+      {
+        "condition": "rag",
+        "case": "canning-biology",
+        "file": "rag-canning-biology-rag.json",
+        "source_sha256": "504b7dc78ad2bd96d4f4bb200434c180a0901c2a15d25199ab264251721645bc",
+        "messages_sha256": "b622617462900627f7b4f45d45a2536485ce00116dff8d62fff9c7115c5f2dea"
+      },
+      {
+        "condition": "base",
+        "case": "finance-compound",
+        "file": "base-finance-compound-rag.json",
+        "source_sha256": "ac28560306ec6ca561a6f71fe5087f06752178198e57019a76d338d56da547d2",
+        "messages_sha256": "38a2714721381454c043def60351015087cc04b58526e971e2691b14d6c7eecc"
+      },
+      {
+        "condition": "rag",
+        "case": "finance-compound",
+        "file": "rag-finance-compound-rag.json",
+        "source_sha256": "ee0f4ce90e44ad1c0b358957d81980eaab165bca4a6d91bfbb861146b44c81f1",
+        "messages_sha256": "64728b1953f2d3d125a6e8478f8ba6a409bf89d63830d0c62d261d671a025a9c"
+      },
+      {
+        "condition": "base",
+        "case": "music-minor",
+        "file": "base-music-minor-rag.json",
+        "source_sha256": "8097d72ca26f948a6c67e78075493eba5b89de882af7c661e3b3c2bd35d89032",
+        "messages_sha256": "a711b35ceb8f0e70e62b65de1ffc5c577073cb718e326ac77518f6ae6b970712"
+      },
+      {
+        "condition": "rag",
+        "case": "music-minor",
+        "file": "rag-music-minor-rag.json",
+        "source_sha256": "27e9fde063971531af309f89dfd49f64f27c6f13b4143300b2743f32e7eaaa82",
+        "messages_sha256": "fea0ef784f73ee06d6deaaf9e437252f36f8946fe31342ae2f2bf1fa522d30dc"
+      },
+      {
+        "condition": "base",
+        "case": "plant-transport",
+        "file": "base-plant-transport-rag.json",
+        "source_sha256": "7879722db036099c495121aaa18467c9fff766a65bce66a90ea03e583cb1d87f",
+        "messages_sha256": "34119c86b83a2b6db380c8816a9a3480f8c4a71d5367acd8497a0870c33e75a2"
+      },
+      {
+        "condition": "rag",
+        "case": "plant-transport",
+        "file": "rag-plant-transport-rag.json",
+        "source_sha256": "1c8218ba91520b9e42eee3a27e792c03015588f99fc2e8be6e15abdb80df25ad",
+        "messages_sha256": "f59b7796567a64239871cd12ecd6ab7a403c77f22cb27334cb7505bb2cea6f76"
+      },
+      {
+        "condition": "base",
+        "case": "pop-timeline",
+        "file": "base-pop-timeline-rag.json",
+        "source_sha256": "40e3bb7cb098c85379ae650cc190b102ad150214d479327cd2abd64b0e02db27",
+        "messages_sha256": "ee6a9f6f5308c1747a09b528e579c92a337f0b40b84045d12bbb24aa677d7840"
+      },
+      {
+        "condition": "rag",
+        "case": "pop-timeline",
+        "file": "rag-pop-timeline-rag.json",
+        "source_sha256": "6403bdd3246b0f826889bce27b789b1d740e7c62aee17868f17ac58ad5397cae",
+        "messages_sha256": "63f92b5534672bb92af47fc0d5380911bf1859a9c8e789435690b9d1cc9887d3"
+      },
+      {
+        "condition": "base",
+        "case": "thermal-series",
+        "file": "base-thermal-series-rag.json",
+        "source_sha256": "bce6dcf9dc0423dbd83eb59e8761aa821ee9f526be0c9b013c075263ef5b75cf",
+        "messages_sha256": "45795c5dc0d63fcf017da7ddad4066b4f4a58658cba00908b568f466be091025"
+      },
+      {
+        "condition": "rag",
+        "case": "thermal-series",
+        "file": "rag-thermal-series-rag.json",
+        "source_sha256": "e266dc4869e502d3776a0ba5904b40ba313717d427ce5f3119d84532ac58d0a7",
+        "messages_sha256": "45795c5dc0d63fcf017da7ddad4066b4f4a58658cba00908b568f466be091025"
+      },
+      {
+        "condition": "base",
+        "case": "unsupported-local",
+        "file": "base-unsupported-local-rag.json",
+        "source_sha256": "957d588df49e28b68d4d814b307e5f23d9fa99b4859d84a10aa3ec4b9a98da3b",
+        "messages_sha256": "589bd8a0c7b1e7b8c97227edea3f1e7f29d5a8547031bffd70f7255c96f32c6e"
+      },
+      {
+        "condition": "rag",
+        "case": "unsupported-local",
+        "file": "rag-unsupported-local-rag.json",
+        "source_sha256": "7d05a05f651c90a86f33bd1de823f5f8b12921338f5d9c7b94f926555b2de4f9",
+        "messages_sha256": "589bd8a0c7b1e7b8c97227edea3f1e7f29d5a8547031bffd70f7255c96f32c6e"
+      },
+      {
+        "condition": "base",
+        "case": "wood-moisture",
+        "file": "base-wood-moisture-rag.json",
+        "source_sha256": "3d1a01a626dafbf652b1ba460db66b430df409c24089773951531e12adcdd365",
+        "messages_sha256": "afa228c7aa0af47fef4c28d8069a0156ab145b7b6aca3c40115c3d72f72c140c"
+      },
+      {
+        "condition": "rag",
+        "case": "wood-moisture",
+        "file": "rag-wood-moisture-rag.json",
+        "source_sha256": "c6b6437d5fbaaa7c58102895f0b26708e96cc20a61a8b9b428bfad1ac8694943",
+        "messages_sha256": "5df27f81e4bca3b78d7248a71da94fb41ffc332f9a00835343f10a03185d635a"
+      }
+    ],
+    "required": [
+      "Native product probe complete, canonical bit mismatches0, legacy difference reproduced",
+      "All16 full answers normal==fixed byte for byte, all complete, MTP proposes and keeps drafts",
+      "Same-launch legacy negative control, equal request messages, restored original selector",
+      "No correction claim until PS4 executes candidate"
+    ],
+    "package": {
+      "file": "build\\hardware-s086\\Garlic-LLM-1.57.pkg",
+      "bytes": 41418752,
+      "sha256": "98b3ddb21b7c819c4f6e849aff1ff7368cf94748500433042e3b8fa23541514e"
+    }
+  },
+  "host_checks": {
+    "pre_suite": "92/92",
+    "final_suite": "94/94",
+    "real_swar_dispatch_capture": 28,
+    "mode_parser": 34,
+    "collector_cases": 8,
+    "evaluator_cases": 10,
+    "standalone_api": 1047,
+    "build9b": "PASS1.57",
+    "build4b": "PASS1.21",
+    "gpu_semantics_not_proven_by_host": true
+  },
+  "source_sha256": {
+    "chat\\engine.c": "dbad746c16933d92e2f1e837d8237e8e825487e31a50e1b3015953ddae517a84",
+    "chat\\engine_swar.inc": "ea48237bc223aacb99981ea35547a3327b359264e31690c4241e1a7c2b85b8ca",
+    "chat\\engine.h": "5627abbcee14ecad3b6b1628c1004a58cf2b6aeb9255e88acb5a31dfa53c6b95",
+    "chat\\engine_spec.inc": "35c208733ddf7461b57aa18e858ce74e6ba366ad2a655633ef203e692d51d0e5",
+    "chat\\api_run.inc": "d463febe8063595c5993843bfaba738bfd0c54f85bac8cd18ea4ed9123fd75ed",
+    "chat\\spec_bench.c": "2a5178dd7063b66ccb0fb18b4da99b1a764ee31e107293f0be235718c7dc6442",
+    "chat\\spec_bench.h": "85be04ac210f5ab41952ca6801c0c71b334a18a0c2d93bb74bec6f0554ec9841",
+    "pc\\rag_decode_compare.py": "c8ebc764cfe7dd822f6832567fc707956966c6a7f380e68cf6fcff296ea72d44",
+    "pc\\mtp_parity_eval.py": "2c870d5c4a3d22ad9b9b3d0803dce48c9b32bcf0a90407c38dfcb0e98e29c81e",
+    "chat/engine_swar.inc": "b7dbdc6f953c173bb7333c6cc08c1d9c3ac9e30f108490cc87ef7844aa1bfa03"
+  },
+  "next_step": "Manual install/open then API1.57 guard, fixed_probe and normal/fixed/fixed_legacy frozen16-case gate; do not declare corrected until complete",
+  "risks": [
+    "Canonical single-row products may reduce or eliminate MTP speed advantage",
+    "Passing product probe does not establish full-model parity"
+  ],
+  "no_new_corpus_or_dependencies": true,
+  "remote_install_or_9090_used": false
+}

@@ -63,6 +63,7 @@ typedef struct {
     int adaptive_ok, adaptive, fixed_k, pending_k;
     double pending_cost;          // wall cost of the draft consumed by the next verifier
     int trace;                    // (unused)
+    int legacy_math;              // explicit diagnostic negative control, reset for each generation
     // The head's own index of conversation position p is p - pbase: after voice mode it starts again from where the
     // conversation is (pbase), seeing only what comes after. RoPE attention depends only on the distance between
     // positions, so for the head this is the same as a conversation that began there.
@@ -270,6 +271,8 @@ void spec_generation_begin(Engine* e, int pos) {
     s->on = s->ready;
     s->drafted = 0;
     s->pending_cost = 0;
+    s->legacy_math = 0;
+    e->swar_reference = 0;
     s->adaptive = s->adaptive_ok && s->fixed_k > 0;
     s->kmax = s->fixed_k;
     memset(&s->control, 0, sizeof(s->control));
@@ -280,6 +283,74 @@ void spec_generation_begin(Engine* e, int pos) {
 }
 
 // Called only after engine_reset and before prefill; the next reset restores the startup policy.
+// Explicit diagnostic mode only. Scratch is overwritten by prefill; no model/KV state is used.
+static int spec_math_probe(Engine* e) {
+    const char* tmp = "/data/garlic_mtp_math_probe.jsonl.tmp";
+    const char* dst = "/data/garlic_mtp_math_probe.jsonl";
+    FILE* f = fopen(tmp, "wb");
+    float* ref = NULL;
+    unsigned shapes = 0;
+    uint64_t legacy_bad = 0, fixed_bad = 0;
+    if (!f) { fail(e, "math probe: cannot open report"); return -1; }
+    fprintf(f, "{\"kind\":\"swar_target_parity\",\"rows\":4}\n");
+    for (uint32_t i = 0; i < e->n_tensors; i++) {
+        const Tensor* t = &e->t[i];
+        if (t->fmt != 6 && t->fmt != 8) continue;
+        int seen = 0;
+        for (uint32_t j = 0; j < i; j++)
+            if (e->t[j].fmt == t->fmt && e->t[j].rows == t->rows && e->t[j].cols == t->cols) seen = 1;
+        if (seen) continue;
+        if ((uint64_t)4 * t->cols > (uint64_t)PF_ROWS * e->hidden || SPEC_KMAX + 1 < 4) goto error;
+        ref = malloc((size_t)4 * t->rows * sizeof(float));
+        if (!ref) goto error;
+        float* x = (float*)(uintptr_t)e->pf_xn;
+        float* y = (float*)(uintptr_t)g_spec.L;
+        for (uint32_t r = 0; r < 4; r++) for (uint32_t c = 0; c < t->cols; c++)
+            x[(uint64_t)r * t->cols + c] = ((int)((c * 37u + r * 19u) % 127u) - 63) / 31.0f;
+        __asm__ volatile("sfence" ::: "memory");
+        e->swar_reference = 0;
+        for (uint32_t r = 0; r < 4; r++) {
+            begin(e);
+            swar_mm(e, i, e->pf_xn + (uint64_t)r * t->cols * 4, g_spec.L, 1, 0, 0);
+            if (submit(e)) goto error;
+            memcpy(ref + (uint64_t)r * t->rows, y, (size_t)t->rows * sizeof(float));
+        }
+        for (uint32_t tokens = 2; tokens <= 4; tokens++) {
+            for (int canonical = 0; canonical < 2; canonical++) {
+                e->swar_reference = canonical;
+                begin(e);
+                swar_mm(e, i, e->pf_xn, g_spec.L, tokens, 0, 0);
+                e->swar_reference = 0;
+                if (submit(e)) goto error;
+                uint64_t bad = 0; double max_abs = 0;
+                for (uint64_t j = 0; j < (uint64_t)tokens * t->rows; j++) {
+                    if (!isfinite(y[j]) || !isfinite(ref[j])) goto error;
+                    if (memcmp(y + j, ref + j, sizeof(float))) bad++;
+                    double d = fabs((double)y[j] - ref[j]);
+                    if (d > max_abs) max_abs = d;
+                }
+                if (canonical) fixed_bad += bad; else legacy_bad += bad;
+                fprintf(f, "{\"tensor\":%u,\"fmt\":%u,\"out\":%u,\"in\":%u,\"tokens\":%u,\"canonical\":%d,\"mismatches\":%llu,\"max_abs\":%.9g}\n",
+                        i, t->fmt, t->rows, t->cols, tokens, canonical, (unsigned long long)bad, max_abs);
+            }
+            shapes++;
+        }
+        free(ref); ref = NULL;
+    }
+    fprintf(f, "{\"complete\":true,\"shapes\":%u,\"legacy_mismatches\":%llu,\"canonical_mismatches\":%llu}\n",
+            shapes, (unsigned long long)legacy_bad, (unsigned long long)fixed_bad);
+    if (fclose(f)) { fail(e, "math probe: report close failed"); return -1; }
+    if (rename(tmp, dst)) { fail(e, "math probe: report rename failed"); return -1; }
+    if (!shapes || fixed_bad) { fail(e, "math probe: canonical product parity failed"); return -1; }
+    return 0;
+error:
+    e->swar_reference = 0;
+    free(ref);
+    fprintf(f, "{\"complete\":false}\n");
+    fclose(f);
+    if (!e->gpu_pending) fail(e, "math probe: failed (partial report retained)");
+    return -1;
+}
 int spec_bench_apply(Engine* e, const SpecBenchConfig* config) {
     Spec* s = &g_spec;
     if(config->mode == SPEC_BENCH_CONFIGURED) return 0;
@@ -292,9 +363,12 @@ int spec_bench_apply(Engine* e, const SpecBenchConfig* config) {
         fail(e, "bench: the speculative head or configured draft cap is unavailable");
         return -1;
     }
-    if(config->mode == SPEC_BENCH_FIXED || config->mode == SPEC_BENCH_LORA_SPEC_FIXED) {
+    if(config->mode == SPEC_BENCH_FIXED || config->mode == SPEC_BENCH_LORA_SPEC_FIXED ||
+       config->mode == SPEC_BENCH_FIXED_LEGACY || config->mode == SPEC_BENCH_FIXED_PROBE) {
         s->adaptive = 0;
         s->kmax = s->fixed_k;
+        s->legacy_math = config->mode == SPEC_BENCH_FIXED_LEGACY;
+        if(config->mode == SPEC_BENCH_FIXED_PROBE && spec_math_probe(e)) return -1;
         return 0;
     }
     if((config->mode == SPEC_BENCH_ADAPTIVE || config->mode == SPEC_BENCH_ADAPTIVE_UNTRACED) &&
@@ -476,6 +550,7 @@ static int spec_verify(Engine* e, uint32_t tok, uint32_t pos, uint32_t K, float 
     int staged = r0 < 0 || (uint32_t)r0 >= s->nd;
     if (staged && fetch_row(e, tok, (float*)(uintptr_t)e->staging)) return -1;
     __asm__ volatile("sfence" ::: "memory");
+    e->swar_reference = !s->legacy_math;
     begin(e);
     if (staged)
         dispatch(e, e->k_copy, args(e, "ppu", e->staging, e->pf_x, H), H / 256, 256);
@@ -562,6 +637,7 @@ static int spec_verify(Engine* e, uint32_t tok, uint32_t pos, uint32_t K, float 
                  e->n_vh, 256);
         li++;
     }
+    e->swar_reference = 0;
     if (submit(e)) return -1;
     s->gpu_v += e->last_gpu_seconds;
     return 0;

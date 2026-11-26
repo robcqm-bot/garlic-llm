@@ -232,6 +232,7 @@ typedef struct {
     uint64_t yp_rows;                            // the largest rows x 4 tokens x 4 parts the partial sums take
     struct { uint32_t rows, cols, fmt; uint8_t v[4]; } swar_tab[24];
     int swar_n;
+    int swar_reference;          // target verification must use the one-token reduction topology
     uint32_t init_state[256];
     uint64_t tsc_freq;
     double last_gpu_seconds;

@@ -45,6 +45,14 @@ class Tests(unittest.TestCase):
     def test_absent_selector_restored(self): self.exercise(None)
     def test_exact_original_restored_after_error(self): self.exercise(b'custom-original\r\n', fail=True)
     def test_wrong_model_rejected(self): self.exercise(None, model='other')
+    def test_unknown_mode_rejected_before_mutation(self):
+        with patch.object(modes,'fetch') as fetch:
+            with self.assertRaises(ValueError): modes.run(None,None,None,None,[],modes=('bad',))
+            fetch.assert_not_called()
+    def test_wrong_version_rejected_before_mutation(self):
+        with patch.object(modes,'fetch') as fetch:
+            with self.assertRaises(ValueError): modes.run(Client({}),None,None,None,[],expected_version='1.57')
+            fetch.assert_not_called()
     def test_tokenizer_return_shapes(self):
         self.assertEqual(input_ids({'input_ids': [[1, 2]]}), [1, 2])
         self.assertEqual(input_ids([1, 2]), [1, 2])

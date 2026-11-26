@@ -1,6 +1,6 @@
 # Garlic Adaptive Runtime — Auditoría Fases 0–4, Matriz P0–P3 y Evidencia Hardware PS4
 
-> **Estado vigente:** `todo+s085.md`. Las tablas iniciales conservan el corte histórico de s060; las actualizaciones posteriores registran los avances medidos.
+> **Estado vigente:** `todo+s086.md`. Las tablas iniciales conservan el corte histórico de s060; las actualizaciones posteriores registran los avances medidos.
 
 > **Propósito:** Auditoría técnica verificada en repositorio (*Fases 0–4* de *Garlic Adaptive Runtime*) sin modificar el backlog congelado (`Garlic_LLM_Backlog_y_Especificaciones_v1_0.docx`) ni declarar capacidades de hardware sin medición física en PS4.
 
@@ -378,3 +378,15 @@ Tokenizador8/8prompts; referencia CPU primer token coincidente, alcance limitado
 Selector restaurado,9B idle/sinLoRA, suite92/92. Registro de candidatos mejorado.
 Detalles: todo+s085.md y docs/validation/native9b-diagnosis-s085.json.
 Siguiente gate: instrumentar primer estado divergente normal/MTP, corpus congelado.
+
+
+## s086 / PR-68 — candidato de paridad MTP, gate físico pendiente
+
+Inspección identifica selección SWAR por batch con topologías de suma diferentes.
+Candidato1.57 hace productos target con el kernel single-row de normal; prefill
+y borrador intactos. fixed_legacy/fixed_probe aportan controles. No se declara
+causa única ni paridad corregida: falta ejecución GPU del candidato. Baseline1.54
+repetido6solicitudes reproduce música/finanzas, selector restaurado. Paquete1.57
+transferido/verificado, instalación manual solicitada. Corpus sin cambios.
+Suite94/94, API1047checks, builds9B/4B PASS. Informe todo+s086.md y
+docs/validation/native9b-mtp-s086.json; siguiente gate físico antes de ampliar corpus.

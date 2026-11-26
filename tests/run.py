@@ -19,6 +19,7 @@ BUILD = ROOT / "build"
 
 # one entry per test: the file, the sources it needs (as its header documents), and the C standard it wants
 TESTS = [
+    ("swar_target_dispatch_test.c", [], "c99"),
     ("kvcache_transfer_test.c", ["chat/engine_kv_transfer.c", "chat/kvcache_transfer.c", "chat/kvcache.c", "chat/sha256.c"], "c99"),
     ("kvcache_stream_test.c", ["chat/kvcache_journal.c", "chat/sha256.c", "chat/kvcache_registry.c", "chat/kvcache.c", "chat/time_travel.c"], "c99"),
     ("kvcache_storage_test.c", ["chat/kvcache_registry.c", "chat/kvcache.c", "chat/sha256.c", "chat/time_travel.c"], "c99"),
@@ -77,6 +78,7 @@ PYTHON_TESTS = ["pc/spec_sampling_oracle.py", "pc/sampling_protocol.py", "tests/
                 "tests/knowledge_rag_test.py",
                 "tests/rag_pair_eval_test.py",
                 "tests/rag_diagnosis_test.py",
+                "tests/mtp_parity_eval_test.py",
                 "tests/local_rag_enrich_test.py",
                 "tests/rag_assistant_test.py",
                 "tests/rag_kiwix_test.py",
