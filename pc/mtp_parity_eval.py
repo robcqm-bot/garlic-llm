@@ -26,10 +26,38 @@ def probe_result(text):
             'legacy_difference_reproduced':totals[0]>0,'canonical_products_bit_equal':totals[1]==0}
 
 
-def evaluate(folder,probe_text,plan=None):
+def operations_result(text):
+    rows=[json.loads(line) for line in text.splitlines() if line.strip()]
+    if len(rows)!=12 or rows[0].get('kind')!='target_operation_parity' or rows[-1]!={'complete':True}:
+        raise ValueError('complete operation probe required')
+    seen=set();canonical_bad=0;legacy_bad=0
+    for row in rows[1:-1]:
+        op=row.get('op')
+        if op in ('conv','delta'):
+            key=(op,row['shared'],row['rows']);canonical=row['shared']==1
+            if row['shared'] not in (0,1) or row['rows'] not in (1,3):raise ValueError('invalid operation case')
+            values=[row['output_mismatches'],row['state_mismatches']]
+            errors=[row['output_max_abs'],row['state_max_abs']]
+        elif op=='residual':
+            key=(op,row['separate']);canonical=row['separate']==1
+            if row['separate'] not in (0,1):raise ValueError('invalid residual case')
+            values=[row['mismatches']];errors=[row['max_abs']]
+        else:raise ValueError('unknown operation')
+        if key in seen or any(type(v) is not int or v<0 for v in values) or any(not math.isfinite(v) or v<0 for v in errors):
+            raise ValueError('invalid operation evidence')
+        seen.add(key)
+        if canonical:canonical_bad+=sum(values)
+        else:legacy_bad+=sum(values)
+    if len(seen)!=10:raise ValueError('operation cases missing')
+    return {'canonical_mismatches':canonical_bad,'legacy_mismatches':legacy_bad,'canonical_bit_equal':canonical_bad==0,'rows':rows[1:-1]}
+
+
+def evaluate(folder,probe_text,plan=None,ops_text=None):
     folder=Path(folder);collection=json.loads((folder/'collection.json').read_text(encoding='utf-8'))
-    if not collection['complete'] or collection['restoration']!='verified' or collection.get('expected_version')!='1.57':
-        raise ValueError('complete restored1.57 collection required')
+    version=collection.get('expected_version')
+    if not collection['complete'] or collection['restoration']!='verified' or version not in ('1.57','1.58'):
+        raise ValueError('complete restored versioned collection required')
+    if plan is not None and plan.get('expected_version',version)!=version:raise ValueError('frozen plan version changed')
     modes={'normal','fixed','fixed_legacy'}
     if set(collection['modes'])!=modes:raise ValueError('normal/fixed/legacy controls required')
     cases={};manifest={}
@@ -57,6 +85,8 @@ def evaluate(folder,probe_text,plan=None):
         output.append({'case':case,'reference_only':is_reference,'fixed_byte_equal':a['answer']==b['answer'],
                        'legacy_byte_equal':a['answer']==old['answer'],'legacy_common_unicode_prefix':prefix})
     probe=probe_result(probe_text)
+    ops=operations_result(ops_text) if ops_text is not None else None
+    if version=='1.58' and ops is None:raise ValueError('1.58 operation probe required')
     full=[r for r in output if not r['reference_only']]
     if plan is not None:
         expected={row['file'][:-9]:row for row in plan['cases']}
@@ -65,8 +95,8 @@ def evaluate(folder,probe_text,plan=None):
             messages=cases[case]['normal']['messages']
             digest=hashlib.sha256(json.dumps(messages,ensure_ascii=False,sort_keys=True).encode('utf-8')).hexdigest()
             if digest!=wanted['messages_sha256']:raise ValueError('frozen input messages changed')
-    passed=bool(full) and all(r['fixed_byte_equal'] for r in output) and proposed>0 and kept>0 and probe['canonical_products_bit_equal'] and probe['legacy_difference_reproduced']
-    return {'status':'PASS' if passed else 'NOT_VALIDATED','probe':probe,'cases':output,'raw_sha256':manifest,
+    passed=bool(full) and all(r['fixed_byte_equal'] for r in output) and proposed>0 and kept>0 and probe['canonical_products_bit_equal'] and probe['legacy_difference_reproduced'] and (ops is None or ops['canonical_bit_equal'])
+    return {'status':'PASS' if passed else 'NOT_VALIDATED','probe':probe,'operation_probe':ops,'cases':output,'raw_sha256':manifest,
             'fixed_proposed':proposed,'fixed_kept':kept,'frozen_plan_verified':plan is not None,'limits':['Exact equality in tested inputs only, not full model correctness',
             'Unicode prefix is not a native token or layer trace','Corpus and source context must remain frozen separately']}
 
@@ -75,8 +105,10 @@ if __name__=='__main__':
     p=argparse.ArgumentParser(description=__doc__)
     for name in ['collection','probe','out']:p.add_argument('--'+name,type=Path,required=True)
     p.add_argument('--plan',type=Path)
+    p.add_argument('--ops-probe',type=Path)
     a=p.parse_args()
     if a.out.exists():raise FileExistsError('preserve evaluation evidence')
-    result=evaluate(a.collection,a.probe.read_text(encoding='utf-8'),json.loads(a.plan.read_text(encoding='utf-8')) if a.plan else None)
+    result=evaluate(a.collection,a.probe.read_text(encoding='utf-8'),json.loads(a.plan.read_text(encoding='utf-8')) if a.plan else None,
+                    a.ops_probe.read_text(encoding='utf-8') if a.ops_probe else None)
     a.out.write_text(json.dumps(result,ensure_ascii=False,indent=2)+'\n',encoding='utf-8')
     print(result['status']);raise SystemExit(result['status']!='PASS')

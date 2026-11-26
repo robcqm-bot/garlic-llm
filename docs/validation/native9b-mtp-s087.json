@@ -1,0 +1,296 @@
+{
+  "schema_version": 1,
+  "date_local": "2026-11-26",
+  "status": "VALIDATED_GREEDY_PARITY_1_58",
+  "scope": "Native PS4 Qwen3.5-9B, API1.58, no active LoRA, temperature0 seed17 max512, eight development questions in base/RAG conditions",
+  "corpus_frozen": true,
+  "snapshot_sha256": "79bf80899e92a10c718e7eb492d3eed90650ab1bc05fa27e02eb27b7c2b5a087",
+  "hosted_inference_calls": false,
+  "gpu_api_requests_total": 122,
+  "collections": {
+    "build/hardware-s086/gpu-probe-157/collection.json": {
+      "sha256": "324ae8ef7edd09c6abadee5642386751c1b18e1f1c14263d5d3b618692a7e9a3",
+      "requests": 1,
+      "restoration": "verified"
+    },
+    "build/hardware-s086/gpu-paired-157/collection.json": {
+      "sha256": "27658cad613c955104fbf359e577a3ba5fcd9d7781203fb24237074459594f8a",
+      "requests": 51,
+      "restoration": "verified"
+    },
+    "build/hardware-s087/gpu-probe-158/collection.json": {
+      "sha256": "fb6ffb0b1abf55c995fda18f199f492440e84f1e7660ef465f7d521a372f08eb",
+      "requests": 1,
+      "restoration": "verified"
+    },
+    "build/hardware-s087/gpu-short-158/collection.json": {
+      "sha256": "5332f8544da7166b850765f8e863bf3259c8a25503ec74889cea1ea8267d2152",
+      "requests": 9,
+      "restoration": "verified"
+    },
+    "build/hardware-s087/gpu-paired-158/collection.json": {
+      "sha256": "155e24220c343fd021bad3f9e6f5db7bf19469b5eb91f4bb8dfd9d5527f5b477",
+      "requests": 51,
+      "restoration": "verified"
+    },
+    "build/hardware-s087/gpu-repeat-158/collection.json": {
+      "sha256": "5332f8544da7166b850765f8e863bf3259c8a25503ec74889cea1ea8267d2152",
+      "requests": 9,
+      "restoration": "verified"
+    }
+  },
+  "version_157": {
+    "status": "NOT_VALIDATED",
+    "math": {
+      "shapes": 18,
+      "legacy_mismatches": 1541906,
+      "canonical_mismatches": 0,
+      "legacy_difference_reproduced": true,
+      "canonical_products_bit_equal": true
+    },
+    "full_answers_equal": 2,
+    "full_answers": 16,
+    "raw_evaluation_sha256": "e8693679b2b42c09191ed38f7e1f6a11b5337b72b71a642b646f1e97d15eb8ae"
+  },
+  "version_158": {
+    "status": "PASS",
+    "math": {
+      "shapes": 18,
+      "legacy_mismatches": 608148,
+      "canonical_mismatches": 0,
+      "legacy_difference_reproduced": true,
+      "canonical_products_bit_equal": true
+    },
+    "operations": {
+      "canonical_mismatches": 0,
+      "legacy_mismatches": 2076,
+      "canonical_bit_equal": true,
+      "rows": [
+        {
+          "op": "conv",
+          "shared": 0,
+          "rows": 1,
+          "output_mismatches": 0,
+          "state_mismatches": 0,
+          "output_max_abs": 0,
+          "state_max_abs": 0
+        },
+        {
+          "op": "conv",
+          "shared": 0,
+          "rows": 3,
+          "output_mismatches": 0,
+          "state_mismatches": 0,
+          "output_max_abs": 0,
+          "state_max_abs": 0
+        },
+        {
+          "op": "conv",
+          "shared": 1,
+          "rows": 1,
+          "output_mismatches": 0,
+          "state_mismatches": 0,
+          "output_max_abs": 0,
+          "state_max_abs": 0
+        },
+        {
+          "op": "conv",
+          "shared": 1,
+          "rows": 3,
+          "output_mismatches": 0,
+          "state_mismatches": 0,
+          "output_max_abs": 0,
+          "state_max_abs": 0
+        },
+        {
+          "op": "delta",
+          "shared": 0,
+          "rows": 1,
+          "output_mismatches": 1038,
+          "state_mismatches": 0,
+          "output_max_abs": 1.1920929e-07,
+          "state_max_abs": 0
+        },
+        {
+          "op": "delta",
+          "shared": 0,
+          "rows": 3,
+          "output_mismatches": 1038,
+          "state_mismatches": 0,
+          "output_max_abs": 1.1920929e-07,
+          "state_max_abs": 0
+        },
+        {
+          "op": "delta",
+          "shared": 1,
+          "rows": 1,
+          "output_mismatches": 0,
+          "state_mismatches": 0,
+          "output_max_abs": 0,
+          "state_max_abs": 0
+        },
+        {
+          "op": "delta",
+          "shared": 1,
+          "rows": 3,
+          "output_mismatches": 0,
+          "state_mismatches": 0,
+          "output_max_abs": 0,
+          "state_max_abs": 0
+        },
+        {
+          "op": "residual",
+          "separate": 0,
+          "mismatches": 0,
+          "max_abs": 0
+        },
+        {
+          "op": "residual",
+          "separate": 1,
+          "mismatches": 0,
+          "max_abs": 0
+        }
+      ]
+    },
+    "full_answers_equal": 16,
+    "full_answers": 16,
+    "all_finish_stop": true,
+    "first_token_control_separate": true,
+    "legacy_answers_equal": 0,
+    "fixed_proposed": 2494,
+    "fixed_kept": 1417,
+    "frozen_plan_verified": true,
+    "repeatability": [
+      {
+        "case": "finance-compound",
+        "mode": "normal",
+        "repetitions": 3,
+        "same_messages": true,
+        "same_answers": true
+      },
+      {
+        "case": "finance-compound",
+        "mode": "fixed",
+        "repetitions": 3,
+        "same_messages": true,
+        "same_answers": true
+      },
+      {
+        "case": "finance-compound",
+        "mode": "fixed_legacy",
+        "repetitions": 3,
+        "same_messages": true,
+        "same_answers": true
+      },
+      {
+        "case": "music-minor",
+        "mode": "normal",
+        "repetitions": 3,
+        "same_messages": true,
+        "same_answers": true
+      },
+      {
+        "case": "music-minor",
+        "mode": "fixed",
+        "repetitions": 3,
+        "same_messages": true,
+        "same_answers": true
+      },
+      {
+        "case": "music-minor",
+        "mode": "fixed_legacy",
+        "repetitions": 3,
+        "same_messages": true,
+        "same_answers": true
+      }
+    ],
+    "latency": {
+      "normal": {
+        "answer_wall_seconds": 249.64,
+        "completion_tokens": 2664
+      },
+      "fixed": {
+        "answer_wall_seconds": 289.844,
+        "completion_tokens": 2664
+      }
+    },
+    "fixed_over_normal_wall_ratio": 1.161047908988944,
+    "latency_limit": "Same16 inputs and2664 output tokens, includes prefill/client overhead; not pure decode throughput or thermal campaign",
+    "raw_evaluation_sha256": "6facb04dc2da3714f2b21b27bc00a84f36aafbce10a49be1058924096629ced7",
+    "repeat_evaluation_sha256": "715eed9ed981386133aee56d925b70ac1ad68aca2861b4ec566363e39a20d196"
+  },
+  "findings": {
+    "confirmed": [
+      "Batch-dependent SWAR reduction differs from single-row reference, canonical products bit equal",
+      "Separately compiled DeltaNet produces1038 different output values per4096 under the controlled state; updated state is bit equal",
+      "Shared compiled arithmetic restores complete greedy answer equality in the tested cases"
+    ],
+    "not_demonstrated": [
+      "Exact instruction within DeltaNet causing reassociation",
+      "Convolution/residual as observed root causes: zero differences in this operator sample",
+      "Global stochastic, LoRA,4B or all-context parity",
+      "Population RAG accuracy or speed improvement"
+    ]
+  },
+  "implementation": [
+    "Verification uses same single-row products as normal",
+    "Normal and target share compiled row kernels for recurrent/nonlinear operations while head resident",
+    "Residual product and addition have matching rounding boundaries",
+    "Canonical marker cleared on head unload; original kernels retained as diagnostic references"
+  ],
+  "host_checks": {
+    "suite": "94/94",
+    "api_standalone": 1047,
+    "collector_cases": 8,
+    "evaluator_cases": 13,
+    "mode_parser_checks": 38,
+    "build9b": "PASS1.58",
+    "build4b": "PASS1.21",
+    "strict_c99_engine": "PASS9B/4B with explicit M_PI compatibility for pre-existing ASR/FFT uses; initial unmodified C99 attempt failed those two macro uses"
+  },
+  "transfer": {
+    "remote": "/data/pkg/Garlic-LLM-1.58.pkg",
+    "bytes": 41418752,
+    "sha256": "c5e782bd52a92626ffb3cd5829812bcf22c2a2d36e27f5a4400fc787f170cae2",
+    "full_readback_verified": true
+  },
+  "postflight": {
+    "version": "1.58",
+    "health": {
+      "status": "ok",
+      "api_job_state": "idle"
+    },
+    "selector_absent": true,
+    "snapshot_sha256": "79bf80899e92a10c718e7eb492d3eed90650ab1bc05fa27e02eb27b7c2b5a087"
+  },
+  "local_embedding_check": {
+    "draft_rows": 32768,
+    "table_bytes": 75497472,
+    "mismatched_embedding_rows": 0,
+    "first_mismatches": [],
+    "main_subnormal_scales": 0
+  },
+  "source_sha256": {
+    "chat/engine.c": "90c9f09a3e79905923cc15319f8f2204e966c5d2c3a2d67bc9b02248fb9c95e4",
+    "chat/engine.h": "e63b5c275010f5a17c18e23e40482a252fde5813e29978f5dd0a8223835fb889",
+    "chat/engine_swar.inc": "b7dbdc6f953c173bb7333c6cc08c1d9c3ac9e30f108490cc87ef7844aa1bfa03",
+    "chat/engine_spec.inc": "42450751a42a5d5675b1d0ff76f0ce6709d956cc4f8d0d417f5ed68c1e95a3c6",
+    "chat/engine_spec_ops_probe.inc": "16dd41bbfd9a69ccc0fca09ec4a072885e529a7f1457a5a5735377dace30ba12",
+    "chat/spec_bench.c": "91e2b5cdf07e2416cfc91b473c8297f1463dc59ed9948567d7d9f2c0d442480f",
+    "chat/spec_bench.h": "e2628cb6dfa78a7e21ce35d44365c8836cee8c123d72aefa5ffb2eb9df54ef6f",
+    "chat/api_run.inc": "30ee0beb841b93810209eb7b5e2d495e4cced17325668194be63d161c5cb8913",
+    "pc/rag_decode_compare.py": "28ecd8e707dbe892ab9102d9792da87dbca704e9d3764badfd44dc1fe3808f0e",
+    "pc/mtp_parity_eval.py": "7fa05139d6521d1a365a4c4bfbd95b6218ad8521df00a0ff416f17f43ad33ed0"
+  },
+  "evidence_sha256": {
+    "build/hardware-s087/gpu-math-158.jsonl": "aeb86c254355afeab32e0075aff777954a09a3f0e5d7cf5b0a4613720172007c",
+    "build/hardware-s087/gpu-ops-158.jsonl": "14687431073b23e3db096ca4d78f9de7781d7187c8112202a1956131cc74b8cc",
+    "build/hardware-s087/gate-plan.json": "e4398e9f563745a0be602115b10a08afbcdeb074e44991189462b135a0142cef",
+    "build/hardware-s087/postflight.json": "d44a6a9a9053f1b74460b4fde5ee8b9e6166b142c682222c2be7cd87ff38578d",
+    "build/hardware-s087/host-final.log": "18c6eee7ce74fc6b60793fa26d34c4a1de1f45647287a1c84e411ce354fcf1fe",
+    "build/hardware-s087/api-standalone.log": "b4737ad02943aa5543b8966a51db03513ed0682ad23fa0fa458ba0f8233ecba6"
+  },
+  "next_step": "Recover batching/throughput while preserving these numeric and full-answer gates; keep corpus frozen and do separate reserved-question RAG assessment later",
+  "new_dependencies_or_corpus": false,
+  "remote_install_or_9090": false
+}

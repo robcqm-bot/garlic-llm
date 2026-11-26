@@ -1,6 +1,6 @@
 # Garlic Adaptive Runtime — Auditoría Fases 0–4, Matriz P0–P3 y Evidencia Hardware PS4
 
-> **Estado vigente:** `todo+s086.md`. Las tablas iniciales conservan el corte histórico de s060; las actualizaciones posteriores registran los avances medidos.
+> **Estado vigente:** `todo+s087.md`. Las tablas iniciales conservan el corte histórico de s060; las actualizaciones posteriores registran los avances medidos.
 
 > **Propósito:** Auditoría técnica verificada en repositorio (*Fases 0–4* de *Garlic Adaptive Runtime*) sin modificar el backlog congelado (`Garlic_LLM_Backlog_y_Especificaciones_v1_0.docx`) ni declarar capacidades de hardware sin medición física en PS4.
 
@@ -390,3 +390,17 @@ repetido6solicitudes reproduce música/finanzas, selector restaurado. Paquete1.5
 transferido/verificado, instalación manual solicitada. Corpus sin cambios.
 Suite94/94, API1047checks, builds9B/4B PASS. Informe todo+s086.md y
 docs/validation/native9b-mtp-s086.json; siguiente gate físico antes de ampliar corpus.
+
+
+## s087 / PR-69 — paridad greedy1.58 validada en GPU
+
+1.57 pasa productos canónicos pero falla respuestas:2/16. Se conserva el fallo.
+Sondeo1.58 localiza salida DeltaNet distinta con estado confirmado idéntico;
+normal/target comparten kernels compilados y límites de redondeo. Matrices y
+operaciones canónicas0diferencias. Gate16/16entradas completas idénticas, con
+2494propuestos/1417aceptados. Música/finanzas tres repeticiones por modo idénticas.
+122solicitudesGPU entre1.57/1.58, todos los selectores restaurados. Corpus congelado.
+Tiempo normal249.640s/fixed289.844s para2664tokens:16.1%más latencia, no aceleración.
+Suite94/94, API1047checks, builds9B/4B PASS. Alcance9B sinLoRA,temp0; no exactitud
+RAG poblacional ni validación estocástica/4B. Informe native9b-mtp-s087.json.
+Siguiente: recuperar velocidad conservando gates; no ampliar corpus todavía.

@@ -5,7 +5,7 @@ import sys
 import tempfile
 import unittest
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
-from pc.mtp_parity_eval import evaluate,probe_result
+from pc.mtp_parity_eval import evaluate,probe_result,operations_result
 
 
 PROBE=[{'kind':'swar_target_parity','rows':4},
@@ -16,6 +16,21 @@ def text(rows):return '\n'.join(json.dumps(x) for x in rows)
 
 
 class Tests(unittest.TestCase):
+    def ops(self):
+        rows=[{'kind':'target_operation_parity','layer':0}]
+        for op in ['conv','delta']:
+            for shared in [0,1]:
+                for count in [1,3]:rows.append({'op':op,'shared':shared,'rows':count,'output_mismatches':1-shared,
+                    'state_mismatches':0,'output_max_abs':0.01*(1-shared),'state_max_abs':0})
+        for separate in [0,1]:rows.append({'op':'residual','separate':separate,'mismatches':0,'max_abs':0})
+        return rows+[{'complete':True}]
+    def test_operation_probe(self):
+        r=operations_result(text(self.ops()));self.assertTrue(r['canonical_bit_equal']);self.assertEqual(r['legacy_mismatches'],4)
+    def test_operation_failure_preserved(self):
+        rows=self.ops();rows[4]['state_mismatches']=1
+        self.assertFalse(operations_result(text(rows))['canonical_bit_equal'])
+    def test_operation_incomplete_rejected(self):
+        with self.assertRaises(ValueError):operations_result(text(self.ops()[:-1]))
     def collect(self,change=None,plan=None):
         with tempfile.TemporaryDirectory() as tmp:
             folder=Path(tmp);items=[]

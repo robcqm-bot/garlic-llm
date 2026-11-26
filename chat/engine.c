@@ -60,6 +60,7 @@ int spec_active(const Engine* e);
 static void spec_reset(Engine* e);
 static void spec_prefill(Engine* e, uint64_t stage, uint32_t n, uint32_t pos0);
 uint64_t spec_carry(void);
+static int spec_conv_single(Engine*, uint64_t, uint64_t, uint64_t, uint32_t);
 #endif
 static int gpu_selftest(Engine* e);   // (after begin)
 
@@ -813,6 +814,8 @@ void engine_lora_counts(const Engine* e,uint64_t* decode,uint64_t* prefill) {
 
 static void step(Engine* e, uint32_t pos, uint32_t forced, uint32_t slot, int sample, float inv_temp,
                  uint32_t seed) {
+    int shared = e->k_delta_ref && !e->delta_legacy;
+    const GpuKernel* norm = shared ? e->k_rmsr : e->k_rmsnorm;
     if (e->cpu_embed) {   // the CPU put this token's row in staging slot `slot`
         uint64_t src = e->staging + (uint64_t)slot * e->hidden * 4;
         dispatch(e, e->k_copy, args(e, "ppu", src, e->x, e->hidden), e->hidden / 256, 256);
@@ -828,14 +831,22 @@ static void step(Engine* e, uint32_t pos, uint32_t forced, uint32_t slot, int sa
         int full = e->full_mask >> i & 1;
         uint32_t mlp = b + (full ? 6 : 8);
         uint64_t kc = e->kc[i], vc = e->vc[i];
-        dispatch(e, e->k_rmsnorm, args(e, "pppuf", e->x, W(e, b), e->xn, e->hidden, (double)e->eps), 1, 256);
+        dispatch(e, norm, args(e, "pppuf", e->x, W(e, b), e->xn, e->hidden, (double)e->eps), 1, 256);
         if (!full) {
             uint32_t vd = e->n_vh * e->dv;
             matvec(e, b + 2, e->xn, e->lin);
             lora_delta(e, i, b + 2, e->xn, e->lin, 0, 1);
+#ifdef GARLIC_SPEC
+            if (!shared || !spec_conv_single(e,e->lin,W(e,b+3),kc,e->t[b+2].rows))
+#endif
             dispatch(e, e->k_conv, args(e, "pppu", e->lin, W(e, b + 3), kc, (uint32_t)e->conv_n),
                      (uint32_t)(e->conv_n + 255) / 256, 256);
-            dispatch(e, e->k_delta,
+            if (e->k_delta_ref && !e->delta_legacy)
+                dispatch(e, e->k_delta_ref,
+                         args(e, "ppppppuufuupu", e->lin, W(e, b + 4), W(e, b + 5), vc, W(e, b + 6), e->attn,
+                              e->n_kh, e->n_vh, (double)e->eps, e->t[b + 2].rows, 1u, (uint64_t)0, 1u),
+                         e->n_vh, 256);
+            else dispatch(e, e->k_delta,
                      args(e, "ppppppuuf", e->lin, W(e, b + 4), W(e, b + 5), vc, W(e, b + 6), e->attn, e->n_kh,
                           e->n_vh, (double)e->eps),
                      e->n_vh, 256);
@@ -883,22 +894,24 @@ static void step(Engine* e, uint32_t pos, uint32_t forced, uint32_t slot, int sa
         if (e->qwen35) {   // output gate: attn *= sigmoid(gate), the gate rows follow q, k, v in the projection
             uint32_t n = e->n_heads * e->head_dim;
             uint64_t gate = e->qkv + (uint64_t)(e->n_heads + 2 * e->n_kv) * e->head_dim * 4;
-            dispatch(e, e->k_sig, args(e, "ppu", e->attn, gate, n), (n + 255) / 256, 256);
+            if(shared)dispatch(e,e->k_sigr,args(e,"ppuuu",e->attn,gate,n,e->t[b+4].rows,1u),(n+255)/256,256);
+            else dispatch(e, e->k_sig, args(e, "ppu", e->attn, gate, n), (n + 255) / 256, 256);
         }
         matvec(e, b + 5, e->attn, e->o);
         lora_delta(e, i, b + 5, e->attn, e->o, 0, 1);
     mlp_block:
         dispatch(e, e->k_add, args(e, "ppu", e->x, e->o, e->hidden), e->hidden / 256, 256);
-        dispatch(e, e->k_rmsnorm, args(e, "pppuf", e->x, W(e, b + 1), e->xn, e->hidden, (double)e->eps), 1, 256);
+        dispatch(e, norm, args(e, "pppuf", e->x, W(e, b + 1), e->xn, e->hidden, (double)e->eps), 1, 256);
         matvec(e, mlp, e->xn, e->gu);
         lora_delta(e, i, mlp, e->xn, e->gu, 0, 1);
-        dispatch(e, e->k_silu, args(e, "ppu", e->gu, e->hmlp, e->inter), (e->inter + 255) / 256, 256);
+        if(shared)dispatch(e,e->k_silur,args(e,"ppuu",e->gu,e->hmlp,e->inter,1u),(e->inter+255)/256,256);
+        else dispatch(e, e->k_silu, args(e, "ppu", e->gu, e->hmlp, e->inter), (e->inter + 255) / 256, 256);
         matvec(e, mlp + 1, e->hmlp, e->down);
         lora_delta(e, i, mlp + 1, e->hmlp, e->down, 0, 1);
         dispatch(e, e->k_add, args(e, "ppu", e->x, e->down, e->hidden), e->hidden / 256, 256);
     }
     if (sample) {
-        dispatch(e, e->k_rmsnorm, args(e, "pppuf", e->x, W(e, 1), e->xn, e->hidden, (double)e->eps), 1, 256);
+        dispatch(e, norm, args(e, "pppuf", e->x, W(e, 1), e->xn, e->hidden, (double)e->eps), 1, 256);
         matvec(e, e->head_idx, e->xn, e->logits);
         // min-p 0.05: drop tokens under 5 % of the top token's probability (gap T * ln 20 in logits)
         double min_gap = inv_temp > 0.0f ? 2.9957 / inv_temp : 0.0;

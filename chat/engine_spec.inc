@@ -31,6 +31,7 @@
 #define ST_COMMIT 10
 #define ST_REJ 11
 #define ST_STOPROWS 12
+#define ST_ONE 16
 #define MT_PRE_E 0
 #define MT_PRE_H 1
 #define MT_FC 2
@@ -64,6 +65,7 @@ typedef struct {
     double pending_cost;          // wall cost of the draft consumed by the next verifier
     int trace;                    // (unused)
     int legacy_math;              // explicit diagnostic negative control, reset for each generation
+    int legacy_residual;
     // The head's own index of conversation position p is p - pbase: after voice mode it starts again from where the
     // conversation is (pbase), seeing only what comes after. RoPE attention depends only on the distance between
     // positions, so for the head this is the same as a conversation that began there.
@@ -243,6 +245,7 @@ int spec_load(Engine* e, uint64_t base, uint64_t size, int start) {
     }
     uint32_t* st = (uint32_t*)(uintptr_t)s->st;
     memset(st, 0, 256);
+    st[ST_ONE] = 1;
     uint32_t stops[4] = {e->im_end, e->eos2, 248069u /* </think> */, NO_TOKEN};
     for (int i = 0; i < 4; i++) {
         int32_t r = stops[i] == NO_TOKEN ? -1 : engine_row_of(e, stops[i]);
@@ -250,6 +253,7 @@ int spec_load(Engine* e, uint64_t base, uint64_t size, int start) {
     }
     __asm__ volatile("sfence" ::: "memory");
     s->ready = 1;
+    e->k_delta_ref = s->k_deltav;
     s->on = 1;
     s->pbase = start > 0 ? (uint32_t)start : 0;
     say("spec: MTP head ready (%u MiB of the %u lent; draft rows %u, K up to %d, theta %.2f)", (unsigned)(need >> 20),
@@ -258,7 +262,7 @@ int spec_load(Engine* e, uint64_t base, uint64_t size, int start) {
 }
 
 void spec_unload(Engine* e) {
-    (void)e;
+    e->k_delta_ref = NULL;
     g_spec.ready = g_spec.on = g_spec.drafted = 0;
 }
 
@@ -272,6 +276,8 @@ void spec_generation_begin(Engine* e, int pos) {
     s->drafted = 0;
     s->pending_cost = 0;
     s->legacy_math = 0;
+    s->legacy_residual = 0;
+    e->delta_legacy = 0;
     e->swar_reference = 0;
     s->adaptive = s->adaptive_ok && s->fixed_k > 0;
     s->kmax = s->fixed_k;
@@ -351,12 +357,22 @@ error:
     if (!e->gpu_pending) fail(e, "math probe: failed (partial report retained)");
     return -1;
 }
+static int spec_conv_single(Engine* e,uint64_t x,uint64_t w,uint64_t state,uint32_t stride) {
+    if(!g_spec.ready)return 0;
+    uint32_t n=(uint32_t)e->conv_n;
+    dispatch(e,g_spec.k_convv,args(e,"pppuuup",x,w,state,n,stride,1u,g_spec.raw),(n+255)/256,256);
+    dispatch(e,g_spec.k_commit,args(e,"ppup",state,g_spec.raw,n,g_spec.st+ST_ONE*4),(n+255)/256,256);
+    return 1;
+}
+static void target_mmr(Engine*, uint32_t, uint64_t, uint64_t, uint32_t, uint32_t);
+#include "engine_spec_ops_probe.inc"
 int spec_bench_apply(Engine* e, const SpecBenchConfig* config) {
     Spec* s = &g_spec;
     if(config->mode == SPEC_BENCH_CONFIGURED) return 0;
-    if(config->mode == SPEC_BENCH_NORMAL) {
+    if(config->mode == SPEC_BENCH_NORMAL || config->mode == SPEC_BENCH_NORMAL_LEGACY) {
         s->adaptive = 0;
         s->kmax = 0;
+        e->delta_legacy = config->mode == SPEC_BENCH_NORMAL_LEGACY;
         return 0;
     }
     if(!s->ready || s->fixed_k <= 0) {
@@ -364,11 +380,12 @@ int spec_bench_apply(Engine* e, const SpecBenchConfig* config) {
         return -1;
     }
     if(config->mode == SPEC_BENCH_FIXED || config->mode == SPEC_BENCH_LORA_SPEC_FIXED ||
-       config->mode == SPEC_BENCH_FIXED_LEGACY || config->mode == SPEC_BENCH_FIXED_PROBE) {
+       config->mode == SPEC_BENCH_FIXED_LEGACY || config->mode == SPEC_BENCH_FIXED_PROBE || config->mode == SPEC_BENCH_FIXED_157) {
         s->adaptive = 0;
         s->kmax = s->fixed_k;
         s->legacy_math = config->mode == SPEC_BENCH_FIXED_LEGACY;
-        if(config->mode == SPEC_BENCH_FIXED_PROBE && spec_math_probe(e)) return -1;
+        s->legacy_residual = s->legacy_math || config->mode == SPEC_BENCH_FIXED_157;
+        if(config->mode == SPEC_BENCH_FIXED_PROBE && (spec_math_probe(e) || spec_ops_probe(e))) return -1;
         return 0;
     }
     if((config->mode == SPEC_BENCH_ADAPTIVE || config->mode == SPEC_BENCH_ADAPTIVE_UNTRACED) &&
@@ -539,6 +556,14 @@ static int spec_draft(Engine* e, const uint32_t* rows, uint32_t c, uint32_t i0, 
 
 // Submission V: the 9B over [tok, d_1..d_K] at pos..pos+K, acceptance, commit. Hc rows 1..K+1 get the final-norm
 // hidden states (Hc row 0 keeps the carry: h at pos - 1).
+static void target_mmr(Engine* e, uint32_t idx, uint64_t X, uint64_t Y, uint32_t n, uint32_t accumulate) {
+    if (accumulate && !g_spec.legacy_residual) {
+        // Match step's separate product and residual add, including its rounding boundary.
+        mmr(e, idx, X, e->pf_a, n, 0);
+        uint32_t count = n * e->t[idx].rows;
+        dispatch(e, e->k_add, args(e, "ppu", Y, e->pf_a, count), (count + 255) / 256, 256);
+    } else mmr(e, idx, X, Y, n, accumulate);
+}
 static int spec_verify(Engine* e, uint32_t tok, uint32_t pos, uint32_t K, float inv_temp, uint32_t seed) {
     Spec* s = &g_spec;
     uint32_t H = e->hidden, n = K + 1;
@@ -570,7 +595,7 @@ static int spec_verify(Engine* e, uint32_t tok, uint32_t pos, uint32_t K, float 
             uint32_t ld = e->t[b + 2].rows;
             uint64_t raw = s->raw + (uint64_t)li * (SPEC_KMAX + 1) * e->conv_n * 4;
             uint64_t xs = s->xs + (uint64_t)li * (SPEC_KMAX + 1) * ld * 4;
-            mmr(e, b + 2, e->pf_xn, e->pf_a, n, 0);
+            target_mmr(e, b + 2, e->pf_xn, e->pf_a, n, 0);
             lora_delta_ex(e, i, b + 2, e->pf_xn, e->pf_a, ld, n, 1);
             dispatch(e, s->k_convv, args(e, "pppuuup", e->pf_a, W(e, b + 3), kc, (uint32_t)e->conv_n, ld, n, raw),
                      (uint32_t)(e->conv_n + 255) / 256, 256);
@@ -579,13 +604,13 @@ static int spec_verify(Engine* e, uint32_t tok, uint32_t pos, uint32_t K, float 
                      args(e, "ppppppuufuupu", e->pf_a, W(e, b + 4), W(e, b + 5), vc, W(e, b + 6), e->pf_h, e->n_kh,
                           e->n_vh, (double)e->eps, ld, n, (uint64_t)0, 0u),
                      e->n_vh, 256);
-            mmr(e, b + 7, e->pf_h, e->pf_x, n, 1);
+            target_mmr(e, b + 7, e->pf_h, e->pf_x, n, 1);
             lora_delta_ex(e, i, b + 7, e->pf_h, e->pf_x, H, n, 1);
             li++;
         } else {
             uint32_t ld = e->t[b + 4].rows, nq = e->n_heads * e->head_dim, G = e->n_heads + 2 * e->n_kv;
             double sc = 1.0 / sqrt((double)e->head_dim);
-            mmr(e, b + 4, e->pf_xn, e->pf_a, n, 0);
+            target_mmr(e, b + 4, e->pf_xn, e->pf_a, n, 0);
             lora_delta_ex(e, i, b + 4, e->pf_xn, e->pf_a, ld, n, 1);
             for (uint32_t r = 0; r < n; r++)
                 dispatch(e, e->k_qk_tq,
@@ -603,14 +628,14 @@ static int spec_verify(Engine* e, uint32_t tok, uint32_t pos, uint32_t K, float 
             }
             uint64_t gate = e->pf_a + (uint64_t)(e->n_heads + 2 * e->n_kv) * e->head_dim * 4;
             dispatch(e, e->k_sigr, args(e, "ppuuu", e->pf_h, gate, nq, ld, n), (n * nq + 255) / 256, 256);
-            mmr(e, b + 5, e->pf_h, e->pf_x, n, 1);
+            target_mmr(e, b + 5, e->pf_h, e->pf_x, n, 1);
             lora_delta_ex(e, i, b + 5, e->pf_h, e->pf_x, H, n, 1);
         }
         dispatch(e, e->k_rmsr, args(e, "pppuf", e->pf_x, W(e, b + 1), e->pf_xn, H, (double)e->eps), n, 256);
-        mmr(e, mlp, e->pf_xn, e->pf_a, n, 0);
+        target_mmr(e, mlp, e->pf_xn, e->pf_a, n, 0);
         lora_delta_ex(e, i, mlp, e->pf_xn, e->pf_a, e->t[mlp].rows, n, 1);
         dispatch(e, e->k_silur, args(e, "ppuu", e->pf_a, e->pf_h, e->inter, n), (n * e->inter + 255) / 256, 256);
-        mmr(e, mlp + 1, e->pf_h, e->pf_x, n, 1);
+        target_mmr(e, mlp + 1, e->pf_h, e->pf_x, n, 1);
         lora_delta_ex(e, i, mlp + 1, e->pf_h, e->pf_x, H, n, 1);
     }
     // final norm of every row (the head's h), logits of every row, acceptance

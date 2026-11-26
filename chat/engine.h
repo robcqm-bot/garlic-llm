@@ -233,6 +233,8 @@ typedef struct {
     struct { uint32_t rows, cols, fmt; uint8_t v[4]; } swar_tab[24];
     int swar_n;
     int swar_reference;          // target verification must use the one-token reduction topology
+    int delta_legacy;            // explicit diagnostic reference to the separately compiled old step
+    const GpuKernel* k_delta_ref;
     uint32_t init_state[256];
     uint64_t tsc_freq;
     double last_gpu_seconds;

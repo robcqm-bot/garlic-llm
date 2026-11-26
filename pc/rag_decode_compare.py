@@ -11,7 +11,7 @@ from bench import stats_counter
 from ps4_gpu_profiler import ProfilerClient,load_key
 
 
-ALLOWED_MODES=('normal','fixed','fixed_legacy','fixed_probe')
+ALLOWED_MODES=('normal','fixed','fixed_legacy','fixed_probe','normal_legacy','fixed_157')
 
 
 def run(client,ftp,source,out,reference_messages,modes=('normal','fixed'),expected_version=None):
