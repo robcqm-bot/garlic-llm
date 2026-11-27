@@ -1,0 +1,145 @@
+{
+  "schema_version": 1,
+  "date_local": "2026-11-27",
+  "status": "HOLDOUT_EVALUATION_COMPLETED",
+  "predecessor": "s089/bc97e09",
+  "pr": "PR-72",
+  "model": "Qwen3.5-9B",
+  "api_version": "1.60",
+  "active_lora": null,
+  "decoder": "fixed",
+  "effective_profile_sha256": "19aee42cf50e8bcbe36d9a66f33f8e8a971ab2824456af0023e2d7bfd11413b5",
+  "boot_tsc": 132036160063717,
+  "hosted_inference_calls": false,
+  "corpus": {
+    "sqlite_path": "E:/GarlicKnowledge/experiments/s083-knowledge-v3.sqlite",
+    "sqlite_bytes": 646807552,
+    "sqlite_sha256": "79bf80899e92a10c718e7eb492d3eed90650ab1bc05fa27e02eb27b7c2b5a087",
+    "sqlite_wal_empty": true,
+    "zim_path": "E:/GarlicKnowledge/sources/wikipedia-es-offline-202610/artifact.zim",
+    "zim_bytes": 13298215428,
+    "zim_sha256": "5601ff9adc204f14e0abbd291287c7b98fc028f4d2d12e9b0181948df6f903c9",
+    "corpus_frozen": true
+  },
+  "dataset": {
+    "path": "tests/data/rag-heldout-s090.json",
+    "file_sha256": "90bfbefea5c2b5588bb5c49baf4bb7a05555b0eb358f9c5dd518d83e50282c64",
+    "canonical_sha256": "eaa12854b476a0f8998ba9e698ab62c47ace8fbff98d748fde30750085f00f78",
+    "answerable_cases": 20,
+    "unanswerable_controls": 2,
+    "previous_development_questions_reused": 0
+  },
+  "collection": {
+    "path": "build/hardware-s090/gpu-heldout/collection.json",
+    "sha256": "1e125a97f0760ea20b7007b5935a1d1b98228830d22b24198fbb99130aef7043",
+    "gpu_calls": 110,
+    "stages": {
+      "answer": 66,
+      "expansion": 22,
+      "rerank": 22
+    },
+    "answers_collected": 66,
+    "all_finish_reason_stop": true,
+    "broken_unicode_count": 0,
+    "restoration": "verified",
+    "original_selector_absent": true,
+    "native_integrity_sha256_verified": true,
+    "resumed_after_call_0070_socket_reset": true
+  },
+  "review": {
+    "method": "Development-agent review of masked-records.json against frozen facts rubric; ratings.json SHA-256 frozen before inspecting condition-map.json or retrieval traces; source-reviews.json checked citation entailment and monotonic stage coverage.",
+    "ratings_file_sha256": "b9a2256dd75eec96457edf9b41f56e014d5a36166f25d8116978398a3b6a3d71",
+    "ratings_canonical_sha256": "39695f9e7ede384298f8a30cddb23276c1579b6433e602f85e40c1973a0d2a8b",
+    "source_reviews_file_sha256": "974f8dac2fbb33286e1cbe065484fc220c01f6212a43d1044b61915e652515fc",
+    "source_reviews_canonical_sha256": "98d10e4f7b50d362d676d28beb700c3fdd5228a03ecb6afbacd6062f6a140d30",
+    "evaluation_path": "build/hardware-s090/evaluation.json",
+    "evaluation_file_sha256": "ec8c2f39b57f1a9ac3a749252017435bec23dbc94ac2d395993f272f69e14824"
+  },
+  "summary": {
+    "base": {
+      "correct": 9,
+      "total": 20,
+      "controls_correct": 2,
+      "controls_total": 2,
+      "fabricated_attribution_cases": [
+        "fao-soil-nutrients",
+        "color-attributes",
+        "fileless-concept"
+      ]
+    },
+    "rag": {
+      "correct": 15,
+      "total": 20,
+      "grounded_correct": 10,
+      "controls_correct": 2,
+      "controls_total": 2,
+      "fabricated_attribution_cases": []
+    },
+    "oracle_diagnostic_only": {
+      "correct": 19,
+      "total": 20,
+      "controls_correct": 2,
+      "controls_total": 2,
+      "failed_cases": [
+        "variance-denominator"
+      ]
+    },
+    "paired": {
+      "improved": 7,
+      "regressed": 1,
+      "improved_cases": [
+        "sql-empty",
+        "capacitor-topology",
+        "nps-extra-food",
+        "jar-cooling",
+        "macro-water",
+        "fao-soil-nutrients",
+        "fileless-concept"
+      ],
+      "regressed_cases": [
+        "bond-coupon-price"
+      ]
+    },
+    "diagnosis_counts_answerable": {
+      "rag_improvement": 7,
+      "rag_regression": 1,
+      "fusion_pool_loss": 6,
+      "retrieval_pool_miss": 1,
+      "rerank_input_budget_loss": 0,
+      "reranker_selection_loss": 0,
+      "answer_context_budget_loss": 0,
+      "answer_generation_failure": 3,
+      "oracle_generation_failure": 1,
+      "correct_without_full_evidence": 5
+    },
+    "latency": {
+      "base_median_seconds": 7.7889999999897555,
+      "rag_median_seconds": 59.2730000000447,
+      "oracle_median_seconds": 12.875,
+      "base_sum_seconds": 172.77899999998044,
+      "rag_sum_seconds": 1382.4830000001239,
+      "oracle_sum_seconds": 273.2179999999935
+    }
+  },
+  "host_validation": {
+    "suite": "97/97 passed (build/hardware-s090/host-final.log)",
+    "openorbis_builds": "9B/4B built (build9b.log, build4b.log)",
+    "api_standalone": "1047 passed (api-standalone.log)",
+    "frozen_python_sha256_unchanged": true
+  },
+  "postflight": {
+    "api_job_state": "idle",
+    "openapi_version": "1.60",
+    "model_id": "Qwen3.5-9B",
+    "active_lora": null,
+    "selector_absent": true
+  },
+  "limits": [
+    "Newly authored reserved questions relative to project development; no claim of absence from pretraining.",
+    "Source-aware coverage sample, not random population accuracy or broad expertise.",
+    "Domains supplied explicitly; intent routing is not evaluated.",
+    "No prompt, corpus or pipeline tuning after seeing these model answers.",
+    "Gold references frozen before GPU answers; first exposure retires these questions from future holdout status.",
+    "SQLite BM25 and offline reading on PC; language expansion, reranking and all answers on PS4 GPU."
+  ]
+}

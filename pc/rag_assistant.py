@@ -46,11 +46,13 @@ def expansion(raw):
     return data
 
 
-def fused(index,queries,domain,k,historical,kiwix=None):
+def fused(index,queries,domain,k,historical,kiwix=None,trace=None):
     scores={};hits={}
     for query in queries:
         lists=[search(index,query,domain,min(12,k*2),historical)]
         if kiwix is not None:lists.append(kiwix.search(query,min(8,k),domain))
+        if trace is not None:
+            trace.extend({'query':query,'backend':'sqlite-bm25' if i==0 else 'kiwix-offline','hits':batch} for i,batch in enumerate(lists))
         for batch in lists:
             for rank,hit in enumerate(batch,1):
                 key=hit['key'];scores[key]=scores.get(key,0)+1/(60+rank);hits[key]=hit
@@ -64,7 +66,23 @@ def fused(index,queries,domain,k,historical,kiwix=None):
     return selected
 
 
-def ask(client,index,question,domain=None,k=4,rewrite=True,historical=False,max_tokens=512,kiwix=None,rag=True,rerank=False,verify_numbers=False):
+def pack_context(question,hits):
+    provided=[];blocks=[];used=0
+    for hit in hits:
+        alias='S'+str(len(provided)+1);block=context([{**hit,'key':alias}],6500)
+        if not block:continue
+        if used+len(block)>6500:break
+        proposed='\n\n'.join(blocks+[block])
+        message='Pregunta:\n'+question+'\n\n<reference_documents>\n'+proposed+'\n</reference_documents>'
+        if len((ANSWER_SYSTEM+message).encode('utf-8'))>14500:break
+        provided.append((alias,hit));blocks.append(block);used+=len(block)
+    evidence='\n\n'.join(blocks)
+    messages=[{'role':'system','content':ANSWER_SYSTEM},{'role':'user','content':
+        'Pregunta:\n'+question+'\n\n<reference_documents>\n'+evidence+'\n</reference_documents>'}]
+    return messages,provided
+
+
+def ask(client,index,question,domain=None,k=4,rewrite=True,historical=False,max_tokens=512,kiwix=None,rag=True,rerank=False,verify_numbers=False,trace=False):
     if not isinstance(question,str) or not 1<=len(question)<=3000:raise ValueError('bounded question required')
     if not 1<=k<=8 or not 32<=max_tokens<=1024:raise ValueError('bounded retrieval and response required')
     def identity():
@@ -83,7 +101,13 @@ def ask(client,index,question,domain=None,k=4,rewrite=True,historical=False,max_
             query_result={'status':'accepted','keywords':data,'usage':reply.get('usage')}
         except (ValueError,TypeError):query_result={'status':'rejected','raw_response':raw,'original_query_retained':True,'usage':reply.get('usage')}
     retrieve_k=8 if rerank and rag else k
-    hits=(fused(index,queries,domain,retrieve_k,historical,kiwix) if kiwix is not None else fused(index,queries,domain,retrieve_k,historical)) if rag else []
+    retrieval_trace={'queries':queries,'batches':[]}
+    if trace and rag:
+        hits=fused(index,queries,domain,retrieve_k,historical,kiwix,retrieval_trace['batches'])
+    else:
+        hits=(fused(index,queries,domain,retrieve_k,historical,kiwix) if kiwix is not None else fused(index,queries,domain,retrieve_k,historical)) if rag else []
+    if trace:retrieval_trace['fused_candidates']=hits
+
     ranking={'status':'disabled'}
     if rerank and rag and hits:
         candidates=[{'number':i,'title':h['metadata']['title'],'section':h.get('structure',{}),'text':h['text']} for i,h in enumerate(hits,1)]
@@ -91,6 +115,7 @@ def ask(client,index,question,domain=None,k=4,rewrite=True,historical=False,max_
         while candidates and len((RERANK_SYSTEM+json.dumps({'question':question,'passages':candidates},ensure_ascii=False)).encode('utf-8'))>14500:
             candidates.pop()
         hits=hits[:len(candidates)]
+        if trace:retrieval_trace['rerank_candidates']=hits
         ranked=client.post_json('/v1/chat/completions',{'messages':[{'role':'system','content':RERANK_SYSTEM},
             {'role':'user','content':json.dumps({'question':question,'passages':candidates},ensure_ascii=False)}],
             'temperature':0,'seed':17,'max_tokens':96,'stream':False})
@@ -104,19 +129,11 @@ def ask(client,index,question,domain=None,k=4,rewrite=True,historical=False,max_
             hits=[hits[i-1] for i in numbers];ranking.update(status='accepted',selected=numbers)
         except (ValueError,TypeError,KeyError):hits=hits[:k]
     else:hits=hits[:k]
-    provided=[];blocks=[];used=0
-    for hit in hits:
-        alias='S'+str(len(provided)+1);block=context([{**hit,'key':alias}],6500)
-        if not block:continue
-        if used+len(block)>6500:break
-        proposed='\n\n'.join(blocks+[block])
-        message='Pregunta:\n'+question+'\n\n<reference_documents>\n'+proposed+'\n</reference_documents>'
-        if len((ANSWER_SYSTEM+message).encode('utf-8'))>14500:break
-        provided.append((alias,hit));blocks.append(block);used+=len(block)
-    evidence='\n\n'.join(blocks)
-    payload={'messages':[{'role':'system','content':ANSWER_SYSTEM},{'role':'user','content':
-        'Pregunta:\n'+question+'\n\n<reference_documents>\n'+evidence+'\n</reference_documents>'}],
-        'temperature':0,'seed':17,'max_tokens':max_tokens,'stream':False}
+    messages,provided=pack_context(question,hits)
+    if trace:
+        retrieval_trace['selected_hits']=hits
+        retrieval_trace['provided_keys']=[h['key'] for alias,h in provided]
+    payload={'messages':messages,'temperature':0,'seed':17,'max_tokens':max_tokens,'stream':False}
     answer_started=time.monotonic();reply=client.post_json('/v1/chat/completions',payload);generation_seconds=time.monotonic()-answer_started;after=identity()
     if after!=before:raise ValueError('backbone changed')
     choice=reply['choices'][0];answer=choice['message']['content'];citations=set(re.findall(r'\[(S\d{1,3})\]',answer));known={alias for alias,hit in provided}
@@ -134,7 +151,8 @@ def ask(client,index,question,domain=None,k=4,rewrite=True,historical=False,max_
             'messages':payload['messages'],'sampling':{key:payload[key] for key in ('temperature','seed','max_tokens')},
             'cited_ids':sorted(citations),'unknown_citation_ids':sorted(citations-known),
             'citation_ids_valid':bool(citations) and not bool(citations-known),'citation_support_independently_verified':False,
-            'wall_seconds':time.monotonic()-started,'usage':reply.get('usage')}
+            'wall_seconds':time.monotonic()-started,'usage':reply.get('usage'),
+            **({'retrieval_trace':retrieval_trace} if trace else {})}
 
 
 def main():

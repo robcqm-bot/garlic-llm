@@ -161,3 +161,14 @@ numéricos. Se corrigió un falso pase mecánico en frases con varias cifras; el
 reprocesamiento no cambió los 16 estados registrados ni generó respuestas nuevas.
 RAG y revisión numérica permanecen experimentales. Lastbook está revisado como
 candidato selectivo, sin importar su corpus mientras falte validar los paquetes.
+
+## Evaluación reservada `s090` (20 verificables + 2 controles)
+
+Con `API 1.60` (`Qwen3.5-9B`, `fixed`, sin LoRA) y corpus congelado (`s083-knowledge-v3.sqlite`
++ Wikipedia offline 2026-10), la campaña reservada dio `base` **9/20**, `rag` **15/20**
+(`10/20` con soporte documental completo verificado, 7 mejoras pareadas y 1 regresión),
+`oracle` diagnóstico **19/20** y controles sin datos **2/2** en los tres brazos. El cuello de
+botella dominante fue la pérdida de evidencia en la fusión RRF top-8 (`6/20` casos presentes en
+`raw`), seguida de fallos de generación con evidencia (`3/20`). Ver
+[RAG-HOLDOUT-s090.md](RAG-HOLDOUT-s090.md) y
+[native9b-holdout-s090.json](../validation/native9b-holdout-s090.json).
