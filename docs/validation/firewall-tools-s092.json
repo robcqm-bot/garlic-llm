@@ -1,0 +1,89 @@
+{
+  "schema_version": 1,
+  "date_local": "2026-11-27",
+  "status": "HOST_VALIDATED_LIVE_PS4_PENDING",
+  "predecessor": "s091/903bd4a",
+  "pr": "PR-74",
+  "backlog_items": [
+    "P2-01",
+    "P2-03",
+    "P2-04",
+    "P0-03"
+  ],
+  "implementation": {
+    "firewall_tools": {
+      "path": "pc/rag_tools.py",
+      "sha256": "91aa7edb8254227b1561fbbcfd9c2bf02a481f54fa94f151b8a44cdd7aacacbe"
+    },
+    "fusion_diagnostic": {
+      "path": "pc/rag_fusion_diag.py",
+      "sha256": "4c3329ef183c0f35fad7e51f4968ea9a969b77af5a810247c8ed829a5cb54323"
+    },
+    "sidecar_bridge": {
+      "path": "pc/sidecar_sdk.py",
+      "sha256": "deed7fe19b2d6499ff19b50da19020b2209324d4b66b21a8338407ceaa8d418c"
+    },
+    "assistant_integration": {
+      "path": "pc/rag_assistant.py",
+      "sha256": "575b775a3ea0da1323c0a967bf6202c40e2e59d4a9d8fc3205ac7e1527e814dd"
+    }
+  },
+  "security_model": {
+    "default_policy": "fail_closed_default_deny",
+    "rule_syntax": "<allow|deny> <principal> <capability> <target> [quota]",
+    "explicit_deny_precedence": true,
+    "per_rule_quotas": true,
+    "secret_redaction": true,
+    "audit_trail_jsonl": true,
+    "router_permission_grants": 0,
+    "ast_sandbox_no_exec_eval": true
+  },
+  "host_validation": {
+    "status": "MEDIDO_HOST",
+    "tools_selftest": {
+      "command": "python pc/rag_tools.py --selftest",
+      "result": "pass",
+      "checks": 8,
+      "audit_entries": 7,
+      "sample_variance_1_3_5": "4",
+      "population_variance_1_3_5": "8/3"
+    },
+    "fusion_diag_replay": {
+      "command": "python pc/rag_fusion_diag.py --selftest --heldout-dir build/hardware-s090/gpu-heldout --reviews build/hardware-s090/review/source-reviews.json --out build/hardware-s092/fusion-replay-s090.json",
+      "report_path": "build/hardware-s092/fusion-replay-s090.json",
+      "report_sha256": "d3778579848a439729fdf445cb8bd595612b08925fdbe94066472204e4ed0128",
+      "diagnostic_only": true,
+      "answerable_cases": 20,
+      "baseline_full_witness_count": 14,
+      "dedup_full_witness_count": 16,
+      "recovered_cases": [
+        "counter-zero",
+        "swot-boundaries"
+      ],
+      "regressed_cases": [],
+      "remaining_losses": [
+        "beans-quick-method",
+        "bond-coupon-price",
+        "compendium-gifts",
+        "stack-ventilation"
+      ]
+    },
+    "host_suite": {
+      "command": "python tests/run.py --build-dir build/hardware-s092/host-suite",
+      "log_path": "build/hardware-s092/host-final.log",
+      "log_sha256": "ee1d4ee89d140bd31d0311153717b7af92a7f6582f9884d59501dd110dbe35d3",
+      "passed": 99,
+      "total": 99,
+      "new_unit_tests": "tests/rag_tools_test.py (4/4 passed)"
+    }
+  },
+  "live_hardware_validation": {
+    "status": "PENDIENTE",
+    "reason": "PS4 endpoint http://192.168.137.2:8080 actively refused connections (WinError 10061) on /health, /v1/models and /v1/lora during s092 verification; remote LAUNCH/INSTALL prohibited."
+  },
+  "limits": [
+    "Live PS4 9B end-to-end generation with <verified_tool_output> and --dedup-batches remains Pendiente until PS4 HTTP 8080 is available.",
+    "s090 fusion replay is post-hoc over frozen traces (14/20 -> 16/20); beans-quick-method, bond-coupon-price and compendium-gifts remain limited by intra-source BM25 dilution and stack-ventilation by query vocabulary.",
+    "python_sandbox deliberately supports pure AST expressions only (no loops, comprehensions, imports or attribute calls)."
+  ]
+}

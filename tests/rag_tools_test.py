@@ -1,0 +1,200 @@
+"""Unit tests for pc/rag_tools.py, SidecarToolBridge, RRF batch dedup, and rag_assistant tool wiring."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from pc import rag_assistant as assistant
+from pc import rag_fusion_diag as fusion_diag
+from pc import rag_tools as tools
+from pc.sidecar_sdk import SidecarClient, SidecarDeniedError, SidecarToolBridge
+
+
+class _FakeConsoleClient:
+    answer = "La media es 3, la varianza muestral es 4 y la poblacional es 8/3. [S1]"
+    expand = '{"es":["varianza"],"en":["variance"]}'
+    model = "Qwen3.5-9B"
+
+    def __init__(self) -> None:
+        self.calls: list[dict] = []
+
+    def wait_idle(self) -> None:
+        return None
+
+    def get_json(self, path: str) -> dict:
+        if path == "/v1/models":
+            return {"data": [{"id": self.model}]}
+        if path == "/v1/lora":
+            return {"active": None}
+        if path == "/health":
+            return {"status": "ok", "api_job_state": "idle", "soc_temp_c": 49.5}
+        if path == "/v1/stats":
+            return {"requests_total": 12, "tokens_generated_total": 640, "errors_total": 0}
+        raise ValueError(f"unexpected path: {path}")
+
+    def post_json(self, path: str, payload: dict) -> dict:
+        self.calls.append(payload)
+        raw = self.expand if payload["messages"][0]["content"] == assistant.EXPAND_SYSTEM else self.answer
+        return {"choices": [{"finish_reason": "stop", "message": {"content": raw}}]}
+
+
+class RagToolsTests(unittest.TestCase):
+    def test_selftest_and_default_deny_quota_and_redaction(self) -> None:
+        summary = tools.selftest()
+        self.assertEqual(summary["selftest"], "pass")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            audit_path = Path(tmp) / "audit.jsonl"
+            policy = tools.FirewallPolicy.from_text(
+                "\n".join(
+                    [
+                        "# bounded policy",
+                        "allow assistant tool:calculator math:* 1",
+                        "deny evil_mod tool:* *",
+                    ]
+                )
+            )
+            rt = tools.FirewallToolRuntime(
+                policy, audit_path=audit_path, extra_secrets=("secret_xyz_999",)
+            )
+            ok = rt.execute(
+                "assistant",
+                "calculator",
+                "math:arithmetic",
+                "10 + 5 # Bearer abcdef123456 secret_xyz_999",
+            )
+            self.assertTrue(ok["allowed"])
+            self.assertEqual(ok["output"]["result"], "15")
+            self.assertEqual(ok["quota_remaining"], 0)
+
+            denied_quota = rt.execute("assistant", "calculator", "math:arithmetic", "1 + 1")
+            self.assertFalse(denied_quota["allowed"])
+            self.assertEqual(denied_quota["reason"], "quota_exhausted")
+
+            denied_actor = rt.execute("evil_mod", "calculator", "math:arithmetic", "1 + 1")
+            self.assertFalse(denied_actor["allowed"])
+            self.assertEqual(denied_actor["reason"], "explicit_deny")
+
+            lines = [json.loads(line) for line in audit_path.read_text(encoding="utf-8").splitlines()]
+            self.assertEqual(len(lines), 3)
+            self.assertNotIn("secret_xyz_999", lines[0]["input_summary"])
+            self.assertNotIn("abcdef123456", lines[0]["input_summary"])
+
+    def test_calculator_variance_and_python_sandbox_security(self) -> None:
+        stats = tools.run_calculator(
+            "¿Cuál es la diferencia entre varianza muestral (n-1) y varianza poblacional (N) para los datos 1, 3 y 5?"
+        )
+        self.assertEqual(stats["mode"], "statistics")
+        self.assertEqual(stats["count"], 3)
+        self.assertEqual(stats["mean"]["exact"], "3")
+        self.assertEqual(stats["sample_variance"]["exact"], "4")
+        self.assertEqual(stats["population_variance"]["exact"], "8/3")
+        self.assertEqual(stats["population_variance"]["denominator"], "N=3")
+
+        sb = tools.run_python_sandbox("Counter(['b', 'a', 'b'])")
+        self.assertEqual(sb["result"], {"b": 2, "a": 1})
+        sb2 = tools.run_python_sandbox("sorted([5, 1, 3])")
+        self.assertEqual(sb2["result"], [1, 3, 5])
+
+        for dangerous in (
+            "__import__('subprocess').run(['echo', 'hi'])",
+            "Counter(['a']).items()",
+            "(lambda x: x + 1)(2)",
+            "[x for x in range(10)]",
+            "open('/etc/passwd')",
+            "2 ** 100",
+        ):
+            with self.assertRaises(ValueError):
+                tools.run_python_sandbox(dangerous)
+
+    def test_sidecar_tool_bridge_enforces_local_policy(self) -> None:
+        class _DummySidecarClient(SidecarClient):
+            def __init__(self) -> None:
+                super().__init__("http://127.0.0.1:8080", "mod_alpha", "tok_secret_0123456789abcdef")
+                self.sent: list[tuple[str, str]] = []
+
+            def capabilities(self) -> dict:
+                self.sent.append(("capabilities", ""))
+                return {"ok": True, "op": "capabilities"}
+
+            def memory_query(self, query: str, max_tokens: int = 0) -> dict:
+                self.sent.append(("memory-query", query))
+                return {"ok": True, "op": "memory-query", "hits": []}
+
+            def event_emit(self, event_payload: str) -> dict:
+                self.sent.append(("event-emit", event_payload))
+                return {"ok": True, "op": "event-emit"}
+
+        policy = tools.FirewallPolicy.from_text(
+            "\n".join(
+                [
+                    "allow mod_alpha sidecar:capabilities sidecar:* 1",
+                    "allow mod_alpha sidecar:memory-query memory:inventory 1",
+                    "allow mod_alpha tool:calculator math:arithmetic 1",
+                ]
+            )
+        )
+        bridge = SidecarToolBridge(_DummySidecarClient(), policy)
+        self.assertEqual(bridge.capabilities()["op"], "capabilities")
+        self.assertEqual(bridge.memory_query("slot:wood", target="memory:inventory")["op"], "memory-query")
+        with self.assertRaises(SidecarDeniedError):
+            bridge.memory_query("slot:wood", target="memory:inventory")
+        with self.assertRaises(SidecarDeniedError):
+            bridge.event_emit('{"ev":1}')
+        calc = bridge.execute_tool("calculator", "math:arithmetic", "6 * 7")
+        self.assertTrue(calc["allowed"])
+        self.assertEqual(calc["output"]["result"], "42")
+
+    def test_assistant_tool_injection_and_budget_and_dedup_batches(self) -> None:
+        policy = tools.FirewallPolicy.from_text("allow assistant tool:calculator math:* 4\n")
+        rt = tools.FirewallToolRuntime(policy)
+        c = _FakeConsoleClient()
+        hit = {
+            "key": "Kvar1",
+            "source": "openstax-stats",
+            "locator": "page:10",
+            "url": "https://example.test/stats",
+            "text": "Sample variance divides by n-1 whereas population variance divides by N.",
+            "metadata": {"title": "Intro Stats"},
+        }
+        with patch.object(assistant, "fused", return_value=[hit]):
+            res = assistant.ask(
+                c,
+                "unused.sqlite",
+                "¿Cuál es la diferencia entre varianza muestral y varianza poblacional y cuánto valen para 1, 3 y 5?",
+                rewrite=False,
+                auto_route=True,
+                tool_runtime=rt,
+            )
+        self.assertTrue(res["tool_execution"]["allowed"])
+        self.assertEqual(res["tool_execution"]["output"]["sample_variance"]["exact"], "4")
+        self.assertIn("<verified_tool_output>", res["messages"][-1]["content"])
+        self.assertIn("8/3", res["messages"][-1]["content"])
+        msg_bytes = sum(len(m["content"].encode("utf-8")) for m in res["messages"])
+        self.assertLessEqual(msg_bytes, 14500)
+
+        # Verify RRF duplicate-batch deduplication matches fusion_diag selftest and assistant.fused()
+        self.assertEqual(fusion_diag.selftest()["selftest"], "pass")
+
+        noisy = [{"key": f"N{i}", "source": "py315", "locator": f"l{i}", "url": "", "text": "noise", "metadata": {"title": "N", "retrieval": "sqlite-bm25"}} for i in range(1, 7)]
+        other = [{"key": f"M{i}", "source": "other", "locator": f"m{i}", "url": "", "text": "other", "metadata": {"title": "M", "retrieval": "sqlite-bm25"}} for i in range(2, 7)]
+        gold = [{"key": "GOLD1", "source": "py312", "locator": "doc1", "url": "", "text": "gold", "metadata": {"title": "G", "retrieval": "sqlite-bm25"}}] + other
+        with patch.object(assistant, "search", side_effect=[noisy, list(noisy), gold]):
+            res_orig = assistant.fused("unused.sqlite", ["q1", "q2", "q3"], "programming", 3, False, dedup_batches=False)
+        with patch.object(assistant, "search", side_effect=[noisy, list(noisy), gold]):
+            res_dedup = assistant.fused("unused.sqlite", ["q1", "q2", "q3"], "programming", 3, False, dedup_batches=True)
+        self.assertNotIn("GOLD1", [h["key"] for h in res_orig])
+        self.assertIn("GOLD1", [h["key"] for h in res_dedup])
+
+
+if __name__ == "__main__":
+    unittest.main()

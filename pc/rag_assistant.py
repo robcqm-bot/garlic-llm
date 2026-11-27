@@ -46,18 +46,25 @@ def expansion(raw):
     return data
 
 
-def fused(index,queries,domain,k,historical,kiwix=None,trace=None):
-    scores={};hits={}
+def fused(index,queries,domain,k,historical,kiwix=None,trace=None,dedup_batches=False):
+    scores={};hits={};best_rank={};seen_batch_sigs=set()
     for query in queries:
         lists=[search(index,query,domain,min(12,k*2),historical)]
         if kiwix is not None:lists.append(kiwix.search(query,min(8,k),domain))
         if trace is not None:
             trace.extend({'query':query,'backend':'sqlite-bm25' if i==0 else 'kiwix-offline','hits':batch} for i,batch in enumerate(lists))
-        for batch in lists:
+        for b_idx,batch in enumerate(lists):
+            backend='sqlite-bm25' if b_idx==0 else 'kiwix-offline'
+            sig=(backend,tuple(h['key'] for h in batch))
+            if dedup_batches and batch:
+                if sig in seen_batch_sigs:continue
+                seen_batch_sigs.add(sig)
             for rank,hit in enumerate(batch,1):
                 key=hit['key'];scores[key]=scores.get(key,0)+1/(60+rank);hits[key]=hit
+                if key not in best_rank or rank<best_rank[key]:best_rank[key]=rank
     selected=[];seen={}
-    for key in sorted(scores,key=lambda key:(-scores[key],key)):
+    order=sorted(scores,key=lambda key:(-scores[key],best_rank[key],key)) if dedup_batches else sorted(scores,key=lambda key:(-scores[key],key))
+    for key in order:
         hit=hits[key];unit=(hit['source'],hit['locator'])
         if hit['metadata'].get('retrieval')=='kiwix-offline' and sum(h['metadata'].get('retrieval')=='kiwix-offline' for h in selected)>=max(1,k//2):continue
         if seen.get(unit,0)>=2:continue
@@ -66,23 +73,29 @@ def fused(index,queries,domain,k,historical,kiwix=None,trace=None):
     return selected
 
 
-def pack_context(question,hits):
+def pack_context(question,hits,tool_block=None):
     provided=[];blocks=[];used=0
+    tool_suffix=''
+    if tool_block:
+        candidate_suffix='\n\n<verified_tool_output>\n'+tool_block+'\n</verified_tool_output>'
+        base_msg='Pregunta:\n'+question+candidate_suffix+'\n\n<reference_documents>\n\n</reference_documents>'
+        if len((ANSWER_SYSTEM+base_msg).encode('utf-8'))<=14500:
+            tool_suffix=candidate_suffix
     for hit in hits:
         alias='S'+str(len(provided)+1);block=context([{**hit,'key':alias}],6500)
         if not block:continue
         if used+len(block)>6500:break
         proposed='\n\n'.join(blocks+[block])
-        message='Pregunta:\n'+question+'\n\n<reference_documents>\n'+proposed+'\n</reference_documents>'
+        message='Pregunta:\n'+question+tool_suffix+'\n\n<reference_documents>\n'+proposed+'\n</reference_documents>'
         if len((ANSWER_SYSTEM+message).encode('utf-8'))>14500:break
         provided.append((alias,hit));blocks.append(block);used+=len(block)
     evidence='\n\n'.join(blocks)
     messages=[{'role':'system','content':ANSWER_SYSTEM},{'role':'user','content':
-        'Pregunta:\n'+question+'\n\n<reference_documents>\n'+evidence+'\n</reference_documents>'}]
+        'Pregunta:\n'+question+tool_suffix+'\n\n<reference_documents>\n'+evidence+'\n</reference_documents>'}]
     return messages,provided
 
 
-def ask(client,index,question,domain=None,k=4,rewrite=True,historical=False,max_tokens=512,kiwix=None,rag=True,rerank=False,verify_numbers=False,trace=False,auto_route=False):
+def ask(client,index,question,domain=None,k=4,rewrite=True,historical=False,max_tokens=512,kiwix=None,rag=True,rerank=False,verify_numbers=False,trace=False,auto_route=False,tool_runtime=None,principal='assistant',dedup_batches=False):
     if not isinstance(question,str) or not 1<=len(question)<=3000:raise ValueError('bounded question required')
     if not 1<=k<=8 or not 32<=max_tokens<=1024:raise ValueError('bounded retrieval and response required')
     routing={'status':'disabled'}
@@ -92,6 +105,9 @@ def ask(client,index,question,domain=None,k=4,rewrite=True,historical=False,max_
         routing=route_query(question)
         domain=routing['domain']
         if rag and not routing['needs_memory_rag']:rag=False
+    tool_execution={'status':'disabled'}
+    if tool_runtime is not None:
+        tool_execution=tool_runtime.execute_for_query(principal,question,routing=routing if auto_route else None,client=client)
     def identity():
         client.wait_idle();models=client.get_json('/v1/models');lora=client.get_json('/v1/lora')
         if [i['id'] for i in models.get('data',[])]!=['Qwen3.5-9B'] or 'active' not in lora or lora['active'] is not None:
@@ -110,9 +126,17 @@ def ask(client,index,question,domain=None,k=4,rewrite=True,historical=False,max_
     retrieve_k=8 if rerank and rag else k
     retrieval_trace={'queries':queries,'batches':[]}
     if trace and rag:
-        hits=fused(index,queries,domain,retrieve_k,historical,kiwix,retrieval_trace['batches'])
+        if dedup_batches:
+            hits=fused(index,queries,domain,retrieve_k,historical,kiwix,retrieval_trace['batches'],dedup_batches=True)
+        else:
+            hits=fused(index,queries,domain,retrieve_k,historical,kiwix,retrieval_trace['batches'])
+    elif rag:
+        if dedup_batches:
+            hits=fused(index,queries,domain,retrieve_k,historical,kiwix,dedup_batches=True)
+        else:
+            hits=fused(index,queries,domain,retrieve_k,historical,kiwix) if kiwix is not None else fused(index,queries,domain,retrieve_k,historical)
     else:
-        hits=(fused(index,queries,domain,retrieve_k,historical,kiwix) if kiwix is not None else fused(index,queries,domain,retrieve_k,historical)) if rag else []
+        hits=[]
     if trace:retrieval_trace['fused_candidates']=hits
 
     ranking={'status':'disabled'}
@@ -136,7 +160,8 @@ def ask(client,index,question,domain=None,k=4,rewrite=True,historical=False,max_
             hits=[hits[i-1] for i in numbers];ranking.update(status='accepted',selected=numbers)
         except (ValueError,TypeError,KeyError):hits=hits[:k]
     else:hits=hits[:k]
-    messages,provided=pack_context(question,hits)
+    tool_block=tool_execution.get('formatted_block') if tool_execution.get('allowed') else None
+    messages,provided=pack_context(question,hits,tool_block=tool_block)
     if trace:
         retrieval_trace['selected_hits']=hits
         retrieval_trace['provided_keys']=[h['key'] for alias,h in provided]
@@ -160,6 +185,7 @@ def ask(client,index,question,domain=None,k=4,rewrite=True,historical=False,max_
             'citation_ids_valid':bool(citations) and not bool(citations-known),'citation_support_independently_verified':False,
             'wall_seconds':time.monotonic()-started,'usage':reply.get('usage'),
             **({'routing':routing} if auto_route else {}),
+            **({'tool_execution':tool_execution} if tool_runtime is not None else {}),
             **({'retrieval_trace':retrieval_trace} if trace else {})}
 
 
@@ -171,6 +197,9 @@ def main():
     p.add_argument('--rerank',action='store_true',help='opt-in PS4 GPU passage selection; separate from the frozen first pilot')
     p.add_argument('--verify-numbers',action='store_true',help='GPU-proposed support plus literal-quote and safe arithmetic checks; does not rewrite the answer')
     p.add_argument('--auto-route',action='store_true',help='use deterministic rule-based intent and domain router when --domain is omitted')
+    p.add_argument('--firewall-policy',type=Path,help='enable fail-closed deterministic tools governed by a firewall policy file')
+    p.add_argument('--principal',default='assistant',help='principal name evaluated against the firewall policy')
+    p.add_argument('--dedup-batches',action='store_true',help='deduplicate identical retrieval batches during RRF fusion')
     p.add_argument('--max-tokens',type=int,default=512);p.add_argument('--out',type=Path,required=True);a=p.parse_args()
     if a.out.exists():raise FileExistsError('preserve previous answer evidence')
     client=ProfilerClient(local_url(a.url),load_key(a.key_file),timeout=180)
@@ -179,7 +208,12 @@ def main():
         try:from pc.rag_kiwix import load
         except ModuleNotFoundError:from rag_kiwix import load
         reader=load(a.kiwix_config,a.kiwix_url)
-    result=ask(client,a.index,a.question,a.domain,a.k,not a.no_rewrite,a.historical,a.max_tokens,reader,not a.no_rag,a.rerank,a.verify_numbers,auto_route=a.auto_route)
+    tool_runtime=None
+    if a.firewall_policy:
+        try:from pc.rag_tools import FirewallPolicy,FirewallToolRuntime
+        except ModuleNotFoundError:from rag_tools import FirewallPolicy,FirewallToolRuntime
+        tool_runtime=FirewallToolRuntime(FirewallPolicy.from_file(a.firewall_policy))
+    result=ask(client,a.index,a.question,a.domain,a.k,not a.no_rewrite,a.historical,a.max_tokens,reader,not a.no_rag,a.rerank,a.verify_numbers,auto_route=a.auto_route,tool_runtime=tool_runtime,principal=a.principal,dedup_batches=a.dedup_batches)
     a.out.parent.mkdir(parents=True,exist_ok=True)
     with a.out.open('x',encoding='utf-8') as f:json.dump(result,f,ensure_ascii=False,indent=2)
     print(json.dumps(result,ensure_ascii=False))

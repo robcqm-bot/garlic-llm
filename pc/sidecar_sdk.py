@@ -249,3 +249,80 @@ class SidecarClient:
 
     def event_emit(self, event_payload: str) -> dict[str, Any]:
         return self._request("event-emit", max_tokens=0, payload=event_payload)
+
+
+class SidecarToolBridge:
+    """Firewall-gated host bridge unifying Sidecar SDK operations and deterministic tools.
+
+    Enforces local fail-closed policy and quotas via `FirewallPolicy` before
+    dispatching `sidecar:*` IPC operations or `tool:*` executions.
+    """
+
+    def __init__(
+        self,
+        client: SidecarClient,
+        policy: Any,
+        principal: str | None = None,
+        tool_runtime: Any = None,
+    ) -> None:
+        self.client = client
+        self.policy = policy
+        self.principal = principal or client.app_id
+        self.tool_runtime = tool_runtime
+        self.audit_log: list[dict[str, Any]] = []
+
+    def _gate(self, capability: str, target: str) -> tuple[bool, str, int]:
+        allowed, reason, quota = self.policy.check_and_consume(
+            self.principal, capability, target
+        )
+        self.audit_log.append(
+            {
+                "seq": len(self.audit_log) + 1,
+                "principal": self.principal,
+                "capability": capability,
+                "target": target,
+                "allowed": allowed,
+                "reason": reason,
+                "quota_remaining": quota,
+            }
+        )
+        if not allowed:
+            raise SidecarDeniedError(
+                f"local firewall denied {capability} on {target}: {reason}",
+                status_code=403,
+                code=reason,
+            )
+        return allowed, reason, quota
+
+    def capabilities(self, target: str = "sidecar:capabilities") -> dict[str, Any]:
+        self._gate("sidecar:capabilities", target)
+        return self.client.capabilities()
+
+    def memory_query(
+        self, query: str, target: str = "memory:default", max_tokens: int = 0
+    ) -> dict[str, Any]:
+        self._gate("sidecar:memory-query", target)
+        return self.client.memory_query(query, max_tokens=max_tokens)
+
+    def event_emit(
+        self, event_payload: str, target: str = "event:default"
+    ) -> dict[str, Any]:
+        self._gate("sidecar:event-emit", target)
+        return self.client.event_emit(event_payload)
+
+    def execute_tool(
+        self,
+        tool_name: str,
+        target: str,
+        payload: dict[str, Any] | str | None = None,
+        console_client: Any = None,
+    ) -> dict[str, Any]:
+        if self.tool_runtime is None:
+            try:
+                from pc.rag_tools import FirewallToolRuntime
+            except ModuleNotFoundError:
+                from rag_tools import FirewallToolRuntime
+            self.tool_runtime = FirewallToolRuntime(self.policy)
+        return self.tool_runtime.execute(
+            self.principal, tool_name, target, payload=payload, client=console_client
+        )

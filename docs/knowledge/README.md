@@ -178,6 +178,9 @@ botella dominante fue la pérdida de evidencia en la fusión RRF top-8 (`6/20` c
 Siguiendo la prioridad `P2-01 / P0-01` antes de evaluar MLP, `pc/rag_router.py` clasifica consultas
 en texto libre entre `hybrid_rag`, `tool_advisory`, `abstain_missing_data` y `base_fallback` sin
 otorgar permisos ni llamar al modelo. En el conjunto reservado de 48 casos (`router-heldout-s091.json`)
-obtuvo **47/48 (97.92%)**, `0` permisos otorgados y mediana `1,882 µs` (el único fallo, `abs-glucose`,
-evidenció falta de pretérito `"no te envié"`). Ver [RAG-ROUTER-s091.md](RAG-ROUTER-s091.md) y
+obtuvo **47/48 (97.92%)**, `0` permisos otorgados y mediana `1,882 µs` (el único fallo, `abs-glucose`, evidenció falta de pretérito `"no te envié"`). Ver [RAG-ROUTER-s091.md](RAG-ROUTER-s091.md) y
 [router-rules-s091.json](../validation/router-rules-s091.json).
+
+## Herramientas con firewall, puente Sidecar y deduplicación RRF `s092`
+
+Se implementaron herramientas deterministas con política fail-closed (`pc/rag_tools.py`: `calculator`, `python_sandbox` AST sin `exec`/`eval` y `console_telemetry`), `SidecarToolBridge` en `pc/sidecar_sdk.py`, integración opt-in en `pc/rag_assistant.py` (`--firewall-policy`, `--dedup-batches` bajo presupuesto UTF-8 de 14,500 B) y diagnóstico de replay RRF (`pc/rag_fusion_diag.py`). En host (**`Medido`**): `rag_tools --selftest` (`8/8`), replay post-hoc sobre `s090` de **14/20 → 16/20** (`+counter-zero`, `+swot-boundaries`, `0` regresiones) y suite completa **99/99** ([host-final.log](../../build/hardware-s092/host-final.log)). La validación viva en PS4 quedó **`Pendiente`** por rechazo de conexión (`WinError 10061` en `:8080`). Ver [RAG-TOOLS-s092.md](RAG-TOOLS-s092.md) y [firewall-tools-s092.json](../validation/firewall-tools-s092.json).
