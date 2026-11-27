@@ -1,0 +1,97 @@
+{
+  "schema_version": 1,
+  "date_local": "2026-11-27",
+  "status": "RULE_ROUTER_EVALUATED_ON_RESERVED_SET",
+  "predecessor": "s090/1e8e349",
+  "pr": "PR-73",
+  "backlog_items": [
+    "P2-01",
+    "P0-01"
+  ],
+  "implementation": {
+    "router": "pc/rag_router.py",
+    "evaluator": "pc/rag_router_eval.py",
+    "assistant_hook": "pc/rag_assistant.py (--auto-route, opt-in; default false preserves existing behavior)",
+    "hosted_inference_calls": false,
+    "deterministic_cpu_only": true
+  },
+  "reserved_dataset": {
+    "path": "tests/data/router-heldout-s091.json",
+    "sha256": "e6b5c869a0ca8331fba9fc2d0dec9ec3516831b1ab61b8ff9f2fd20b27c96534",
+    "total_cases": 48,
+    "previous_dev_or_s090_questions_reused": 0,
+    "categories": {
+      "domain_rag": 22,
+      "tool_advisory": 8,
+      "abstain_missing_data": 6,
+      "out_of_domain_fallback": 6,
+      "ambiguous_multi_domain": 6
+    }
+  },
+  "reserved_evaluation": {
+    "report_path": "build/hardware-s091/router-eval.json",
+    "report_sha256": "68fe9056cb41e7348da82f828050793810dda1b131cdc47b6ede31b62e5b2065",
+    "total_passed": 47,
+    "total_cases": 48,
+    "accuracy": 0.9791666666666666,
+    "route_accuracy": 0.9791666666666666,
+    "by_category": {
+      "domain_rag": {
+        "passed": 22,
+        "total": 22
+      },
+      "tool_advisory": {
+        "passed": 8,
+        "total": 8
+      },
+      "abstain_missing_data": {
+        "passed": 5,
+        "total": 6
+      },
+      "out_of_domain_fallback": {
+        "passed": 6,
+        "total": 6
+      },
+      "ambiguous_multi_domain": {
+        "passed": 6,
+        "total": 6
+      }
+    },
+    "false_rag_on_abstain_or_ood": 1,
+    "unanswerable_or_ood_total": 12,
+    "permission_grants": 0,
+    "firewall_violations": 0,
+    "latency_microseconds": {
+      "median": 1882.0,
+      "max": 2899,
+      "total": 88446
+    },
+    "tracemalloc_peak_bytes": 66128,
+    "failed_cases": [
+      {
+        "id": "abs-glucose",
+        "expected": "abstain_missing_data",
+        "actual": "hybrid_rag (domain=medicine, critical_tier_only=true)",
+        "reason": "Preterite conjugation 'no te envié' not matched by '_ABSENCE_PATTERNS' after accent normalization ('envie' vs 'enviado')."
+      }
+    ]
+  },
+  "post_hoc_s090_diagnostic": {
+    "note": "Retired s090 questions replayed for sanity check only; excluded from reserved s091 score.",
+    "path": "build/hardware-s091/s090-routing-diagnostic.json",
+    "sha256": "f192bdadfecca22cd5294fcf8dd43567abc36df68c8580cabd9cc54611c6745b",
+    "matched": 22,
+    "total": 22
+  },
+  "host_validation": {
+    "suite": "98/98 passed (build/hardware-s091/host-final.log)",
+    "router_unit_tests": "6/6 passed (tests/rag_router_test.py)",
+    "selftest": "passed (python -m pc.rag_router --selftest)"
+  },
+  "limits": [
+    "Rule-based evaluation on 48 newly authored reserved queries, not random real-user traffic distribution.",
+    "Diagnostic replay on the 22 retired s090 questions is not a held-out score.",
+    "Router outputs remain advisory only and grant zero execution permissions; firewall and tool_runtime enforce execution gates.",
+    "No MLP router trained or promoted; rule baseline establishes measured metrics and failure mode (abs-glucose conjugation gap)."
+  ]
+}

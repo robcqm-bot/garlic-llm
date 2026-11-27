@@ -81,6 +81,7 @@ PYTHON_TESTS = ["pc/spec_sampling_oracle.py", "pc/sampling_protocol.py", "tests/
                 "tests/mtp_parity_eval_test.py", "tests/mtp_boot_eval_test.py",
                 "tests/local_rag_enrich_test.py",
                 "tests/rag_assistant_test.py", "tests/rag_holdout_test.py", "tests/rag_holdout_eval_test.py",
+                "tests/rag_router_test.py",
                 "tests/rag_kiwix_test.py",
                 "tests/rag_structure_test.py",
                 "tests/rag_numbers_test.py",

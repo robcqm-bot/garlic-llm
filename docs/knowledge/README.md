@@ -172,3 +172,12 @@ botella dominante fue la pérdida de evidencia en la fusión RRF top-8 (`6/20` c
 `raw`), seguida de fallos de generación con evidencia (`3/20`). Ver
 [RAG-HOLDOUT-s090.md](RAG-HOLDOUT-s090.md) y
 [native9b-holdout-s090.json](../validation/native9b-holdout-s090.json).
+
+## Router determinista por reglas `s091`
+
+Siguiendo la prioridad `P2-01 / P0-01` antes de evaluar MLP, `pc/rag_router.py` clasifica consultas
+en texto libre entre `hybrid_rag`, `tool_advisory`, `abstain_missing_data` y `base_fallback` sin
+otorgar permisos ni llamar al modelo. En el conjunto reservado de 48 casos (`router-heldout-s091.json`)
+obtuvo **47/48 (97.92%)**, `0` permisos otorgados y mediana `1,882 µs` (el único fallo, `abs-glucose`,
+evidenció falta de pretérito `"no te envié"`). Ver [RAG-ROUTER-s091.md](RAG-ROUTER-s091.md) y
+[router-rules-s091.json](../validation/router-rules-s091.json).

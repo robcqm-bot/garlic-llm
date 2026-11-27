@@ -82,9 +82,16 @@ def pack_context(question,hits):
     return messages,provided
 
 
-def ask(client,index,question,domain=None,k=4,rewrite=True,historical=False,max_tokens=512,kiwix=None,rag=True,rerank=False,verify_numbers=False,trace=False):
+def ask(client,index,question,domain=None,k=4,rewrite=True,historical=False,max_tokens=512,kiwix=None,rag=True,rerank=False,verify_numbers=False,trace=False,auto_route=False):
     if not isinstance(question,str) or not 1<=len(question)<=3000:raise ValueError('bounded question required')
     if not 1<=k<=8 or not 32<=max_tokens<=1024:raise ValueError('bounded retrieval and response required')
+    routing={'status':'disabled'}
+    if auto_route and domain is None:
+        try:from pc.rag_router import route_query
+        except ModuleNotFoundError:from rag_router import route_query
+        routing=route_query(question)
+        domain=routing['domain']
+        if rag and not routing['needs_memory_rag']:rag=False
     def identity():
         client.wait_idle();models=client.get_json('/v1/models');lora=client.get_json('/v1/lora')
         if [i['id'] for i in models.get('data',[])]!=['Qwen3.5-9B'] or 'active' not in lora or lora['active'] is not None:
@@ -152,6 +159,7 @@ def ask(client,index,question,domain=None,k=4,rewrite=True,historical=False,max_
             'cited_ids':sorted(citations),'unknown_citation_ids':sorted(citations-known),
             'citation_ids_valid':bool(citations) and not bool(citations-known),'citation_support_independently_verified':False,
             'wall_seconds':time.monotonic()-started,'usage':reply.get('usage'),
+            **({'routing':routing} if auto_route else {}),
             **({'retrieval_trace':retrieval_trace} if trace else {})}
 
 
@@ -162,6 +170,7 @@ def main():
     p.add_argument('--kiwix-config',type=Path);p.add_argument('--kiwix-url',default='http://127.0.0.1:18080');p.add_argument('--no-rag',action='store_true')
     p.add_argument('--rerank',action='store_true',help='opt-in PS4 GPU passage selection; separate from the frozen first pilot')
     p.add_argument('--verify-numbers',action='store_true',help='GPU-proposed support plus literal-quote and safe arithmetic checks; does not rewrite the answer')
+    p.add_argument('--auto-route',action='store_true',help='use deterministic rule-based intent and domain router when --domain is omitted')
     p.add_argument('--max-tokens',type=int,default=512);p.add_argument('--out',type=Path,required=True);a=p.parse_args()
     if a.out.exists():raise FileExistsError('preserve previous answer evidence')
     client=ProfilerClient(local_url(a.url),load_key(a.key_file),timeout=180)
@@ -170,7 +179,7 @@ def main():
         try:from pc.rag_kiwix import load
         except ModuleNotFoundError:from rag_kiwix import load
         reader=load(a.kiwix_config,a.kiwix_url)
-    result=ask(client,a.index,a.question,a.domain,a.k,not a.no_rewrite,a.historical,a.max_tokens,reader,not a.no_rag,a.rerank,a.verify_numbers)
+    result=ask(client,a.index,a.question,a.domain,a.k,not a.no_rewrite,a.historical,a.max_tokens,reader,not a.no_rag,a.rerank,a.verify_numbers,auto_route=a.auto_route)
     a.out.parent.mkdir(parents=True,exist_ok=True)
     with a.out.open('x',encoding='utf-8') as f:json.dump(result,f,ensure_ascii=False,indent=2)
     print(json.dumps(result,ensure_ascii=False))
