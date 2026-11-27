@@ -195,6 +195,61 @@ class RagToolsTests(unittest.TestCase):
         self.assertNotIn("GOLD1", [h["key"] for h in res_orig])
         self.assertIn("GOLD1", [h["key"] for h in res_dedup])
 
+        # Verify kerning-aware lexical IDF fusion + structural demotion
+        repaired = fusion_diag.repair_kerning("H ow to Cook D ried Beans in w ater and m inutes")
+        self.assertEqual(repaired, "How to Cook Dried Beans in water and minutes")
+
+        kerned_gold = {
+            "key": "G_KERN",
+            "source": "good-and-cheap",
+            "locator": "page:37:fragment:227",
+            "url": "",
+            "text": "H ow to Cook D ried Beans: boil for 2 m inutes and discard w ater before cooking.",
+            "structure": {"kind": "prose", "heading": "D ried Beans"},
+            "metadata": {"title": "Good and Cheap", "retrieval": "sqlite-bm25"},
+        }
+        toc_noise = {
+            "key": "N_TOC",
+            "source": "good-and-cheap",
+            "locator": "page:1:fragment:0",
+            "url": "",
+            "text": "By the end of this section, you will review Good and Cheap beans recipe intro.",
+            "structure": {"kind": "contents", "heading": "Contents"},
+            "metadata": {"title": "Good and Cheap", "retrieval": "sqlite-bm25"},
+        }
+        fillers = [
+            {
+                "key": f"F{i}",
+                "source": "good-and-cheap",
+                "locator": f"page:{i}:fragment:{i}",
+                "url": "",
+                "text": "Good and Cheap beans salad breakfast recipe note.",
+                "structure": {"kind": "prose", "heading": "Note"},
+                "metadata": {"title": "Good and Cheap", "retrieval": "sqlite-bm25"},
+            }
+            for i in range(1, 6)
+        ]
+        b0 = [toc_noise] + fillers
+        b1 = fillers[::-1] + [toc_noise]
+        b2 = fillers[:3] + [kerned_gold] + fillers[3:]
+        with patch.object(assistant, "search", side_effect=[b0, b1, b2]):
+            res_lex = assistant.fused(
+                "unused.sqlite",
+                ["frijoles secos Good and Cheap", "frijoles minutos agua", "dried beans boiling minutes water"],
+                "cooking",
+                3,
+                False,
+                dedup_batches=True,
+                lexical_rerank=True,
+            )
+        self.assertIn("G_KERN", [h["key"] for h in res_lex])
+        self.assertEqual(res_lex[0]["key"], "G_KERN")
+
+        ds_path = ROOT / "tests" / "data" / "fusion-heldout-s093.json"
+        ds = json.loads(ds_path.read_text(encoding="utf-8"))
+        self.assertEqual(len(ds["cases"]), 16)
+        self.assertEqual(len({c["domain"] for c in ds["cases"]}), 16)
+
 
 if __name__ == "__main__":
     unittest.main()

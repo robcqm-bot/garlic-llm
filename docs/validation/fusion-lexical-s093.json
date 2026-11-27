@@ -1,0 +1,91 @@
+{
+  "schema_version": 1,
+  "date_local": "2026-11-27",
+  "status": "HOST_VALIDATED_ON_REPLAY_AND_NEW_HELDOUT",
+  "predecessor": "s092/d200ab0",
+  "pr": "PR-75",
+  "backlog_items": [
+    "P2-01"
+  ],
+  "implementation": {
+    "fusion_diag": {
+      "path": "pc/rag_fusion_diag.py",
+      "sha256": "9f10f033d757ab87439189aed592da692afb1724c8948e07c4f851557f27078a"
+    },
+    "assistant_hook": {
+      "path": "pc/rag_assistant.py",
+      "sha256": "3cb8ff97c20bc5f0e76f21cd48b8e1d00e5b7c22e163b2305ab3b02f8006a1b4",
+      "opt_in_flag": "--lexical-fusion (default false preserves s090/s092 baseline signatures)"
+    }
+  },
+  "frozen_corpus": {
+    "sqlite_path": "E:/GarlicKnowledge/experiments/s083-knowledge-v3.sqlite",
+    "sqlite_sha256": "79bf80899e92a10c718e7eb492d3eed90650ab1bc05fa27e02eb27b7c2b5a087",
+    "sqlite_wal_bytes": 0
+  },
+  "reserved_dataset": {
+    "path": "tests/data/fusion-heldout-s093.json",
+    "sha256": "65029de17c4fed23548d237a8fabc19f93fbd676d4658d46d6a1cf64f696cac2",
+    "total_cases": 16,
+    "distinct_domains": 16,
+    "previous_s090_or_s091_questions_reused": 0,
+    "top_k": 8
+  },
+  "host_validation": {
+    "status": "MEDIDO_HOST",
+    "selftest": {
+      "command": "python pc/rag_fusion_diag.py --selftest",
+      "result": "pass",
+      "orig_top4": ["N1", "N2", "N3", "N4"],
+      "dedup_top4": ["GOLD1", "N1", "GOLD2", "N2"],
+      "lex_top4": ["GOLD1", "GOLD2", "M3", "M4"]
+    },
+    "post_hoc_s090_replay": {
+      "diagnostic_only": true,
+      "report_path": "build/hardware-s093/fusion-eval-s093.json",
+      "report_sha256": "7634f3cc087b3d34930a61f5c9d5297e794ad75d0ace988f0b4bbffc2b7cb3b7",
+      "answerable_cases": 20,
+      "baseline_full_witness": 14,
+      "dedup_only_full_witness": 16,
+      "lexical_rrf_full_witness": 19,
+      "recovered_vs_baseline": [
+        "beans-quick-method",
+        "bond-coupon-price",
+        "compendium-gifts",
+        "counter-zero",
+        "swot-boundaries"
+      ],
+      "regressed_cases": [],
+      "remaining_raw_miss": ["stack-ventilation"]
+    },
+    "reserved_heldout_eval": {
+      "total_cases": 16,
+      "raw_covered": 16,
+      "baseline_top_k": 13,
+      "dedup_only_top_k": 15,
+      "lexical_rrf_top_k": 15,
+      "gained_over_baseline": [
+        "eng-multiple-belts",
+        "prog-recursion-advantage"
+      ],
+      "missed_under_all_modes": ["elec-capacitor-phase"],
+      "regressions": 0
+    },
+    "host_suite": {
+      "command": "python tests/run.py --build-dir build/hardware-s093/host-suite",
+      "log_path": "build/hardware-s093/host-final.log",
+      "log_sha256": "34aeb4c063d9def429658a7e500c8008b577d1b11cb4b82aa7a1e51b3793995f",
+      "passed": 99,
+      "total": 99
+    }
+  },
+  "live_hardware_validation": {
+    "status": "PENDIENTE",
+    "reason": "PS4 live hardware remains offline from s092 (WinError 10061 on :8080); full end-to-end 9B answer impact with --lexical-fusion deferred until next console launch."
+  },
+  "limits": [
+    "s090 replay improvement (14/20 -> 19/20) is post-hoc over frozen s090 retrieval batches.",
+    "On the newly authored 16-case reserved SQLite benchmark (without Kiwix/expansion GPU latency), both dedup_only and lexical_rrf scored 15/16 vs 13/16 baseline; elec-capacitor-phase remained out of top-8 due to un-deduped partial Spanish BM25 overlap on 'capacitor' in Batches 0/1.",
+    "Retrieval/fusion accuracy alone does not measure end-to-end 9B generation quality on live PS4 hardware (Pendiente)."
+  ]
+}

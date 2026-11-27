@@ -46,11 +46,13 @@ def expansion(raw):
     return data
 
 
-def fused(index,queries,domain,k,historical,kiwix=None,trace=None,dedup_batches=False):
-    scores={};hits={};best_rank={};seen_batch_sigs=set()
+def fused(index,queries,domain,k,historical,kiwix=None,trace=None,dedup_batches=False,lexical_rerank=False):
+    scores={};hits={};best_rank={};seen_batch_sigs=set();recorded_batches=[]
     for query in queries:
         lists=[search(index,query,domain,min(12,k*2),historical)]
         if kiwix is not None:lists.append(kiwix.search(query,min(8,k),domain))
+        for b_idx,batch in enumerate(lists):
+            recorded_batches.append({'query':query,'backend':'sqlite-bm25' if b_idx==0 else 'kiwix-offline','hits':batch})
         if trace is not None:
             trace.extend({'query':query,'backend':'sqlite-bm25' if i==0 else 'kiwix-offline','hits':batch} for i,batch in enumerate(lists))
         for b_idx,batch in enumerate(lists):
@@ -62,6 +64,10 @@ def fused(index,queries,domain,k,historical,kiwix=None,trace=None,dedup_batches=
             for rank,hit in enumerate(batch,1):
                 key=hit['key'];scores[key]=scores.get(key,0)+1/(60+rank);hits[key]=hit
                 if key not in best_rank or rank<best_rank[key]:best_rank[key]=rank
+    if lexical_rerank:
+        try:from pc.rag_fusion_diag import fuse_recorded_batches
+        except ModuleNotFoundError:from rag_fusion_diag import fuse_recorded_batches
+        return fuse_recorded_batches(recorded_batches,k=k,dedup_batches=True,lexical_rerank=True,queries=queries)
     selected=[];seen={}
     order=sorted(scores,key=lambda key:(-scores[key],best_rank[key],key)) if dedup_batches else sorted(scores,key=lambda key:(-scores[key],key))
     for key in order:
@@ -95,7 +101,7 @@ def pack_context(question,hits,tool_block=None):
     return messages,provided
 
 
-def ask(client,index,question,domain=None,k=4,rewrite=True,historical=False,max_tokens=512,kiwix=None,rag=True,rerank=False,verify_numbers=False,trace=False,auto_route=False,tool_runtime=None,principal='assistant',dedup_batches=False):
+def ask(client,index,question,domain=None,k=4,rewrite=True,historical=False,max_tokens=512,kiwix=None,rag=True,rerank=False,verify_numbers=False,trace=False,auto_route=False,tool_runtime=None,principal='assistant',dedup_batches=False,lexical_rerank=False):
     if not isinstance(question,str) or not 1<=len(question)<=3000:raise ValueError('bounded question required')
     if not 1<=k<=8 or not 32<=max_tokens<=1024:raise ValueError('bounded retrieval and response required')
     routing={'status':'disabled'}
@@ -126,12 +132,16 @@ def ask(client,index,question,domain=None,k=4,rewrite=True,historical=False,max_
     retrieve_k=8 if rerank and rag else k
     retrieval_trace={'queries':queries,'batches':[]}
     if trace and rag:
-        if dedup_batches:
+        if lexical_rerank:
+            hits=fused(index,queries,domain,retrieve_k,historical,kiwix,retrieval_trace['batches'],dedup_batches=True,lexical_rerank=True)
+        elif dedup_batches:
             hits=fused(index,queries,domain,retrieve_k,historical,kiwix,retrieval_trace['batches'],dedup_batches=True)
         else:
             hits=fused(index,queries,domain,retrieve_k,historical,kiwix,retrieval_trace['batches'])
     elif rag:
-        if dedup_batches:
+        if lexical_rerank:
+            hits=fused(index,queries,domain,retrieve_k,historical,kiwix,dedup_batches=True,lexical_rerank=True)
+        elif dedup_batches:
             hits=fused(index,queries,domain,retrieve_k,historical,kiwix,dedup_batches=True)
         else:
             hits=fused(index,queries,domain,retrieve_k,historical,kiwix) if kiwix is not None else fused(index,queries,domain,retrieve_k,historical)
@@ -200,6 +210,7 @@ def main():
     p.add_argument('--firewall-policy',type=Path,help='enable fail-closed deterministic tools governed by a firewall policy file')
     p.add_argument('--principal',default='assistant',help='principal name evaluated against the firewall policy')
     p.add_argument('--dedup-batches',action='store_true',help='deduplicate identical retrieval batches during RRF fusion')
+    p.add_argument('--lexical-fusion',action='store_true',help='enable kerning-aware lexical-IDF and structural-demotion RRF fusion')
     p.add_argument('--max-tokens',type=int,default=512);p.add_argument('--out',type=Path,required=True);a=p.parse_args()
     if a.out.exists():raise FileExistsError('preserve previous answer evidence')
     client=ProfilerClient(local_url(a.url),load_key(a.key_file),timeout=180)
@@ -213,7 +224,7 @@ def main():
         try:from pc.rag_tools import FirewallPolicy,FirewallToolRuntime
         except ModuleNotFoundError:from rag_tools import FirewallPolicy,FirewallToolRuntime
         tool_runtime=FirewallToolRuntime(FirewallPolicy.from_file(a.firewall_policy))
-    result=ask(client,a.index,a.question,a.domain,a.k,not a.no_rewrite,a.historical,a.max_tokens,reader,not a.no_rag,a.rerank,a.verify_numbers,auto_route=a.auto_route,tool_runtime=tool_runtime,principal=a.principal,dedup_batches=a.dedup_batches)
+    result=ask(client,a.index,a.question,a.domain,a.k,not a.no_rewrite,a.historical,a.max_tokens,reader,not a.no_rag,a.rerank,a.verify_numbers,auto_route=a.auto_route,tool_runtime=tool_runtime,principal=a.principal,dedup_batches=a.dedup_batches,lexical_rerank=a.lexical_fusion)
     a.out.parent.mkdir(parents=True,exist_ok=True)
     with a.out.open('x',encoding='utf-8') as f:json.dump(result,f,ensure_ascii=False,indent=2)
     print(json.dumps(result,ensure_ascii=False))
