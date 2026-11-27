@@ -1,0 +1,119 @@
+{
+  "schema_version": 1,
+  "date_local": "2026-11-27",
+  "status": "LIVE_PS4_VALIDATED",
+  "predecessor": "s093/06929d3",
+  "pr": "PR-76",
+  "backlog_items": [
+    "P2-01",
+    "P2-03",
+    "P0-03"
+  ],
+  "implementation": {
+    "live_runner": {
+      "path": "pc/rag_live_s094.py",
+      "sha256": "75bc39847adc995f89fd56f03be6eee59c8a0d5c8f841098e366e02d72d592e3"
+    },
+    "rag_tools_updated": {
+      "path": "pc/rag_tools.py",
+      "sha256": "a0cd08528264974e9a8894ca035c249aab00a373fa8d9389b1d732df940e5c7a"
+    }
+  },
+  "hardware_invariants": {
+    "status": "MEDIDO_PS4_HARDWARE",
+    "api_version": "1.60",
+    "model": "Qwen3.5-9B",
+    "active_lora": null,
+    "decoder": "fixed",
+    "boot_tsc": 132036160063717,
+    "bench_mode_restoration": "verified (None)",
+    "campaign_gpu_calls": 25,
+    "telemetry_retest_gpu_calls": 1,
+    "frozen_corpus": {
+      "sqlite_sha256_before": "79bf80899e92a10c718e7eb492d3eed90650ab1bc05fa27e02eb27b7c2b5a087",
+      "sqlite_sha256_after": "79bf80899e92a10c718e7eb492d3eed90650ab1bc05fa27e02eb27b7c2b5a087",
+      "zim_sha256_before": "5601ff9adc204f14e0abbd291287c7b98fc028f4d2d12e9b0181948df6f903c9",
+      "zim_sha256_after": "5601ff9adc204f14e0abbd291287c7b98fc028f4d2d12e9b0181948df6f903c9"
+    }
+  },
+  "campaign_report": {
+    "path": "build/hardware-s094/live-campaign/campaign.json",
+    "sha256": "16c99a488d6437c2c1de63322a8ad7900511a38587bde2c7bdb8737b7b307555",
+    "diagnostic_only": true,
+    "complete": true,
+    "items_total": 9,
+    "recovered_s090_cases_in_fused": "5/5",
+    "recovered_s090_gold_in_provided": "5/5 (4/5 full witness keys + counter-zero partial key K50775a110b11a231)",
+    "variance_denominator": {
+      "allow_mode": {
+        "tool": "calculator",
+        "allowed": true,
+        "mentions_4_and_8_over_3": true,
+        "unknown_citations": [],
+        "full_gold_in_provided": true
+      },
+      "deny_mode": {
+        "tool": "calculator",
+        "allowed": false,
+        "reason": "default_deny",
+        "tool_block_injected": false,
+        "observed_generation_hallucination": "Model miscomputed mean=2, sample=5.5, population=3.67 without calculator output."
+      }
+    },
+    "recovered_answers_observed": [
+      "beans-quick-method-lex: 10 minutes + drain + cover fresh water [S1], 0 unknown citations",
+      "bond-coupon-price-lex: $80 coupon + higher than par price explanation [S1..S3], 0 unknown citations",
+      "compendium-gifts-lex: 7 gifts enumerated accurately [S1], [S2], 0 unknown citations",
+      "counter-zero-lex: Counter(a=1)==Counter(a=1,b=0) True and dict(c) omits zero [S1], [S2], 0 unknown citations",
+      "swot-boundaries-lex: all 4 FODA items classified [S1], [S2], 0 unknown citations"
+    ],
+    "python_sandbox_live": {
+      "allowed": true,
+      "output_result": {"b": 2, "a": 1},
+      "unknown_citations": [],
+      "sandbox_verified": true
+    },
+    "console_telemetry_findings": {
+      "initial_campaign_run": {
+        "allowed": true,
+        "output": {"api_job_state": "idle", "status": "ok"},
+        "unknown_citations": ["S1"],
+        "finding": "PS4 API 1.60 /v1/stats nests counters under metrics/memory/ts rather than flat top-level mock keys; empty metrics led 9B to misinterpret idle and hallucinate [S1]."
+      },
+      "post_fix_live_retest": {
+        "report_path": "build/hardware-s094/telemetry-after-schema-fix.json",
+        "report_sha256": "88b3420ccd446f5710067b462627ae2aceef0024085b246a4258a7460a1ef04b",
+        "allowed": true,
+        "output": {
+          "api_job_state": "idle",
+          "status": "ok",
+          "ts_seconds": 9098.63,
+          "api_finish_stop": 183,
+          "api_finish_length": 4,
+          "api_prompt_tokens": 175458,
+          "api_completion_tokens": 22823,
+          "api_tokens_per_second_p50": 36.0419,
+          "direct_pool_total_bytes": 4831838208,
+          "flexible_pool_available_bytes": 30408704
+        },
+        "unknown_citations": [],
+        "semantic_note": "9B reported prompt/completion tokens, p50 tok/s and byte pools accurately without fake [S1], though it misread api_finish_stop (183) as seconds instead of completed-request count."
+      }
+    }
+  },
+  "host_validation": {
+    "status": "MEDIDO_HOST",
+    "tools_selftest": "pass (8/8 checks)",
+    "host_suite": {
+      "command": "python tests/run.py --build-dir build/hardware-s094/host-suite",
+      "log_path": "build/hardware-s094/host-final.log",
+      "log_sha256": "73b4767c4789b44f5bd10776ac64afc4c82646eaae616462aa135cade5b61f9a",
+      "passed": 99,
+      "total": 99
+    }
+  },
+  "limits": [
+    "These 9 live items re-test targeted s090 cases plus live tools; they are diagnostic hardware checks, not a substitute for the frozen s090 benchmark or a new blind holdout.",
+    "Remaining field naming nuance: PS4 /v1/stats key 'api_finish_stop' is a request count, which 9B misread as '183 seconds'; adding explicit units/suffixes in telemetry output is recommended."
+  ]
+}

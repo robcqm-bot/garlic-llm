@@ -250,6 +250,55 @@ class RagToolsTests(unittest.TestCase):
         self.assertEqual(len(ds["cases"]), 16)
         self.assertEqual(len({c["domain"] for c in ds["cases"]}), 16)
 
+    def test_real_ps4_stats_telemetry_schema_and_live_s094_helpers(self) -> None:
+        from pc import rag_live_s094 as live94
+
+        class _RealShapeClient:
+            def get_json(self, path: str) -> dict:
+                if path == "/health":
+                    return {"status": "ok", "api_job_state": "idle"}
+                if path == "/v1/stats":
+                    return {
+                        "ts": 8428.9,
+                        "metrics": {
+                            "api_finish_stop": {"count": 159},
+                            "api_completion_tokens": {"count": 20540},
+                            "api_tokens_per_second": {"p50": 35.735},
+                        },
+                        "memory": {
+                            "direct_pool_total": {"bytes": 4831838208},
+                            "flexible_pool_available": {"bytes": 30408704},
+                        },
+                    }
+                raise ValueError(path)
+
+        tele = tools.run_console_telemetry(_RealShapeClient())
+        self.assertEqual(tele["api_finish_stop"], 159)
+        self.assertEqual(tele["api_completion_tokens"], 20540)
+        self.assertEqual(tele["flexible_pool_available_bytes"], 30408704)
+
+        spec = {
+            "id": "variance-denominator-tool-allow",
+            "expected_route": "tool_advisory",
+            "gold_keys": ["Kbb1824fb3b04518f"],
+        }
+        fake_res = {
+            "finish_reason": "stop",
+            "answer": "La varianza muestral es 4 y la poblacional es 8/3. [S1]",
+            "unknown_citation_ids": [],
+            "routing": {"route": "tool_advisory"},
+            "tool_execution": {"allowed": True, "reason": "allowed"},
+            "messages": [{"role": "user", "content": "<verified_tool_output>{}</verified_tool_output>"}],
+            "retrieval_trace": {
+                "fused_candidates": [{"key": "Kbb1824fb3b04518f"}],
+                "provided_keys": ["Kbb1824fb3b04518f"],
+            },
+        }
+        summary = live94.summarize_item_result(spec, fake_res)
+        self.assertTrue(summary["answer_complete"])
+        self.assertTrue(summary["mentions_sample_and_pop_values"])
+        self.assertTrue(summary["full_gold_in_provided"])
+
 
 if __name__ == "__main__":
     unittest.main()

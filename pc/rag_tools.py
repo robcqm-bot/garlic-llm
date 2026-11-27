@@ -526,6 +526,23 @@ def run_console_telemetry(client: Any) -> dict[str, Any]:
     for key in ("requests_total", "tokens_generated_total", "errors_total", "queue_depth"):
         if key in stats:
             summary[key] = stats[key]
+    if "ts" in stats:
+        summary["ts_seconds"] = stats["ts"]
+    metrics = stats.get("metrics")
+    if isinstance(metrics, dict):
+        for mkey in ("api_finish_stop", "api_finish_length", "api_prompt_tokens", "api_completion_tokens"):
+            entry = metrics.get(mkey)
+            if isinstance(entry, dict) and "count" in entry:
+                summary[mkey] = entry["count"]
+        tps = metrics.get("api_tokens_per_second")
+        if isinstance(tps, dict) and "p50" in tps:
+            summary["api_tokens_per_second_p50"] = tps["p50"]
+    memory = stats.get("memory")
+    if isinstance(memory, dict):
+        for mem_key in ("direct_pool_total", "flexible_pool_available"):
+            entry = memory.get(mem_key)
+            if isinstance(entry, dict) and "bytes" in entry:
+                summary[f"{mem_key}_bytes"] = entry["bytes"]
     return summary
 
 
