@@ -7,7 +7,7 @@
 typedef struct { uint32_t rows, cols, fmt; uint64_t scales; } Tensor;
 typedef struct { int id; } GpuKernel;
 typedef struct {
-    Tensor t[1]; int swar_n, swar_reference;
+    Tensor t[1]; int swar_n, swar_reference, swar_policy, qwen35; uint32_t hidden;
     struct { uint32_t rows, cols, fmt; uint8_t v[4]; } swar_tab[1];
     uint64_t x8, dx8, init8, yp; uint32_t yp_rows;
     GpuKernel *k_swar[4][5], *k_swar3[4][5], *k_qx8, *k_sumsplit;
@@ -70,5 +70,22 @@ int main(void) {
     CHECK(nc==5 && calls[1].kernel==33 && calls[3].kernel==13);
     CHECK(calls[3].a[2]==e.x8+4ull*4096*4);
     CHECK(calls[4].a[1]==output+4ull*128*4 && calls[4].a[2]==256);
+    // changing timing winners cannot change the production 9B profile, for any row count.
+    e.qwen35=1; e.hidden=4096; e.swar_policy=0;
+    Tensor shape={10240,4096,6,0};
+    for(uint32_t n=1;n<=4;n++) {
+        int expected=swar_profile_variant(&shape,n,0);
+        for(int timing=0;timing<5;timing++) {
+            e.swar_tab[0].rows=shape.rows; e.swar_tab[0].cols=shape.cols; e.swar_tab[0].fmt=shape.fmt;
+            e.swar_tab[0].v[n-1]=(uint8_t)timing;
+            CHECK(swar_variant(&e,&shape,n)==expected);
+            e.swar_policy=1; CHECK(swar_variant(&e,&shape,n)==timing); e.swar_policy=0;
+        }
+    }
+    e.swar_policy=2; CHECK(swar_variant(&e,&shape,1)==0);
+    e.swar_policy=0; CHECK(swar_variant(&e,&shape,1)==3);
+    shape.rows=384; CHECK(swar_variant(&e,&shape,1)==1);
+    shape.rows=32768; CHECK(swar_variant(&e,&shape,1)==1);
+    CHECK(swar_profile_variant(&shape,0,0)==-1 && swar_profile_variant(&shape,5,0)==-1);
     printf("%d checks, %d failed\n",checks,failed); return failed!=0;
 }

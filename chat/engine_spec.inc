@@ -281,6 +281,7 @@ void spec_generation_begin(Engine* e, int pos) {
     s->serial_math = 0;
     e->delta_legacy = 0;
     e->swar_reference = 0;
+    e->swar_policy = 0;
     s->adaptive = s->adaptive_ok && s->fixed_k > 0;
     s->kmax = s->fixed_k;
     memset(&s->control, 0, sizeof(s->control));
@@ -368,10 +369,34 @@ static int spec_conv_single(Engine* e,uint64_t x,uint64_t w,uint64_t state,uint3
 }
 static void target_mmr(Engine*, uint32_t, uint64_t, uint64_t, uint32_t, uint32_t);
 #include "engine_spec_ops_probe.inc"
+// diagnostic receipt records timing choices separately from the effective numeric policy.
+static int swar_policy_report(Engine* e) {
+    const char* tmp = "/data/garlic_swar_policy.json.tmp";
+    FILE* f = fopen(tmp, "wb");
+    if (!f) return -1;
+    fprintf(f, "{\"profile_revision\":1,\"boot_tsc\":%llu,\"policy\":%d,\"shapes\":[",
+            (unsigned long long)e->swar_boot_tsc, e->swar_policy);
+    for (int i = 0; i < e->swar_n; i++) {
+        Tensor t = {0};
+        t.rows = e->swar_tab[i].rows; t.cols = e->swar_tab[i].cols; t.fmt = e->swar_tab[i].fmt;
+        fprintf(f, "%s{\"fmt\":%u,\"rows\":%u,\"cols\":%u,\"timed\":[", i ? "," : "", t.fmt, t.rows, t.cols);
+        for (uint32_t n = 1; n <= 4; n++) fprintf(f, "%s%u", n > 1 ? "," : "", e->swar_tab[i].v[n - 1]);
+        fprintf(f, "],\"effective\":[");
+        for (uint32_t n = 1; n <= 4; n++) fprintf(f, "%s%d", n > 1 ? "," : "", swar_variant(e, &t, n));
+        fprintf(f, "],\"profiled\":%s}", swar_profile_variant(&t, 1, 0) >= 0 ? "true" : "false");
+    }
+    fprintf(f, "]}\n");
+    if (fclose(f)) return -1;
+    return rename(tmp, "/data/garlic_swar_policy.json");
+}
 int spec_bench_apply(Engine* e, const SpecBenchConfig* config) {
     Spec* s = &g_spec;
     if(config->mode == SPEC_BENCH_CONFIGURED) return 0;
-    if(config->mode == SPEC_BENCH_NORMAL || config->mode == SPEC_BENCH_NORMAL_LEGACY) {
+    e->swar_policy = (config->mode == SPEC_BENCH_NORMAL_TUNED || config->mode == SPEC_BENCH_FIXED_TUNED) ? 1 :
+                     ((config->mode == SPEC_BENCH_NORMAL_PREV || config->mode == SPEC_BENCH_FIXED_PREV) ? 2 : 0);
+    if (swar_policy_report(e)) { fail(e, "bench: cannot record SWAR policy"); return -1; }
+    if(config->mode == SPEC_BENCH_NORMAL || config->mode == SPEC_BENCH_NORMAL_LEGACY ||
+       config->mode == SPEC_BENCH_NORMAL_TUNED || config->mode == SPEC_BENCH_NORMAL_PREV) {
         s->adaptive = 0;
         s->kmax = 0;
         e->delta_legacy = config->mode == SPEC_BENCH_NORMAL_LEGACY;
@@ -383,7 +408,8 @@ int spec_bench_apply(Engine* e, const SpecBenchConfig* config) {
     }
     if(config->mode == SPEC_BENCH_FIXED || config->mode == SPEC_BENCH_LORA_SPEC_FIXED ||
        config->mode == SPEC_BENCH_FIXED_LEGACY || config->mode == SPEC_BENCH_FIXED_PROBE ||
-       config->mode == SPEC_BENCH_FIXED_157 || config->mode == SPEC_BENCH_FIXED_SERIAL) {
+       config->mode == SPEC_BENCH_FIXED_157 || config->mode == SPEC_BENCH_FIXED_SERIAL ||
+       config->mode == SPEC_BENCH_FIXED_TUNED || config->mode == SPEC_BENCH_FIXED_PREV) {
         s->adaptive = 0;
         s->kmax = s->fixed_k;
         s->legacy_math = config->mode == SPEC_BENCH_FIXED_LEGACY;

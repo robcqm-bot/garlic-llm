@@ -343,6 +343,7 @@ static int load_index(Engine* e, const char* dir) {
 int engine_init(Engine* e, const char* dir, ProgressFn progress, void* user) {
     memset(e, 0, sizeof(*e));
     e->tsc_freq = sceKernelGetTscFrequency();
+    e->swar_boot_tsc = sceKernelReadTsc();
     if (load_index(e, dir)) return -1;
     if (reserve_garlic(e)) {
         fail(e, "could not reserve GPU memory");

@@ -76,10 +76,10 @@ def speed_result(cases,minimum_gain=0.05):
 def evaluate(folder,probe_text,plan=None,ops_text=None):
     folder=Path(folder);collection=json.loads((folder/'collection.json').read_text(encoding='utf-8'))
     version=collection.get('expected_version')
-    if not collection['complete'] or collection['restoration']!='verified' or version not in ('1.57','1.58','1.59'):
+    if not collection['complete'] or collection['restoration']!='verified' or version not in ('1.57','1.58','1.59','1.60'):
         raise ValueError('complete restored versioned collection required')
     if plan is not None and plan.get('expected_version',version)!=version:raise ValueError('frozen plan version changed')
-    control='fixed_serial' if version=='1.59' else 'fixed_legacy'
+    control='fixed_serial' if version in ('1.59','1.60') else 'fixed_legacy'
     modes={'normal','fixed',control}
     if set(collection['modes'])!=modes:raise ValueError('normal/fixed/versioned control required')
     cases={};manifest={}
@@ -111,7 +111,7 @@ def evaluate(folder,probe_text,plan=None,ops_text=None):
                        'control_mode':control,'control_common_unicode_prefix':prefix})
     probe=probe_result(probe_text)
     ops=operations_result(ops_text) if ops_text is not None else None
-    if version in ('1.58','1.59') and ops is None:raise ValueError('operation probe required')
+    if version in ('1.58','1.59','1.60') and ops is None:raise ValueError('operation probe required')
     full=[r for r in output if not r['reference_only']]
     if plan is not None:
         expected={row['file'][:-9]:row for row in plan['cases']}
@@ -121,8 +121,8 @@ def evaluate(folder,probe_text,plan=None,ops_text=None):
             digest=hashlib.sha256(json.dumps(messages,ensure_ascii=False,sort_keys=True).encode('utf-8')).hexdigest()
             if digest!=wanted['messages_sha256']:raise ValueError('frozen input messages changed')
     passed=bool(full) and all(r['fixed_byte_equal'] for r in output) and proposed>0 and kept>0 and probe['canonical_products_bit_equal'] and probe['legacy_difference_reproduced'] and (ops is None or ops['canonical_bit_equal'])
-    performance=speed_result(cases,plan.get('minimum_speed_gain',0.05) if plan else 0.05) if version=='1.59' else None
-    if version=='1.59':passed=passed and all(r['serial_byte_equal'] for r in output) and control_proposed>0 and control_kept>0 and draft_counts_equal and performance['passes']
+    performance=speed_result(cases,plan.get('minimum_speed_gain',0.05) if plan else 0.05) if version in ('1.59','1.60') else None
+    if version in ('1.59','1.60'):passed=passed and all(r['serial_byte_equal'] for r in output) and control_proposed>0 and control_kept>0 and draft_counts_equal and performance['passes']
     return {'status':'PASS' if passed else 'NOT_VALIDATED','probe':probe,'operation_probe':ops,'cases':output,'raw_sha256':manifest,
             'fixed_proposed':proposed,'fixed_kept':kept,'control_proposed':control_proposed,'control_kept':control_kept,'draft_counts_equal':draft_counts_equal,'performance':performance,'frozen_plan_verified':plan is not None,'limits':['Exact equality in tested inputs only, not full model correctness',
             'Unicode prefix is not a native token or layer trace','Corpus and source context must remain frozen separately']}

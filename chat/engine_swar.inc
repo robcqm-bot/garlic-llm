@@ -3,8 +3,34 @@ static const uint32_t swar_waves[5] = {4, 8, 16, 8, 8}, swar_split[5] = {1, 1, 1
 
 int swar_fixed = -1;   // (tests: >= 0 forces one variant for every shape and token count, so n tokens sum like 1)
 
+// profile 1 preserves the measured 1.59 launch, including prefill and draft arithmetic.
+// the previous launch is an explicit negative control; timings never choose production reductions.
+static int swar_profile_variant(const Tensor* t, uint32_t n, int previous) {
+    static const struct { uint32_t fmt, rows, cols; uint8_t v[2][4]; } profile[] = {
+    {6u, 12416u, 4096u, {{0, 0, 0, 1}, {0, 0, 0, 1}}},
+    {6u, 4096u, 4096u, {{1, 1, 4, 1}, {1, 1, 1, 1}}},
+    {8u, 24576u, 4096u, {{1, 0, 1, 0}, {1, 1, 0, 0}}},
+    {6u, 4096u, 12288u, {{1, 4, 1, 3}, {1, 1, 1, 1}}},
+    {6u, 10240u, 4096u, {{3, 3, 3, 0}, {0, 3, 3, 0}}},
+    {6u, 248192u, 4096u, {{0, 0, 1, 0}, {0, 1, 0, 0}}},
+    {6u, 32768u, 4096u, {{1, 0, 1, 0}, {0, 0, 1, 0}}},
+    {6u, 4096u, 8192u, {{1, 1, 1, 4}, {1, 1, 1, 4}}},
+    {6u, 24576u, 4096u, {{2, 1, 0, 0}, {2, 1, 0, 0}}},
+    };
+    if (n < 1 || n > 4) return -1;
+    for (unsigned i = 0; i < sizeof(profile) / sizeof(profile[0]); i++)
+        if (profile[i].fmt == t->fmt && profile[i].rows == t->rows && profile[i].cols == t->cols)
+            return profile[i].v[previous != 0][n - 1];
+    return -1;
+}
+
 static int swar_variant(Engine* e, const Tensor* t, uint32_t n) {
     if (swar_fixed >= 0) return swar_fixed;
+    if (e->qwen35 && e->hidden == 4096 && e->swar_policy != 1) {
+        int v = swar_profile_variant(t, n, e->swar_policy == 2);
+        // unknown shapes use the deterministic pre-tuning fallback, never noisy timing.
+        return v >= 0 ? v : (t->rows >= 16384 ? 0 : 1);
+    }
     for (int i = 0; i < e->swar_n; i++)
         if (e->swar_tab[i].rows == t->rows && e->swar_tab[i].cols == t->cols && e->swar_tab[i].fmt == t->fmt)
             return e->swar_tab[i].v[n - 1];

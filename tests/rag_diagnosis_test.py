@@ -27,6 +27,34 @@ class Client:
 
 
 class Tests(unittest.TestCase):
+    def policy_collection(self, wrong=False):
+        with tempfile.TemporaryDirectory() as tmp:
+            source = Path(tmp)/'source'; source.mkdir()
+            state = {'value': None}
+            class VersionedClient(Client):
+                def get_json(self, path):
+                    if path == '/openapi.json': return {'info': {'version': '1.60'}}
+                    return super().get_json(path)
+            client = VersionedClient(state)
+            policy = {'profile_revision': 1, 'boot_tsc': 100, 'policy': 1 if wrong else 0,
+                      'shapes': [{'profiled': True, 'rows': 128*(i+1)} for i in range(9)]}
+            def fetch(ftp, path):
+                return json.dumps(policy).encode() if path.endswith('garlic_swar_policy.json') else state['value']
+            def assign(ftp, path, value): state['value'] = value
+            with patch.object(modes, 'fetch', side_effect=fetch), patch.object(modes, 'write', side_effect=assign), patch.object(modes, 'restore', side_effect=assign):
+                args = (client, None, source, Path(tmp)/'out', [{'role': 'user', 'content': 'test'}])
+                if wrong:
+                    with self.assertRaises(ValueError): modes.run(*args, modes=('normal',), expected_version='1.60')
+                else:
+                    modes.run(*args, modes=('normal',), expected_version='1.60')
+                    row = json.loads((Path(tmp)/'out/reference_first-normal.json').read_text())
+                    self.assertEqual(row['swar_policy'], policy)
+            self.assertIsNone(state['value'])
+            report = json.loads((Path(tmp)/'out/collection.json').read_text())
+            self.assertEqual(report['restoration'], 'verified')
+            self.assertEqual(report['complete'], not wrong)
+    def test_160_policy_receipt_saved(self): self.policy_collection()
+    def test_160_wrong_policy_restores_selector(self): self.policy_collection(wrong=True)
     def exercise(self, original, fail=False, model='Qwen3.5-9B'):
         with tempfile.TemporaryDirectory() as tmp:
             source = Path(tmp) / 'source'; source.mkdir()

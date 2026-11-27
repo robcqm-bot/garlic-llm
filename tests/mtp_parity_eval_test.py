@@ -47,21 +47,22 @@ class Tests(unittest.TestCase):
     def collect(self,change=None,plan=None,version='1.57'):
         with tempfile.TemporaryDirectory() as tmp:
             folder=Path(tmp);items=[]
-            names=['normal','fixed','fixed_serial' if version=='1.59' else 'fixed_legacy']
+            names=['normal','fixed','fixed_serial' if version in ('1.59','1.60') else 'fixed_legacy']
             for mode in names:
                 row={'case_id':'case','mode':mode,'messages':[{'role':'user','content':'same input'}],
                      'sampling':{'max_tokens':512,'temperature':0,'seed':17},'mode_observed':True,
                      'answer':'same' if mode!='fixed_legacy' else 'changed','finish_reason':'stop',
                      'spec_proposed_delta':0 if mode=='normal' else 4,'spec_kept_delta':0 if mode=='normal' else 2}
-                if version=='1.59':
+                if version in ('1.59','1.60'):
                     row.update(wall_seconds={'normal':10.,'fixed':7.,'fixed_serial':12.}[mode],usage={'completion_tokens':100})
                 if change:change(mode,row)
                 name='case-'+mode+'.json';(folder/name).write_text(json.dumps(row),encoding='utf-8')
                 items.append({'file':name,'case':'case','mode':mode})
             (folder/'collection.json').write_text(json.dumps({'complete':True,'restoration':'verified','expected_version':version,
                 'modes':names,'items':items}),encoding='utf-8')
-            return evaluate(folder,text(PROBE),plan,text(self.ops()) if version=='1.59' else None)
+            return evaluate(folder,text(PROBE),plan,text(self.ops()) if version in ('1.59','1.60') else None)
     def test_complete_speed_gate(self):self.assertEqual(self.collect(version='1.59')['status'],'PASS')
+    def test_160_same_launch_gate(self):self.assertEqual(self.collect(version='1.60')['status'],'PASS')
     def test_speed_cannot_replace_parity(self):
         def change(mode,row):
             if mode=='fixed':row['answer']='different'

@@ -232,6 +232,8 @@ typedef struct {
     uint64_t yp_rows;                            // the largest rows x 4 tokens x 4 parts the partial sums take
     struct { uint32_t rows, cols, fmt; uint8_t v[4]; } swar_tab[24];
     int swar_n;
+    int swar_policy;             // 0 fixed 9B profile, 1 timed diagnostic, 2 previous-launch replay
+    uint64_t swar_boot_tsc;      // identifies process launches without changing inference state
     int swar_reference;          // 0 tuned by count, 1 serial reference, 2 batched with single-token topology
     int delta_legacy;            // explicit diagnostic reference to the separately compiled old step
     const GpuKernel* k_delta_ref;

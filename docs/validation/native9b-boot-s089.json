@@ -1,0 +1,685 @@
+{
+  "schema_version": 1,
+  "date_local": "2026-11-26",
+  "status": "VALIDATED_1_60_PROFILE_REPLAY_AND_TWO_APP_LAUNCHES",
+  "scope": "PS4 GPU Qwen3.5-9B, no LoRA, temperature0 seed17 max512, eight frozen development questions in base/RAG conditions",
+  "predecessor": "s088/96e7dfe",
+  "candidate": {
+    "remote": "/data/pkg/Garlic-LLM-1.60.pkg",
+    "bytes": 41418752,
+    "sha256": "14aa1167058450cbf7a4b89439739712eeebbcf104332356e50b9215f4c7eeb6",
+    "full_readback_verified": true
+  },
+  "corpus": {
+    "path": "E:\\GarlicKnowledge\\experiments\\s083-knowledge-v3.sqlite",
+    "bytes": 646807552,
+    "sha256": "79bf80899e92a10c718e7eb492d3eed90650ab1bc05fa27e02eb27b7c2b5a087"
+  },
+  "corpus_frozen": true,
+  "hosted_inference_calls": false,
+  "gpu_requests_this_sprint": 124,
+  "gpu_candidate_requests": 121,
+  "candidate_gpu_validated": true,
+  "cross_launch_validated": true,
+  "independent_app_launches": 2,
+  "effective_profile_sha256": "19aee42cf50e8bcbe36d9a66f33f8e8a971ab2824456af0023e2d7bfd11413b5",
+  "timed_shapes_changed_between_launches": 6,
+  "tuning_observation": {
+    "initial_changed_shapes": 6,
+    "initial_changed_singletons": 2,
+    "total_shapes": 9,
+    "causality": "Changing only the numeric profile reproduces all16previous complete answers in the same process; sufficiency for observed differences, not unique cause for every input"
+  },
+  "baseline_identity": {
+    "status": "PASS",
+    "gpu_requests": 3,
+    "rows": [
+      {
+        "case": "reference_first",
+        "same_as_s088": true,
+        "raw_sha256": "4b8ae6e3a1a7a95ad170b2b3393178d9f9a4fa7ff7900022054a43a9fd25bf29"
+      },
+      {
+        "case": "finance-compound",
+        "same_as_s088": true,
+        "raw_sha256": "2b4625cc2ce1ccb66f3eb939863f5d263c62e4d6e2337cd74369890dea4e421b"
+      },
+      {
+        "case": "music-minor",
+        "same_as_s088": true,
+        "raw_sha256": "5152432f59738078dd0add97c670370eb319b277641d37ba0564502eebb570a1"
+      }
+    ]
+  },
+  "historical_raw_reference_hashes_verified": {
+    "1.58": 51,
+    "1.59": 51
+  },
+  "frozen_gate_plan": {
+    "kind": "mtp_normal_correction_gate",
+    "expected_version": "1.60",
+    "corpus_frozen": true,
+    "snapshot_sha256": "79bf80899e92a10c718e7eb492d3eed90650ab1bc05fa27e02eb27b7c2b5a087",
+    "cases": [
+      {
+        "condition": "base",
+        "case": "canning-biology",
+        "file": "base-canning-biology-rag.json",
+        "source_sha256": "b3c531355b0d1066cd41c652d6324d5eb4736d011dfc814e6e917e9f1b011725",
+        "messages_sha256": "45483ef06ebbbea21fe0512a0b379a69019dd24377e98d19fd5e94d8d03cb109"
+      },
+      {
+        "condition": "rag",
+        "case": "canning-biology",
+        "file": "rag-canning-biology-rag.json",
+        "source_sha256": "504b7dc78ad2bd96d4f4bb200434c180a0901c2a15d25199ab264251721645bc",
+        "messages_sha256": "b622617462900627f7b4f45d45a2536485ce00116dff8d62fff9c7115c5f2dea"
+      },
+      {
+        "condition": "base",
+        "case": "finance-compound",
+        "file": "base-finance-compound-rag.json",
+        "source_sha256": "ac28560306ec6ca561a6f71fe5087f06752178198e57019a76d338d56da547d2",
+        "messages_sha256": "38a2714721381454c043def60351015087cc04b58526e971e2691b14d6c7eecc"
+      },
+      {
+        "condition": "rag",
+        "case": "finance-compound",
+        "file": "rag-finance-compound-rag.json",
+        "source_sha256": "ee0f4ce90e44ad1c0b358957d81980eaab165bca4a6d91bfbb861146b44c81f1",
+        "messages_sha256": "64728b1953f2d3d125a6e8478f8ba6a409bf89d63830d0c62d261d671a025a9c"
+      },
+      {
+        "condition": "base",
+        "case": "music-minor",
+        "file": "base-music-minor-rag.json",
+        "source_sha256": "8097d72ca26f948a6c67e78075493eba5b89de882af7c661e3b3c2bd35d89032",
+        "messages_sha256": "a711b35ceb8f0e70e62b65de1ffc5c577073cb718e326ac77518f6ae6b970712"
+      },
+      {
+        "condition": "rag",
+        "case": "music-minor",
+        "file": "rag-music-minor-rag.json",
+        "source_sha256": "27e9fde063971531af309f89dfd49f64f27c6f13b4143300b2743f32e7eaaa82",
+        "messages_sha256": "fea0ef784f73ee06d6deaaf9e437252f36f8946fe31342ae2f2bf1fa522d30dc"
+      },
+      {
+        "condition": "base",
+        "case": "plant-transport",
+        "file": "base-plant-transport-rag.json",
+        "source_sha256": "7879722db036099c495121aaa18467c9fff766a65bce66a90ea03e583cb1d87f",
+        "messages_sha256": "34119c86b83a2b6db380c8816a9a3480f8c4a71d5367acd8497a0870c33e75a2"
+      },
+      {
+        "condition": "rag",
+        "case": "plant-transport",
+        "file": "rag-plant-transport-rag.json",
+        "source_sha256": "1c8218ba91520b9e42eee3a27e792c03015588f99fc2e8be6e15abdb80df25ad",
+        "messages_sha256": "f59b7796567a64239871cd12ecd6ab7a403c77f22cb27334cb7505bb2cea6f76"
+      },
+      {
+        "condition": "base",
+        "case": "pop-timeline",
+        "file": "base-pop-timeline-rag.json",
+        "source_sha256": "40e3bb7cb098c85379ae650cc190b102ad150214d479327cd2abd64b0e02db27",
+        "messages_sha256": "ee6a9f6f5308c1747a09b528e579c92a337f0b40b84045d12bbb24aa677d7840"
+      },
+      {
+        "condition": "rag",
+        "case": "pop-timeline",
+        "file": "rag-pop-timeline-rag.json",
+        "source_sha256": "6403bdd3246b0f826889bce27b789b1d740e7c62aee17868f17ac58ad5397cae",
+        "messages_sha256": "63f92b5534672bb92af47fc0d5380911bf1859a9c8e789435690b9d1cc9887d3"
+      },
+      {
+        "condition": "base",
+        "case": "thermal-series",
+        "file": "base-thermal-series-rag.json",
+        "source_sha256": "bce6dcf9dc0423dbd83eb59e8761aa821ee9f526be0c9b013c075263ef5b75cf",
+        "messages_sha256": "45795c5dc0d63fcf017da7ddad4066b4f4a58658cba00908b568f466be091025"
+      },
+      {
+        "condition": "rag",
+        "case": "thermal-series",
+        "file": "rag-thermal-series-rag.json",
+        "source_sha256": "e266dc4869e502d3776a0ba5904b40ba313717d427ce5f3119d84532ac58d0a7",
+        "messages_sha256": "45795c5dc0d63fcf017da7ddad4066b4f4a58658cba00908b568f466be091025"
+      },
+      {
+        "condition": "base",
+        "case": "unsupported-local",
+        "file": "base-unsupported-local-rag.json",
+        "source_sha256": "957d588df49e28b68d4d814b307e5f23d9fa99b4859d84a10aa3ec4b9a98da3b",
+        "messages_sha256": "589bd8a0c7b1e7b8c97227edea3f1e7f29d5a8547031bffd70f7255c96f32c6e"
+      },
+      {
+        "condition": "rag",
+        "case": "unsupported-local",
+        "file": "rag-unsupported-local-rag.json",
+        "source_sha256": "7d05a05f651c90a86f33bd1de823f5f8b12921338f5d9c7b94f926555b2de4f9",
+        "messages_sha256": "589bd8a0c7b1e7b8c97227edea3f1e7f29d5a8547031bffd70f7255c96f32c6e"
+      },
+      {
+        "condition": "base",
+        "case": "wood-moisture",
+        "file": "base-wood-moisture-rag.json",
+        "source_sha256": "3d1a01a626dafbf652b1ba460db66b430df409c24089773951531e12adcdd365",
+        "messages_sha256": "afa228c7aa0af47fef4c28d8069a0156ab145b7b6aca3c40115c3d72f72c140c"
+      },
+      {
+        "condition": "rag",
+        "case": "wood-moisture",
+        "file": "rag-wood-moisture-rag.json",
+        "source_sha256": "c6b6437d5fbaaa7c58102895f0b26708e96cc20a61a8b9b428bfad1ac8694943",
+        "messages_sha256": "5df27f81e4bca3b78d7248a71da94fb41ffc332f9a00835343f10a03185d635a"
+      }
+    ],
+    "required": [
+      "Exact answer equality normal/fixed/fixed_serial, all complete",
+      "Canonical GPU math and operations bit equal",
+      "Both MTP modes propose and accept drafts",
+      "At least5percent lower total wall time than both normal and serial; median fixed/normal below1",
+      "Equal output token counts and frozen messages; original selector restored"
+    ],
+    "package": {
+      "remote": "/data/pkg/Garlic-LLM-1.60.pkg",
+      "bytes": 41418752,
+      "sha256": "14aa1167058450cbf7a4b89439739712eeebbcf104332356e50b9215f4c7eeb6",
+      "full_readback_verified": true
+    },
+    "required_ops_probe": true,
+    "minimum_speed_gain": 0.05,
+    "controls": [
+      "normal",
+      "fixed",
+      "fixed_serial"
+    ],
+    "minimum_launches": 2,
+    "maximum_over_159_wall_ratio": 1.05,
+    "stable_profile": [
+      {
+        "fmt": 6,
+        "rows": 12416,
+        "cols": 4096,
+        "effective": [
+          0,
+          0,
+          0,
+          1
+        ]
+      },
+      {
+        "fmt": 6,
+        "rows": 4096,
+        "cols": 4096,
+        "effective": [
+          1,
+          1,
+          4,
+          1
+        ]
+      },
+      {
+        "fmt": 8,
+        "rows": 24576,
+        "cols": 4096,
+        "effective": [
+          1,
+          0,
+          1,
+          0
+        ]
+      },
+      {
+        "fmt": 6,
+        "rows": 4096,
+        "cols": 12288,
+        "effective": [
+          1,
+          4,
+          1,
+          3
+        ]
+      },
+      {
+        "fmt": 6,
+        "rows": 10240,
+        "cols": 4096,
+        "effective": [
+          3,
+          3,
+          3,
+          0
+        ]
+      },
+      {
+        "fmt": 6,
+        "rows": 248192,
+        "cols": 4096,
+        "effective": [
+          0,
+          0,
+          1,
+          0
+        ]
+      },
+      {
+        "fmt": 6,
+        "rows": 32768,
+        "cols": 4096,
+        "effective": [
+          1,
+          0,
+          1,
+          0
+        ]
+      },
+      {
+        "fmt": 6,
+        "rows": 4096,
+        "cols": 8192,
+        "effective": [
+          1,
+          1,
+          1,
+          4
+        ]
+      },
+      {
+        "fmt": 6,
+        "rows": 24576,
+        "cols": 4096,
+        "effective": [
+          2,
+          1,
+          0,
+          0
+        ]
+      }
+    ],
+    "reference_collection": "build/hardware-s088/gpu-paired-159",
+    "reference_collection_sha256": "33f67f76bfb361978f6ffce3e8d099d5ebe578746bdf586cd570c61f7f5c0505",
+    "previous_profile": [
+      {
+        "fmt": 6,
+        "rows": 12416,
+        "cols": 4096,
+        "effective": [
+          0,
+          0,
+          0,
+          1
+        ]
+      },
+      {
+        "fmt": 6,
+        "rows": 4096,
+        "cols": 4096,
+        "effective": [
+          1,
+          1,
+          1,
+          1
+        ]
+      },
+      {
+        "fmt": 8,
+        "rows": 24576,
+        "cols": 4096,
+        "effective": [
+          1,
+          1,
+          0,
+          0
+        ]
+      },
+      {
+        "fmt": 6,
+        "rows": 4096,
+        "cols": 12288,
+        "effective": [
+          1,
+          1,
+          1,
+          1
+        ]
+      },
+      {
+        "fmt": 6,
+        "rows": 10240,
+        "cols": 4096,
+        "effective": [
+          0,
+          3,
+          3,
+          0
+        ]
+      },
+      {
+        "fmt": 6,
+        "rows": 248192,
+        "cols": 4096,
+        "effective": [
+          0,
+          1,
+          0,
+          0
+        ]
+      },
+      {
+        "fmt": 6,
+        "rows": 32768,
+        "cols": 4096,
+        "effective": [
+          0,
+          0,
+          1,
+          0
+        ]
+      },
+      {
+        "fmt": 6,
+        "rows": 4096,
+        "cols": 8192,
+        "effective": [
+          1,
+          1,
+          1,
+          4
+        ]
+      },
+      {
+        "fmt": 6,
+        "rows": 24576,
+        "cols": 4096,
+        "effective": [
+          2,
+          1,
+          0,
+          0
+        ]
+      }
+    ]
+  },
+  "launches": [
+    {
+      "boot_tsc": 130038370153669,
+      "status": "PASS",
+      "full_entries": 16,
+      "fixed_equal": 16,
+      "serial_equal": 16,
+      "records_equal_159": 51,
+      "fixed_proposed": 2500,
+      "fixed_kept": 1406,
+      "draft_counts_equal": true,
+      "math": {
+        "shapes": 18,
+        "legacy_mismatches": 807137,
+        "canonical_mismatches": 0,
+        "legacy_difference_reproduced": true,
+        "canonical_products_bit_equal": true
+      },
+      "canonical_operation_mismatches": 0,
+      "performance": {
+        "wall_seconds": {
+          "normal": 248.8760000000475,
+          "fixed": 217.45199999969918,
+          "fixed_serial": 289.7369999999646
+        },
+        "matched_completion_tokens": 2656,
+        "fixed_over_normal": 0.8737363184865462,
+        "fixed_over_serial": 0.7505151223341366,
+        "median_fixed_over_normal": 0.8102195712680937,
+        "minimum_gain": 0.05,
+        "passes": true,
+        "scope": "Matched answer wall time, includes prefill/client overhead; not pure kernel throughput or statistical significance"
+      },
+      "wall_over_159": 1.0004140558124313,
+      "timed_profile_sha256": "a467825bbdd365ae7a35a1cd286e6e4eee0514a113a89c5b112a013931191232",
+      "postflight": {
+        "version": "1.60",
+        "health": {
+          "status": "ok",
+          "api_job_state": "idle"
+        },
+        "lora": {
+          "active": null,
+          "budget": 16777216,
+          "policy_budget": 16777216,
+          "used": 0,
+          "arena_high_water": 0,
+          "entries": []
+        },
+        "selector_restored": true,
+        "corpus_sha256": "79bf80899e92a10c718e7eb492d3eed90650ab1bc05fa27e02eb27b7c2b5a087"
+      }
+    },
+    {
+      "boot_tsc": 132036160063717,
+      "status": "PASS",
+      "full_entries": 16,
+      "fixed_equal": 16,
+      "serial_equal": 16,
+      "records_equal_159": 51,
+      "fixed_proposed": 2500,
+      "fixed_kept": 1406,
+      "draft_counts_equal": true,
+      "math": {
+        "shapes": 18,
+        "legacy_mismatches": 807137,
+        "canonical_mismatches": 0,
+        "legacy_difference_reproduced": true,
+        "canonical_products_bit_equal": true
+      },
+      "canonical_operation_mismatches": 0,
+      "performance": {
+        "wall_seconds": {
+          "normal": 249.27899999986403,
+          "fixed": 217.58100000047125,
+          "fixed_serial": 289.6860000003362
+        },
+        "matched_completion_tokens": 2656,
+        "fixed_over_normal": 0.87284127423726,
+        "fixed_over_serial": 0.7510925622923398,
+        "median_fixed_over_normal": 0.8106918682707913,
+        "minimum_gain": 0.05,
+        "passes": true,
+        "scope": "Matched answer wall time, includes prefill/client overhead; not pure kernel throughput or statistical significance"
+      },
+      "wall_over_159": 1.0010075358170867,
+      "timed_profile_sha256": "3a6304b7a1ff43b621d8360812813eb56abca7560e9954e93de3dfe0dc5f26f3",
+      "postflight": {
+        "version": "1.60",
+        "health": {
+          "status": "ok",
+          "api_job_state": "idle"
+        },
+        "lora": {
+          "active": null,
+          "budget": 16777216,
+          "policy_budget": 16777216,
+          "used": 0,
+          "arena_high_water": 0,
+          "entries": []
+        },
+        "selector_restored": true,
+        "corpus_sha256": "79bf80899e92a10c718e7eb492d3eed90650ab1bc05fa27e02eb27b7c2b5a087"
+      }
+    }
+  ],
+  "replay_evaluation": {
+    "status": "PROFILE_CHANGE_REPRODUCED",
+    "rows": [
+      {
+        "case": "reference_first",
+        "equal_158": true
+      },
+      {
+        "case": "base-canning-biology",
+        "equal_158": true
+      },
+      {
+        "case": "base-finance-compound",
+        "equal_158": true
+      },
+      {
+        "case": "base-music-minor",
+        "equal_158": true
+      },
+      {
+        "case": "base-plant-transport",
+        "equal_158": true
+      },
+      {
+        "case": "base-pop-timeline",
+        "equal_158": true
+      },
+      {
+        "case": "base-thermal-series",
+        "equal_158": true
+      },
+      {
+        "case": "base-unsupported-local",
+        "equal_158": true
+      },
+      {
+        "case": "base-wood-moisture",
+        "equal_158": true
+      },
+      {
+        "case": "rag-canning-biology",
+        "equal_158": true
+      },
+      {
+        "case": "rag-finance-compound",
+        "equal_158": true
+      },
+      {
+        "case": "rag-music-minor",
+        "equal_158": true
+      },
+      {
+        "case": "rag-plant-transport",
+        "equal_158": true
+      },
+      {
+        "case": "rag-pop-timeline",
+        "equal_158": true
+      },
+      {
+        "case": "rag-thermal-series",
+        "equal_158": true
+      },
+      {
+        "case": "rag-unsupported-local",
+        "equal_158": true
+      },
+      {
+        "case": "rag-wood-moisture",
+        "equal_158": true
+      }
+    ]
+  },
+  "collections": {
+    "build\\hardware-s089\\baseline-159\\collection.json": {
+      "sha256": "bd1bf25ee71e5ec28993b3342cb2829d001c8b0e0d7b768a3df35c0d0f1455c5",
+      "requests": 3,
+      "restoration": "verified"
+    },
+    "build\\hardware-s089\\launch-1\\paired\\collection.json": {
+      "sha256": "eaa9eced66aa03c454873ea12a0d9aaa46047baeaedef966245508726e6fd6d1",
+      "requests": 51,
+      "restoration": "verified"
+    },
+    "build\\hardware-s089\\launch-1\\probe\\collection.json": {
+      "sha256": "fde47542a881912febcd4db9fff94895d99f0d01d986d3416e6cdcc21ea7445b",
+      "requests": 1,
+      "restoration": "verified"
+    },
+    "build\\hardware-s089\\launch-1\\replay\\collection.json": {
+      "sha256": "6aed8818109ccdd847592a7b56b7a80a2e4233295ce564463ffaee2a303209f6",
+      "requests": 17,
+      "restoration": "verified"
+    },
+    "build\\hardware-s089\\launch-2\\paired\\collection.json": {
+      "sha256": "eaa9eced66aa03c454873ea12a0d9aaa46047baeaedef966245508726e6fd6d1",
+      "requests": 51,
+      "restoration": "verified"
+    },
+    "build\\hardware-s089\\launch-2\\probe\\collection.json": {
+      "sha256": "fde47542a881912febcd4db9fff94895d99f0d01d986d3416e6cdcc21ea7445b",
+      "requests": 1,
+      "restoration": "verified"
+    }
+  },
+  "host_validation": {
+    "initial_suite": "93/94; only api_run_test.exe link blocked by Windows, standalone1047 PASS",
+    "final_suite": "95/95 in fresh build directory",
+    "api_standalone_checks": 1047,
+    "dispatch_invariance_checks": 78,
+    "parser_checks": 48,
+    "parity_evaluator_tests": 22,
+    "boot_evaluator_tests": 9,
+    "collector_tests": 10,
+    "strict_engine_c99": "9B/4B PASS with M_PI compatibility define",
+    "openorbis_builds": "9B/4B PASS"
+  },
+  "artifacts_sha256": {
+    "gate-plan.json": "bba4ce3ca4f514c64d7c33406b7393ba1d6ee0dad2672e11c69d62b7220653ca",
+    "tuning-profile-plan.json": "881794802a7be3745856d1d1cbc9bba07ac07a670a05f57f6ef43e7980894364",
+    "ps4ai_log.txt.tuning.txt": "be625f978d03462c830effb22e06a80b717aef5141aa4e0003cd6eddedd2ae8f",
+    "ps4ai_log_prev.txt.tuning.txt": "c39f8ec77a43fb3926bb09aff1cea06d4fa275379d95dbb86a01fcb36a02b914",
+    "baseline-identity.json": "6324233496beeab6e4e88cc199eed1fc1d49c35248b98a3a50601c7dc98e460f",
+    "transfer.json": "563cba49949b8ba1ffe0599833652fce9a8149315a9783fee5ae84762a031704",
+    "host-pre.log": "0600c04dc64e4d03733b8d56261fad90a3b5bcafceba44e23ef90f85245b08ce",
+    "host-final.log": "c737f19eb518b3e6182b0ca3c650150173e704ab794a86f4b1a707021cfe4774",
+    "api-standalone-final.log": "b4737ad02943aa5543b8966a51db03513ed0682ad23fa0fa458ba0f8233ecba6",
+    "strict-engine-9b.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "strict-engine-4b.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "both-launch-evaluation.json": "7220dba0d9fd72f904da4ab43e00261eb8189cecb392748502465c93c22fb245",
+    "launch-1-evaluation.json": "6791bcc85924ae91f88afb4898a4c66661024eaf3f8fdcd756e82c13af407d5e",
+    "launch-1/replay-evaluation.json": "238fadc7fae227dd0c13c84eede32eaa5811bb3dd9a360a48d16042e03fbfcf4",
+    "launch-1/postflight.json": "02fca506a38f7047859bfa2ea9fb8d10d33aa0adf52ba21298f22ce2edc8ed3f",
+    "launch-2/postflight.json": "02fca506a38f7047859bfa2ea9fb8d10d33aa0adf52ba21298f22ce2edc8ed3f",
+    "launch-1/math.jsonl": "fa17f075d21459d867412b423927df14865aaf4c885ffad34f4dffb1653ac2e1",
+    "launch-1/ops.jsonl": "14687431073b23e3db096ca4d78f9de7781d7187c8112202a1956131cc74b8cc",
+    "launch-2/math.jsonl": "fa17f075d21459d867412b423927df14865aaf4c885ffad34f4dffb1653ac2e1",
+    "launch-2/ops.jsonl": "14687431073b23e3db096ca4d78f9de7781d7187c8112202a1956131cc74b8cc",
+    "replay-verification.json": "bc8a20b3134a9d747c250003e7b3e3b848f1e8aa355a6cbed0fdd209247d48ae",
+    "final-live-postflight.json": "c6ae07d3f8e45a541eff7fd1d898d054e3f6247cf7d8e9d3f02a0ad6d2971688"
+  },
+  "limits": [
+    "Two measured app processes; no console power-cycle, hardware matrix or stochastic-sampling claim",
+    "Wall time includes prefill and client overhead; no statistical-significance claim",
+    "Eight frozen development questions in base/RAG conditions; parity is not factual accuracy",
+    "No LoRA, adaptive-policy, other model or 4B GPU validation in this gate"
+  ],
+  "replay_same_process_verified": true,
+  "final_live_postflight": {
+    "version": "1.60",
+    "health": {
+      "status": "ok",
+      "api_job_state": "idle"
+    },
+    "models": {
+      "object": "list",
+      "data": [
+        {
+          "id": "Qwen3.5-9B",
+          "object": "model",
+          "created": 0,
+          "owned_by": "garlic-llm"
+        }
+      ]
+    },
+    "lora": {
+      "active": null,
+      "budget": 16777216,
+      "policy_budget": 16777216,
+      "used": 0,
+      "arena_high_water": 0,
+      "entries": []
+    },
+    "selector_restored": true
+  }
+}

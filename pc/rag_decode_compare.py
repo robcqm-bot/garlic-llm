@@ -11,7 +11,7 @@ from bench import stats_counter
 from ps4_gpu_profiler import ProfilerClient,load_key
 
 
-ALLOWED_MODES=('normal','fixed','fixed_legacy','fixed_probe','normal_legacy','fixed_157','fixed_serial')
+ALLOWED_MODES=('normal','fixed','fixed_legacy','fixed_probe','normal_legacy','fixed_157','fixed_serial','normal_tuned','fixed_tuned','normal_prev','fixed_prev')
 
 
 def run(client,ftp,source,out,reference_messages,modes=('normal','fixed'),expected_version=None):
@@ -40,6 +40,11 @@ def run(client,ftp,source,out,reference_messages,modes=('normal','fixed'),expect
                 row={'case_id':name,'mode':mode,'messages':messages,'sampling':{'temperature':0,'seed':17,'max_tokens':max_tokens},'answer':reply['choices'][0]['message']['content'],
                     'finish_reason':reply['choices'][0].get('finish_reason'),'usage':reply.get('usage'),'wall_seconds':time.monotonic()-started,
                     'mode_observed':True,'spec_proposed_delta':delta('spec_proposed'),'spec_kept_delta':delta('api_spec_kept'),'stats_before':before,'stats_after':after}
+                if expected_version=='1.60':
+                    policy=json.loads(fetch(ftp,'/data/garlic_swar_policy.json'))
+                    wanted=1 if mode.endswith('_tuned') else (2 if mode.endswith('_prev') else 0)
+                    if policy.get('policy')!=wanted or policy.get('profile_revision')!=1 or not policy.get('boot_tsc') or len(policy.get('shapes',[]))!=9 or not all(r.get('profiled') for r in policy['shapes']):raise ValueError('SWAR policy receipt missing or inconsistent')
+                    row['swar_policy']=policy
                 path=out/(name+'-'+mode+'.json');path.write_text(json.dumps(row,ensure_ascii=False,indent=2),encoding='utf-8');report['items'].append({'file':path.name,'case':name,'mode':mode});save()
                 print(name,mode,row['finish_reason'],flush=True)
         report['complete']=True

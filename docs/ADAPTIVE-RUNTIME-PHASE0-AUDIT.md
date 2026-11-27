@@ -1,6 +1,6 @@
 # Garlic Adaptive Runtime — Auditoría Fases 0–4, Matriz P0–P3 y Evidencia Hardware PS4
 
-> **Estado vigente:** `todo+s088.md`. Las tablas iniciales conservan el corte histórico de s060; las actualizaciones posteriores registran los avances medidos.
+> **Estado vigente:** `todo+s089.md`. Las tablas iniciales conservan el corte histórico de s060; las actualizaciones posteriores registran los avances medidos.
 
 > **Propósito:** Auditoría técnica verificada en repositorio (*Fases 0–4* de *Garlic Adaptive Runtime*) sin modificar el backlog congelado (`Garlic_LLM_Backlog_y_Especificaciones_v1_0.docx`) ni declarar capacidades de hardware sin medición física en PS4.
 
@@ -422,3 +422,20 @@ Backlogv1.1 autorizado conserva31IDs/26propuestas; solo secuencia/gates revisado
 Informes: native9b-mtp-s088.json,backlog-revision-s088.json,
 MTP-PERFORMANCE-s088.md,BACKLOG-PRIORITIES-s088.md. Siguiente:topologías entre
 arranques y evals reservadas por tarea antes de expandir corpus o adaptadores.
+
+
+## s089 / PR-71 — perfil9B1.60 reproducible con velocidad conservada
+
+Autotuning cambia6/9formas entre registros y dos variantesn=1.1.60fija perfil
+incluyendo prefill/normal/borrador y mantiene MTPbatched. Replay de perfil anterior
+reproduce16/16respuestas1.58 en el mismo proceso; suficiencia causal demostrada
+para las diferencias observadas. Dos procesos1.60 distintos mantienen perfil efectivo
+idéntico pese a6/9cambios timed.18sondeos matriciales/operadores por proceso0diff.
+32/32entradas completas y102registros iguales a1.59,2656tokenspor modo/proceso,
+2500propuestos/1406aceptados. Normal248.876/249.279s,fixed217.452/217.581s,
+serial289.737/289.686s:12.63–12.72%menos tiempo vsnormal; +0.041–0.101%vs217.362s
+fixed1.59. Gate previo5%PASS.124solicitudesGPU,selectorrestaurado,corpusintacto,
+API1.60idle/9B/LoRA=None. Host95/95,API1047,dispatch78,parser48,evalparidad22,
+evalarranques9,recolector10;builds/strictC9B/4BPASS. Dos arranques de app,noapagados,
+calidadRAGpoblacional,LoRAs,adaptive,estocástico o4BGPU. Informes MTP-BOOT-s089.md,
+native9b-boot-s089.json. Siguiente:evals reservadas por tarea,corpus congelado.

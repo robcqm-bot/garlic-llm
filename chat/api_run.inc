@@ -252,7 +252,7 @@ static void api_job(ApiJob* job) {
     }
     policy_trace_allowed = 1;
 #endif
-    if(bench_config.mode >= SPEC_BENCH_NORMAL && bench_config.mode <= SPEC_BENCH_FIXED_SERIAL) {
+    if(bench_config.mode >= SPEC_BENCH_NORMAL && bench_config.mode <= SPEC_BENCH_FIXED_PREV) {
         static const char* const metrics[] = {
             [SPEC_BENCH_NORMAL] = "bench_mode_normal",
             [SPEC_BENCH_FIXED] = "bench_mode_fixed",
@@ -264,6 +264,10 @@ static void api_job(ApiJob* job) {
             [SPEC_BENCH_NORMAL_LEGACY] = "bench_mode_normal_legacy",
             [SPEC_BENCH_FIXED_157] = "bench_mode_fixed_157",
             [SPEC_BENCH_FIXED_SERIAL] = "bench_mode_fixed_serial",
+            [SPEC_BENCH_NORMAL_TUNED] = "bench_mode_normal_tuned",
+            [SPEC_BENCH_FIXED_TUNED] = "bench_mode_fixed_tuned",
+            [SPEC_BENCH_NORMAL_PREV] = "bench_mode_normal_prev",
+            [SPEC_BENCH_FIXED_PREV] = "bench_mode_fixed_prev",
         };
         telemetry_add(&api_tel, metrics[bench_config.mode], 1);
     }
