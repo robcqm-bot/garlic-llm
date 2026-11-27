@@ -534,6 +534,8 @@ def run_console_telemetry(client: Any) -> dict[str, Any]:
             entry = metrics.get(mkey)
             if isinstance(entry, dict) and "count" in entry:
                 summary[mkey] = entry["count"]
+                if mkey in ("api_finish_stop", "api_finish_length"):
+                    summary[f"{mkey}_requests_count"] = entry["count"]
         tps = metrics.get("api_tokens_per_second")
         if isinstance(tps, dict) and "p50" in tps:
             summary["api_tokens_per_second_p50"] = tps["p50"]

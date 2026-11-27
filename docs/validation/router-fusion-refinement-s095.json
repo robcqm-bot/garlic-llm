@@ -1,0 +1,82 @@
+{
+  "schema_version": 1,
+  "date_local": "2026-11-27",
+  "status": "HOST_VALIDATED_ON_NEW_DISJOINT_HELDOUT",
+  "predecessor": "s094/856e64d",
+  "pr": "PR-77",
+  "backlog_items": [
+    "P2-01",
+    "P2-03",
+    "P0-01"
+  ],
+  "implementation": {
+    "rag_fusion_diag": {
+      "path": "pc/rag_fusion_diag.py",
+      "sha256": "7aa4adf03055a79fc1cceb43f5b6bdeeb92c5deedaf616ffc6be5d46d9a3db0c",
+      "change": "exact_words() batch specificity + two-tier attenuation (0.15 / 0.35) avoiding false prefix cognate parity"
+    },
+    "rag_router": {
+      "path": "pc/rag_router.py",
+      "sha256": "c1b8ba6c04525fdf1bb4580a76ddb58306773b576f605afdd47cbc2c7e56fce1",
+      "change": "preterite conjugation pattern in _ABSENCE_PATTERNS"
+    },
+    "rag_tools": {
+      "path": "pc/rag_tools.py",
+      "sha256": "34b2de657325ecf66fd7c5c430d91cb6c415c78a94a4841f7101a92e83d2057d",
+      "change": "explicit api_finish_stop_requests_count and api_finish_length_requests_count unit keys"
+    }
+  },
+  "reserved_dataset": {
+    "path": "tests/data/router-fusion-heldout-s095.json",
+    "sha256": "ab2d27806ed7b915428003247d7f39d6fa1cd956a3922534bcb4e9a5dfe393a7",
+    "previous_s090_s091_s093_questions_reused": 0,
+    "router_cases": 24,
+    "fusion_cases": 12
+  },
+  "host_validation": {
+    "status": "MEDIDO_HOST",
+    "eval_receipt_path": "build/hardware-s095/eval-s095.json",
+    "eval_receipt_sha256": "d065770555b1b86ba8096d3d838900b3c1593d1976358088f8b7dfaf0127e48c",
+    "reserved_router_s095": {
+      "total_passed": 21,
+      "total_cases": 24,
+      "accuracy": 0.875,
+      "route_accuracy": 0.9583333333333334,
+      "by_category": {
+        "abstain_missing_data": "6/6",
+        "tool_advisory": "5/6",
+        "domain_rag": "6/6",
+        "out_of_domain_fallback": "3/3",
+        "ambiguous_multi_domain": "1/3"
+      },
+      "false_rag_on_abstain_or_ood": 0,
+      "permission_grants": 0,
+      "firewall_violations": 0,
+      "median_latency_us": 1682.0,
+      "missed_cases_diagnosis": [
+        "tool-ps4-tele: wording 'estadísticas de latencia de la consola PS4' placed metric noun before 'PS4'",
+        "amb-tie-carp-eng: both candidate_domains detected [carpentry, engineering], score ratio 4/8 < 0.7 threshold",
+        "amb-multi-agri-bot: both candidate_domains detected [botany, agriculture], score ratio 4/8 < 0.7 threshold"
+      ]
+    },
+    "reserved_fusion_s095": {
+      "total_cases": 12,
+      "raw_covered": 12,
+      "baseline_top_k": 11,
+      "dedup_only_top_k": 12,
+      "lexical_rrf_top_k": 12
+    },
+    "post_hoc_replays": {
+      "s091_router": "47/48 -> 48/48 (abs-glucose preterite resolved)",
+      "s090_fusion": "14/20 -> 19/20 (0 regressions)",
+      "s093_fusion": "13/16 -> 16/16 (elec-capacitor-phase resolved)"
+    },
+    "host_suite": {
+      "command": "python tests/run.py --build-dir build/hardware-s095/host-suite",
+      "log_path": "build/hardware-s095/host-final.log",
+      "log_sha256": "da2bd6ee57feff6f80d892cc4d335152aa095b3ebe8aaa71ff10afc4d7356c70",
+      "passed": 99,
+      "total": 99
+    }
+  }
+}

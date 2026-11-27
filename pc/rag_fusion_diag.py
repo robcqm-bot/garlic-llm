@@ -47,6 +47,17 @@ def repair_kerning(text: str) -> str:
     return folded
 
 
+def exact_words(text: str) -> set[str]:
+    """Extract normalized exact words (with singularization only, no 5-char prefix stems)."""
+    repaired = repair_kerning(text).lower()
+    raw = [tok for tok in re.findall(r"[a-z0-9]{2,}", repaired) if tok not in _FUSION_STOP]
+    out = set(raw)
+    for tok in raw:
+        if len(tok) >= 4 and tok.endswith("s"):
+            out.add(tok[:-1])
+    return out
+
+
 def norm_tokens(text: str) -> set[str]:
     """Extract normalized lexical + stem tokens from repaired text."""
     repaired = repair_kerning(text).lower()
@@ -156,6 +167,14 @@ def fuse_recorded_batches(
         )
         for key, hit in all_hits.items()
     }
+    hit_words: dict[str, set[str]] = {
+        key: exact_words(
+            str(hit.get("text", ""))
+            + " "
+            + str(hit.get("structure", {}).get("heading", ""))
+        )
+        for key, hit in all_hits.items()
+    }
     pool_n = max(1, len(all_hits))
     idf: dict[str, float] = {}
     for tok in q_terms:
@@ -177,9 +196,10 @@ def fuse_recorded_batches(
             continue
         seen_keysets.add(sig)
         b_terms = norm_tokens(str(batch_obj.get("query", "")))
-        common_in_batch = set.intersection(*(hit_tokens[h["key"]] for h in batch))
-        disc_b_terms = b_terms - common_in_batch
-        top_matches = max((len(disc_b_terms & hit_tokens[h["key"]]) for h in batch[:5]), default=0)
+        b_words = exact_words(str(batch_obj.get("query", "")))
+        common_words = set.intersection(*(hit_words[h["key"]] for h in batch))
+        disc_b_words = b_words - common_words
+        top_matches = max((len(disc_b_words & hit_words[h["key"]]) for h in batch[:5]), default=0)
         max_matches_by_backend[backend] = max(max_matches_by_backend.get(backend, 0), top_matches)
         batch_infos.append((batch_obj, b_terms, top_matches))
 
@@ -187,7 +207,13 @@ def fuse_recorded_batches(
     eff_best_rank: dict[str, int] = {}
     for batch_obj, b_terms, top_matches in batch_infos:
         backend = str(batch_obj.get("backend", ""))
-        batch_weight = 0.15 if (max_matches_by_backend.get(backend, 0) >= 3 and top_matches <= 1) else 1.0
+        max_m = max_matches_by_backend.get(backend, 0)
+        if max_m >= 3 and top_matches <= 1:
+            batch_weight = 0.15
+        elif max_m >= 4 and top_matches * 2 <= max_m:
+            batch_weight = 0.35
+        else:
+            batch_weight = 1.0
         max_b_idf = max(1e-6, sum(idf.get(tok, 0.0) for tok in b_terms))
         for rank, hit in enumerate(batch_obj.get("hits", []), 1):
             key = hit["key"]

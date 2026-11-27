@@ -274,8 +274,14 @@ class RagToolsTests(unittest.TestCase):
 
         tele = tools.run_console_telemetry(_RealShapeClient())
         self.assertEqual(tele["api_finish_stop"], 159)
+        self.assertEqual(tele["api_finish_stop_requests_count"], 159)
         self.assertEqual(tele["api_completion_tokens"], 20540)
         self.assertEqual(tele["flexible_pool_available_bytes"], 30408704)
+
+        ds95 = json.loads((ROOT / "tests" / "data" / "router-fusion-heldout-s095.json").read_text(encoding="utf-8"))
+        self.assertEqual(len(ds95["router_cases"]), 24)
+        self.assertEqual(len(ds95["fusion_cases"]), 12)
+        self.assertEqual(len({c["domain"] for c in ds95["fusion_cases"]}), 12)
 
         spec = {
             "id": "variance-denominator-tool-allow",

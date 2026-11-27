@@ -104,6 +104,15 @@ class RouterTests(unittest.TestCase):
         self.assertEqual(report['summary']['total_cases'], 48)
         self.assertEqual(report['summary']['permission_grants'], 0)
         self.assertEqual(report['summary']['firewall_violations'], 0)
+        for q in (
+            'No envié todavía los valores de mi glucosa.',
+            'Todavía no compartí los registros de mi negocio.',
+            'No te pasé mi archivo de lecturas.',
+        ):
+            r = router.route_query(q)
+            self.assertEqual(r['route'], 'abstain_missing_data')
+            self.assertTrue(r['requires_user_data'])
+            self.assertFalse(r['permission_granted'])
         with self.assertRaises(ValueError):
             router_eval.validate_dataset({'schema_version': 2, 'cases': []})
         with tempfile.TemporaryDirectory() as tmp:

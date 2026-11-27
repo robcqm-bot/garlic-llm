@@ -227,6 +227,7 @@ DOMAIN_RULES: dict[str, tuple[tuple[re.Pattern[str], int, str], ...]] = {
 
 _ABSENCE_PATTERNS = tuple(re.compile(p) for p in (
     r'\bno (?:he|te) (?:compartido|proporcionado|enviado|adjuntado|conectado|subido|dado)\b',
+    r'\bno (?:te\s+)?(?:comparti|proporcione|envie|adjunte|conecte|subi|di|pase)\b',
     r'\bsin (?:compartir|proporcionar|enviar|adjuntar|conectar|tener)\b.*\b(?:registros?|datos?|fotos?|archivos?|herramienta|lectura)\b',
     r'\bno (?:tengo|hay) (?:registros?|acceso|conexion|herramienta)\b',
     r'\b(?:not provided|without sharing|no logs?|no records?|no sensor data)\b',
