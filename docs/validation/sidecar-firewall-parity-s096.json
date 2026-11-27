@@ -1,0 +1,71 @@
+{
+  "schema_version": 1,
+  "date_local": "2026-11-27",
+  "status": "HOST_VALIDATED_C_PYTHON_PARITY",
+  "predecessor": "s095/ec9af37",
+  "pr": "PR-78",
+  "backlog_items": [
+    "P2-04",
+    "P0-03",
+    "P2-01",
+    "P0-01"
+  ],
+  "implementation": {
+    "rag_tools": {
+      "path": "pc/rag_tools.py",
+      "sha256": "480cf092eb121f43d054865459afba8a7273a066aff44bd42571f7e77a190ed7",
+      "features": [
+        "C firewall.h redact <literal> directive parsing (wildcards disallowed inside redact literals)",
+        "Single-* infix wildcard matching (prefix*suffix) with >1 wildcard rejection per field",
+        "Automatic propagation of policy.redact_patterns into FirewallToolRuntime redaction"
+      ]
+    },
+    "sidecar_sdk": {
+      "path": "pc/sidecar_sdk.py",
+      "sha256": "44b895ebd4a28f01e2a93a85bc297449c3d6ffb253a23a62a85c7737dfa48f40",
+      "features": [
+        "Full bridge parity for ping, capabilities, completion, memory-query, event-emit, and reload",
+        "Per-request max_tokens_per_req enforcement (SidecarQuotaError)",
+        "60s sliding-window max_reqs_per_min rate limit (SidecarRateError)",
+        "Fallback matching for C-console 'allow <principal> sidecar <app_id>' rules",
+        "Input redaction against policy.redact_patterns prior to IPC send"
+      ]
+    },
+    "rag_router": {
+      "path": "pc/rag_router.py",
+      "sha256": "d32328b5537ff48a4f71d959c79c95173ec11a2b6661b56954d9887e15a8caed",
+      "features": [
+        "Reverse word-order console telemetry pattern (metric before PS4/consola)",
+        "Ambiguity flag triggered for strong secondary domain >= 4 at >= 50% of primary score"
+      ]
+    }
+  },
+  "host_validation": {
+    "status": "MEDIDO_HOST",
+    "eval_receipt_path": "build/hardware-s096/eval-s096.json",
+    "eval_receipt_sha256": "3820f5e0e422854ebc4e4c1e0af7a91f0031ac4bd6853d173e768d2f0c7da101",
+    "selftests": {
+      "rag_tools": "pass",
+      "rag_fusion_diag": "pass",
+      "rag_router": "pass"
+    },
+    "post_hoc_router_replays": {
+      "note": "Post-hoc replays confirming zero regressions after s096 router refinement; historical reserved s091 (47/48) and s095 (21/24) scores remain unchanged.",
+      "s091_router_passed": "48/48",
+      "s095_router_passed": "24/24",
+      "s095_permission_grants": 0,
+      "s095_false_rag_on_abstain_or_ood": 0
+    },
+    "host_suite": {
+      "command": "python tests/run.py --build-dir build/hardware-s096/host-suite",
+      "log_path": "build/hardware-s096/host-final.log",
+      "log_sha256": "e7663669bd45fb9aa74bd0b42a6af7d9ac663b6b6f8b59dc62c9f0ef8cf28ab7",
+      "passed": 99,
+      "total": 99
+    }
+  },
+  "live_hardware_validation": {
+    "status": "PENDIENTE",
+    "reason": "PS4 console unreachable since s095 (WinError 10061 on :8080); /v1/sidecar live console roundtrip deferred until next PS4 boot with /data/garlic_sidecar_clients.txt."
+  }
+}

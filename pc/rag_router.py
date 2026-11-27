@@ -243,6 +243,7 @@ _DISCLAIMER_EXCLUSION = re.compile(r'\bno necesito un diagnostico ni tratamiento
 
 _CONSOLE_TELEMETRY_PATTERNS = tuple(re.compile(p) for p in (
     r'\b(?:ps4|consola|garlic(?:\s+llm)?)\b.*\b(?:temperatura|vram|arena|lora|boot_tsc|latencia|tokens/s|tps|estado|salud|estadisticas?|stats|salud del servidor)\b',
+    r'\b(?:temperatura|vram|arena|lora|boot_tsc|latencia|tokens/s|tps|estadisticas?|stats|estado actual)\b.*\b(?:ps4|consola|garlic(?:\s+llm)?)\b',
     r'/(?:health|v1/stats|v1/models|v1/lora|v1/sidecar)\b',
     r'\b(?:telemetria en vivo|telemetria actual|estado actual del api|consulta las estadisticas)\b',
 ))
@@ -314,7 +315,7 @@ def route_query(question: str) -> dict[str, object]:
     if len(ranked) >= 2 and ranked[0][1] >= MIN_DOMAIN_SCORE and ranked[1][1] >= MIN_DOMAIN_SCORE:
         if ranked[0][1] == ranked[1][1]:
             ambiguous = True
-        elif ranked[1][1] >= 4 and ranked[1][1] * 10 >= ranked[0][1] * 7:
+        elif ranked[1][1] >= 4 and ranked[1][1] * 2 >= ranked[0][1]:
             ambiguous = True
 
     top_domain = ranked[0][0] if candidates else None

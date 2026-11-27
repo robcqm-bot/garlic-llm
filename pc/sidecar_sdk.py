@@ -7,6 +7,8 @@ exceptions, and restricts automatic retries to idempotent discovery requests.
 
 from __future__ import annotations
 
+from collections import deque
+from collections.abc import Callable
 import ipaddress
 import json
 import time
@@ -254,8 +256,10 @@ class SidecarClient:
 class SidecarToolBridge:
     """Firewall-gated host bridge unifying Sidecar SDK operations and deterministic tools.
 
-    Enforces local fail-closed policy and quotas via `FirewallPolicy` before
-    dispatching `sidecar:*` IPC operations or `tool:*` executions.
+    Mirrors C `sidecar.c` bounds: enforces per-request `max_tokens_per_req`
+    quota, 60-second sliding-window `max_reqs_per_min` rate limit, secret
+    redaction, and fail-closed `FirewallPolicy` rules (both `sidecar:<op>`
+    and C-console `sidecar <app_id>` syntax) before dispatching IPC calls.
     """
 
     def __init__(
@@ -264,17 +268,23 @@ class SidecarToolBridge:
         policy: Any,
         principal: str | None = None,
         tool_runtime: Any = None,
+        max_tokens_per_req: int = 512,
+        max_reqs_per_min: int = 60,
+        clock_fn: Callable[[], float] | None = None,
     ) -> None:
         self.client = client
         self.policy = policy
         self.principal = principal or client.app_id
         self.tool_runtime = tool_runtime
+        self.max_tokens_per_req = int(max_tokens_per_req)
+        self.max_reqs_per_min = int(max_reqs_per_min)
+        self._clock = clock_fn if clock_fn is not None else time.monotonic
+        self._window_timestamps: deque[float] = deque()
         self.audit_log: list[dict[str, Any]] = []
 
-    def _gate(self, capability: str, target: str) -> tuple[bool, str, int]:
-        allowed, reason, quota = self.policy.check_and_consume(
-            self.principal, capability, target
-        )
+    def _audit(
+        self, capability: str, target: str, allowed: bool, reason: str, quota: int
+    ) -> None:
         self.audit_log.append(
             {
                 "seq": len(self.audit_log) + 1,
@@ -286,29 +296,78 @@ class SidecarToolBridge:
                 "quota_remaining": quota,
             }
         )
+
+    def _gate(
+        self, capability: str, target: str, max_tokens: int = 0
+    ) -> tuple[bool, str, int]:
+        if max_tokens > self.max_tokens_per_req:
+            self._audit(capability, target, False, "token_quota_exceeded", 0)
+            raise SidecarQuotaError(
+                f"max_tokens {max_tokens} exceeds per-request limit {self.max_tokens_per_req}",
+                status_code=413,
+                code="sidecar_quota",
+            )
+        now_s = float(self._clock())
+        while self._window_timestamps and now_s - self._window_timestamps[0] >= 60.0:
+            self._window_timestamps.popleft()
+        if len(self._window_timestamps) >= self.max_reqs_per_min:
+            self._audit(capability, target, False, "rate_limit_exceeded", 0)
+            raise SidecarRateError(
+                f"rate limit {self.max_reqs_per_min} req/min exceeded",
+                status_code=429,
+                code="sidecar_rate",
+            )
+
+        allowed, reason, quota = self.policy.check_and_consume(
+            self.principal, capability, target
+        )
+        if not allowed and reason == "default_deny" and capability.startswith("sidecar:"):
+            allowed, reason, quota = self.policy.check_and_consume(
+                self.principal, "sidecar", self.client.app_id
+            )
+        self._audit(capability, target, allowed, reason, quota)
         if not allowed:
             raise SidecarDeniedError(
                 f"local firewall denied {capability} on {target}: {reason}",
                 status_code=403,
                 code=reason,
             )
+        self._window_timestamps.append(now_s)
         return allowed, reason, quota
+
+    def _redact_payload(self, text: str) -> str:
+        patterns = tuple(getattr(self.policy, "redact_patterns", ()))
+        return _sanitize(text, *patterns)
+
+    def ping(self, target: str = "sidecar:ping") -> dict[str, Any]:
+        self._gate("sidecar:ping", target)
+        return self.client.ping()
 
     def capabilities(self, target: str = "sidecar:capabilities") -> dict[str, Any]:
         self._gate("sidecar:capabilities", target)
         return self.client.capabilities()
 
+    def completion(
+        self, prompt: str, max_tokens: int = 128, target: str = "sidecar:completion"
+    ) -> dict[str, Any]:
+        self._gate("sidecar:completion", target, max_tokens=max_tokens)
+        return self.client.completion(self._redact_payload(prompt), max_tokens=max_tokens)
+
     def memory_query(
         self, query: str, target: str = "memory:default", max_tokens: int = 0
     ) -> dict[str, Any]:
-        self._gate("sidecar:memory-query", target)
-        return self.client.memory_query(query, max_tokens=max_tokens)
+        self._gate("sidecar:memory-query", target, max_tokens=max_tokens)
+        return self.client.memory_query(self._redact_payload(query), max_tokens=max_tokens)
 
     def event_emit(
         self, event_payload: str, target: str = "event:default"
     ) -> dict[str, Any]:
         self._gate("sidecar:event-emit", target)
-        return self.client.event_emit(event_payload)
+        return self.client.event_emit(self._redact_payload(event_payload))
+
+    def reload(self, target: str = "sidecar:reload") -> dict[str, Any]:
+        self._gate("sidecar:reload", target)
+        return self.client.reload()
 
     def execute_tool(
         self,

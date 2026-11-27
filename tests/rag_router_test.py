@@ -113,6 +113,14 @@ class RouterTests(unittest.TestCase):
             self.assertEqual(r['route'], 'abstain_missing_data')
             self.assertTrue(r['requires_user_data'])
             self.assertFalse(r['permission_granted'])
+        rev_tele = router.route_query('Muestra el estado y las estadísticas de latencia de la consola PS4.')
+        self.assertEqual(rev_tele['route'], 'tool_advisory')
+        self.assertEqual(rev_tele['tool_suggestion'], 'console_telemetry')
+        amb_half = router.route_query(
+            'En carpintería y fabricación industrial, ¿cómo influye el cepillo de carpintero frente a un actuador?'
+        )
+        self.assertTrue(amb_half['ambiguous'])
+        self.assertEqual(set(amb_half['candidate_domains'][:2]), {'carpentry', 'engineering'})
         with self.assertRaises(ValueError):
             router_eval.validate_dataset({'schema_version': 2, 'cases': []})
         with tempfile.TemporaryDirectory() as tmp:

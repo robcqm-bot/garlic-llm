@@ -69,11 +69,14 @@ def redact_text(text: str, extra_secrets: tuple[str, ...] = ()) -> str:
 
 
 def _pattern_matches(pattern: str, value: str) -> bool:
-    if pattern == "*":
-        return True
-    if pattern.endswith("*"):
-        return value.startswith(pattern[:-1])
-    return pattern == value
+    star_idx = pattern.find("*")
+    if star_idx < 0:
+        return pattern == value
+    prefix = pattern[:star_idx]
+    suffix = pattern[star_idx + 1 :]
+    if len(value) < len(prefix) + len(suffix):
+        return False
+    return value.startswith(prefix) and value.endswith(suffix)
 
 
 @dataclass
@@ -103,22 +106,35 @@ class FirewallRule:
 class FirewallPolicy:
     """Fail-closed policy evaluator matching C firewall.h syntax and semantics."""
 
-    def __init__(self, rules: list[FirewallRule] | None = None) -> None:
+    def __init__(
+        self,
+        rules: list[FirewallRule] | None = None,
+        redact_patterns: list[str] | None = None,
+    ) -> None:
         self.rules: list[FirewallRule] = list(rules or [])
+        self.redact_patterns: list[str] = list(redact_patterns or [])
 
     @classmethod
     def from_text(cls, text: str) -> "FirewallPolicy":
         rules: list[FirewallRule] = []
+        redact_patterns: list[str] = []
         for lineno, raw in enumerate(text.splitlines(), 1):
             line = raw.split("#", 1)[0].strip()
             if not line:
                 continue
             parts = line.split()
+            if parts[0] == "redact":
+                if len(parts) != 2 or "*" in parts[1]:
+                    raise ValueError(f"invalid redact directive on line {lineno}: {line!r}")
+                redact_patterns.append(parts[1])
+                continue
             if len(parts) not in (4, 5):
                 raise ValueError(f"invalid firewall rule on line {lineno}: {line!r}")
             action, principal, capability, target = parts[:4]
             if action not in ("allow", "deny"):
                 raise ValueError(f"invalid firewall action on line {lineno}: {action!r}")
+            if any(field.count("*") > 1 for field in (principal, capability, target)):
+                raise ValueError(f"multiple wildcards in field on line {lineno}: {line!r}")
             quota = -1
             if len(parts) == 5:
                 try:
@@ -136,7 +152,7 @@ class FirewallPolicy:
                     quota=quota,
                 )
             )
-        return cls(rules)
+        return cls(rules, redact_patterns=redact_patterns)
 
     @classmethod
     def from_file(cls, path: Path | str) -> "FirewallPolicy":
@@ -571,7 +587,7 @@ class FirewallToolRuntime:
     ) -> None:
         self.policy = policy if policy is not None else FirewallPolicy()
         self.audit_path = Path(audit_path) if audit_path is not None else None
-        self.extra_secrets = tuple(extra_secrets)
+        self.extra_secrets = tuple(extra_secrets) + tuple(getattr(self.policy, "redact_patterns", ()))
         self.audit_log: list[dict[str, Any]] = []
 
     def _record(

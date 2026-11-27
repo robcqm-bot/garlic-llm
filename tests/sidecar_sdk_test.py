@@ -20,8 +20,10 @@ from pc.sidecar_sdk import (  # noqa: E402
     SidecarError,
     SidecarQuotaError,
     SidecarRateError,
+    SidecarToolBridge,
     SidecarVersionError,
 )
+from pc.rag_tools import FirewallPolicy  # noqa: E402
 
 
 class _MockSidecarServer:
@@ -194,6 +196,46 @@ class SidecarSdkTests(unittest.TestCase):
         with self.assertRaises(SidecarError):
             self.client.completion("once", max_tokens=8)
         self.assertEqual(len(self.srv.requests), 1)
+
+    def test_sidecar_tool_bridge_c_parity_quotas_rate_and_redaction(self) -> None:
+        now = [100.0]
+        policy = FirewallPolicy.from_text(
+            "\n".join(
+                [
+                    "allow alice sidecar mod_a",
+                    "redact MY_TOP_SECRET",
+                ]
+            )
+        )
+        bridge = SidecarToolBridge(
+            self.client,
+            policy,
+            principal="alice",
+            max_tokens_per_req=32,
+            max_reqs_per_min=2,
+            clock_fn=lambda: now[0],
+        )
+        self.assertEqual(bridge.ping()["op"], "ping")
+        comp = bridge.completion("hello MY_TOP_SECRET", max_tokens=16)
+        self.assertEqual(comp["op"], "completion")
+        self.assertEqual(self.srv.requests[-1]["body"]["payload"], "hello <redacted>")
+
+        # Exceeding per-request token limit fails closed with SidecarQuotaError
+        with self.assertRaises(SidecarQuotaError):
+            bridge.completion("too many tokens", max_tokens=64)
+
+        # Exceeding 2 req/min window fails closed with SidecarRateError
+        with self.assertRaises(SidecarRateError):
+            bridge.ping()
+
+        # Advance 61s and verify C-style reload works when allowed, while unpermitted principal denies
+        now[0] += 61.0
+        self.srv.scripted.append((200, {"ok": True, "fw_rules": 2, "fw_redact": 1, "clients": 1, "rejected": 0}))
+        self.assertTrue(bridge.reload()["ok"])
+
+        denied_bridge = SidecarToolBridge(self.client, policy, principal="untrusted_bob")
+        with self.assertRaises(SidecarDeniedError):
+            denied_bridge.ping()
 
 
 if __name__ == "__main__":

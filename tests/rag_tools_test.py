@@ -283,6 +283,24 @@ class RagToolsTests(unittest.TestCase):
         self.assertEqual(len(ds95["fusion_cases"]), 12)
         self.assertEqual(len({c["domain"] for c in ds95["fusion_cases"]}), 12)
 
+        # C firewall.h parity: redact directives, infix single-* wildcards, double-* rejection
+        c_pol = tools.FirewallPolicy.from_text(
+            "\n".join(
+                [
+                    "redact LITERAL_KEY_XYZ",
+                    "allow assistant tool:calc* math:a*c 1",
+                ]
+            )
+        )
+        c_rt = tools.FirewallToolRuntime(c_pol)
+        c_res = c_rt.execute("assistant", "calculator", "math:arithmetic", "2 + 3 # LITERAL_KEY_XYZ")
+        self.assertTrue(c_res["allowed"])
+        self.assertNotIn("LITERAL_KEY_XYZ", c_rt.audit_log[-1]["input_summary"])
+        with self.assertRaises(ValueError):
+            tools.FirewallPolicy.from_text("redact bad*wild\n")
+        with self.assertRaises(ValueError):
+            tools.FirewallPolicy.from_text("allow * tool:* a*b*c\n")
+
         spec = {
             "id": "variance-denominator-tool-allow",
             "expected_route": "tool_advisory",
