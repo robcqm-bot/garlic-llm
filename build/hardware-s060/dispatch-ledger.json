@@ -2079,5 +2079,17 @@
       "bytes": 41746432,
       "sha256": "3a31c64c28ffcbbc86615b83230a7e798dc40f1d69fce4bf286f0106e60c64a5"
     }
+  },
+  "continuation_s116": {
+    "pr": "PR-98",
+    "continuity": "todo+s116.md",
+    "status": "QUALITY_FIRST_TV_PROMPT_RESTORED_173_UPLOADED",
+    "negative_finding": "2-4 sentence cap degraded Qwen3.5-9B PS4 interactive answer depth/quality",
+    "host_suite": "105/105 tests passed",
+    "uploaded_pkg_173": {
+      "remote_path": "/data/pkg/Garlic-LLM-1.73.pkg",
+      "bytes": 41746432,
+      "sha256": "3d22e7a34ba55b695a9475a8ce2a984c885fa9e32926d3b5bc4896ebcdd224ec"
+    }
   }
 }

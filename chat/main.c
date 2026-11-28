@@ -721,9 +721,9 @@ static int sys_n, sys_pre;
 
 #define SYSTEM_PROMPT_TEXT tr(S_SYSTEM_PROMPT)
 #define GARLIC_TV_PROMPT_RULES                                                                                     \
-    "\nRules: default to 2-4 crisp sentences unless asked for depth. Tolerate speech/STT typos naturally without " \
-    "lecturing. Format numbers, units, and URLs cleanly for speech. Refuse unsupported asks in one plain "        \
-    "sentence. Never invent paths, metrics, or facts."
+    "\nPrioritize accuracy, clarity, and thoroughness: give complete, helpful explanations scaled to the "        \
+    "question rather than cutting answers short. Tolerate speech/STT typos naturally, match the user's language, " \
+    "and state clearly when something is unknown instead of guessing."
 #define PY_FIX_MSG_TEXT tr(S_PY_FIX_MSG)
 #define PY_FIX_ASK_TEXT tr(S_PY_FIX_ASK)
 
