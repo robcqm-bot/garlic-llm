@@ -1,0 +1,547 @@
+"""Deterministic CLI worker delegating token-heavy tasks to PS4 Garlic LLM.
+
+Use cases with net cloud-token savings at zero marginal inference cost:
+  - summarize   : condense long logs, diffs, or docs into dense factual bullets
+  - extract     : extract requested fields into strict JSON
+  - draft-tests : draft bounded unit-test skeletons from a code/spec snippet
+  - batch       : sequentially process JSONL items with 503-busy backoff
+
+Strict stdlib only. Never prints or leaks Bearer credentials.
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import http.server
+import json
+import os
+import re
+import socketserver
+import sys
+import tempfile
+import threading
+import time
+import urllib.error
+import urllib.request
+from pathlib import Path
+from typing import Any
+
+DEFAULT_HOST = "192.168.137.2"
+DEFAULT_PORT = 8080
+DEFAULT_KEY_FILE = "build/hardware-s057/api-key.txt"
+DEFAULT_MAX_INPUT_CHARS = 12000
+DEFAULT_MAX_TOKENS = 512
+DEFAULT_BUSY_RETRIES = 4
+DEFAULT_BUSY_WAIT_S = 1.5
+DEFAULT_TIMEOUT_S = 120.0
+
+SYSTEM_PROMPTS = {
+    "summarize": (
+        "You are a concise technical pre-processor. Condense the input into dense "
+        "factual bullets. Preserve exact file paths, symbol names, error codes, and "
+        "numbers. Omit filler and speculation."
+    ),
+    "extract": (
+        "You are a strict JSON extractor. Output ONLY a valid JSON object matching "
+        "the requested fields. Use null when a field is missing; never invent values."
+    ),
+    "draft-tests": (
+        "You generate compact, clean unit-test skeletons in the requested language. "
+        "Cover happy path and edge/error cases briefly without boilerplate."
+    ),
+}
+
+
+def scrub_secret(text: str, secret: str) -> str:
+    """Remove any accidental occurrence of the bearer token from logs/errors."""
+    if not text:
+        return ""
+    out = re.sub(r"Bearer\s+[A-Za-z0-9._\-]+", "Bearer [REDACTED]", text)
+    if secret:
+        out = out.replace(secret, "[REDACTED]")
+    return out
+
+
+def load_api_key(key_file: str | None) -> str:
+    """Resolve Bearer key from explicit file or GARLIC_API_KEY env var."""
+    env_key = os.environ.get("GARLIC_API_KEY", "").strip()
+    if key_file:
+        p = Path(key_file)
+        if p.is_file():
+            val = p.read_text(encoding="utf-8").strip()
+            if val:
+                return val
+    if env_key:
+        return env_key
+    default_p = Path(DEFAULT_KEY_FILE)
+    if default_p.is_file():
+        val = default_p.read_text(encoding="utf-8").strip()
+        if val:
+            return val
+    raise ValueError("API key not found; pass --key-file or set GARLIC_API_KEY")
+
+
+def truncate_input(text: str, max_chars: int) -> tuple[str, bool, int]:
+    """Deterministically bound prompt input size while preserving start and tail."""
+    orig_len = len(text)
+    if max_chars <= 0 or orig_len <= max_chars:
+        return text, False, orig_len
+    marker = f"\n...[truncated {orig_len - max_chars} chars]...\n"
+    if max_chars <= len(marker) + 16:
+        return text[:max_chars], True, orig_len
+    keep = max_chars - len(marker)
+    head = (keep * 2) // 3
+    tail = keep - head
+    bounded = text[:head] + marker + (text[-tail:] if tail > 0 else "")
+    return bounded, True, orig_len
+
+
+def build_user_prompt(task: str, content: str, *, focus: str = "", fields: str = "", lang: str = "python") -> str:
+    """Build task-specific prompt minimizing wasted instruction tokens."""
+    if task == "summarize":
+        focus_line = f"Focus strictly on: {focus}\n" if focus else ""
+        return f"{focus_line}Input:\n{content}"
+    if task == "extract":
+        fields_spec = fields.strip() if fields.strip() else "summary, status, errors"
+        return f"Extract these fields as JSON: {fields_spec}\n\nInput:\n{content}"
+    if task == "draft-tests":
+        return f"Target language: {lang}\nDraft focused unit tests for:\n{content}"
+    raise ValueError(f"Unsupported task: {task}")
+
+
+def call_chat_completion(
+    base_url: str,
+    api_key: str,
+    system_prompt: str,
+    user_prompt: str,
+    *,
+    max_tokens: int = DEFAULT_MAX_TOKENS,
+    temperature: float = 0.1,
+    keepctx: bool = True,
+    timeout_s: float = DEFAULT_TIMEOUT_S,
+    busy_retries: int = DEFAULT_BUSY_RETRIES,
+    busy_wait_s: float = DEFAULT_BUSY_WAIT_S,
+) -> dict[str, Any]:
+    """Call /v1/chat/completions with bounded 503-busy backoff and metrics."""
+    url = base_url.rstrip("/") + "/v1/chat/completions"
+    payload = {
+        "messages": [
+            {"role": "system", "content": system_prompt},
+            {"role": "user", "content": user_prompt},
+        ],
+        "max_tokens": int(max_tokens),
+        "temperature": float(temperature),
+        "stream": False,
+        "keepctx": bool(keepctx),
+    }
+    raw_body = json.dumps(payload).encode("utf-8")
+    t0 = time.monotonic()
+    last_err = ""
+    attempts = 0
+    for attempt in range(max(0, busy_retries) + 1):
+        attempts += 1
+        req = urllib.request.Request(
+            url,
+            data=raw_body,
+            method="POST",
+            headers={
+                "Content-Type": "application/json",
+                "Authorization": f"Bearer {api_key}",
+            },
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=timeout_s) as resp:
+                body = json.loads(resp.read().decode("utf-8"))
+                elapsed = max(1e-4, time.monotonic() - t0)
+                choices = body.get("choices") or []
+                msg = (choices[0].get("message") or {}) if choices else {}
+                content = msg.get("content") or ""
+                usage = body.get("usage") or {}
+                ptok = int(usage.get("prompt_tokens") or 0)
+                ctok = int(usage.get("completion_tokens") or 0)
+                return {
+                    "ok": True,
+                    "content": content,
+                    "finish_reason": choices[0].get("finish_reason") if choices else None,
+                    "prompt_tokens": ptok,
+                    "completion_tokens": ctok,
+                    "elapsed_s": round(elapsed, 4),
+                    "tok_per_s": round(ctok / elapsed, 2) if ctok > 0 else 0.0,
+                    "attempts": attempts,
+                }
+        except urllib.error.HTTPError as e:
+            err_body = scrub_secret(e.read().decode("utf-8", "replace"), api_key)
+            last_err = f"HTTP {e.code}: {err_body}"
+            if e.code == 503 and attempt < busy_retries:
+                time.sleep(busy_wait_s * (attempt + 1))
+                continue
+            raise RuntimeError(last_err) from None
+        except urllib.error.URLError as e:
+            last_err = scrub_secret(str(e.reason), api_key)
+            raise RuntimeError(f"Connection error: {last_err}") from None
+    raise RuntimeError(last_err or "Exhausted retries")
+
+
+def run_single_task(
+    task: str,
+    raw_text: str,
+    *,
+    base_url: str,
+    api_key: str,
+    max_input_chars: int,
+    max_tokens: int,
+    focus: str = "",
+    fields: str = "",
+    lang: str = "python",
+    keepctx: bool = True,
+    busy_retries: int = DEFAULT_BUSY_RETRIES,
+    busy_wait_s: float = DEFAULT_BUSY_WAIT_S,
+    timeout_s: float = DEFAULT_TIMEOUT_S,
+) -> dict[str, Any]:
+    """Execute one bounded task and estimate input/output token offload."""
+    bounded, was_truncated, orig_chars = truncate_input(raw_text, max_input_chars)
+    user_prompt = build_user_prompt(task, bounded, focus=focus, fields=fields, lang=lang)
+    res = call_chat_completion(
+        base_url,
+        api_key,
+        SYSTEM_PROMPTS[task],
+        user_prompt,
+        max_tokens=max_tokens,
+        keepctx=keepctx,
+        busy_retries=busy_retries,
+        busy_wait_s=busy_wait_s,
+        timeout_s=timeout_s,
+    )
+    est_in_tokens = res["prompt_tokens"] or max(1, len(bounded) // 4)
+    est_out_tokens = res["completion_tokens"] or max(1, len(res["content"]) // 4)
+    res.update({
+        "task": task,
+        "input_chars": orig_chars,
+        "sent_chars": len(bounded),
+        "truncated": was_truncated,
+        "est_cloud_tokens_offloaded": est_in_tokens + est_out_tokens,
+    })
+    return res
+
+
+def run_batch(
+    jsonl_path: Path,
+    task: str,
+    out_path: Path | None,
+    *,
+    base_url: str,
+    api_key: str,
+    max_input_chars: int,
+    max_tokens: int,
+    focus: str = "",
+    fields: str = "",
+    lang: str = "python",
+    keepctx: bool = True,
+    busy_retries: int = DEFAULT_BUSY_RETRIES,
+    busy_wait_s: float = DEFAULT_BUSY_WAIT_S,
+    timeout_s: float = DEFAULT_TIMEOUT_S,
+) -> dict[str, Any]:
+    """Process a JSONL file sequentially (1 GPU slot on PS4) and tally savings."""
+    rows: list[dict[str, Any]] = []
+    total_offloaded = 0
+    total_elapsed = 0.0
+    for lineno, line in enumerate(jsonl_path.read_text(encoding="utf-8").splitlines(), 1):
+        line = line.strip()
+        if not line:
+            continue
+        item = json.loads(line)
+        item_id = item.get("id", f"row-{lineno}")
+        text = str(item.get("text") or item.get("content") or "")
+        res = run_single_task(
+            task,
+            text,
+            base_url=base_url,
+            api_key=api_key,
+            max_input_chars=max_input_chars,
+            max_tokens=max_tokens,
+            focus=focus or str(item.get("focus") or ""),
+            fields=fields or str(item.get("fields") or ""),
+            lang=lang,
+            keepctx=keepctx,
+            busy_retries=busy_retries,
+            busy_wait_s=busy_wait_s,
+            timeout_s=timeout_s,
+        )
+        res["id"] = item_id
+        rows.append(res)
+        total_offloaded += int(res["est_cloud_tokens_offloaded"])
+        total_elapsed += float(res["elapsed_s"])
+
+    if out_path is not None:
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        out_path.write_text("\n".join(json.dumps(r, ensure_ascii=False) for r in rows) + "\n", encoding="utf-8")
+
+    return {
+        "ok": True,
+        "task": task,
+        "count": len(rows),
+        "est_cloud_tokens_offloaded": total_offloaded,
+        "elapsed_s": round(total_elapsed, 4),
+        "results": rows,
+    }
+
+
+def _read_text_arg(file_path: str | None) -> str:
+    if file_path:
+        return Path(file_path).read_text(encoding="utf-8", errors="replace")
+    if not sys.stdin.isatty():
+        return sys.stdin.read()
+    raise ValueError("Provide --file <path> or pipe content on stdin")
+
+
+class _MockWorkerHandler(http.server.BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+    expected_key = "selftest-secret-key"
+    state_lock = threading.Lock()
+    call_count = 0
+    seen_requests: list[dict[str, Any]] = []
+
+    def log_message(self, fmt: str, *args: Any) -> None:
+        return
+
+    def do_POST(self) -> None:
+        length = int(self.headers.get("Content-Length") or "0")
+        raw = self.rfile.read(length)
+        auth = self.headers.get("Authorization") or ""
+        if auth != f"Bearer {self.expected_key}":
+            body = json.dumps({"error": {"message": "unauthorized"}}).encode("utf-8")
+            self.send_response(401)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+            return
+
+        with self.state_lock:
+            self.__class__.call_count += 1
+            idx = self.__class__.call_count
+            req_json = json.loads(raw.decode("utf-8"))
+            self.__class__.seen_requests.append(req_json)
+
+        # Simulate transient 503 GPU busy on the first request to exercise backoff.
+        if idx == 1:
+            body = json.dumps({"error": {"code": "busy", "message": "busy"}}).encode("utf-8")
+            self.send_response(503)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+            return
+
+        user_msg = req_json["messages"][-1]["content"]
+        if "Extract these fields as JSON" in user_msg:
+            reply_text = '{"summary":"ok","status":"ready","errors":0}'
+        elif "Draft focused unit tests" in user_msg:
+            reply_text = "def test_smoke():\n    assert 1 + 1 == 2"
+        else:
+            reply_text = "- summary bullet (" + hashlib.sha256(user_msg.encode("utf-8")).hexdigest()[:8] + ")"
+
+        resp_obj = {
+            "id": f"chatcmpl-test-{idx}",
+            "choices": [{"index": 0, "message": {"role": "assistant", "content": reply_text}, "finish_reason": "stop"}],
+            "usage": {"prompt_tokens": max(8, len(user_msg) // 4), "completion_tokens": max(4, len(reply_text) // 4)},
+        }
+        body = json.dumps(resp_obj).encode("utf-8")
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+
+def run_selftest() -> int:
+    """Deterministic loopback selftest (no real PS4 required)."""
+    secret = "selftest-secret-key"
+    assert "[REDACTED]" in scrub_secret(f"Authorization: Bearer {secret}", secret)
+    assert secret not in scrub_secret(f"leak={secret}", secret)
+
+    bounded, trunc, orig = truncate_input("A" * 500, 120)
+    assert trunc and orig == 500 and len(bounded) <= 120 and "truncated 380 chars" in bounded
+
+    class _ReusableServer(socketserver.ThreadingMixIn, http.server.HTTPServer):
+        daemon_threads = True
+
+    _MockWorkerHandler.call_count = 0
+    _MockWorkerHandler.seen_requests = []
+    srv = _ReusableServer(("127.0.0.1", 0), _MockWorkerHandler)
+    port = srv.server_address[1]
+    t = threading.Thread(target=srv.serve_forever, daemon=True)
+    t.start()
+    try:
+        base_url = f"http://127.0.0.1:{port}"
+        # 1. Summarize with transient 503 retry + truncation
+        r1 = run_single_task(
+            "summarize",
+            "X" * 300,
+            base_url=base_url,
+            api_key=secret,
+            max_input_chars=120,
+            max_tokens=128,
+            focus="errors",
+            busy_retries=2,
+            busy_wait_s=0.01,
+        )
+        assert r1["ok"] and r1["attempts"] == 2 and r1["truncated"] is True
+        assert r1["est_cloud_tokens_offloaded"] > 0
+
+        # 2. Extract strict JSON
+        r2 = run_single_task(
+            "extract",
+            "status=ready errors=0",
+            base_url=base_url,
+            api_key=secret,
+            max_input_chars=1000,
+            max_tokens=128,
+            fields="summary, status, errors",
+            busy_retries=1,
+            busy_wait_s=0.01,
+        )
+        parsed = json.loads(r2["content"])
+        assert parsed["status"] == "ready" and parsed["errors"] == 0
+
+        # 3. Draft tests
+        r3 = run_single_task(
+            "draft-tests",
+            "int add(int a, int b) { return a + b; }",
+            base_url=base_url,
+            api_key=secret,
+            max_input_chars=1000,
+            max_tokens=128,
+            lang="python",
+        )
+        assert "def test_smoke" in r3["content"]
+
+        # 4. Sequential JSONL batch + output artifact
+        with tempfile.TemporaryDirectory() as tmp:
+            inp = Path(tmp) / "in.jsonl"
+            out = Path(tmp) / "out.jsonl"
+            inp.write_text(
+                '{"id":"i1","text":"log line one"}\n{"id":"i2","text":"log line two"}\n',
+                encoding="utf-8",
+            )
+            rb = run_batch(
+                inp,
+                "summarize",
+                out,
+                base_url=base_url,
+                api_key=secret,
+                max_input_chars=500,
+                max_tokens=128,
+            )
+            assert rb["count"] == 2 and rb["est_cloud_tokens_offloaded"] > 0
+            assert len(out.read_text(encoding="utf-8").strip().splitlines()) == 2
+
+        # 5. Auth negative control scrubs secret
+        try:
+            call_chat_completion(
+                base_url,
+                "wrong-secret-token",
+                "sys",
+                "hi",
+                busy_retries=0,
+            )
+            raise AssertionError("Expected 401")
+        except RuntimeError as e:
+            assert "401" in str(e) and "wrong-secret-token" not in str(e)
+    finally:
+        srv.shutdown()
+        srv.server_close()
+
+    print("SELFTEST PASS")
+    return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(description="Local PS4 Garlic LLM worker for token savings.")
+    ap.add_argument("--selftest", action="store_true", help="Run loopback self-test suite")
+    ap.add_argument("--host", default=os.environ.get("GARLIC_HOST", DEFAULT_HOST))
+    ap.add_argument("--port", type=int, default=int(os.environ.get("GARLIC_PORT", DEFAULT_PORT)))
+    ap.add_argument("--key-file", default=None)
+    ap.add_argument("--max-input-chars", type=int, default=DEFAULT_MAX_INPUT_CHARS)
+    ap.add_argument("--max-tokens", type=int, default=DEFAULT_MAX_TOKENS)
+    ap.add_argument("--no-keepctx", action="store_true")
+    ap.add_argument("--json", action="store_true", help="Emit full JSON metrics instead of plain content")
+
+    sub = ap.add_subparsers(dest="cmd")
+
+    p_sum = sub.add_parser("summarize", help="Condense log/diff/text into dense bullets")
+    p_sum.add_argument("--file", default=None)
+    p_sum.add_argument("--focus", default="")
+
+    p_ext = sub.add_parser("extract", help="Extract strict JSON fields from input")
+    p_ext.add_argument("--file", default=None)
+    p_ext.add_argument("--fields", default="summary, status, errors")
+
+    p_tst = sub.add_parser("draft-tests", help="Draft unit-test skeletons")
+    p_tst.add_argument("--file", default=None)
+    p_tst.add_argument("--lang", default="python")
+
+    p_bat = sub.add_parser("batch", help="Run sequential worker over JSONL input")
+    p_bat.add_argument("--jsonl", required=True)
+    p_bat.add_argument("--task", choices=["summarize", "extract", "draft-tests"], default="summarize")
+    p_bat.add_argument("--focus", default="")
+    p_bat.add_argument("--fields", default="")
+    p_bat.add_argument("--lang", default="python")
+    p_bat.add_argument("--out", default=None)
+
+    args = ap.parse_args(argv)
+    if args.selftest:
+        return run_selftest()
+    if not args.cmd:
+        ap.print_help()
+        return 2
+
+    api_key = load_api_key(args.key_file)
+    base_url = f"http://{args.host}:{args.port}"
+    keepctx = not args.no_keepctx
+
+    if args.cmd == "batch":
+        res = run_batch(
+            Path(args.jsonl),
+            args.task,
+            Path(args.out) if args.out else None,
+            base_url=base_url,
+            api_key=api_key,
+            max_input_chars=args.max_input_chars,
+            max_tokens=args.max_tokens,
+            focus=args.focus,
+            fields=args.fields,
+            lang=args.lang,
+            keepctx=keepctx,
+        )
+        print(json.dumps({k: v for k, v in res.items() if k != "results"}, ensure_ascii=False, indent=2))
+        return 0
+
+    text = _read_text_arg(args.file)
+    res = run_single_task(
+        args.cmd,
+        text,
+        base_url=base_url,
+        api_key=api_key,
+        max_input_chars=args.max_input_chars,
+        max_tokens=args.max_tokens,
+        focus=getattr(args, "focus", ""),
+        fields=getattr(args, "fields", ""),
+        lang=getattr(args, "lang", "python"),
+        keepctx=keepctx,
+    )
+    if args.json:
+        print(json.dumps(res, ensure_ascii=False, indent=2))
+    else:
+        print(res["content"])
+        sys.stderr.write(
+            f"[garlic_worker] task={res['task']} in={res['sent_chars']}c "
+            f"out={res['completion_tokens']}tok ({res['tok_per_s']} tok/s, "
+            f"saved~{res['est_cloud_tokens_offloaded']}tok)\n"
+        )
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

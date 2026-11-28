@@ -1,0 +1,98 @@
+{
+  "pkg_version": "1.63",
+  "host": "http://192.168.137.2:8080",
+  "scheduler": {
+    "status_before": {
+      "ok": true,
+      "initialized": true,
+      "credits": 40,
+      "max_credits": 100,
+      "running_job_id": 0,
+      "stats": {
+        "submitted": 3,
+        "dispatched": 1,
+        "completed": 1,
+        "failed": 0,
+        "cancelled": 2,
+        "deferred_busy": 2,
+        "deferred_thermal": 0,
+        "deferred_credits": 0,
+        "paused_protect": 1
+      }
+    },
+    "submit": {
+      "ok": true,
+      "action": "submit",
+      "job_id": 4,
+      "credits": 40
+    },
+    "tick_console_off": {
+      "ok": true,
+      "action": "tick",
+      "decision": "paused_standby",
+      "job_id": 0,
+      "credits_after": 40,
+      "should_yield_running": false
+    },
+    "tick_foreground_busy": {
+      "ok": true,
+      "action": "tick",
+      "decision": "deferred_busy",
+      "job_id": 0,
+      "credits_after": 40,
+      "should_yield_running": false
+    },
+    "tick_dispatch": {
+      "ok": true,
+      "action": "tick",
+      "decision": "dispatch",
+      "job_id": 4,
+      "credits_after": 30,
+      "should_yield_running": false
+    },
+    "tick_thermal_protect": {
+      "ok": true,
+      "action": "tick",
+      "decision": "paused_protect",
+      "job_id": 0,
+      "credits_after": 30,
+      "should_yield_running": true
+    },
+    "complete": {
+      "ok": true,
+      "action": "complete",
+      "job_id": 4,
+      "credits": 30
+    },
+    "cancel": {
+      "ok": true,
+      "action": "cancel",
+      "job_id": 5,
+      "credits": 30
+    },
+    "cancel_404": 404,
+    "bogus_400": 400,
+    "status_after": {
+      "ok": true,
+      "initialized": true,
+      "credits": 30,
+      "max_credits": 100,
+      "running_job_id": 0,
+      "stats": {
+        "submitted": 5,
+        "dispatched": 2,
+        "completed": 2,
+        "failed": 0,
+        "cancelled": 3,
+        "deferred_busy": 3,
+        "deferred_thermal": 0,
+        "deferred_credits": 0,
+        "paused_protect": 2
+      }
+    }
+  },
+  "worker_live": {
+    "status": "deferred_ui_modal_open",
+    "reason": "PS4 keyboard modal open from t=65.6s blocked main() loop api_take()"
+  }
+}

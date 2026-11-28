@@ -117,3 +117,29 @@ con `MiniCPM5-2B` en CPU AVX2):
      `chat/tokenizer.c` y el Auditor Asimétrico CPU `P2-09` en `chat/cpu_auditor.c`),
      manteniendo `libSceGnmDriver` como motor obligatorio para generación `9B` en
      Orbis OS.
+
+## Evaluación de modelos con recursión en profundidad / Recursive-Self-Improving-Loopers (s105)
+
+Revisión técnica de [eelbaz/Recursive-Self-Improving-Loopers](https://github.com/eelbaz/Recursive-Self-Improving-Loopers)
+(arquitectura de *Looped MoE Transformers*, *Banach Fixed-Point Alignment* y edición
+selectiva de pesos de control `rse_looper`/`SelfWrite` en PC):
+
+1. **Mérito e hipótesis aplicable (`Hipótesis`)**:
+   - Reutilizar pesos ya residentes en GDDR5 haciendo varias pasadas de capas ataca
+     el techo de memoria de PS4 (~4.5 GB útiles para pesos/estado en Orbis OS). Si
+     madura un modelo abierto *looped* de 2B–4B con calidad competitiva frente a 9B,
+     encajaría en el presupuesto de memoria de consola.
+   - El ajuste selectivo de pocos tensores de control (routers, compuertas,
+     proyecciones de atención) sobre base cuantizada es conceptualmente afín a la
+     infraestructura LoRA entrenada en PC.
+2. **Límites verificados (`Calculado / Arquitectura`)**:
+   - No es aplicable directamente sobre `Qwen3.5-9B`, que no está entrenado ni
+     alineado con punto fijo de Banach para recursión de capas.
+   - El bucle de autoedición/entrenamiento (`SelfWrite`) requiere gradientes y
+     optimizador en PC, no viable en `chat/engine.c`.
+   - Multiplicar pasadas de capas 2–3× por token penaliza de forma proporcional los
+     tok/s en GPU GCN (~15 tok/s → ~5–7 tok/s), y las cifras reportadas en demos
+     experimentales requieren evaluación independiente fuera de sobreajuste.
+3. **Ubicación en backlog**:
+   - **`P3` (investigación de modelos futuros 2B–4B *looped* / adaptadores selectivos
+     entrenados en PC)**; excluido de `P1`/`P2`.

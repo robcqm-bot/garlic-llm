@@ -1873,5 +1873,17 @@
     ],
     "host_suite": "99/99",
     "cpu_auditor_checks": "116/116"
+  },
+  "continuation_s105": {
+    "pr": "PR-87",
+    "continuity": "todo+s105.md",
+    "report": "docs/validation/live-ps4-1.63-s105.json",
+    "status": "WORKER_BUILT_PKG_1_64_UPLOADED_AND_1_63_SCHED_VALIDATED",
+    "uploaded_pkg": "/data/pkg/Garlic-LLM-1.64.pkg",
+    "uploaded_pkg_bytes": 41418752,
+    "worker_tool": "pc/garlic_worker.py",
+    "backlog_rsi_loopers_note": "docs/design/2026-11-20-backlog-addendum.md",
+    "scheduler_1_63_live": "PASS (submit, paused_standby, deferred_busy, dispatch, paused_protect, complete, cancel, 404/400)",
+    "host_suite": "100/100"
   }
 }
