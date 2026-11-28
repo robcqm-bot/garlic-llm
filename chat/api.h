@@ -72,5 +72,8 @@ void api_sidecar_reload(Sb* out, int* http_status);
 void api_experts_json(Sb* out);
 void api_experts_route(const char* body, size_t body_len, Sb* out, int* http_status);
 void api_experts_reload(Sb* out, int* http_status);
+// GET /v1/sofa and POST /v1/sofa: P2-06 multi-user pad identity & session isolation (CPU-only).
+void api_sofa_status(Sb* out, int* http_status);
+void api_sofa_action(const char* body, size_t body_len, Sb* out, int* http_status);
 
 #endif

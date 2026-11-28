@@ -88,7 +88,11 @@ static int api_prompt(const JNode* pool, const ChatRequest* cr) {
         }
         if (strcmp(role, "system") && strcmp(role, "assistant") && strcmp(role, "user") && strcmp(role, "tool"))
             strcpy(role, "user");
+        int add_empty_think = (eng.qwen35 && !strcmp(role, "assistant") &&
+                               (!content.p || content.n < 7 || memcmp(content.p, "<think>", 7) != 0));
         if (api_ids_put(&n, IM_START) || api_ids_text(&n, role) || api_ids_text(&n, "\n") ||
+            (add_empty_think && (api_ids_put(&n, THINK) || api_ids_text(&n, "\n\n") ||
+                                 api_ids_put(&n, THINK_END) || api_ids_text(&n, "\n\n"))) ||
             (content.p && api_ids_text(&n, content.p)) || api_ids_put(&n, IM_END) || api_ids_text(&n, "\n")) {
             sb_free(&content);
             return -1;

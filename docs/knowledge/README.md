@@ -218,3 +218,7 @@ easoning_content (THINK/THINK_END y <think>), stream_options.include_usage y 	oo
 ## Validación viva en PS4 `1.61` de `s098` + `s099` (`s100`)
 
 Sobre hardware real (`192.168.137.2:8080`, `Garlic-LLM-1.61.pkg`, `Qwen3.5-9B`) se verificaron en vivo (**`Medido`**): rechazo `HTTP 400` de alias `//` y `..`, rechazo `400`/aceptación `200` de esquemas `tools` con `anyOf`, tokenización `bpe_long` de `700` bytes (`prompt_tokens=105`), `stream_options.include_usage` antes de `[DONE]`, y `tool_calls` filtradas por `/data/garlic_firewall.txt` (`finish_reason: "tool_calls"` con `calculator`). En `keepctx` multi-turno se midió `cache_hits_delta=0` en `Qwen3.5-9B` porque Turno 1 inserta un bloque `<think>\n\n</think>\n\n` vacío ausente en el historial de Turno 2 (hallazgo reproducible documentado en [todo+s100.md](../../todo+s100.md) y [live-ps4-1.61-s100.json](../validation/live-ps4-1.61-s100.json)).
+
+## Fix `keepctx` Qwen3.5 e Integración `P2-06` Modo Sofá (`/v1/sofa`) `s101`
+
+Se alineó `api_prompt()` en [chat/api_run.inc](../../chat/api_run.inc) para insertar el bloque vacío `THINK + "\n\n" + THINK_END + "\n\n"` en mensajes históricos `assistant` cuando `eng.qwen35 != 0`, habilitando hits reales de prefijo KV/DeltaNet en `Qwen3.5-9B` (`api_run_test`: **`1,064/1,064`** checks). Además se integró **`P2-06` (Modo Sofá Multiusuario)** bajo `sofa_mu` en [chat/main.c](../../chat/main.c) y [chat/api.c](../../chat/api.c) (`GET/POST /v1/sofa`, gate Experimento D5 preservado), validado en host (**`99/99`** pruebas) y compilado en `Garlic-LLM-1.62.pkg`.
