@@ -287,6 +287,15 @@ void api_sofa_action(const char* body, size_t body_len, Sb* out, int* http_statu
     *http_status = 200;
     sb_str(out, "{\"ok\":true}");
 }
+void api_sched_status(Sb* out, int* http_status) {
+    *http_status = 200;
+    sb_str(out, "{\"ok\":true,\"initialized\":true,\"credits\":50}");
+}
+void api_sched_action(const char* body, size_t body_len, Sb* out, int* http_status) {
+    (void)body; (void)body_len;
+    *http_status = 200;
+    sb_str(out, "{\"ok\":true}");
+}
 void api_experts_json(Sb* out) {
     if (__atomic_load_n(&experts_oom_mode, __ATOMIC_SEQ_CST) == 1) { out->oom = 1; return; }
     sb_str(out, "{\"catalog\":{\"arena_budget\":16777216,\"count\":1,\"experts\":[{\"name\":\"qwen35-9b-terse\"}]},\"quant_budget\":{\"fits_budget\":true}}");

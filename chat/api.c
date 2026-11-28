@@ -481,6 +481,31 @@ static void handle(int fd, const ApiPeer* peer, WorkerContext* context) {
         if (s.p && !s.oom) reply(fd, http_status, reason, "application/json", s.p, s.n);
         else { if (http_status == 200) api_note_reject(); reply_oom(fd, 500, "Internal Server Error"); }
         sb_free(&s);
+    } else if (!strcmp(req.method, "GET") && !strcmp(req.path, "/v1/scheduler")) {
+        Sb s;
+        sb_init(&s);
+        int http_status = 500;
+        api_sched_status(&s, &http_status);
+        const char* reason = http_status == 200 ? "OK" : http_status == 503 ? "Service Unavailable" : "Internal Server Error";
+        if (http_status != 200) api_note_reject();
+        if (s.p && !s.oom) reply(fd, http_status, reason, "application/json", s.p, s.n);
+        else { if (http_status == 200) api_note_reject(); reply_oom(fd, 500, "Internal Server Error"); }
+        sb_free(&s);
+    } else if (!strcmp(req.method, "POST") && !strcmp(req.path, "/v1/scheduler")) {
+        Sb s;
+        sb_init(&s);
+        int http_status = 500;
+        api_sched_action(req.body ? req.body : "", req.body_len, &s, &http_status);
+        const char* reason = http_status == 200 ? "OK"
+                           : http_status == 400 ? "Bad Request"
+                           : http_status == 404 ? "Not Found"
+                           : http_status == 409 ? "Conflict"
+                           : http_status == 503 ? "Service Unavailable"
+                                                : "Internal Server Error";
+        if (http_status != 200) api_note_reject();
+        if (s.p && !s.oom) reply(fd, http_status, reason, "application/json", s.p, s.n);
+        else { if (http_status == 200) api_note_reject(); reply_oom(fd, 500, "Internal Server Error"); }
+        sb_free(&s);
     } else if (!strcmp(req.method, "GET") && (!strcmp(req.path, "/openapi.json") || !strcmp(req.path, "/"))) {
         size_t n = 0;
         uint8_t* spec = read_all(API_ASSETS "/openapi.json", &n);

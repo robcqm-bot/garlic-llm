@@ -228,3 +228,7 @@ Se alineó `api_prompt()` en [chat/api_run.inc](../../chat/api_run.inc) para ins
 Sobre hardware real (`192.168.137.2:8080`, `Garlic-LLM-1.62.pkg`, `Qwen3.5-9B`) se confirmó (**`Medido`**):
 - **`keepctx` con hit real**: Turno 1 (`start=0`, `29` tokens totales) seguido de Turno 2 (`start=29` verificado en `/data/ps4ai_log.txt`, `55` prompt tokens, `api_prompt_cache_hits` delta `= 1`) recordando `"GARLIC-162"` sin `engine_reset`.
 - **`P2-06` `/v1/sofa`**: arranque limpio (`pads=4, D5_private_audio=0`), `bind`/`focus` (`200`), aislamiento estricto entre mandos (`403` cruzado vs `200` propietario) y rechazo fail-closed de audio privado (`403 err_audio_gate`). Ver [todo+s102.md](../../todo+s102.md) y [live-ps4-1.62-s102.json](../validation/live-ps4-1.62-s102.json).
+
+## Integración `P2-07` Background Scheduler y Créditos Térmicos (`/v1/scheduler`) `s103`
+
+Se integró `BgSched` bajo `sched_mu` en [chat/main.c](../../chat/main.c), [chat/api.h](../../chat/api.h) y [chat/api.c](../../chat/api.c) (`GET/POST /v1/scheduler` para `submit`, `tick`, `complete`, `cancel` solo con consola encendida, respetando `api_busy` y presupuesto térmico), validado en host (**`99/99`** pruebas, `bg_sched_test` `290` checks) y compilado en `Garlic-LLM-1.63.pkg`. Ver [todo+s103.md](../../todo+s103.md).
