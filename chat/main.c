@@ -2806,6 +2806,7 @@ static int api_lora_spec_default_enabled(void) {
     return !off;
 }
 
+#define API_FILTER_TOOLS(calls, nc, denied_ptr) fw_filter_tool_calls(&firewall, "api", (calls), (nc), (denied_ptr))
 #include "api_run.inc"   // the OpenAI-compatible API's jobs on the model (api.c serves the requests)
 
 static void kv_fs_probe_config(void) {
@@ -2863,7 +2864,11 @@ static void kv_fs_recovery_config(void) {
     if (kv_fs_recovery_json(&report,json,sizeof(json))>=0) say("kv fs recovery: %s",json);
 }
 
+// Enable Newlib/FreeBSD libc malloc/FILE spin locks before spawning scePthreadCreate threads.
+extern struct { int can_do_threads, threaded, secure; volatile int threads_minus_1; } __libc;
+
 int main(void) {
+    __libc.threads_minus_1 = 1;
     if (rename(LOG_FILE, LOG_PREV)) unlink(LOG_FILE);   // the last log of this app is kept, as LOG_PREV
     say("starting");
     boot_report();

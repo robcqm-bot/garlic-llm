@@ -84,14 +84,31 @@ void api_json_models(Sb* out, const char* model, long long created);
 // A complete chat.completion (non-streaming).
 void api_json_completion(Sb* out, const char* id, const char* model, long long created, const char* text, size_t tlen,
                          const char* finish, int prompt_tokens, int completion_tokens);
+// Extended completion supporting optional reasoning_content when rlen > 0.
+void api_json_completion_ex(Sb* out, const char* id, const char* model, long long created,
+                            const char* reasoning, size_t rlen, const char* text, size_t tlen,
+                            const char* finish, int prompt_tokens, int completion_tokens);
 // One chat.completion.chunk (streaming). role != NULL: the first chunk, with the role. text may be empty.
 void api_json_chunk(Sb* out, const char* id, const char* model, long long created, const char* role, const char* text,
                     size_t tlen, const char* finish);
+// Extended chunk supporting optional reasoning_content delta when rlen > 0.
+void api_json_chunk_ex(Sb* out, const char* id, const char* model, long long created, const char* role,
+                       const char* reasoning, size_t rlen, const char* text, size_t tlen, const char* finish);
+// Final SSE usage chunk emitted when stream_options.include_usage is true.
+void api_json_usage_chunk(Sb* out, const char* id, const char* model, long long created,
+                          int prompt_tokens, int completion_tokens);
 // The error object: {"error": {"message", "type", "code"}}.
 void api_json_error(Sb* out, const char* message, const char* type, const char* code);
 
 // ---- chat request -------------------------------------------------------------------------------------------------
 #define API_MAX_NODES 1024
+enum {
+    API_TOOL_CHOICE_AUTO = 0,
+    API_TOOL_CHOICE_NONE = 1,
+    API_TOOL_CHOICE_REQUIRED = 2,
+    API_TOOL_CHOICE_NAMED = 3
+};
+
 typedef struct {
     int root;                   // root node (in the pool the caller gives)
     int messages;               // the messages array node (-1 if missing)
@@ -99,6 +116,11 @@ typedef struct {
     double temperature;         // default 0.7
     int max_tokens;             // default 512
     int stream;                 // 0 or 1
+    int include_usage;          // 1 when stream_options.include_usage == true
+    int tools;                  // JSON node index of tools array (-1 if absent)
+    int n_tools;
+    int tool_choice;            // API_TOOL_CHOICE_*
+    char tool_choice_name[64];  // populated when tool_choice == API_TOOL_CHOICE_NAMED
     unsigned seed;              // default 0 = the engine's own seed
     int has_seed;
 } ChatRequest;
@@ -106,5 +128,44 @@ typedef struct {
 // Reads a chat.completions body. Returns 0 if valid (fills req; messages are pool nodes, each an object with role
 // and content), or -1 with the reason in err (a fixed string, for the 400 answer).
 int api_chat_parse(const char* body, size_t len, JNode* pool, int max, ChatRequest* req, const char** err);
+
+// ---- Qwen3.5 tool-call extraction & 2-slot prompt prefix cache ----------------------------------------------------
+typedef struct {
+    char name[64];
+    char args[512];
+    size_t args_len;
+} ApiToolCall;
+
+// Validates a JSON Schema node's type field (supports string, array of types, and anyOf).
+int api_tool_type_supported(const JNode* pool, int schema_node);
+
+// Extracts Qwen3.5 XML (<tool_call><function=NAME><parameter=K>V</parameter></function></tool_call>) or JSON
+// (<tool_call>{"name":"...","arguments":{...}}</tool_call>) calls from model output.
+// Returns number of calls extracted; *clean_len receives the prefix length before the first <tool_call> tag.
+int api_extract_tool_calls(const char* text, size_t len, ApiToolCall* out, int max_calls, size_t* clean_len);
+
+// Complete chat.completion with OpenAI tool_calls array and finish_reason "tool_calls".
+void api_json_completion_tools(Sb* out, const char* id, const char* model, long long created,
+                               const char* reasoning, size_t rlen, const char* text, size_t tlen,
+                               const ApiToolCall* calls, int n_calls,
+                               int prompt_tokens, int completion_tokens);
+
+#define API_PROMPT_CACHE_SLOTS 2
+#define API_PROMPT_CACHE_MAX_TOKS 2048
+
+typedef struct {
+    uint32_t tokens[API_PROMPT_CACHE_MAX_TOKS];
+    int len;
+    uint64_t last_use;
+} ApiPromptSlot;
+
+typedef struct {
+    ApiPromptSlot slots[API_PROMPT_CACHE_SLOTS];
+    uint64_t clock;
+} ApiPromptCache;
+
+void api_prompt_cache_init(ApiPromptCache* c);
+int api_prompt_cache_match(ApiPromptCache* c, const uint32_t* toks, int n, int* out_slot);
+void api_prompt_cache_store(ApiPromptCache* c, const uint32_t* toks, int n);
 
 #endif

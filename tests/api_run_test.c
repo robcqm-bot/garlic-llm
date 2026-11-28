@@ -55,7 +55,7 @@ static int chat_begun, chat_ended, chat_replies, stop_at = -1;
 
 // Scripted reply: the model emits script[k], then IM_END. Tokens 500/501 are the two halves of "é".
 static const uint32_t* script;
-static int script_len, script_k, engine_calls, prompt_len_seen;
+static int script_len, script_k, engine_calls, prompt_len_seen, last_prefill_pos0;
 static int disconnect_after_call = -1;
 static int disconnect_seen;
 static double mock_prefill_seconds;
@@ -189,8 +189,13 @@ static int engine_run(MockEngine* e, const uint32_t* tokens, int n, int pos0, fl
         return -1;
     }
     e->gpu_pending = 0;   // (a completed call observed its completion, as submit_wait's label does)
-    if (n > 1) prompt_len_seen = n, next_pos = 0;   // the prompt (fed in one go, from position 0)
-    else fed++;
+    if (n > 1 || pos0 == 0) {
+        prompt_len_seen = n;
+        last_prefill_pos0 = pos0;
+        if (pos0 == 0) next_pos = 0;
+    }
+    if (pos0 > 0 || n == 1) fed += (pos0 == 0 ? 0 : 0);
+    if (n == 1 && pos0 > 0) fed++;
     if (pos0 != next_pos) pos_errors++;
     next_pos += n;
     if (script_k < script_len) *next = script[script_k++];
@@ -314,6 +319,17 @@ static void show_error(const char* what) {
 
 static int lora_spec_default = 0;
 static int api_lora_spec_default_enabled(void) { return lora_spec_default; }
+static int test_filter_calls(ApiToolCall* calls, int nc, int* denied) {
+    int kept = 0, d = 0;
+    for (int i = 0; i < nc; i++) {
+        if (!strcmp(calls[i].name, "shell")) { d++; continue; }
+        if (kept != i) calls[kept] = calls[i];
+        kept++;
+    }
+    if (denied) *denied = d;
+    return kept;
+}
+#define API_FILTER_TOOLS test_filter_calls
 
 #include "api_run.inc"
 #undef api_message
@@ -335,7 +351,8 @@ static int fails, checks;
         }                                                                     \
     } while (0)
 
-static void run_job(const char* body, const uint32_t* sc, int sc_len) {
+static void run_job_ex(const char* body, const uint32_t* sc, int sc_len, int keep_ctx) {
+    if (!keep_ctx) api_live_invalidate();
     logged_stats[0] = 0;
     logged_policy[0] = 0;
     policy_logged_after_reply = 0;
@@ -360,6 +377,10 @@ static void run_job(const char* body, const uint32_t* sc, int sc_len) {
     job_halted = 0;
     if (setjmp(halt_env)) { job_halted = 1; return; }   // (the halt stub unwinds here, as a real halt leaves)
     api_job(&job);
+}
+
+static void run_job(const char* body, const uint32_t* sc, int sc_len) {
+    run_job_ex(body, sc, sc_len, 0);
 }
 
 static const char* body_of(const char* w) {
@@ -1172,6 +1193,57 @@ static void test_message_partial(void) {
     CHECK(engine_calls==0);
 }
 
+static void test_agent_api_run_features(void) {
+    // 1. keepctx append-only prefix reuse across 2 turns (without intermediate engine_reset)
+    int qwen = eng.qwen35;
+    eng.qwen35 = 0;
+    int r0 = resets;
+    const uint32_t ok1[] = {'o' + 1, 'k' + 1};
+    run_job_ex("{\"messages\":[{\"role\":\"user\",\"content\":\"hi\"}]}", ok1, 2, 0);
+    CHECK(resets == r0 + 1);
+    CHECK(last_prefill_pos0 == 0);
+    // Turn 2 appends assistant + new user message? Wait: Turn 1 ended with IM_START "assistant\n" + ok1[0..1],
+    // while Turn 2 encodes Turn 1's user + assistant + IM_END? Let's test exact token-prefix continuation:
+    // Turn 1: messages=[user:"hi"] -> IM_START "user\nhi" IM_END "\n" IM_START "assistant\n" (+ ok tokens fed)
+    // If Turn 2 has a strictly longer shared prefix (e.g. messages=[user:"hi", assistant:"ok", user:"next"]),
+    // notice Turn 1 had IM_START "assistant\n" right after user:"hi\n" IM_END, whereas Turn 2 has IM_START "assistant\nok" IM_END!
+    // Wait: both share the exact prefix up to "assistant\n" (and if Turn 1 fed 'o','k', Turn 2's "ok" matches api_live_ids!).
+    // Wait: api_live_ids after Turn 1 has [IM_START,'u','s','e','r','\n','h','i',IM_END,'\n',IM_START,'a','s','s','i','s','t','a','n','t','\n','o','k']!
+    // And Turn 2 with messages=[user:"hi", assistant:"ok", user:"2"] starts with that EXACT 23-token prefix before IM_END!
+    run_job_ex("{\"messages\":[{\"role\":\"user\",\"content\":\"hi\"},{\"role\":\"assistant\",\"content\":\"ok\"},{\"role\":\"user\",\"content\":\"2\"}]}",
+               ok1, 2, 1);
+    CHECK(resets == r0 + 1);   // engine_reset skipped on append-only hit!
+    CHECK(last_prefill_pos0 > 0);
+    CHECK(strstr(logged_stats, "\"api_prompt_cache_hits\":{\"count\":1}") != NULL);
+
+    // 2. stream_options.include_usage + THINK/THINK_END reasoning_content split
+    const uint32_t stream_think[] = {THINK, 'w' + 1, 'h' + 1, 'y' + 1, THINK_END, 'o' + 1, 'k' + 1};
+    run_job("{\"messages\":[{\"role\":\"user\",\"content\":\"hi\"}],\"stream\":true,\"stream_options\":{\"include_usage\":true}}",
+            stream_think, 7);
+    CHECK(strstr(wire, "\"reasoning_content\":\"w\"") != NULL);
+    CHECK(strstr(wire, "\"content\":\"o\"") != NULL);
+    CHECK(strstr(wire, "\"choices\":[]") != NULL && strstr(wire, "\"total_tokens\":") != NULL);
+
+    // 3. Non-streaming <think>...</think> + firewall-filtered <tool_call> (shell denied, calculator allowed)
+    const char* tc_str =
+        "<think>plan</think>"
+        "<tool_call><function=shell><parameter=cmd>rm</parameter></function></tool_call>"
+        "<tool_call><function=calculator><parameter=expr>2+2</parameter></function></tool_call>";
+    uint32_t tc_toks[256];
+    int tc_n = tok_encode(&tok, tc_str, tc_toks, 256);
+    run_job("{\"messages\":[{\"role\":\"user\",\"content\":\"calc\"}],"
+            "\"tools\":[{\"type\":\"function\",\"function\":{\"name\":\"calculator\"}}]}",
+            tc_toks, tc_n);
+    CHECK(strstr(body_of(wire), "\"reasoning_content\":\"plan\"") != NULL);
+    CHECK(strstr(body_of(wire), "\"finish_reason\":\"tool_calls\"") != NULL);
+    CHECK(strstr(body_of(wire), "\"name\":\"calculator\"") != NULL);
+    CHECK(strstr(body_of(wire), "\"name\":\"shell\"") == NULL);
+    CHECK(strstr(logged_stats, "\"api_tool_calls_allowed\":{\"count\":1}") != NULL);
+    CHECK(strstr(logged_stats, "\"api_tool_calls_denied\":{\"count\":1}") != NULL);
+
+    eng.qwen35 = qwen;
+}
+
 int main(void) {
     test_utf8();
     for (spec_on = 0; spec_on <= 1; spec_on++) {
@@ -1202,6 +1274,7 @@ int main(void) {
     test_gpu_lifetime_ambiguous_adapter();
     test_gpu_lifetime_ambiguous_base();
     test_gpu_lifetime_success_adapter();
+    test_agent_api_run_features();
     // (the ambiguous failures above leave their screen "busy" on purpose: a halted job never reaches
     // api_chat_end, so every begun job either ended or halted)
     CHECK(chat_begun - chat_ended == halts);

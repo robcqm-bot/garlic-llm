@@ -61,6 +61,7 @@ int api_transport_read(const ApiIo* io, int fd, uint64_t deadline_us, size_t max
     size_t cap=max_bytes<16384 ? max_bytes : 16384, len=0;
     *buffer=NULL; *length=0;
     if(!cap) return API_READ_INVALID;
+    memset(request, 0, sizeof(*request));
     char* data=malloc(cap);
     if(!data) return API_READ_INVALID;
     int result=API_READ_INVALID;
@@ -70,6 +71,11 @@ int api_transport_read(const ApiIo* io, int fd, uint64_t deadline_us, size_t max
         if(len==cap) {
             if(cap==max_bytes) break;
             size_t next=cap>max_bytes/2 ? max_bytes : cap*2;
+            if(request->head_len>0 && request->content_length>=0 &&
+               (size_t)request->content_length<=max_bytes-request->head_len) {
+                size_t whole=request->head_len+(size_t)request->content_length;
+                if(whole>cap && whole<next) next=whole;
+            }
             char* grown=realloc(data,next);
             if(!grown) break;
             data=grown; cap=next;

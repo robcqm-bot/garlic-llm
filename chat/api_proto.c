@@ -112,6 +112,12 @@ int api_http_parse(const char* buf, size_t len, HttpRequest* req) {
     const char* q = memchr(sp1 + 1, '?', plen);
     if (q) plen = q - (sp1 + 1);
     if (plen == 0 || plen >= sizeof(req->path)) return -1;
+    for (size_t k = 0; k < plen; k++) {
+        char ch = sp1[1 + k];
+        if (ch == '\\' || ch == '\0') return -1;
+        if (k + 1 < plen && ch == '.' && sp1[2 + k] == '.') return -1;
+        if (k + 1 < plen && ch == '/' && sp1[2 + k] == '/') return -1;
+    }
     memcpy(req->path, sp1 + 1, plen);
     req->path[plen] = 0;
     // the API speaks HTTP/1.x and nothing else, and the version token is exactly 8 bytes ("HTTP/1.1junk" is
@@ -493,8 +499,9 @@ void api_json_models(Sb* out, const char* model, long long created) {
     sb_str(out, ",\"owned_by\":\"garlic-llm\"}]}");
 }
 
-void api_json_completion(Sb* out, const char* id, const char* model, long long created, const char* text, size_t tlen,
-                         const char* finish, int prompt_tokens, int completion_tokens) {
+void api_json_completion_ex(Sb* out, const char* id, const char* model, long long created,
+                            const char* reasoning, size_t rlen, const char* text, size_t tlen,
+                            const char* finish, int prompt_tokens, int completion_tokens) {
     sb_str(out, "{\"id\":");
     sb_json_str(out, id, strlen(id));
     sb_str(out, ",\"object\":\"chat.completion\",\"created\":");
@@ -503,6 +510,10 @@ void api_json_completion(Sb* out, const char* id, const char* model, long long c
     sb_json_str(out, model, strlen(model));
     sb_str(out, ",\"choices\":[{\"index\":0,\"message\":{\"role\":\"assistant\",\"content\":");
     sb_json_str(out, text, tlen);
+    if (reasoning && rlen > 0) {
+        sb_str(out, ",\"reasoning_content\":");
+        sb_json_str(out, reasoning, rlen);
+    }
     sb_str(out, "},\"finish_reason\":");
     sb_json_str(out, finish, strlen(finish));
     sb_str(out, "}],\"usage\":{\"prompt_tokens\":");
@@ -514,8 +525,13 @@ void api_json_completion(Sb* out, const char* id, const char* model, long long c
     sb_str(out, "}}");
 }
 
-void api_json_chunk(Sb* out, const char* id, const char* model, long long created, const char* role, const char* text,
-                    size_t tlen, const char* finish) {
+void api_json_completion(Sb* out, const char* id, const char* model, long long created, const char* text, size_t tlen,
+                         const char* finish, int prompt_tokens, int completion_tokens) {
+    api_json_completion_ex(out, id, model, created, NULL, 0, text, tlen, finish, prompt_tokens, completion_tokens);
+}
+
+void api_json_chunk_ex(Sb* out, const char* id, const char* model, long long created, const char* role,
+                       const char* reasoning, size_t rlen, const char* text, size_t tlen, const char* finish) {
     sb_str(out, "{\"id\":");
     sb_json_str(out, id, strlen(id));
     sb_str(out, ",\"object\":\"chat.completion.chunk\",\"created\":");
@@ -529,6 +545,12 @@ void api_json_chunk(Sb* out, const char* id, const char* model, long long create
         sb_json_str(out, role, strlen(role));
         any = 1;
     }
+    if (reasoning && rlen > 0) {
+        if (any) sb_str(out, ",");
+        sb_str(out, "\"reasoning_content\":");
+        sb_json_str(out, reasoning, rlen);
+        any = 1;
+    }
     if (tlen) {
         if (any) sb_str(out, ",");
         sb_str(out, "\"content\":");
@@ -538,6 +560,67 @@ void api_json_chunk(Sb* out, const char* id, const char* model, long long create
     if (finish) sb_json_str(out, finish, strlen(finish));
     else sb_str(out, "null");
     sb_str(out, "}]}");
+}
+
+void api_json_chunk(Sb* out, const char* id, const char* model, long long created, const char* role, const char* text,
+                    size_t tlen, const char* finish) {
+    api_json_chunk_ex(out, id, model, created, role, NULL, 0, text, tlen, finish);
+}
+
+void api_json_usage_chunk(Sb* out, const char* id, const char* model, long long created,
+                          int prompt_tokens, int completion_tokens) {
+    sb_str(out, "{\"id\":");
+    sb_json_str(out, id, strlen(id));
+    sb_str(out, ",\"object\":\"chat.completion.chunk\",\"created\":");
+    sb_int(out, created);
+    sb_str(out, ",\"model\":");
+    sb_json_str(out, model, strlen(model));
+    sb_str(out, ",\"choices\":[],\"usage\":{\"prompt_tokens\":");
+    sb_int(out, prompt_tokens);
+    sb_str(out, ",\"completion_tokens\":");
+    sb_int(out, completion_tokens);
+    sb_str(out, ",\"total_tokens\":");
+    sb_int(out, prompt_tokens + completion_tokens);
+    sb_str(out, "}}");
+}
+
+void api_json_completion_tools(Sb* out, const char* id, const char* model, long long created,
+                               const char* reasoning, size_t rlen, const char* text, size_t tlen,
+                               const ApiToolCall* calls, int n_calls,
+                               int prompt_tokens, int completion_tokens) {
+    sb_str(out, "{\"id\":");
+    sb_json_str(out, id, strlen(id));
+    sb_str(out, ",\"object\":\"chat.completion\",\"created\":");
+    sb_int(out, created);
+    sb_str(out, ",\"model\":");
+    sb_json_str(out, model, strlen(model));
+    sb_str(out, ",\"choices\":[{\"index\":0,\"message\":{\"role\":\"assistant\",\"content\":");
+    if (text && tlen > 0) sb_json_str(out, text, tlen);
+    else sb_str(out, "null");
+    if (reasoning && rlen > 0) {
+        sb_str(out, ",\"reasoning_content\":");
+        sb_json_str(out, reasoning, rlen);
+    }
+    sb_str(out, ",\"tool_calls\":[");
+    for (int i = 0; i < n_calls; i++) {
+        if (i > 0) sb_str(out, ",");
+        char cid[32];
+        snprintf(cid, sizeof(cid), "call_%d", i);
+        sb_str(out, "{\"id\":");
+        sb_json_str(out, cid, strlen(cid));
+        sb_str(out, ",\"type\":\"function\",\"function\":{\"name\":");
+        sb_json_str(out, calls[i].name, strlen(calls[i].name));
+        sb_str(out, ",\"arguments\":");
+        sb_json_str(out, calls[i].args, calls[i].args_len);
+        sb_str(out, "}}");
+    }
+    sb_str(out, "]},\"finish_reason\":\"tool_calls\"}],\"usage\":{\"prompt_tokens\":");
+    sb_int(out, prompt_tokens);
+    sb_str(out, ",\"completion_tokens\":");
+    sb_int(out, completion_tokens);
+    sb_str(out, ",\"total_tokens\":");
+    sb_int(out, prompt_tokens + completion_tokens);
+    sb_str(out, "}}");
 }
 
 void api_json_error(Sb* out, const char* message, const char* type, const char* code) {
@@ -553,11 +636,44 @@ void api_json_error(Sb* out, const char* message, const char* type, const char* 
 
 // ---- chat request -------------------------------------------------------------------------------------------------
 
+static int schema_type_str_ok(const char* s, size_t n) {
+    static const char* const types[] = {"string", "number", "integer", "boolean", "object", "array", "null"};
+    for (size_t i = 0; i < sizeof(types) / sizeof(types[0]); i++) {
+        if (strlen(types[i]) == n && !memcmp(s, types[i], n)) return 1;
+    }
+    return 0;
+}
+
+int api_tool_type_supported(const JNode* pool, int schema_node) {
+    if (!pool || schema_node < 0 || pool[schema_node].type != J_OBJ) return 0;
+    int tp = json_get(pool, schema_node, "type");
+    if (tp >= 0) {
+        if (pool[tp].type == J_STR) return schema_type_str_ok(pool[tp].s, pool[tp].slen);
+        if (pool[tp].type == J_ARR && pool[tp].count > 0) {
+            for (int c = pool[tp].first; c >= 0; c = pool[c].next) {
+                if (pool[c].type != J_STR || !schema_type_str_ok(pool[c].s, pool[c].slen)) return 0;
+            }
+            return 1;
+        }
+        return 0;
+    }
+    int ao = json_get(pool, schema_node, "anyOf");
+    if (ao >= 0) {
+        if (pool[ao].type != J_ARR || pool[ao].count == 0) return 0;
+        for (int c = pool[ao].first; c >= 0; c = pool[c].next) {
+            if (!api_tool_type_supported(pool, c)) return 0;
+        }
+        return 1;
+    }
+    return 1;
+}
+
 int api_chat_parse(const char* body, size_t len, JNode* pool, int max, ChatRequest* req, const char** err) {
     memset(req, 0, sizeof(*req));
     req->temperature = 0.7;
     req->max_tokens = 512;
     req->messages = -1;
+    req->tools = -1;
     req->root = json_parse(body, len, pool, max);
     if (req->root < 0 || pool[req->root].type != J_OBJ) {
         *err = "The body must be a JSON object.";
@@ -601,6 +717,90 @@ int api_chat_parse(const char* body, size_t len, JNode* pool, int max, ChatReque
         }
         req->stream = pool[s].b;
     }
+    int so = json_get(pool, req->root, "stream_options");
+    if (so >= 0 && pool[so].type != J_NULL) {
+        if (pool[so].type != J_OBJ) {
+            *err = "'stream_options' must be an object.";
+            return -1;
+        }
+        int iu = json_get(pool, so, "include_usage");
+        if (iu >= 0 && pool[iu].type != J_NULL) {
+            if (pool[iu].type != J_BOOL) {
+                *err = "'stream_options.include_usage' must be true or false.";
+                return -1;
+            }
+            req->include_usage = pool[iu].b;
+        }
+    }
+    int tl = json_get(pool, req->root, "tools");
+    if (tl >= 0 && pool[tl].type != J_NULL) {
+        if (pool[tl].type != J_ARR) {
+            *err = "'tools' must be an array.";
+            return -1;
+        }
+        for (int c = pool[tl].first; c >= 0; c = pool[c].next) {
+            if (pool[c].type != J_OBJ) {
+                *err = "Each tool entry must be an object.";
+                return -1;
+            }
+            int fn = json_get(pool, c, "function");
+            if (fn >= 0) {
+                if (pool[fn].type != J_OBJ) {
+                    *err = "'tools[].function' must be an object.";
+                    return -1;
+                }
+                int parms = json_get(pool, fn, "parameters");
+                if (parms >= 0 && !api_tool_type_supported(pool, parms)) {
+                    *err = "Unsupported tool parameter schema type.";
+                    return -1;
+                }
+            }
+            req->n_tools++;
+        }
+        req->tools = tl;
+    }
+    int tc = json_get(pool, req->root, "tool_choice");
+    if (tc >= 0 && pool[tc].type != J_NULL) {
+        if (pool[tc].type == J_STR) {
+            Sb sbuf;
+            sb_init(&sbuf);
+            json_str_sb(pool, tc, &sbuf);
+            if (sbuf.oom) { sb_free(&sbuf); *err = "Out of memory."; return -1; }
+            const char* v = sbuf.p ? sbuf.p : "";
+            if (!strcmp(v, "auto")) req->tool_choice = API_TOOL_CHOICE_AUTO;
+            else if (!strcmp(v, "none")) req->tool_choice = API_TOOL_CHOICE_NONE;
+            else if (!strcmp(v, "required")) req->tool_choice = API_TOOL_CHOICE_REQUIRED;
+            else {
+                sb_free(&sbuf);
+                *err = "'tool_choice' string must be auto, none, or required.";
+                return -1;
+            }
+            sb_free(&sbuf);
+        } else if (pool[tc].type == J_OBJ) {
+            int fn = json_get(pool, tc, "function");
+            int nm = fn >= 0 ? json_get(pool, fn, "name") : -1;
+            if (nm < 0 || pool[nm].type != J_STR) {
+                *err = "'tool_choice' object must carry function.name.";
+                return -1;
+            }
+            Sb sbuf;
+            sb_init(&sbuf);
+            json_str_sb(pool, nm, &sbuf);
+            if (sbuf.oom || !sbuf.p || !sbuf.n) {
+                sb_free(&sbuf);
+                *err = "Invalid 'tool_choice.function.name'.";
+                return -1;
+            }
+            size_t k = sbuf.n < sizeof(req->tool_choice_name) - 1 ? sbuf.n : sizeof(req->tool_choice_name) - 1;
+            memcpy(req->tool_choice_name, sbuf.p, k);
+            req->tool_choice_name[k] = 0;
+            req->tool_choice = API_TOOL_CHOICE_NAMED;
+            sb_free(&sbuf);
+        } else {
+            *err = "'tool_choice' must be a string or function object.";
+            return -1;
+        }
+    }
     int n = json_get(pool, req->root, "n");
     if (n >= 0 && pool[n].type == J_NUM && pool[n].num != 1) {
         *err = "Only n = 1 is supported.";
@@ -618,4 +818,223 @@ int api_chat_parse(const char* body, size_t len, JNode* pool, int max, ChatReque
         req->has_seed = 1;
     }
     return 0;
+}
+
+static const char* find_sub(const char* hay, size_t hlen, const char* needle) {
+    size_t nlen = strlen(needle);
+    if (!nlen || hlen < nlen) return NULL;
+    for (size_t i = 0; i <= hlen - nlen; i++) {
+        if (!memcmp(hay + i, needle, nlen)) return hay + i;
+    }
+    return NULL;
+}
+
+static size_t trim_span(const char* s, size_t n, const char** out_p) {
+    while (n && (*s == ' ' || *s == '\t' || *s == '\r' || *s == '\n')) { s++; n--; }
+    while (n && (s[n - 1] == ' ' || s[n - 1] == '\t' || s[n - 1] == '\r' || s[n - 1] == '\n')) n--;
+    *out_p = s;
+    return n;
+}
+
+int api_extract_tool_calls(const char* text, size_t len, ApiToolCall* out, int max_calls, size_t* clean_len) {
+    if (clean_len) *clean_len = len;
+    if (!text || !len || !out || max_calls <= 0) return 0;
+
+    int count = 0;
+    const char* cur = text;
+    size_t rem = len;
+    int first_tag = 1;
+
+    while (rem > 0 && count < max_calls) {
+        const char* open = find_sub(cur, rem, "<tool_call>");
+        if (!open) break;
+        if (first_tag && clean_len) {
+            *clean_len = (size_t)(open - text);
+            first_tag = 0;
+        }
+        const char* body = open + 11;
+        size_t after_len = (size_t)((text + len) - body);
+        const char* close = find_sub(body, after_len, "</tool_call>");
+        if (!close) break;
+
+        size_t blen = (size_t)(close - body);
+        const char* tb = NULL;
+        blen = trim_span(body, blen, &tb);
+
+        ApiToolCall tc;
+        memset(&tc, 0, sizeof(tc));
+        int parsed = 0;
+
+        if (blen > 0 && tb[0] == '{') {
+            JNode pool[64];
+            int root = json_parse(tb, blen, pool, 64);
+            if (root >= 0 && pool[root].type == J_OBJ) {
+                int nm = json_get(pool, root, "name");
+                int arg = json_get(pool, root, "arguments");
+                if (nm >= 0 && pool[nm].type == J_STR) {
+                    Sb ns;
+                    sb_init(&ns);
+                    json_str_sb(pool, nm, &ns);
+                    if (!ns.oom && ns.p && ns.n > 0) {
+                        size_t k = ns.n < sizeof(tc.name) - 1 ? ns.n : sizeof(tc.name) - 1;
+                        memcpy(tc.name, ns.p, k);
+                        tc.name[k] = 0;
+                        if (arg >= 0) {
+                            const char* raw_s = find_sub(tb, blen, "\"arguments\"");
+                            const char* colon = raw_s ? find_sub(raw_s + 11, (size_t)((tb + blen) - (raw_s + 11)), ":") : NULL;
+                            if (colon && pool[arg].type == J_OBJ) {
+                                const char* vs = NULL;
+                                size_t vl = trim_span(colon + 1, (size_t)((tb + blen) - (colon + 1)), &vs);
+                                const char* brace = find_sub(vs, vl, "{");
+                                if (brace) {
+                                    int depth = 0, in_str = 0, esc = 0;
+                                    size_t obj_len = 0;
+                                    for (size_t i = 0; i < (size_t)((tb + blen) - brace); i++) {
+                                        char ch = brace[i];
+                                        if (esc) { esc = 0; continue; }
+                                        if (ch == '\\' && in_str) { esc = 1; continue; }
+                                        if (ch == '"') { in_str = !in_str; continue; }
+                                        if (!in_str) {
+                                            if (ch == '{') depth++;
+                                            else if (ch == '}' && --depth == 0) { obj_len = i + 1; break; }
+                                        }
+                                    }
+                                    if (obj_len > 0 && obj_len < sizeof(tc.args)) {
+                                        memcpy(tc.args, brace, obj_len);
+                                        tc.args[obj_len] = 0;
+                                        tc.args_len = obj_len;
+                                    }
+                                }
+                            } else if (pool[arg].type == J_STR) {
+                                Sb as;
+                                sb_init(&as);
+                                json_str_sb(pool, arg, &as);
+                                if (!as.oom && as.p && as.n < sizeof(tc.args)) {
+                                    memcpy(tc.args, as.p, as.n);
+                                    tc.args[as.n] = 0;
+                                    tc.args_len = as.n;
+                                }
+                                sb_free(&as);
+                            }
+                        }
+                        if (!tc.args_len) {
+                            memcpy(tc.args, "{}", 3);
+                            tc.args_len = 2;
+                        }
+                        parsed = 1;
+                    }
+                    sb_free(&ns);
+                }
+            }
+        } else {
+            const char* fn = find_sub(tb, blen, "<function=");
+            if (fn) {
+                const char* fn_name = fn + 10;
+                const char* fn_gt = find_sub(fn_name, (size_t)((tb + blen) - fn_name), ">");
+                if (fn_gt && fn_gt > fn_name) {
+                    size_t nl = (size_t)(fn_gt - fn_name);
+                    if (nl >= sizeof(tc.name)) nl = sizeof(tc.name) - 1;
+                    memcpy(tc.name, fn_name, nl);
+                    tc.name[nl] = 0;
+
+                    Sb js;
+                    sb_init(&js);
+                    sb_str(&js, "{");
+                    const char* pcur = fn_gt + 1;
+                    size_t prem = (size_t)((tb + blen) - pcur);
+                    int pcount = 0;
+                    while (prem > 0) {
+                        const char* popen = find_sub(pcur, prem, "<parameter=");
+                        if (!popen) break;
+                        const char* pname = popen + 11;
+                        const char* pgt = find_sub(pname, (size_t)((tb + blen) - pname), ">");
+                        if (!pgt) break;
+                        const char* pval = pgt + 1;
+                        const char* pclose = find_sub(pval, (size_t)((tb + blen) - pval), "</parameter>");
+                        if (!pclose) break;
+
+                        const char* vp = NULL;
+                        size_t vl = trim_span(pval, (size_t)(pclose - pval), &vp);
+                        if (pcount > 0) sb_str(&js, ",");
+                        sb_json_str(&js, pname, (size_t)(pgt - pname));
+                        sb_str(&js, ":");
+                        sb_json_str(&js, vp, vl);
+                        pcount++;
+                        pcur = pclose + 12;
+                        prem = (size_t)((tb + blen) - pcur);
+                    }
+                    sb_str(&js, "}");
+                    if (!js.oom && js.p && js.n < sizeof(tc.args)) {
+                        memcpy(tc.args, js.p, js.n);
+                        tc.args[js.n] = 0;
+                        tc.args_len = js.n;
+                        parsed = 1;
+                    }
+                    sb_free(&js);
+                }
+            }
+        }
+
+        if (parsed) out[count++] = tc;
+        cur = close + 12;
+        rem = (size_t)((text + len) - cur);
+    }
+    return count;
+}
+
+void api_prompt_cache_init(ApiPromptCache* c) {
+    if (!c) return;
+    memset(c, 0, sizeof(*c));
+}
+
+int api_prompt_cache_match(ApiPromptCache* c, const uint32_t* toks, int n, int* out_slot) {
+    if (out_slot) *out_slot = -1;
+    if (!c || !toks || n <= 0) return 0;
+    int best_lcp = 0;
+    int best_slot = -1;
+    for (int s = 0; s < API_PROMPT_CACHE_SLOTS; s++) {
+        int m = c->slots[s].len < n ? c->slots[s].len : n;
+        int lcp = 0;
+        while (lcp < m && c->slots[s].tokens[lcp] == toks[lcp]) lcp++;
+        if (lcp > best_lcp) {
+            best_lcp = lcp;
+            best_slot = s;
+        }
+    }
+    if (best_slot >= 0) {
+        c->slots[best_slot].last_use = ++c->clock;
+        if (out_slot) *out_slot = best_slot;
+    }
+    return best_lcp;
+}
+
+void api_prompt_cache_store(ApiPromptCache* c, const uint32_t* toks, int n) {
+    if (!c || !toks || n <= 0) return;
+    int cap = n > API_PROMPT_CACHE_MAX_TOKS ? API_PROMPT_CACHE_MAX_TOKS : n;
+
+    // Update existing slot with longest matching prefix, or replace LRU slot.
+    int target = -1;
+    int best_lcp = -1;
+    for (int s = 0; s < API_PROMPT_CACHE_SLOTS; s++) {
+        if (c->slots[s].len == 0) {
+            target = s;
+            break;
+        }
+        int m = c->slots[s].len < cap ? c->slots[s].len : cap;
+        int lcp = 0;
+        while (lcp < m && c->slots[s].tokens[lcp] == toks[lcp]) lcp++;
+        if (lcp > best_lcp && lcp > 0) {
+            best_lcp = lcp;
+            target = s;
+        }
+    }
+    if (target < 0) {
+        target = 0;
+        for (int s = 1; s < API_PROMPT_CACHE_SLOTS; s++) {
+            if (c->slots[s].last_use < c->slots[target].last_use) target = s;
+        }
+    }
+    memcpy(c->slots[target].tokens, toks, (size_t)cap * sizeof(uint32_t));
+    c->slots[target].len = cap;
+    c->slots[target].last_use = ++c->clock;
 }

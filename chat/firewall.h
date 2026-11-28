@@ -79,4 +79,9 @@ void fw_set_clock(Fw* fw, double (*fn)(void));
 void fw_decision_json(Sb* out, const Fw* fw, const FwDecision* d, const char* user, const char* capability,
                       const char* target);
 
+// Filters extracted model tool calls through the semantic firewall (fail-closed default-deny on
+// capability "tool:<name>" with target "*"), redacts secrets inside calls[i].args via fw_redact_ex,
+// and compacts allowed calls in-place. Returns the number of allowed calls remaining (and sets *out_denied).
+int fw_filter_tool_calls(Fw* fw, const char* principal, ApiToolCall* calls, int n_calls, int* out_denied);
+
 #endif

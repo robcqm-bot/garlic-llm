@@ -323,6 +323,26 @@ class RagToolsTests(unittest.TestCase):
         self.assertTrue(summary["mentions_sample_and_pop_values"])
         self.assertTrue(summary["full_gold_in_provided"])
 
+        # Keyless DuckDuckGo web_search bridge (germanf fork port) behind default-deny firewall
+        ddg_html = (
+            '<div class="result">'
+            '<a class="result__a" href="https://example.org/garlic">Garlic LLM SECRET_DDG</a>'
+            '<a class="result__snippet">PS4 local LLM engine note.</a>'
+            '</div>'
+        )
+        ws_denied = c_rt.execute("assistant", "web_search", "html.duckduckgo.com", payload={"query": "garlic llm"}, client=lambda _u: ddg_html)
+        self.assertFalse(ws_denied["allowed"])
+
+        ws_pol = tools.FirewallPolicy.from_text(
+            "redact SECRET_DDG\nallow assistant tool:web_search html.duckduckgo.com 2\n"
+        )
+        ws_rt = tools.FirewallToolRuntime(ws_pol)
+        ws_ok = ws_rt.execute("assistant", "web_search", "html.duckduckgo.com", payload={"query": "garlic llm"}, client=lambda _u: ddg_html)
+        self.assertTrue(ws_ok["allowed"])
+        self.assertEqual(ws_ok["output"]["count"], 1)
+        self.assertNotIn("SECRET_DDG", ws_ok["output"]["results"][0]["title"])
+        self.assertIn("<redacted>", ws_ok["output"]["results"][0]["title"])
+
 
 if __name__ == "__main__":
     unittest.main()

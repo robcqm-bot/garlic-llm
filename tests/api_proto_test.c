@@ -253,6 +253,101 @@ static void test_audit_numbers_headers(void) {
     CHECK(api_http_parse(lf,strlen(lf),&req)==1);
 }
 
+static void test_agent_api_and_cache(void) {
+    JNode pool[API_MAX_NODES];
+    ChatRequest req;
+    const char* err = NULL;
+
+    // 1. stream_options.include_usage + tools + named tool_choice
+    const char* body =
+        "{\"messages\":[{\"role\":\"user\",\"content\":\"check stats\"}],"
+        "\"stream\":true,\"stream_options\":{\"include_usage\":true},"
+        "\"tools\":[{\"type\":\"function\",\"function\":{\"name\":\"telemetry\"}}],"
+        "\"tool_choice\":{\"type\":\"function\",\"function\":{\"name\":\"telemetry\"}}}";
+    CHECK(api_chat_parse(body, strlen(body), pool, API_MAX_NODES, &req, &err) == 0);
+    CHECK(req.stream == 1 && req.include_usage == 1 && req.tools >= 0 && req.n_tools == 1);
+    CHECK(req.tool_choice == API_TOOL_CHOICE_NAMED && !strcmp(req.tool_choice_name, "telemetry"));
+
+    // Invalid tools type fails closed
+    const char* bad_tools = "{\"messages\":[{\"role\":\"user\",\"content\":\"x\"}],\"tools\":123}";
+    CHECK(api_chat_parse(bad_tools, strlen(bad_tools), pool, API_MAX_NODES, &req, &err) == -1);
+
+    // 2. reasoning_content in completion & chunk + usage chunk
+    Sb s;
+    sb_init(&s);
+    api_json_completion_ex(&s, "id1", "Qwen3.5-9B", 1, "thinking...", 11, "42", 2, "stop", 10, 5);
+    CHECK(strstr(s.p, "\"reasoning_content\":\"thinking...\"") != NULL);
+    CHECK(strstr(s.p, "\"content\":\"42\"") != NULL);
+    sb_free(&s);
+
+    sb_init(&s);
+    api_json_chunk_ex(&s, "id1", "Qwen3.5-9B", 1, NULL, "step", 4, "", 0, NULL);
+    CHECK(strstr(s.p, "\"reasoning_content\":\"step\"") != NULL);
+    sb_free(&s);
+
+    sb_init(&s);
+    api_json_usage_chunk(&s, "id1", "Qwen3.5-9B", 1, 12, 8);
+    CHECK(strstr(s.p, "\"choices\":[]") != NULL && strstr(s.p, "\"total_tokens\":20") != NULL);
+    sb_free(&s);
+
+    // 3. Qwen3.5 XML & JSON tool call extraction
+    const char* xml_reply =
+        "Let me check.\n<tool_call>\n<function=console_telemetry>\n<parameter=section>memory</parameter>\n</function>\n</tool_call>";
+    ApiToolCall calls[4];
+    size_t clean_len = 0;
+    int nc = api_extract_tool_calls(xml_reply, strlen(xml_reply), calls, 4, &clean_len);
+    CHECK(nc == 1 && clean_len == 14);
+    CHECK(!strcmp(calls[0].name, "console_telemetry"));
+    CHECK(!strcmp(calls[0].args, "{\"section\":\"memory\"}"));
+
+    const char* json_reply = "<tool_call>{\"name\":\"calculator\",\"arguments\":{\"expr\":\"2+2\"}}</tool_call>";
+    nc = api_extract_tool_calls(json_reply, strlen(json_reply), calls, 4, &clean_len);
+    CHECK(nc == 1 && clean_len == 0);
+    CHECK(!strcmp(calls[0].name, "calculator"));
+    CHECK(strstr(calls[0].args, "\"expr\":\"2+2\"") != NULL);
+
+    // 4. 2-slot prompt prefix cache hit + LRU eviction
+    ApiPromptCache cache;
+    api_prompt_cache_init(&cache);
+    uint32_t p1[] = {10, 20, 30, 40, 50};
+    uint32_t p2[] = {99, 88, 77};
+    uint32_t p3[] = {10, 20, 30, 99};
+    api_prompt_cache_store(&cache, p1, 5);
+    api_prompt_cache_store(&cache, p2, 3);
+    int slot = -1;
+    CHECK(api_prompt_cache_match(&cache, p3, 4, &slot) == 3 && slot == 0);
+    // p1 (slot 0) is now MRU; storing disjoint p4 evicts slot 1 (p2)
+    uint32_t p4[] = {7, 8, 9};
+    api_prompt_cache_store(&cache, p4, 3);
+    CHECK(api_prompt_cache_match(&cache, p1, 5, &slot) == 5);
+    CHECK(api_prompt_cache_match(&cache, p2, 3, &slot) == 0);
+
+    // 5. psychoastronaut schema types (string, array, anyOf) & Luckydynasty endpoint-alias rejection
+    const char* schema_ok =
+        "{\"messages\":[{\"role\":\"user\",\"content\":\"hi\"}],"
+        "\"tools\":[{\"type\":\"function\",\"function\":{\"name\":\"f\",\"parameters\":"
+        "{\"anyOf\":[{\"type\":[\"string\",\"null\"]},{\"type\":\"integer\"}]}}}]}";
+    CHECK(api_chat_parse(schema_ok, strlen(schema_ok), pool, API_MAX_NODES, &req, &err) == 0);
+    const char* schema_bad =
+        "{\"messages\":[{\"role\":\"user\",\"content\":\"hi\"}],"
+        "\"tools\":[{\"type\":\"function\",\"function\":{\"name\":\"f\",\"parameters\":{\"type\":\"bogus\"}}}]}";
+    CHECK(api_chat_parse(schema_bad, strlen(schema_bad), pool, API_MAX_NODES, &req, &err) == -1);
+
+    sb_init(&s);
+    api_json_completion_tools(&s, "id2", "Qwen3.5-9B", 1, "r", 1, "ok", 2, calls, 1, 10, 4);
+    CHECK(strstr(s.p, "\"finish_reason\":\"tool_calls\"") != NULL);
+    CHECK(strstr(s.p, "\"tool_calls\":[{\"id\":\"call_0\"") != NULL);
+    sb_free(&s);
+
+    HttpRequest alias_req;
+    const char* alias1 = "GET /v1/../v1/models HTTP/1.1\r\nHost: x\r\n\r\n";
+    const char* alias2 = "GET //v1/models HTTP/1.1\r\nHost: x\r\n\r\n";
+    const char* alias3 = "GET /v1\\models HTTP/1.1\r\nHost: x\r\n\r\n";
+    CHECK(api_http_parse(alias1, strlen(alias1), &alias_req) == -1);
+    CHECK(api_http_parse(alias2, strlen(alias2), &alias_req) == -1);
+    CHECK(api_http_parse(alias3, strlen(alias3), &alias_req) == -1);
+}
+
 int main(void) {
     test_audit_numbers_headers();
     test_http();
@@ -260,6 +355,7 @@ int main(void) {
     test_json();
     test_chat();
     test_writers();
+    test_agent_api_and_cache();
     printf("%d checks, %d failed\n", checks, fails);
     return fails != 0;
 }
