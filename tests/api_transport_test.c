@@ -76,6 +76,15 @@ static void transport(void) {
     free(large);
     f=(Fake){0}; f.data=health; f.size=strlen(health); f.delay=5000;
     CHECK(api_transport_read(&io,5,5000,4096,&out,&length,&request)==API_READ_TIMEOUT);
+    // Exact 1x request buffer sizing when headers already carry Content-Length (>16 KiB body).
+    char* exact=malloc(24000);
+    const char* hdr="POST /v1/chat/completions HTTP/1.1\r\nContent-Length: 20000\r\n\r\n";
+    size_t hlen=strlen(hdr);
+    memcpy(exact,hdr,hlen); memset(exact+hlen,'x',20000);
+    f=(Fake){0}; f.data=exact; f.size=hlen+20000; f.chunk=4096;
+    CHECK(api_transport_read(&io,5,100000,65536,&out,&length,&request)==API_READ_OK);
+    CHECK(length==hlen+20000 && request.content_length==20000);
+    free(out); free(exact);
     f=(Fake){0}; f.delay=1000; f.chunk=1;
     CHECK(api_transport_send(&io,5,"hello world",11,5000)==-1);
     CHECK(f.now==5000 && f.sent==5);

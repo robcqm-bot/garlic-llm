@@ -257,6 +257,36 @@ static void test_all_field_stars(void) {
     const char* bad[]={"deny *admin* egress-wan *\nallow * egress-wan *\n", "deny * tool:*shell* *\nallow * tool:* *\n", "deny * tool:** *\n"};
     for(int i=0;i<3;i++) { Fw fw; memset(&fw,0,sizeof(fw)); CHECK(fw_load(&fw,bad[i],strlen(bad[i]))<0); CHECK(!fw.loaded); FwDecision d=fw_check(&fw,"superadmin","egress-wan","host"); CHECK(!d.allow); }
 }
+static void test_tool_call_filter(void) {
+    Fw fw;
+    const char* pol =
+        "allow agent tool:calculator *\n"
+        "deny  agent tool:shell      *\n"
+        "redact TOP_SECRET_KEY\n";
+    CHECK(fw_load(&fw, pol, strlen(pol)) == 0);
+
+    ApiToolCall calls[3];
+    memset(calls, 0, sizeof(calls));
+    strcpy(calls[0].name, "shell");
+    strcpy(calls[0].args, "{\"cmd\":\"id\"}");
+    calls[0].args_len = strlen(calls[0].args);
+
+    strcpy(calls[1].name, "calculator");
+    strcpy(calls[1].args, "{\"note\":\"TOP_SECRET_KEY\",\"expr\":\"2+2\"}");
+    calls[1].args_len = strlen(calls[1].args);
+
+    strcpy(calls[2].name, "unlisted_tool");
+    strcpy(calls[2].args, "{}");
+    calls[2].args_len = 2;
+
+    int denied = 0;
+    int kept = fw_filter_tool_calls(&fw, "agent", calls, 3, &denied);
+    CHECK(kept == 1 && denied == 2);
+    CHECK(!strcmp(calls[0].name, "calculator"));
+    CHECK(strstr(calls[0].args, "TOP_SECRET_KEY") == NULL);
+    CHECK(strstr(calls[0].args, "[redacted]") != NULL);
+}
+
 int main(void) {
     test_all_field_stars();
     test_load();
@@ -264,6 +294,7 @@ int main(void) {
     test_redact();
     test_nul_policy();
     test_audit_line();
+    test_tool_call_filter();
     printf("%d checks, %d failed\n", checks, fails);
     return fails != 0;
 }

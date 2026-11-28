@@ -209,19 +209,12 @@ static int pretoken(const uint8_t* s, int n, int i) {
     return l0;
 }
 
+// ---- merging one pre-token -------------------------------------------------------------------------------------
+// As Hugging Face's BPE does it: the adjacent pair with the lowest merge rank is merged (of equal ones the leftmost),
+// again and again, until no pair has a merge.
+
 static int bpe(const Tokenizer* t, const uint8_t* s, int n, uint32_t* out, int max) {
-    uint32_t stack[512];
-    uint32_t* buf = stack;
-    if (n > 512) {
-        // When the bytes fit, the output itself has enough room for exact in-place BPE.
-        buf = n <= max ? out : malloc(sizeof(*buf) * (size_t)n);
-        if (!buf) {
-            // Here n > max: saturate the explicit output budget, never skip an unseen tail.
-            // API callers reject saturation; no accepted request gets alternate BPE under OOM.
-            for (int i = 0; i < max; i++) out[i] = t->byte_id[s[i]];
-            return max;
-        }
-    }
+    uint32_t buf[512];   // n <= 512: longer ones go to bpe_long
     for (int i = 0; i < n; i++) buf[i] = t->byte_id[s[i]];
     int len = n;
     for (;;) {
@@ -241,9 +234,133 @@ static int bpe(const Tokenizer* t, const uint8_t* s, int n, uint32_t* out, int m
         len--;
     }
     if (len > max) len = max;
-    if (buf != out) memcpy(out, buf, len * sizeof(uint32_t));
-    if (buf != stack && buf != out) free(buf);
+    memcpy(out, buf, (size_t)len * sizeof(uint32_t));
     return len;
+}
+
+#define BPE_WINDOW 4096
+#define BPE_MARGIN 512
+#define BPE_DEAD 0xFFFFFFFFu
+
+typedef struct {
+    uint32_t rank;
+    int32_t pos;
+} BpePair;
+
+static int pair_before(BpePair a, BpePair b) {
+    return a.rank < b.rank || (a.rank == b.rank && a.pos < b.pos);
+}
+
+static void heap_push(BpePair* h, int* n, BpePair v) {
+    int i = (*n)++;
+    while (i > 0 && pair_before(v, h[(i - 1) / 2])) {
+        h[i] = h[(i - 1) / 2];
+        i = (i - 1) / 2;
+    }
+    h[i] = v;
+}
+
+static BpePair heap_pop(BpePair* h, int* n) {
+    BpePair top = h[0], v = h[--*n];
+    int i = 0;
+    for (;;) {
+        int c = 2 * i + 1;
+        if (c >= *n) break;
+        if (c + 1 < *n && pair_before(h[c + 1], h[c])) c++;
+        if (!pair_before(h[c], v)) break;
+        h[i] = h[c];
+        i = c;
+    }
+    h[i] = v;
+    return top;
+}
+
+static void push_pair(const Tokenizer* t, const uint32_t* id, const int32_t* next, BpePair* h, int* hn, int p) {
+    uint32_t m;
+    int r = find_merge(t, id[p], id[next[p]], &m);
+    if (r >= 0) heap_push(h, hn, (BpePair){(uint32_t)r, p});
+}
+
+static int bpe_heap(const Tokenizer* t, void* mem, int win, const uint8_t* s, int n, uint32_t* ids) {
+    uint32_t* id = mem;
+    int32_t* next = (int32_t*)(id + win);
+    int32_t* prev = next + win;
+    BpePair* heap = (BpePair*)(prev + 2 * win);
+    int hn = 0;
+    for (int i = 0; i < n; i++) id[i] = t->byte_id[s[i]], next[i] = i + 1 < n ? i + 1 : -1, prev[i] = i - 1;
+    for (int i = 0; i + 1 < n; i++) push_pair(t, id, next, heap, &hn, i);
+    while (hn) {
+        BpePair top = heap_pop(heap, &hn);
+        int p = top.pos, q = next[p];
+        uint32_t m;
+        if (id[p] == BPE_DEAD || q < 0 || find_merge(t, id[p], id[q], &m) != (int)top.rank) continue;
+        id[p] = m;
+        id[q] = BPE_DEAD;
+        next[p] = next[q];
+        if (next[p] >= 0) prev[next[p]] = p;
+        if (prev[p] >= 0) push_pair(t, id, next, heap, &hn, prev[p]);
+        if (next[p] >= 0) push_pair(t, id, next, heap, &hn, p);
+    }
+    int k = 0;
+    for (int p = 0; p >= 0; p = next[p]) ids[k++] = id[p];
+    return k;
+}
+
+static int pair_kept(const Tokenizer* t, uint32_t a, uint32_t b) {
+    uint8_t s[512];
+    uint32_t ids[3];
+    if (!t->raw || !t->raw_len || a >= t->n_vocab || b >= t->n_vocab) return 1;
+    int la = t->raw_len[a], lb = t->raw_len[b];
+    if (la + lb > 512) return 1;
+    memcpy(s, t->raw[a], (size_t)la);
+    memcpy(s + la, t->raw[b], (size_t)lb);
+    return bpe(t, s, la + lb, ids, 3) == 2 && ids[0] == a && ids[1] == b;
+}
+
+static int bpe_long(const Tokenizer* t, const uint8_t* s, int n, uint32_t* out, int max) {
+    if (max <= 0) return 0;
+    int win = n < BPE_WINDOW ? n : BPE_WINDOW;
+    void* mem = malloc((size_t)win * 40);
+    if (!mem && n > max) {
+        // Under OOM when n > max, saturate explicit budget without emitting alternate window BPE.
+        for (int i = 0; i < max; i++) out[i] = t->byte_id[s[i]];
+        return max;
+    }
+    uint32_t small[512];
+    int margin = BPE_MARGIN;
+    uint32_t* ids = mem ? (uint32_t*)mem + 3 * win : small;
+    if (!mem) win = 512, margin = 256;
+    int count = 0, at = 0, backed = 0;
+    while (at < n && count < max) {
+        int len = n - at < win ? n - at : win;
+        int k = mem ? bpe_heap(t, mem, win, s + at, len, ids) : bpe(t, s + at, len, ids, len);
+        if (count > 0 && t->raw && t->raw_len && !pair_kept(t, out[count - 1], ids[0]) &&
+            backed + t->raw_len[out[count - 1]] < (win - margin) / 2) {
+            count--;
+            at -= t->raw_len[out[count]];
+            backed += t->raw_len[out[count]];
+            continue;
+        }
+        int keep = 0, end = 0;
+        while (keep < k && keep < max - count &&
+               (at + len == n || keep == 0 || !t->raw_len || end + t->raw_len[ids[keep]] <= len - margin)) {
+            if (t->raw_len && ids[keep] < t->n_vocab) {
+                end += t->raw_len[ids[keep]];
+            } else {
+                // Synthetic test fixtures without raw/raw_len map each merged token back linearly.
+                end += (len / (k > 0 ? k : 1));
+            }
+            keep++;
+        }
+        if (end == 0 && at + len == n) end = len;
+        if (end <= 0) break;
+        memcpy(out + count, ids, (size_t)keep * sizeof(uint32_t));
+        count += keep;
+        at += end;
+        backed = 0;
+    }
+    free(mem);
+    return count;
 }
 
 int tok_encode(const Tokenizer* t, const char* utf8, uint32_t* out, int max) {
@@ -251,7 +368,8 @@ int tok_encode(const Tokenizer* t, const char* utf8, uint32_t* out, int max) {
     int n = (int)strlen(utf8), i = 0, count = 0;
     while (i < n && count < max) {
         int l = pretoken(s, n, i);
-        count += bpe(t, s + i, l, out + count, max - count);
+        count += l <= 512 ? bpe(t, s + i, l, out + count, max - count)
+                          : bpe_long(t, s + i, l, out + count, max - count);
         i += l;
     }
     return count;

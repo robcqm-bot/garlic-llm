@@ -277,3 +277,36 @@ void fw_decision_json(Sb* out, const Fw* fw, const FwDecision* d, const char* us
     sb_json_str(out, d->reason, strlen(d->reason));
     sb_str(out, "}\n");   // (a complete JSONL line: the caller only appends it)
 }
+
+int fw_filter_tool_calls(Fw* fw, const char* principal, ApiToolCall* calls, int n_calls, int* out_denied) {
+    int allowed = 0, denied = 0;
+    if (!fw || !principal || !calls || n_calls <= 0) {
+        if (out_denied) *out_denied = 0;
+        return 0;
+    }
+    for (int i = 0; i < n_calls; i++) {
+        char cap[FW_MAX_TEXT];
+        int cn = snprintf(cap, sizeof(cap), "tool:%s", calls[i].name);
+        if (cn <= 0 || (size_t)cn >= sizeof(cap)) {
+            denied++;
+            continue;
+        }
+        FwDecision d = fw_check(fw, principal, cap, "*");
+        if (!d.allow) {
+            denied++;
+            continue;
+        }
+        int dropped = 0;
+        size_t new_len = fw_redact_ex(fw, calls[i].args, calls[i].args_len, sizeof(calls[i].args), &dropped);
+        if (dropped > 0) {
+            // Fail closed if a secret could not be safely redacted within buffer bounds.
+            denied++;
+            continue;
+        }
+        calls[i].args_len = new_len;
+        if (allowed != i) calls[allowed] = calls[i];
+        allowed++;
+    }
+    if (out_denied) *out_denied = denied;
+    return allowed;
+}

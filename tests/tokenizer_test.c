@@ -52,7 +52,7 @@ static void test_long_pieces(void) {
         memset(text,'a',(size_t)len); text[len]=0;
         out[len]=0xdeadbeef;
         CHECK(tok_encode(&tok,text,out,len)==len);
-        CHECK(out[len]==0xdeadbeef && allocations==0);
+        CHECK(out[len]==0xdeadbeef && (len<=512 ? allocations==0 : live==0));
         for(int i=0;i<len;i++) CHECK(out[i]==bytes['a']);
     }
     fixture(0);
@@ -67,12 +67,31 @@ static void test_long_pieces(void) {
     memset(text,'a',600); text[600]=' '; memset(text+601,'b',600); text[1201]=0;
     CHECK(tok_encode(&tok,text,out,1500)==1201);
     for(int i=0;i<1201;i++) CHECK(out[i]==bytes[(unsigned char)text[i]]);
+    // Windowed bpe_long over >4096 bytes with exact merge pairing across windows.
+    fixture(1);
+    static uint16_t raw_len_tbl[258];
+    static uint8_t single_bytes[256];
+    static uint8_t raw_aa[2] = {'a', 'a'};
+    static const uint8_t* raw_ptr_tbl[258];
+    for (int i = 0; i < 256; i++) {
+        single_bytes[i] = (uint8_t)i;
+        raw_len_tbl[bytes[i]] = 1;
+        raw_ptr_tbl[bytes[i]] = &single_bytes[i];
+    }
+    raw_len_tbl[257] = 2;
+    raw_ptr_tbl[257] = raw_aa;
+    tok.n_vocab = 258;
+    tok.raw = raw_ptr_tbl;
+    tok.raw_len = raw_len_tbl;
+    memset(text, 'a', 5000); text[5000] = 0;
+    CHECK(tok_encode(&tok, text, out, 6000) == 2500 && live == 0);
+    for (int i = 0; i < 2500; i++) CHECK(out[i] == 257);
 }
 static void test_merge_and_oom(void) {
     char text[601]; memset(text,'a',600); text[600]=0;
     uint32_t out[602];
     fixture(1);
-    CHECK(tok_encode(&tok,text,out,600)==300 && allocations==0);
+    CHECK(tok_encode(&tok,text,out,600)==300 && live==0);
     for(int i=0;i<300;i++) CHECK(out[i]==257);
     fixture(1); out[400]=0xdeadbeef;
     CHECK(tok_encode(&tok,text,out,400)==300 && allocations==1 && releases==1);
