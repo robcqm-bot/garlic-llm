@@ -40,6 +40,8 @@
 #include "engine.h"
 #include "firewall.h"
 #include "sidecar.h"
+#include "sofa_mode.h"
+#include "bg_sched.h"
 #include "lora.h"
 #include "lora_profile.h"
 #include "expert_catalog.h"
@@ -2527,6 +2529,369 @@ void api_sidecar_reload(Sb* out, int* http_status) {
     *http_status = 200;
 }
 
+// ---- Multi-user Sofa Mode (P2-06): pad identity & session isolation under sofa_mu ----
+static OrbisPthreadMutex sofa_mu;
+static SofaContext sofa_ctx;
+static int sofa_ready;
+
+static uint64_t sofa_now_ms(void) {
+    return (uint64_t)(now() * 1000.0);
+}
+
+static void sofa_config(void) {
+    if (scePthreadMutexInit(&sofa_mu, NULL, "garlic_sofa")) return;
+    SofaConfig cfg = {
+        .idle_lock_ms = 300000u,
+        .private_audio_gate_passed = 0,   // Experiment D5 hardware gate remains closed by default
+        .single_active_speaker = 1,
+    };
+    if (sofa_init(&sofa_ctx, &cfg, sofa_now_ms()) == SOFA_OK) {
+        sofa_ready = 1;
+        say("sofa_mode: initialized (pads=%u, D5_private_audio=%d)",
+            (unsigned)SOFA_MAX_PADS, cfg.private_audio_gate_passed);
+    }
+}
+
+void api_sofa_status(Sb* out, int* http_status) {
+    *http_status = 500;
+    if (!out) return;
+    if (!sofa_ready) {
+        *http_status = 503;
+        api_json_error(out, "Sofa mode subsystem unavailable.", "server_error", "sofa_unavailable");
+        return;
+    }
+    scePthreadMutexLock(&sofa_mu);
+    sofa_tick(&sofa_ctx, sofa_now_ms(), NULL);
+    sb_str(out, "{\"ok\":true,\"initialized\":true,\"active_pad\":");
+    sb_int(out, sofa_ctx.active_pad);
+    sb_str(out, ",\"private_audio_gate_passed\":");
+    sb_str(out, sofa_ctx.cfg.private_audio_gate_passed ? "true" : "false");
+    sb_str(out, ",\"generation\":");
+    sb_int(out, (long long)sofa_ctx.generation);
+    sb_str(out, ",\"pads\":[");
+    int first = 1;
+    for (uint8_t i = 0; i < SOFA_MAX_PADS; i++) {
+        const SofaPadSlot* s = &sofa_ctx.pads[i];
+        if (!s->bound) continue;
+        if (!first) sb_str(out, ",");
+        first = 0;
+        sb_str(out, "{\"pad\":");
+        sb_int(out, i);
+        sb_str(out, ",\"principal\":");
+        sb_json_str(out, s->principal, strlen(s->principal));
+        sb_str(out, ",\"session_id\":");
+        sb_json_str(out, s->session_id, strlen(s->session_id));
+        sb_str(out, ",\"privacy\":");
+        sb_json_str(out, s->privacy == SOFA_PRIVACY_PRIVATE ? "private" : "public",
+                    s->privacy == SOFA_PRIVACY_PRIVATE ? 7 : 6);
+        sb_str(out, ",\"locked\":");
+        sb_str(out, s->locked ? "true" : "false");
+        sb_str(out, ",\"allow_tools\":");
+        sb_str(out, s->allow_tools ? "true" : "false");
+        sb_str(out, ",\"allow_shared_memory\":");
+        sb_str(out, s->allow_shared_memory ? "true" : "false");
+        sb_str(out, "}");
+    }
+    sb_str(out, "]}");
+    scePthreadMutexUnlock(&sofa_mu);
+    if (!out->oom) *http_status = 200;
+}
+
+static void sofa_jstr(const JNode* pool, int node, char* dst, size_t cap) {
+    if (!dst || !cap) return;
+    dst[0] = 0;
+    if (node < 0 || pool[node].type != J_STR) return;
+    Sb s;
+    sb_init(&s);
+    json_str_sb(pool, node, &s);
+    if (!s.oom && s.p && s.n > 0) {
+        size_t k = s.n < cap - 1 ? s.n : cap - 1;
+        memcpy(dst, s.p, k);
+        dst[k] = 0;
+    }
+    sb_free(&s);
+}
+
+void api_sofa_action(const char* body, size_t body_len, Sb* out, int* http_status) {
+    *http_status = 500;
+    if (!out) return;
+    if (!sofa_ready) {
+        *http_status = 503;
+        api_json_error(out, "Sofa mode subsystem unavailable.", "server_error", "sofa_unavailable");
+        return;
+    }
+    JNode* pool = malloc(sizeof(JNode) * API_MAX_NODES);
+    if (!pool) { out->oom = 1; return; }
+    int root = json_parse(body ? body : "", body_len, pool, API_MAX_NODES);
+    if (root < 0 || pool[root].type != J_OBJ) {
+        free(pool);
+        *http_status = 400;
+        api_json_error(out, "Sofa body must be a JSON object.", "invalid_request_error", "invalid_body");
+        return;
+    }
+    char action[32] = "";
+    char principal[SOFA_MAX_PRINCIPAL] = "";
+    char owner[SOFA_MAX_PRINCIPAL] = "";
+    char privacy_s[16] = "public";
+    sofa_jstr(pool, json_get(pool, root, "action"), action, sizeof(action));
+    sofa_jstr(pool, json_get(pool, root, "principal"), principal, sizeof(principal));
+    sofa_jstr(pool, json_get(pool, root, "owner_principal"), owner, sizeof(owner));
+    sofa_jstr(pool, json_get(pool, root, "privacy"), privacy_s, sizeof(privacy_s));
+    int pnode = json_get(pool, root, "pad");
+    int tnode = json_get(pool, root, "allow_tools");
+    int snode = json_get(pool, root, "allow_shared_memory");
+    int priv_res_node = json_get(pool, root, "is_private_resource");
+    int pad_i = (pnode >= 0 && pool[pnode].type == J_NUM) ? (int)pool[pnode].num : -1;
+    int allow_tools = (tnode >= 0 && pool[tnode].type == J_BOOL) ? pool[tnode].b : 1;
+    int allow_shared = (snode >= 0 && pool[snode].type == J_BOOL) ? pool[snode].b : 0;
+    int is_priv_res = (priv_res_node >= 0 && pool[priv_res_node].type == J_BOOL) ? pool[priv_res_node].b : 1;
+    free(pool);
+
+    if (!action[0] || pad_i < 0 || pad_i >= (int)SOFA_MAX_PADS) {
+        *http_status = 400;
+        api_json_error(out, "Missing or out-of-range 'action' or 'pad' (0..3).", "invalid_request_error", "invalid_body");
+        return;
+    }
+    uint8_t pad = (uint8_t)pad_i;
+    uint64_t ts = sofa_now_ms();
+    int rc = SOFA_ERR_ARG;
+
+    scePthreadMutexLock(&sofa_mu);
+    sofa_tick(&sofa_ctx, ts, NULL);
+    if (!strcmp(action, "bind")) {
+        SofaPrivacy priv = !strcmp(privacy_s, "private") ? SOFA_PRIVACY_PRIVATE : SOFA_PRIVACY_PUBLIC;
+        rc = sofa_bind_pad(&sofa_ctx, pad, principal, priv, allow_tools, allow_shared, ts);
+    } else if (!strcmp(action, "unbind")) {
+        rc = sofa_unbind_pad(&sofa_ctx, pad, ts);
+    } else if (!strcmp(action, "focus")) {
+        rc = sofa_focus_pad(&sofa_ctx, pad, ts, NULL);
+    } else if (!strcmp(action, "unlock")) {
+        rc = sofa_unlock_pad(&sofa_ctx, pad, principal, ts);
+    } else if (!strcmp(action, "check_access")) {
+        int allow = sofa_can_access_session(&sofa_ctx, pad, owner, is_priv_res);
+        scePthreadMutexUnlock(&sofa_mu);
+        *http_status = allow ? 200 : 403;
+        sb_str(out, allow ? "{\"ok\":true,\"allowed\":true}" : "{\"ok\":false,\"allowed\":false}");
+        return;
+    } else if (!strcmp(action, "request_private_audio")) {
+        rc = sofa_request_private_audio(&sofa_ctx, pad);
+    } else {
+        scePthreadMutexUnlock(&sofa_mu);
+        *http_status = 400;
+        api_json_error(out, "Unsupported sofa action.", "invalid_request_error", "invalid_body");
+        return;
+    }
+    int active = sofa_ctx.active_pad;
+    scePthreadMutexUnlock(&sofa_mu);
+
+    if (rc == SOFA_OK) {
+        *http_status = 200;
+        sb_str(out, "{\"ok\":true,\"action\":");
+        sb_json_str(out, action, strlen(action));
+        sb_str(out, ",\"pad\":");
+        sb_int(out, pad);
+        sb_str(out, ",\"active_pad\":");
+        sb_int(out, active);
+        sb_str(out, "}");
+        return;
+    }
+    *http_status = (rc == SOFA_ERR_EXISTS) ? 409
+                 : (rc == SOFA_ERR_AUTH || rc == SOFA_ERR_LOCKED || rc == SOFA_ERR_AUDIO_GATE) ? 403
+                 : 400;
+    api_json_error(out, sofa_status_str(rc),
+                   *http_status == 403 ? "permission_error" : "invalid_request_error",
+                   "sofa_rejected");
+}
+
+// ---- Background Scheduler & Thermal Credits (P2-07): console-on only, under sched_mu ----
+static OrbisPthreadMutex sched_mu;
+static BgSched bg_sched;
+static int sched_ready;
+
+static void sched_config(void) {
+    if (scePthreadMutexInit(&sched_mu, NULL, "garlic_sched")) return;
+    BgSchedConfig cfg = {
+        .max_credits = 100u,
+        .initial_credits = 50u,
+        .normal_recharge_per_sec = 5u,
+        .preventive_recharge_per_sec = 1u,
+        .retry_backoff_ms = 5000u,
+    };
+    if (bg_sched_init(&bg_sched, &cfg, sofa_now_ms()) == BG_OK) {
+        sched_ready = 1;
+        say("bg_sched: initialized (max_credits=%u, initial=%u)",
+            (unsigned)cfg.max_credits, (unsigned)cfg.initial_credits);
+    }
+}
+
+void api_sched_status(Sb* out, int* http_status) {
+    *http_status = 500;
+    if (!out) return;
+    if (!sched_ready) {
+        *http_status = 503;
+        api_json_error(out, "Background scheduler unavailable.", "server_error", "scheduler_unavailable");
+        return;
+    }
+    scePthreadMutexLock(&sched_mu);
+    sb_str(out, "{\"ok\":true,\"initialized\":true,\"credits\":");
+    sb_int(out, (long long)bg_sched.credits);
+    sb_str(out, ",\"max_credits\":");
+    sb_int(out, (long long)bg_sched.cfg.max_credits);
+    sb_str(out, ",\"running_job_id\":");
+    sb_int(out, (long long)bg_sched.running_job_id);
+    sb_str(out, ",\"stats\":{\"submitted\":");
+    sb_int(out, (long long)bg_sched.stats.submitted);
+    sb_str(out, ",\"dispatched\":");
+    sb_int(out, (long long)bg_sched.stats.dispatched);
+    sb_str(out, ",\"completed\":");
+    sb_int(out, (long long)bg_sched.stats.completed);
+    sb_str(out, ",\"failed\":");
+    sb_int(out, (long long)bg_sched.stats.failed);
+    sb_str(out, ",\"cancelled\":");
+    sb_int(out, (long long)bg_sched.stats.cancelled);
+    sb_str(out, ",\"deferred_busy\":");
+    sb_int(out, (long long)bg_sched.stats.deferred_busy);
+    sb_str(out, ",\"deferred_thermal\":");
+    sb_int(out, (long long)bg_sched.stats.deferred_thermal);
+    sb_str(out, ",\"deferred_credits\":");
+    sb_int(out, (long long)bg_sched.stats.deferred_credits);
+    sb_str(out, ",\"paused_protect\":");
+    sb_int(out, (long long)bg_sched.stats.paused_protect);
+    sb_str(out, "}}");
+    scePthreadMutexUnlock(&sched_mu);
+    if (!out->oom) *http_status = 200;
+}
+
+void api_sched_action(const char* body, size_t body_len, Sb* out, int* http_status) {
+    *http_status = 500;
+    if (!out) return;
+    if (!sched_ready) {
+        *http_status = 503;
+        api_json_error(out, "Background scheduler unavailable.", "server_error", "scheduler_unavailable");
+        return;
+    }
+    JNode* pool = malloc(sizeof(JNode) * API_MAX_NODES);
+    if (!pool) { out->oom = 1; return; }
+    int root = json_parse(body ? body : "", body_len, pool, API_MAX_NODES);
+    if (root < 0 || pool[root].type != J_OBJ) {
+        free(pool);
+        *http_status = 400;
+        api_json_error(out, "Scheduler body must be a JSON object.", "invalid_request_error", "invalid_body");
+        return;
+    }
+    char action[24] = "", name[BG_MAX_NAME] = "", prio_s[16] = "normal", therm_s[16] = "normal";
+    sofa_jstr(pool, json_get(pool, root, "action"), action, sizeof(action));
+    sofa_jstr(pool, json_get(pool, root, "name"), name, sizeof(name));
+    sofa_jstr(pool, json_get(pool, root, "priority"), prio_s, sizeof(prio_s));
+    sofa_jstr(pool, json_get(pool, root, "thermal_state"), therm_s, sizeof(therm_s));
+    int n_id = json_get(pool, root, "job_id");
+    int n_cost = json_get(pool, root, "credit_cost");
+    int n_prev = json_get(pool, root, "allow_in_preventive");
+    int n_ret = json_get(pool, root, "max_retries");
+    int n_ok = json_get(pool, root, "ok");
+    int n_awake = json_get(pool, root, "console_awake");
+    int n_busy = json_get(pool, root, "foreground_busy");
+    uint64_t job_id = (n_id >= 0 && pool[n_id].type == J_NUM && pool[n_id].num >= 0) ? (uint64_t)pool[n_id].num : 0u;
+    uint32_t cost = (n_cost >= 0 && pool[n_cost].type == J_NUM && pool[n_cost].num >= 0) ? (uint32_t)pool[n_cost].num : 10u;
+    int allow_prev = (n_prev >= 0 && pool[n_prev].type == J_BOOL) ? pool[n_prev].b : 0;
+    uint32_t max_ret = (n_ret >= 0 && pool[n_ret].type == J_NUM && pool[n_ret].num >= 0) ? (uint32_t)pool[n_ret].num : 1u;
+    int job_ok = (n_ok >= 0 && pool[n_ok].type == J_BOOL) ? pool[n_ok].b : 1;
+    int console_awake = (n_awake >= 0 && pool[n_awake].type == J_BOOL) ? pool[n_awake].b : 1;
+    int fg_busy = (n_busy >= 0 && pool[n_busy].type == J_BOOL) ? pool[n_busy].b : api_busy;
+    free(pool);
+
+    uint64_t ts = sofa_now_ms();
+    int rc = BG_ERR_ARG;
+    scePthreadMutexLock(&sched_mu);
+    if (!strcmp(action, "submit")) {
+        BgPriority prio = !strcmp(prio_s, "high") ? BG_PRIO_HIGH
+                        : !strcmp(prio_s, "low")  ? BG_PRIO_LOW : BG_PRIO_NORMAL;
+        BgJobSpec spec = {
+            .name = name,
+            .priority = prio,
+            .credit_cost = cost,
+            .allow_in_preventive = allow_prev,
+            .max_retries = max_ret,
+            .not_before_ms = ts,
+        };
+        uint64_t assigned = 0;
+        rc = bg_sched_submit(&bg_sched, &spec, ts, &assigned);
+        uint32_t cred = bg_sched.credits;
+        scePthreadMutexUnlock(&sched_mu);
+        if (rc == BG_OK) {
+            *http_status = 200;
+            sb_str(out, "{\"ok\":true,\"action\":\"submit\",\"job_id\":");
+            sb_int(out, (long long)assigned);
+            sb_str(out, ",\"credits\":");
+            sb_int(out, (long long)cred);
+            sb_str(out, "}");
+            return;
+        }
+    } else if (!strcmp(action, "tick")) {
+        ThermalState th = !strcmp(therm_s, "protect")    ? THERMAL_STATE_PROTECT
+                        : !strcmp(therm_s, "preventive") ? THERMAL_STATE_PREVENTIVE : THERMAL_STATE_NORMAL;
+        BgTickInput in = {
+            .now_ms = ts,
+            .console_awake = console_awake,
+            .foreground_busy = fg_busy,
+            .thermal_state = th,
+        };
+        BgTickResult res;
+        memset(&res, 0, sizeof(res));
+        rc = bg_sched_tick(&bg_sched, &in, &res);
+        scePthreadMutexUnlock(&sched_mu);
+        if (rc == BG_OK) {
+            const char* dec = bg_decision_str(res.decision);
+            *http_status = 200;
+            sb_str(out, "{\"ok\":true,\"action\":\"tick\",\"decision\":");
+            sb_json_str(out, dec, strlen(dec));
+            sb_str(out, ",\"job_id\":");
+            sb_int(out, (long long)res.job_id);
+            sb_str(out, ",\"credits_after\":");
+            sb_int(out, (long long)res.credits_after);
+            sb_str(out, ",\"should_yield_running\":");
+            sb_str(out, res.should_yield_running ? "true" : "false");
+            sb_str(out, "}");
+            return;
+        }
+    } else if (!strcmp(action, "complete")) {
+        rc = bg_sched_complete(&bg_sched, job_id, job_ok, ts);
+        uint32_t cred = bg_sched.credits;
+        scePthreadMutexUnlock(&sched_mu);
+        if (rc == BG_OK) {
+            *http_status = 200;
+            sb_str(out, "{\"ok\":true,\"action\":\"complete\",\"job_id\":");
+            sb_int(out, (long long)job_id);
+            sb_str(out, ",\"credits\":");
+            sb_int(out, (long long)cred);
+            sb_str(out, "}");
+            return;
+        }
+    } else if (!strcmp(action, "cancel")) {
+        rc = bg_sched_cancel(&bg_sched, job_id, ts);
+        uint32_t cred = bg_sched.credits;
+        scePthreadMutexUnlock(&sched_mu);
+        if (rc == BG_OK) {
+            *http_status = 200;
+            sb_str(out, "{\"ok\":true,\"action\":\"cancel\",\"job_id\":");
+            sb_int(out, (long long)job_id);
+            sb_str(out, ",\"credits\":");
+            sb_int(out, (long long)cred);
+            sb_str(out, "}");
+            return;
+        }
+    } else {
+        scePthreadMutexUnlock(&sched_mu);
+        *http_status = 400;
+        api_json_error(out, "Unsupported scheduler action.", "invalid_request_error", "invalid_body");
+        return;
+    }
+
+    *http_status = (rc == BG_ERR_NOT_FOUND) ? 404
+                 : (rc == BG_ERR_EXISTS || rc == BG_ERR_FULL || rc == BG_ERR_STATE) ? 409 : 400;
+    api_json_error(out, bg_status_str(rc), "invalid_request_error", "scheduler_rejected");
+}
+
 // the registry mutates only on the main loop; lora_mu keeps the server thread's GET /v1/lora out of the mutating
 // sections (api_run.inc below). The host test has no threads at all, so it gets no-ops.
 #define LORA_LOCK() scePthreadMutexLock(&lora_mu)
@@ -2879,6 +3244,8 @@ int main(void) {
     telemetry_set_lock(&api_tel, tel_lock, tel_unlock, NULL);
     fw_config();
     sidecar_config();
+    sofa_config();
+    sched_config();
     sceSysmoduleLoadModule(ORBIS_SYSMODULE_IME_DIALOG);
     sceCommonDialogInitialize();
     int user_init_rc=sceUserServiceInitialize(NULL);

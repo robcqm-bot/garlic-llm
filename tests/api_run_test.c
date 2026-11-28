@@ -1109,35 +1109,42 @@ static void test_prompt_budget(void) {
     if (!body) return;
     int ctx=eng.ctx_limit, qwen=eng.qwen35;
     eng.ctx_limit=32768;
-    for(int thought=0;thought<=1;thought++) for(int count=300;count<=330;count+=30) {
-        eng.qwen35=thought;
-        int n=snprintf(body,cap,"{\"messages\":[");
-        for(int m=0;m<count;m++)
-            n+=snprintf(body+n,cap-(size_t)n,"%s{\"role\":\"assistant\",\"content\":\"%s\"}",m ? "," : "",content);
-        snprintf(body+n,cap-(size_t)n,"],\"max_tokens\":1}");
-        CHECK((size_t)count*TEXT<=15000);
-        prompt_len_seen=0;
-        run_job(body,(const uint32_t[]){'x'+1},1);
-        if(count==300) {
-            CHECK(prompt_len_seen>0 && prompt_len_seen<API_MAX_IDS);
-            CHECK(strstr(wire,"200 OK")!=NULL);
-        } else {
-            CHECK(prompt_len_seen==0 && engine_calls==0);
-            CHECK(strstr(wire,"400 Bad Request")!=NULL);
-            CHECK(strstr(wire,"context_length_exceeded")!=NULL);
+    for(int thought=0;thought<=1;thought++) {
+        int lo = thought ? 270 : 300, hi = thought ? 300 : 330;
+        for(int count=lo;count<=hi;count+=30) {
+            eng.qwen35=thought;
+            int n=snprintf(body,cap,"{\"messages\":[");
+            for(int m=0;m<count;m++)
+                n+=snprintf(body+n,cap-(size_t)n,"%s{\"role\":\"assistant\",\"content\":\"%s\"}",m ? "," : "",content);
+            snprintf(body+n,cap-(size_t)n,"],\"max_tokens\":1}");
+            CHECK((size_t)count*TEXT<=15000);
+            prompt_len_seen=0;
+            run_job(body,(const uint32_t[]){'x'+1},1);
+            if(count==lo) {
+                CHECK(prompt_len_seen>0 && prompt_len_seen<API_MAX_IDS);
+                CHECK(strstr(wire,"200 OK")!=NULL);
+            } else {
+                CHECK(prompt_len_seen==0 && engine_calls==0);
+                CHECK(strstr(wire,"400 Bad Request")!=NULL);
+                CHECK(strstr(wire,"context_length_exceeded")!=NULL);
+            }
+            CHECK(pos==0 && eng.lora==NULL && lora_reg.gen==NULL);
         }
-        CHECK(pos==0 && eng.lora==NULL && lora_reg.gen==NULL);
     }
     // Reach capacity in the assistant suffix and in the optional thought suffix.
-    const int tails[]={25,30,36,40};
+    const int tails_plain[]={25,30,36,40};
+    const int tails_qwen[]={1,4,5,10};
     for(int thought=0;thought<=1;thought++) for(int t=0;t<4;t++) {
+        int msg_cnt = thought ? 278 : 309;
+        int tail = thought ? tails_qwen[t] : tails_plain[t];
+        int per_msg = thought ? 59 : 53;
         eng.qwen35=thought;
         int n=snprintf(body,cap,"{\"messages\":[");
-        for(int m=0;m<309;m++)
+        for(int m=0;m<msg_cnt;m++)
             n+=snprintf(body+n,cap-(size_t)n,"%s{\"role\":\"assistant\",\"content\":\"%.*s\"}",
-                        m ? "," : "",m==308 ? tails[t] : TEXT,content);
+                        m ? "," : "",m==msg_cnt-1 ? tail : TEXT,content);
         snprintf(body+n,cap-(size_t)n,"],\"max_tokens\":1}");
-        int expected=309*53+tails[t]-40+11+thought*6;
+        int expected=msg_cnt*per_msg+tail-40+11+thought*6;
         prompt_len_seen=0;
         run_job(body,(const uint32_t[]){'x'+1},1);
         if(expected<API_MAX_IDS) {
@@ -1194,27 +1201,22 @@ static void test_message_partial(void) {
 }
 
 static void test_agent_api_run_features(void) {
-    // 1. keepctx append-only prefix reuse across 2 turns (without intermediate engine_reset)
+    // 1. keepctx append-only prefix reuse across 2 turns for BOTH plain and Qwen3.5 think modes
     int qwen = eng.qwen35;
-    eng.qwen35 = 0;
-    int r0 = resets;
     const uint32_t ok1[] = {'o' + 1, 'k' + 1};
-    run_job_ex("{\"messages\":[{\"role\":\"user\",\"content\":\"hi\"}]}", ok1, 2, 0);
-    CHECK(resets == r0 + 1);
-    CHECK(last_prefill_pos0 == 0);
-    // Turn 2 appends assistant + new user message? Wait: Turn 1 ended with IM_START "assistant\n" + ok1[0..1],
-    // while Turn 2 encodes Turn 1's user + assistant + IM_END? Let's test exact token-prefix continuation:
-    // Turn 1: messages=[user:"hi"] -> IM_START "user\nhi" IM_END "\n" IM_START "assistant\n" (+ ok tokens fed)
-    // If Turn 2 has a strictly longer shared prefix (e.g. messages=[user:"hi", assistant:"ok", user:"next"]),
-    // notice Turn 1 had IM_START "assistant\n" right after user:"hi\n" IM_END, whereas Turn 2 has IM_START "assistant\nok" IM_END!
-    // Wait: both share the exact prefix up to "assistant\n" (and if Turn 1 fed 'o','k', Turn 2's "ok" matches api_live_ids!).
-    // Wait: api_live_ids after Turn 1 has [IM_START,'u','s','e','r','\n','h','i',IM_END,'\n',IM_START,'a','s','s','i','s','t','a','n','t','\n','o','k']!
-    // And Turn 2 with messages=[user:"hi", assistant:"ok", user:"2"] starts with that EXACT 23-token prefix before IM_END!
-    run_job_ex("{\"messages\":[{\"role\":\"user\",\"content\":\"hi\"},{\"role\":\"assistant\",\"content\":\"ok\"},{\"role\":\"user\",\"content\":\"2\"}]}",
-               ok1, 2, 1);
-    CHECK(resets == r0 + 1);   // engine_reset skipped on append-only hit!
-    CHECK(last_prefill_pos0 > 0);
-    CHECK(strstr(logged_stats, "\"api_prompt_cache_hits\":{\"count\":1}") != NULL);
+    for (int qm = 0; qm <= 1; qm++) {
+        eng.qwen35 = qm;
+        int r0 = resets;
+        run_job_ex("{\"messages\":[{\"role\":\"user\",\"content\":\"hi\"}]}", ok1, 2, 0);
+        CHECK(resets == r0 + 1);
+        CHECK(last_prefill_pos0 == 0);
+        run_job_ex("{\"messages\":[{\"role\":\"user\",\"content\":\"hi\"},{\"role\":\"assistant\",\"content\":\"ok\"},{\"role\":\"user\",\"content\":\"2\"}]}",
+                   ok1, 2, 1);
+        CHECK(resets == r0 + 1);   // engine_reset skipped on append-only hit!
+        CHECK(last_prefill_pos0 > 0);
+        CHECK(strstr(logged_stats, "\"api_prompt_cache_hits\":{\"count\":1}") != NULL);
+    }
+    eng.qwen35 = 0;
 
     // 2. stream_options.include_usage + THINK/THINK_END reasoning_content split
     const uint32_t stream_think[] = {THINK, 'w' + 1, 'h' + 1, 'y' + 1, THINK_END, 'o' + 1, 'k' + 1};

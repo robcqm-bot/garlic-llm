@@ -278,6 +278,24 @@ void api_sidecar_reload(Sb* out, int* http_status) {
     sb_str(out, "{\"ok\":true,\"fw_rules\":2,\"fw_redact\":1,\"clients\":1,\"rejected\":0}");
 }
 static int experts_oom_mode = 0; /* 0: normal, 1: GET OOM, 2: route OOM */
+void api_sofa_status(Sb* out, int* http_status) {
+    *http_status = 200;
+    sb_str(out, "{\"ok\":true,\"initialized\":true,\"active_pad\":-1,\"pads\":[]}");
+}
+void api_sofa_action(const char* body, size_t body_len, Sb* out, int* http_status) {
+    (void)body; (void)body_len;
+    *http_status = 200;
+    sb_str(out, "{\"ok\":true}");
+}
+void api_sched_status(Sb* out, int* http_status) {
+    *http_status = 200;
+    sb_str(out, "{\"ok\":true,\"initialized\":true,\"credits\":50}");
+}
+void api_sched_action(const char* body, size_t body_len, Sb* out, int* http_status) {
+    (void)body; (void)body_len;
+    *http_status = 200;
+    sb_str(out, "{\"ok\":true}");
+}
 void api_experts_json(Sb* out) {
     if (__atomic_load_n(&experts_oom_mode, __ATOMIC_SEQ_CST) == 1) { out->oom = 1; return; }
     sb_str(out, "{\"catalog\":{\"arena_budget\":16777216,\"count\":1,\"experts\":[{\"name\":\"qwen35-9b-terse\"}]},\"quant_budget\":{\"fits_budget\":true}}");
