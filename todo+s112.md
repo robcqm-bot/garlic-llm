@@ -27,11 +27,16 @@ En `s112` se ejecutaron los tres objetivos solicitados sin modificar ni interrum
   - `gameplay_index_test.c`: `26 checks, 0 failed`.
   - `api_server_test.c`: `soak: 2.2s / 2s, 111 requests, 0 unexpected failures, 1 restarts | 563 checks, 0 failed`.
   - `pc/garlic_worker.py`: `PASS pc/garlic_worker.py (SELFTEST PASS)`.
-- **Compilacion PKG `1.70`**: `python build_chat.py` -> `exit 0`, generado [IV0000-PSAI00001_00-PS4LOCALAICHAT01.pkg](file:///G:/Dev/Projects/GarlicLLM/garlic-llm/build/chat/IV0000-PSAI00001_00-PS4LOCALAICHAT01.pkg) de `41,484,288` bytes (`sha256: de93cdb014c3f0d60968dc92279259864e27774e1e3d5c5be12b83d2d04b4018`).
-- **Worker nocturno PS4**: ultimo `build/overnight-s107/status.json` leido reporto `pid: 9392`, `completed: 182`, `total: 597`, `failed_attempts: 1`, `pending: 415`, `current_id: "hdridx-worm_archive"`, `total_cloud_tokens_offloaded: 354401`, `avg_sec_per_task: 48.42`.
+- **Compilacion y subida FTP `1.70`**: `python build_chat.py` -> `exit 0`, respaldo [Garlic-LLM-1.70.pkg](file:///G:/Dev/Projects/GarlicLLM/garlic-llm/build/chat/Garlic-LLM-1.70.pkg) (`41,484,288` bytes, `sha256: de93cdb014c3f0d60968dc92279259864e27774e1e3d5c5be12b83d2d04b4018`) y subida FTP a `/data/pkg/Garlic-LLM-1.70.pkg` (`remote_bytes=41484288`).
+- **Verificacion en hardware real PS4 (`Garlic-LLM 1.70` en `192.168.137.2:8080`, evidencia en [hw-verify-1.70.json](file:///G:/Dev/Projects/GarlicLLM/garlic-llm/build/hardware-s112/hw-verify-1.70.json))**:
+  - `GET /health` -> `200` (`api_job_state: "idle"`), `GET /v1/voice/duplex` -> `200` (`initialized: true`), `GET /v1/moe` -> `200` (`initialized: true`, `budget_bytes: 33554432`), `GET /v1/cluster` -> `200` (`initialized: true`, `ps4-local`, `usable_vram_mb: 4608`).
+  - `GET /v1/game-gen` -> `200` (`initialized: true`, `max_tokens_cap: 128`, `max_latency_ms: 2500`); `POST /v1/game-gen` con `app_id/token` no registrado -> `403` (`ggen_rejected`, `err-sidecar` fail-closed); `action`/`kind` invalidos -> `400`.
+  - `GET /v1/gameplay` -> `200` (`initialized: true`, `capacity: 64`, `capture_route_verified: false`); `POST /v1/gameplay` `ingest_live` -> `403` (`gidx_rejected`, `err-capture-gate` fail-closed); ciclo completo `record_offline` (`200`, `id=1`, `count=1`) -> `query` (`200`, `count=1`) -> `delete` (`200`, `count=0`).
+  - Inferencia viva con `pc/garlic_worker.py`: `--profile worker_rag` (`ok=true`, `38` tok, `13.66 tok/s`) y `--profile chat_tv` (`ok=true`, `41` tok, `11.98 tok/s`).
+- **Pausa y reanudacion del worker nocturno PS4**: pausa limpia de `PID 9392` tras **`188/597`** completadas (`365,397` tokens descargados en `garlic-results.jsonl`) antes de instalar `1.70`.
 
 ### Calculado
 - `GARLIC_TV_PROMPT_RULES` (~300 B) cabe junto a `SYSTEM_PROMPT_TEXT` dentro de `sys_ids[1024]` en `chat/main.c` `system_ids()`.
 
 ### Pendiente
-- Instalar `Garlic-LLM-1.69.pkg` o subir/instalar `Garlic-LLM-1.70.pkg` en la PS4 y validar en hardware real `/v1/game-gen`, `/v1/gameplay` y las respuestas del perfil TV (`GARLIC_TV_PROMPT_RULES`) una vez termine o se pause el lote `s107` (`PID 9392`).
+- Habilitar `ExpD_capture_gate` y ruta de audio duplex solo cuando existan capturas reales verificadas en hardware de captura/microfono PS4; mientras tanto ambos permanecen fail-closed (`403`).

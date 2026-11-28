@@ -2016,6 +2016,23 @@
     "endpoints_wired": [
       "/v1/game-gen",
       "/v1/gameplay"
-    ]
+    ],
+    "hw_verify_170": {
+      "artifact": "build/hardware-s112/hw-verify-1.70.json",
+      "ftp_uploaded": "/data/pkg/Garlic-LLM-1.70.pkg",
+      "endpoints_ok_200": [
+        "/health",
+        "/v1/voice/duplex",
+        "/v1/moe",
+        "/v1/cluster",
+        "/v1/game-gen",
+        "/v1/gameplay"
+      ],
+      "game_gen_fail_closed_403": "ggen_rejected",
+      "gameplay_ingest_live_fail_closed_403": "gidx_rejected",
+      "gameplay_crud_ok": true,
+      "worker_rag_tok_per_s": 13.66,
+      "chat_tv_tok_per_s": 11.98
+    }
   }
 }
