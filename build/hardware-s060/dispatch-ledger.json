@@ -2067,5 +2067,17 @@
     },
     "worker_v2": "pc/garlic_worker.py",
     "simulator": "pc/moe_cluster_sim.py"
+  },
+  "continuation_s115": {
+    "pr": "PR-97",
+    "continuity": "todo+s115.md",
+    "status": "HW_171_VERIFIED_PS_BUTTON_NATIVE_HOME_172_UPLOADED",
+    "hw_verify_171": "build/hardware-s115/hw-verify-1.71.json",
+    "host_suite": "105/105 tests passed",
+    "uploaded_pkg_172": {
+      "remote_path": "/data/pkg/Garlic-LLM-1.72.pkg",
+      "bytes": 41746432,
+      "sha256": "3a31c64c28ffcbbc86615b83230a7e798dc40f1d69fce4bf286f0106e60c64a5"
+    }
   }
 }

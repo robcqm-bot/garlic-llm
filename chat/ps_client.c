@@ -1,18 +1,22 @@
 #include "ps_client.h"
 #include "api.h"
 #include <orbis/Net.h>
+#include <orbis/SystemService.h>
 #include <orbis/libkernel.h>
 #include <stdint.h>
 #include <string.h>
 #include <unistd.h>
 #include <fcntl.h>
 
-// No system navigation or virtual-controller privileges belong in the app.
+void say(const char* fmt, ...);
+
+// Sends PS-button state to /data/garlic_ps.running daemon when active; otherwise falls
+// back to sceSystemServiceNavigateToGoHome() on Win / Pause / middle-click rising edge.
 void ps_client_poll(int held, double seconds) {
     static int fd=-1, previous=-1;
     static uint32_t session, sequence;
-    static double next_send, next_probe;
-    static int active, blocked;
+    static double next_send, next_probe, next_home;
+    static int active, blocked, local_prev;
     static double last_poll;
     if(last_poll && seconds-last_poll>=.3) blocked=1;
     last_poll=seconds;
@@ -29,8 +33,16 @@ void ps_client_poll(int held, double seconds) {
     if(!active) {
         if(fd>=0) sceNetSocketClose(fd);
         fd=-1;previous=-1;
+        if(held && !local_prev && seconds>=next_home) {
+            next_home=seconds+1.5;
+            blocked=1;
+            say("ps_button: navigating to PS4 Home (keyboard/mouse fallback)");
+            sceSystemServiceNavigateToGoHome();
+        }
+        local_prev=!!held;
         return;
     }
+    local_prev=0;
     if((fd<0 || held==previous) && seconds<next_send) return;
     next_send=seconds+.1;
     if(fd<0) {
