@@ -96,23 +96,28 @@ Garlic LLM can serve an OpenAI-compatible API on your network, so that your own 
 
 > The API is new. It is in the source code and comes with the next package; version 1.19 does not have it yet.
 
-**Turn it on.** On the chat screen, press **L3** (click the left stick). The top of the screen then shows where the API listens, for example `API · 192.168.1.5:8080`. L3 again turns it off, and the app remembers the choice for the next time.
+**Turn it on.** First configure `/data/garlic_api_key.txt` with your secret key (required since 1.36; see the key rules below). On the chat screen, press **L3** (click the left stick). The top of the screen then shows where the API listens, for example `API · 192.168.1.5:8080`. L3 again turns it off, and the app remembers the choice for the next time.
 
 **Use it.** Point any OpenAI client at that address, with `http://192.168.1.5:8080/v1` as its base URL:
 
 ```bash
 curl http://192.168.1.5:8080/v1/chat/completions \
   -H "Content-Type: application/json" \
+  -H "Authorization: Bearer YOUR_API_KEY" \
   -d '{"messages":[{"role":"user","content":"Hello"}],"max_tokens":128}'
 ```
 
-- `GET /v1/models`, `POST /v1/chat/completions` (`stream: true` for server-sent events), `GET /health`.
+- `GET /v1/models`, `POST /v1/chat/completions` (`stream: true` for server-sent events), `GET /health`, `GET /v1/stats` (the session's figures: prompt and completion tokens, tokens/s, seconds per request).
+- Prefill timing in `/v1/stats` is separate from decode: `api_prefill_attempts` counts actual engine calls; `api_prefill_seconds`, `api_prefill_failed_seconds`, and `api_prefill_cancel_seconds` hold durations by outcome. Failure takes precedence over a simultaneous disconnect. These measure the synchronous call's elapsed time, including CPU/I/O/GPU waits, and do not imply GPU interruption or successful delivery.
+- `/v1/stats` also includes fresh `memory.direct_pool_total` and `memory.flexible_pool_available` readings, each with `source`, `status`, `bytes`, and `error_code`. Failed/unavailable readings have `bytes: null`; a valid zero remains zero. These are SDK pool figures, not total/free system RAM or free GPU memory. The direct figure is capacity, not remaining space.
+- `/health` preserves `"status":"ok"` and includes `api_job_state`: `idle`, `queued` (waiting for the main loop), or `running` (taken until completion, including preparation and response). This snapshot covers API jobs only; it does not measure interactive UI activity or guarantee that the model is ready to generate.
 - The OpenAPI 3.1 description is at `GET /openapi.json` (also in [`chat/assets/openapi.json`](chat/assets/openapi.json)).
 - Replies are generated the way the chat generates its own, speculative decoding included.
 - One request runs at a time, and the chat screen is busy while it does: it says that a request is being answered, and ○ stops the reply (the client gets what was written so far, with `finish_reason: "length"`). Requests wait while the keyboard, voice mode or a Python program is open.
+- A connection reset or fatal receive error cancels a chat still waiting in the queue. Active requests check before/after prefill and between decode steps, including replies without streaming. In-flight GPU work finishes before cancellation is observed; subsequent work and the response are skipped. A client that only closes its sending half can still receive a reply; TCP EOF alone cannot distinguish that from a graceful disconnect.
 - A request is a conversation of its own, so the one on the console's screen is cleared.
 - Reasoning is off. Only `n = 1` is supported; `tools`, `logprobs` and similar parameters are ignored.
-- For an API key, put it in `/data/garlic_api_key.txt` on the console. Requests then need `Authorization: Bearer <key>`. Without that file, anyone on your network can use the API while it is on, and clients that insist on a key accept any text.
+- An API key is required in `/data/garlic_api_key.txt`. Missing, unreadable or invalid files keep the API off; correct the file and enable it again. Keys contain 1–248 visible ASCII characters without spaces; trailing spaces/CR/LF are trimmed. Files over 1024 bytes are rejected. Use a randomly generated secret (for example, 32 random bytes encoded as hex). Requests need `Authorization: Bearer <key>`. A loaded key stays fixed until the app restarts; there is no unauthenticated fallback.
 - If the screen shows `API · :8080`, the app could not read the console's address: it is in *Settings → Network → View Connection Status*.
 
 ## Build from source
@@ -123,8 +128,8 @@ You only need this to change the app. The build scripts are written for Windows.
 
 - Python 3 with `numpy` and `Pillow`.
 - The [OpenOrbis PS4 Toolchain](https://github.com/OpenOrbis/OpenOrbis-PS4-Toolchain) in `toolchain/OpenOrbis/PS4Toolchain/`.
-- [Zig](https://ziglang.org) in `toolchain/zig/`. Its bundled clang compiles both the C code and the GCN kernels.
-- The .NET runtime in `toolchain/dotnet/`, for OpenOrbis' package tool.
+- [Zig](https://ziglang.org) 0.13.x in `toolchain/zig/`. Its bundled clang compiles both the C code and the GCN kernels. (Newer versions, 0.15 and up, inject their own FreeBSD libc headers, which clash with the build's `-fshort-wchar`.)
+- The .NET runtime in `toolchain/dotnet/`, for OpenOrbis' package tool (a `dotnet` on the PATH does too).
 
 To keep the tools somewhere else, set the `GARLIC_TOOLCHAIN` environment variable to that folder.
 
@@ -164,7 +169,33 @@ The scripts that made them from the original checkpoints are in `pc/`, and each 
 | `chat/py/` | MicroPython and its port to the console |
 | `shaders/` | The GPU kernels |
 | `pc/` | Converters for the models, reference implementations in NumPy, and the scripts that build the app's data files |
+| `tests/` | Host tests for the parts of `chat/` that have no console calls, and `run.py` to run them all |
 | `build_chat.py` | Builds the PKG |
+
+**Host tests.** The protocol and telemetry code runs anywhere, and its tests do too:
+
+```bash
+python tests/run.py
+```
+
+`pc/bench.py` measures a console from outside (time to the first token, tokens/s, inter-token latency) over the API, once it is on:
+
+```bash
+python pc/bench.py --base-url http://192.168.1.5:8080 --key YOUR_API_KEY --runs 5 --out report.json
+```
+
+Report version 3 includes `health_before` and `health_after` for each run, including
+failed requests. Each snapshot records the Unix observation start time, `status`,
+`api_job_state`, and an optional diagnostic `error`. Older `/health` responses
+without a queue state remain valid (`api_job_state: null`); unavailable or invalid
+responses are recorded without stopping generation. Health reads have a shared
+time budget of at most 2 seconds (or the shorter request timeout), including
+observer startup, outside the timed generation and stats window. Expiry records
+`health_deadline_exceeded` and terminates/reaps the isolated observer. OS process
+creation and cleanup may add scheduling overhead; this is not a real-time guarantee.
+Health JSON is limited to 4096 bytes; report metadata identifies this budget with
+`health_timeout_scope` and `health_response_max_bytes`. Health queries do not reserve the model, trigger retries, or
+measure UI activity; `idle` is not a readiness guarantee.
 
 ## Troubleshooting
 

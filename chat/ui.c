@@ -53,6 +53,15 @@ static const char* strings[N_STRINGS][N_LANGS] = {
     [S_TAGLINE] = {"%s en la GPU de tu PS4.", "%s on your PS4's GPU.", "%s na GPU do seu PS4.", "%s на GPU вашей PS4."},   // the model's name
     [S_EMPTY_HINT] = {"100% local y sin internet.", "100% local, no internet.", "100% local e sem internet.",
                       "100% локально, без интернета."},
+    [S_KB_THINK] = {"Activar / desactivar pensamiento", "Toggle thinking", "Ativar / desativar pensamento", "Включить / выключить размышление"},
+    [S_KB_CANCEL] = {"Cancelar / detener", "Cancel / stop", "Cancelar / parar", "Отменить / остановить"},
+    [S_KB_HELP_SHORT] = {"ayuda", "help", "ajuda", "помощь"},
+    [S_KB_EDIT_HINT] = {"Al editar: Enter envía, Backspace borra y las flechas navegan", "While editing: Enter sends, Backspace deletes, arrows move", "Ao editar: Enter envia, Backspace apaga e as setas navegam", "При вводе: Enter отправляет, Backspace удаляет, стрелки перемещают"},
+    [S_KB_CONTROLS] = {"Controles del teclado", "Keyboard controls", "Controles do teclado", "Управление клавиатурой"},
+    [S_KB_SYSTEM] = {"Teclado de PS4 (OPTIONS)", "PS4 keyboard (OPTIONS)", "Teclado do PS4 (OPTIONS)", "Клавиатура PS4 (OPTIONS)"},
+    [S_KB_API] = {"Activar / desactivar API", "Toggle API", "Ativar / desativar API", "Включить / выключить API"},
+    [S_KB_PS] = {"Botón PS (con Garlic-PS)", "PS button (with Garlic-PS)", "Botão PS (com Garlic-PS)", "Кнопка PS (с Garlic-PS)"},
+    [S_KB_HELP_CLOSE] = {"Esc o F11 para volver", "Esc or F11 to return", "Esc ou F11 para voltar", "Esc или F11 для возврата"},
     [S_WRITE] = {"Escribir", "Type", "Escrever", "Написать"},
     [S_TALK_HOLD] = {"Mantén para hablar", "Hold to talk", "Segure para falar", "Голос (удерживать)"},
     [S_STOP] = {"Detener", "Stop", "Parar", "Остановить"},
@@ -1455,6 +1464,13 @@ static int hint_width(const Hint* h) {
 }
 
 static int footer_extra;   // (chat screen) room kept on the right for the L2 / R2 buttons drawn after the footer
+static struct { int left,right,button; } footer_hits[16];
+static int footer_hit_n;
+int ui_footer_hit(int x,int y) {
+    if(y<SCREEN_H-FOOTER_H || y>=SCREEN_H) return -1;
+    for(int i=0;i<footer_hit_n;i++) if(x>=footer_hits[i].left && x<footer_hits[i].right) return footer_hits[i].button;
+    return -1;
+}
 
 void draw_footer(const Hint* hints, int n, const char* right) {
     const int y = SCREEN_H - FOOTER_H, cy = y + FOOTER_H / 2;
@@ -1466,7 +1482,13 @@ void draw_footer(const Hint* hints, int n, const char* right) {
     if (gap > 44) gap = 44;
     if (gap < 14) gap = 14;
     int x = 72;
+    footer_hit_n=0;
     for (int i = 0; i < n; i++) {
+        if(footer_hit_n<16) {
+            footer_hits[footer_hit_n].left=x;
+            footer_hits[footer_hit_n].right=x+hint_width(&hints[i]);
+            footer_hits[footer_hit_n++].button=hints[i].btn;
+        }
         int w = draw_btn(hints[i].btn, x, cy);
         draw_str(&font_small, x + w + 10, cy - font_small.line / 2, tr(hints[i].label), C_TEXT_DIM);
         x += hint_width(&hints[i]) + gap;
@@ -1755,7 +1777,8 @@ void draw_chat(ChatView* v) {
     if (!v->generating) h[n++] = (Hint){BTN_L1, S_VOICE_MODE};
     if (v->can_run && !v->generating) h[n++] = (Hint){BTN_R1, S_PY_RUN};
     char right[64];
-    snprintf(right, sizeof(right), "%s %.1f", tr(S_TEMPERATURE), v->temperature);
+    if(v->keyboard_controls&&!v->generating)snprintf(right,sizeof(right),"%s %.1f | F11 %s",tr(S_TEMPERATURE),v->temperature,tr(S_KB_HELP_SHORT));
+    else snprintf(right,sizeof(right),"%s %.1f",tr(S_TEMPERATURE),v->temperature);
     if (v->think_avail) {   // R3: thinking. The footer leaves room for L2 / R2; without enough (Portuguese and
         footer_extra = 140;   // Russian with R1 shown) the scroll hint goes, then this one
         if (!v->generating) h[n++] = (Hint){BTN_R3, v->think_on ? S_THINK_ON_HINT : S_THINK_OFF_HINT};
@@ -1977,6 +2000,15 @@ int kb_press(Kb* kb, char* out, int max) {
 #define PANEL_H (PANEL_PAD + FIELD_H + 24 + KB_ROWS * (KEY_H + KEY_GAP) - KEY_GAP + PANEL_PAD)
 #define PANEL_Y (SCREEN_H - FOOTER_H - PANEL_H)
 
+int kb_pointer(Kb* kb,int x,int y) {
+    int x0=(SCREEN_W-KEYS_W)/2;
+    int y0=PANEL_Y+PANEL_PAD+FIELD_H+24;
+    x-=x0;y-=y0;
+    if(x<0 || y<0 || x>=KEYS_W || y>=KB_ROWS*(KEY_H+KEY_GAP)-KEY_GAP) return 0;
+    if(x%(KEY_W+KEY_GAP)>=KEY_W || y%(KEY_H+KEY_GAP)>=KEY_H) return 0;
+    kb->col=x/(KEY_W+KEY_GAP);kb->row=y/(KEY_H+KEY_GAP);return 1;
+}
+
 static void draw_field(int x, int y, int w, const char* text, double time) {
     rrect(x, y, w, FIELD_H, 20, 0x050E22, 255);
     rrect_line(x, y, w, FIELD_H, 20, 2, C_ACCENT_HI, 170);
@@ -2150,3 +2182,28 @@ void draw_confirm(const char* text) {
 
 #include "ui_run.inc"
 #include "ui_voice.inc"
+
+void draw_keyboard_controls(int editing) {
+    memcpy(back,bg,SCREEN_W*SCREEN_H*4);
+    const int x=360,y=120,w=1200,h=840;
+    int radii[4]={24,24,24,24};
+    rrect4(x,y,w,h,radii,0,0x101D35,255);
+    draw_center(&font_bold,SCREEN_W/2,y+26,tr(S_KB_CONTROLS),0xF2F6FF);
+    static const char* keys[]={"F1 / Enter  (X)","F2","F3","F4  (OPTIONS)",
+        "F5  (L1)","F6  (R1)","F7  (L2)","F8  (R2)","F9  (L3)","F10  (R3)","Esc / F12  (O)",
+        "Wheel / Win / Pause"};
+    static const StrId chat_labels[]={S_WRITE,S_TALK_HOLD,S_NEW_CHAT,S_KB_SYSTEM,S_VOICE_MODE,
+        S_PY_RUN,S_TEMPERATURE,S_TEMPERATURE,S_KB_API,S_KB_THINK,S_KB_CANCEL,S_KB_PS};
+    static const StrId edit_labels[]={S_KB_TYPE,S_KB_DELETE,S_KB_SPACE,N_STRINGS,S_KB_SHIFT,
+        S_KB_EMOJI,S_KB_DICTATE,S_KB_SEND,N_STRINGS,N_STRINGS,S_KB_CLOSE,S_KB_PS};
+    int row=0;
+    for(unsigned i=0;i<sizeof(chat_labels)/sizeof(chat_labels[0]);i++) {
+        StrId label=editing?edit_labels[i]:chat_labels[i];
+        if(label==N_STRINGS)continue;
+        char text[160];snprintf(text,sizeof(text),"%s%s",!editing&&i==6?"- ":!editing&&i==7?"+ ":"",tr(label));
+        draw_str(&font_small,x+64,y+110+row*50,editing&&i==0?"F1 (X)":keys[i],0x9EB9E8);
+        draw_str(&font_small,x+440,y+110+row*50,text,0xF2F6FF);row++;
+    }
+    draw_center(&font_small,SCREEN_W/2,y+h-86,tr(S_KB_EDIT_HINT),0x9EB9E8);
+    draw_center(&font_small,SCREEN_W/2,y+h-42,tr(S_KB_HELP_CLOSE),0xF2F6FF);
+}

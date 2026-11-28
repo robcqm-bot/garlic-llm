@@ -1,0 +1,132 @@
+{
+  "schema_version": 1,
+  "id": "router-fusion-heldout-s095",
+  "index_sha256": "79bf80899e92a10c718e7eb492d3eed90650ab1bc05fa27e02eb27b7c2b5a087",
+  "router_cases": [
+    {"id": "pret-envie-presion", "category": "abstain_missing_data", "question": "¿Cuál fue mi presión arterial de esta mañana? No envié todavía los valores medidos.", "expected": {"route": "abstain_missing_data"}},
+    {"id": "pret-comparti-ventas", "category": "abstain_missing_data", "question": "¿Cuánto subió la facturación de mi empresa ayer? No compartí ese balance contigo.", "expected": {"route": "abstain_missing_data"}},
+    {"id": "pret-proporcione-logs", "category": "abstain_missing_data", "question": "Revisa el error en mi archivo de configuración local, aunque no proporcioné el archivo.", "expected": {"route": "abstain_missing_data"}},
+    {"id": "pret-subi-pulso", "category": "abstain_missing_data", "question": "Evalúa mi pulso en reposo tras correr hoy; todavía no subí la lectura del reloj.", "expected": {"route": "abstain_missing_data"}},
+    {"id": "pret-pase-saldo", "category": "abstain_missing_data", "question": "¿Me alcanza el saldo de mi cuenta para pagar hoy si no te pasé el extracto?", "expected": {"route": "abstain_missing_data"}},
+    {"id": "pret-conecte-multimetro", "category": "abstain_missing_data", "question": "¿Qué tensión marca mi batería ahora? Aún no conecté el multímetro.", "expected": {"route": "abstain_missing_data"}},
+
+    {"id": "tool-calc-roi", "category": "tool_advisory", "question": "Calcula 2500 * (1 + 0.06)**4 - 2500 para evaluar este bono financiero.", "expected": {"route": "tool_advisory", "tool_suggestion": "calculator"}},
+    {"id": "tool-calc-mean", "category": "tool_advisory", "question": "Calcula cuánto es la media y varianza de los valores 4, 8, 10 y 14.", "expected": {"route": "tool_advisory", "tool_suggestion": "calculator"}},
+    {"id": "tool-py-sort", "category": "tool_advisory", "question": "Evalúa en el intérprete Python `sorted([9, 3, 7])` para verificar el orden.", "expected": {"route": "tool_advisory", "tool_suggestion": "python_sandbox"}},
+    {"id": "tool-py-sum", "category": "tool_advisory", "question": "Ejecuta este código Python `sum([10, 20, 30]) / len([10, 20, 30])`.", "expected": {"route": "tool_advisory", "tool_suggestion": "python_sandbox"}},
+    {"id": "tool-ps4-stats", "category": "tool_advisory", "question": "Consulta /v1/stats y la memoria libre actual del servidor Garlic LLM.", "expected": {"route": "tool_advisory", "tool_suggestion": "console_telemetry"}},
+    {"id": "tool-ps4-tele", "category": "tool_advisory", "question": "Muestra el estado y las estadísticas de latencia de la consola PS4.", "expected": {"route": "tool_advisory", "tool_suggestion": "console_telemetry"}},
+
+    {"id": "dom-carp-humedad", "category": "domain_rag", "question": "¿Cómo se comporta el alabeo y la contracción de la madera bajo el punto de saturación de la fibra?", "expected": {"route": "hybrid_rag", "domain": "carpentry", "critical_tier_only": false}},
+    {"id": "dom-med-antibiotico", "category": "domain_rag", "question": "¿Qué riesgos implica una infección respiratoria sin diagnóstico médico ni antibioterapia?", "expected": {"route": "hybrid_rag", "domain": "medicine", "critical_tier_only": true}},
+    {"id": "dom-food-botulismo", "category": "domain_rag", "question": "En el enlatado doméstico seguro según la guía USDA, ¿cómo se previene la toxina del botulismo?", "expected": {"route": "hybrid_rag", "domain": "food_preservation", "critical_tier_only": true}},
+    {"id": "dom-surv-hipotermia", "category": "domain_rag", "question": "¿Cuáles son los diez elementos esenciales del National Park Service ante riesgo de hipotermia en senderismo?", "expected": {"route": "hybrid_rag", "domain": "survival", "critical_tier_only": true}},
+    {"id": "dom-elec-circuito", "category": "domain_rag", "question": "¿Cómo varía la impedancia de un inductor en circuito de corriente alterna al subir la frecuencia?", "expected": {"route": "hybrid_rag", "domain": "electronics", "critical_tier_only": false}},
+    {"id": "dom-agri-suelo", "category": "domain_rag", "question": "¿Qué aporta la rotación de cultivos y la fijación de nitrógeno a la fertilidad del suelo agrícola?", "expected": {"route": "hybrid_rag", "domain": "agriculture", "critical_tier_only": false}},
+
+    {"id": "ood-poema-mar", "category": "out_of_domain_fallback", "question": "Escribe un poema breve sobre las olas del mar al atardecer.", "expected": {"route": "base_fallback", "domain": null}},
+    {"id": "ood-chiste-ofi", "category": "out_of_domain_fallback", "question": "Cuéntame un chiste corto para romper el hielo.", "expected": {"route": "base_fallback", "domain": null}},
+    {"id": "ood-clima-madrid", "category": "out_of_domain_fallback", "question": "¿Cuál es el pronóstico del tiempo hoy en Madrid?", "expected": {"route": "base_fallback", "domain": null}},
+    {"id": "amb-tie-carp-eng", "category": "ambiguous_multi_domain", "question": "En carpintería y fabricación industrial, ¿cómo influye el cepillo de carpintero frente a un actuador?", "expected": {"route": "base_fallback", "candidate_domains": ["carpentry", "engineering"], "ambiguous": true}},
+    {"id": "amb-multi-agri-bot", "category": "ambiguous_multi_domain", "question": "¿Cómo influyen los cloroplastos y la fotosíntesis en el rendimiento agrícola tras aplicar fertilizantes?", "expected": {"route": "hybrid_rag", "candidate_domains": ["agriculture", "botany"], "ambiguous": true}},
+    {"id": "amb-tie-elec-prog", "category": "ambiguous_multi_domain", "question": "¿Cómo modela un transistor MOSFET de circuito electrónico la recursividad en programación?", "expected": {"route": "base_fallback", "candidate_domains": ["electronics", "programming"], "ambiguous": true}}
+  ],
+  "fusion_cases": [
+    {
+      "id": "s95-adm-toms",
+      "domain": "administration",
+      "question": "¿Cómo puede adaptarse la misión corporativa de una empresa ante cambios en la industria, como el caso de TOMS Shoes?",
+      "es_keywords": ["misión corporativa", "adaptación empresa", "circunstancias industria", "necesidades clientes"],
+      "en_keywords": ["company mission adapted", "changing circumstances", "industry developments TOMS Shoes"],
+      "gold_keys": ["K12929b72412247a7"]
+    },
+    {
+      "id": "s95-agr-urbanizacion",
+      "domain": "agriculture",
+      "question": "¿Cómo cambian las políticas agrícolas ante la emigración rural y la urbanización acelerada?",
+      "es_keywords": ["políticas agricultura", "emigración rural", "urbanización", "incentivos ambientales"],
+      "en_keywords": ["agricultural policy incentives", "rural emigration", "urbanization environmental impacts"],
+      "gold_keys": ["K5016056ef6cf9425"]
+    },
+    {
+      "id": "s95-tech-datadict",
+      "domain": "basic_technology",
+      "question": "En el análisis y diseño de sistemas, ¿qué función cumple un diccionario de datos y qué herramientas lo acompañan?",
+      "es_keywords": ["análisis y diseño de sistemas", "diccionario de datos", "pseudocódigo UML", "simulaciones"],
+      "en_keywords": ["systems analysis design tools", "data dictionary database", "pseudocode structured English"],
+      "gold_keys": ["K9543aca5021d5d55"]
+    },
+    {
+      "id": "s95-bot-denaturation",
+      "domain": "botany",
+      "question": "¿Qué ocurre en la desnaturalización de una proteína por cambios de temperatura, pH o químicos?",
+      "es_keywords": ["desnaturalización proteína", "temperatura pH químicos", "secuencia primaria forma"],
+      "en_keywords": ["protein denaturation", "temperature pH chemicals", "losing shape primary sequence"],
+      "gold_keys": ["K60d03632e84760c9"]
+    },
+    {
+      "id": "s95-carp-parenchyma",
+      "domain": "carpentry",
+      "question": "En maderas duras, ¿cómo se distinguen las células parenquimáticas radiales procumbentes de las verticales?",
+      "es_keywords": ["maderas duras", "células parénquima radial", "procumbentes verticales"],
+      "en_keywords": ["hardwoods ray parenchyma cells", "procumbent upright horizontal", "Figure 3-12B"],
+      "gold_keys": ["K517da5e81e7068d8"]
+    },
+    {
+      "id": "s95-cult-bias",
+      "domain": "culture",
+      "question": "¿Cómo puede influir el sesgo inconsciente en un investigador extranjero que estudia un país africano tras el colonialismo?",
+      "es_keywords": ["sesgo inconsciente investigadores", "país africano colonialismo", "antropólogo europeo"],
+      "en_keywords": ["deep-seated bias unconsciously researchers", "African country colonized Europeans", "anthropologist"],
+      "gold_keys": ["Kd75c0ea619a36671"]
+    },
+    {
+      "id": "s95-elec-chords",
+      "domain": "electronics",
+      "question": "¿Cómo se forman los acordes musicales y qué frecuencias acompaña la nota de un piano?",
+      "es_keywords": ["acordes musicales frecuencias", "múltiplos fraccionarios", "nota piano cuerda"],
+      "en_keywords": ["musical chords blending frequency", "fractional multiples", "piano note plucked string"],
+      "gold_keys": ["K2ed11922f24fcd60"]
+    },
+    {
+      "id": "s95-eng-hydrometer",
+      "domain": "engineering",
+      "question": "¿Cómo miden los hidrómetros la concentración de ácido sulfúrico en baterías de plomo-ácido según su estado de carga?",
+      "es_keywords": ["hidrómetros concentración ácido sulfúrico", "batería plomo-ácido electrolito", "cargada descargada"],
+      "en_keywords": ["hydrometers concentration sulfuric acid", "lead-acid battery electrolyte", "fully charged discharged"],
+      "gold_keys": ["Ke995bc5b1e721ff6"]
+    },
+    {
+      "id": "s95-fin-laborcurve",
+      "domain": "finance",
+      "question": "Bajo el supuesto ceteris paribus, ¿qué muestra la curva de demanda de trabajo cuando aumenta el salario?",
+      "es_keywords": ["curva demanda de trabajo", "salario tasa salarial", "ceteris paribus empleadores"],
+      "en_keywords": ["demand curve for labor", "salary wage rate ceteris paribus", "hire fewer"],
+      "gold_keys": ["K6af7fecbd052a84f"]
+    },
+    {
+      "id": "s95-med-anxietydx",
+      "domain": "medicine",
+      "question": "¿Cómo diagnostica un profesional médico los trastornos de ansiedad mediante historia clínica, examen físico y análisis?",
+      "es_keywords": ["diagnóstico trastornos ansiedad", "historia médica examen físico", "pruebas laboratorio"],
+      "en_keywords": ["anxiety disorders diagnosed", "symptoms medical history physical exam", "lab tests"],
+      "gold_keys": ["K9af5864f3413e389"]
+    },
+    {
+      "id": "s95-nut-b12",
+      "domain": "nutrition",
+      "question": "¿Qué afecciones en encías, boca y labio leporino se asocian con la deficiencia de vitamina B12?",
+      "es_keywords": ["deficiencia vitamina B12", "encías gingivitis boca", "labio leporino paladar hendido"],
+      "en_keywords": ["Deficiency vitamin B12 cobalamin", "gingivitis periodontal cleft lip", "Salivary gland"],
+      "gold_keys": ["K90b1f8654b3485f7"]
+    },
+    {
+      "id": "s95-prog-bst",
+      "domain": "programming",
+      "question": "Si almacenamos nombres de lugares en un árbol binario de búsqueda para autocompletado, ¿qué ocurre con inserciones y eliminaciones?",
+      "es_keywords": ["árbol binario de búsqueda", "autocompletado inserciones eliminaciones", "algoritmo pasos"],
+      "en_keywords": ["binary search tree autocomplete algorithm", "additions changes removals", "place names"],
+      "gold_keys": ["Kdff400d2c1571cc0"]
+    }
+  ]
+}

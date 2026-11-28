@@ -9,6 +9,8 @@
 
 #include "engine.h"
 
+#include "lora.h"   // lora_plan_slot: the staged adapters' deltas (PR-04)
+
 #include <fcntl.h>
 #include <math.h>
 #include <stdarg.h>
@@ -58,6 +60,7 @@ int spec_active(const Engine* e);
 static void spec_reset(Engine* e);
 static void spec_prefill(Engine* e, uint64_t stage, uint32_t n, uint32_t pos0);
 uint64_t spec_carry(void);
+static int spec_conv_single(Engine*, uint64_t, uint64_t, uint64_t, uint32_t);
 #endif
 static int gpu_selftest(Engine* e);   // (after begin)
 
@@ -112,6 +115,8 @@ static uint64_t gpu_alloc(Engine* e, uint64_t size) {
     e->next = off + size;
     return (uint64_t)(uintptr_t)(e->mem + off);
 }
+
+void* engine_alloc(Engine* e, uint64_t bytes) { return (void*)(uintptr_t)gpu_alloc(e, bytes); }
 
 int eng_margin_mb = 64;
 
@@ -201,6 +206,13 @@ static int load_kernels(Engine* e, const char* dir) {
             }
         e->error[0] = 0;
     }
+    // the LoRA delta kernels (optional on purpose: an older kernels.bin without them means adapters cannot be
+    // activated -- main.c refuses -- but the base model runs exactly as before)
+    e->k_lora_mv = kernel(e, "lora_mv");
+    e->k_lora_mvr = kernel(e, "lora_mvr");
+    e->k_lora_a = kernel(e, "lora_a");
+    e->k_lora_b = kernel(e, "lora_b");
+    e->error[0] = 0;
     if (e->cpu_embed) {
         e->k_mv3 = kernel(e, "matvec_q3i");
         e->k_mv38 = kernel(e, "matvec_q3i8");
@@ -331,6 +343,7 @@ static int load_index(Engine* e, const char* dir) {
 int engine_init(Engine* e, const char* dir, ProgressFn progress, void* user) {
     memset(e, 0, sizeof(*e));
     e->tsc_freq = sceKernelGetTscFrequency();
+    e->swar_boot_tsc = sceKernelReadTsc();
     if (load_index(e, dir)) return -1;
     if (reserve_garlic(e)) {
         fail(e, "could not reserve GPU memory");
@@ -512,6 +525,8 @@ int engine_init(Engine* e, const char* dir, ProgressFn progress, void* user) {
         e->pf_h = gpu_alloc(e, PF_ROWS * pf_wh * 4);
         if (!e->pf_h) e->pf = 0;
     }
+    if (e->k_lora_a && e->k_lora_b)
+        e->lora_dots = gpu_alloc(e, (uint64_t)PF_ROWS * LORA_MAX_RANK * sizeof(float));
     e->model = gpu_alloc(e, e->weights_size);
     if (!e->model) {
         fail(e, "model does not fit in %u MiB", (unsigned)(e->mem_size >> 20));
@@ -561,7 +576,13 @@ int engine_init(Engine* e, const char* dir, ProgressFn progress, void* user) {
         for (int i = 0; i < ROW_CACHE; i++) e->row_tag[i] = -1;
     }
     mm_tune(e);   // the batched prompt's product kernels, fastest per shape
+    if (e->gpu_pending) return -1;   // (an unresolved submission in tuning: swar_tune would begin() a new command
+                                     //  buffer and rewrite staging the GPU may still be reading. A safe pre-arm
+                                     //  overflow leaves gpu_pending clear, so only the ambiguous case stops
+                                     //  here; like the other init failures nothing is freed and the caller
+                                     //  halts on the -1)
     swar_tune(e);
+    if (e->gpu_pending) return -1;   // (same, before engine_reset's memsets)
     engine_reset(e);
     return 0;
 }
@@ -603,6 +624,10 @@ uint64_t engine_kv_lend(Engine* e, uint64_t* size) {
 void engine_kv_return(Engine* e) { e->ctx_limit = e->max_seq; }
 
 void engine_reset(Engine* e) {
+    if (e->gpu_pending) {   // (an unresolved submission may still be running: clearing the states would rewrite
+        fail(e, "reset refused: a GPU submission is unresolved");   //  memory it may be reading)
+        return;
+    }
     for (uint32_t i = 0; i < e->n_layers; i++)
         if (!(e->full_mask >> i & 1)) {
             memset((void*)(uintptr_t)e->kc[i], 0, e->conv_n * 12);
@@ -731,41 +756,7 @@ static int32_t engine_row_of_fast(const Engine* e, uint32_t token) {
 // per block of 32 once (quant_x8), then the weights are read once per group of up to 4 rows (swar_mv<n>), with the
 // variant swar_tune found fastest for this shape and count (split-K ones add their parts with sum_split).
 // gate (0 = none): a GPU word; when it is not 0 the kernels do nothing (the draft chain after it stopped).
-static const uint32_t swar_waves[5] = {4, 8, 16, 8, 8}, swar_split[5] = {1, 1, 1, 2, 4};
-
-int swar_fixed = -1;   // (tests: >= 0 forces one variant for every shape and token count, so n tokens sum like 1)
-
-static int swar_variant(Engine* e, const Tensor* t, uint32_t n) {
-    if (swar_fixed >= 0) return swar_fixed;
-    for (int i = 0; i < e->swar_n; i++)
-        if (e->swar_tab[i].rows == t->rows && e->swar_tab[i].cols == t->cols && e->swar_tab[i].fmt == t->fmt)
-            return e->swar_tab[i].v[n - 1];
-    return t->rows >= 16384 ? 0 : 1;   // (before swar_tune: w4 for tall matrices, else w8)
-}
-
-static void swar_chunk(Engine* e, const Tensor* t, uint64_t w, int v, uint32_t c, uint32_t t0, uint64_t Y,
-                       uint32_t acc, uint64_t gate) {
-    uint32_t nb = t->cols / 32, S = swar_split[v];
-    if (S > 1 && t->rows > e->yp_rows) S = 1, v = 1;
-    uint64_t y = Y + (uint64_t)t0 * t->rows * 4;
-    dispatch(e, (t->fmt == 8 ? e->k_swar3 : e->k_swar)[c - 1][v],
-             args(e, "ppppppuuup", w, w + t->scales, e->x8 + (uint64_t)t0 * t->cols * 4, e->dx8 + (uint64_t)t0 * nb * 4,
-                  e->init8 + (uint64_t)t0 * nb * 4, S > 1 ? e->yp : y, t->cols, t->rows, acc, gate),
-             t->rows / 128 * S, 64 * swar_waves[v]);
-    if (S > 1)
-        dispatch(e, e->k_sumsplit, args(e, "ppuuup", e->yp, y, c * t->rows, S, acc, gate), (c * t->rows + 255) / 256, 256);
-}
-
-static void swar_mm(Engine* e, uint32_t idx, uint64_t X, uint64_t Y, uint32_t n, uint32_t acc, uint64_t gate) {
-    const Tensor* t = &e->t[idx];
-    uint64_t w = W(e, idx);
-    uint32_t nb = t->cols / 32;
-    dispatch(e, e->k_qx8, args(e, "ppppup", X, e->x8, e->dx8, e->init8, n * nb, gate), (n * nb + 255) / 256, 256);
-    for (uint32_t t0 = 0; t0 < n; t0 += 4) {
-        uint32_t c = n - t0 < 4 ? n - t0 : 4;
-        swar_chunk(e, t, w, swar_variant(e, t, c), c, t0, Y, acc, gate);
-    }
-}
+#include "engine_swar.inc"
 
 static void matvec(Engine* e, uint32_t idx, uint64_t x, uint64_t y) {
     const Tensor* t = &e->t[idx];
@@ -784,8 +775,48 @@ static void matvec(Engine* e, uint32_t idx, uint64_t x, uint64_t y) {
     dispatch(e, e->k_mv, args(e, "ppppu", w, w + t->scales, x, y, t->cols), t->rows / 4, 64);
 }
 
+// The staged adapter's contribution to a matrix the base matvec just computed (shaders/lora.h): y's covered rows
+// get += B * (A * x), the fp32 activations the base read, never its quantized intermediate. Cheap no-ops without
+// an adapter (one pointer test per matvec site), without the kernels (an older kernels.bin: adapters cannot be
+// activated anyway), or when this layer/matrix has no block in the plan (that layer stays base). Prefill dispatches
+// n rows per call (one workgroup each, y advancing y_stride -- the full matrix's rows, which is how mmr lays them).
+static void lora_delta_ex(Engine* e, uint32_t layer, uint32_t tidx, uint64_t x, uint64_t y, uint32_t y_stride,
+                          uint32_t n, int is_decode) {
+    if (!e->lora || !e->k_lora_mv || (n > 1 && !e->k_lora_mvr)) return;   // (main.c refuses activation without
+                                                                          // both kernels; this is the seat belt)
+    const LoraPlanSlot* s = lora_plan_slot(e->lora, layer, tidx);
+    if (!s) return;
+    if (is_decode) e->lora_decode_dispatches++; else e->lora_prefill_dispatches++;
+    uint64_t ab = (uint64_t)(uintptr_t)e->lora->mem + s->off;
+    uint32_t rows = s->y1 - s->y0;
+    if (e->k_lora_a && e->k_lora_b && e->lora_dots && n >= 1 && n <= PF_ROWS && s->rank > 0 &&
+        s->rank <= LORA_MAX_RANK && rows > 0) {
+        dispatch(e, e->k_lora_a, args(e, "pppuuu", ab, x, e->lora_dots, s->rank, s->d_in, n), n * s->rank, 256);
+        dispatch(e, e->k_lora_b,
+                 args(e, "pppuuuuuu", ab, e->lora_dots, y, s->rank, s->d_in, s->y0, rows, y_stride, n),
+                 n * ((rows + 255u) >> 8), 256);
+        return;
+    }
+    if (n <= 1)
+        dispatch(e, e->k_lora_mv, args(e, "pppuuuu", ab, x, y, s->rank, s->d_in, s->y0, rows), 1, 64);
+    else
+        dispatch(e, e->k_lora_mvr,
+                 args(e, "pppuuuuuu", ab, x, y, s->rank, s->d_in, s->y0, rows, y_stride, n), n, 64);
+}
+
+static void lora_delta(Engine* e, uint32_t layer, uint32_t tidx, uint64_t x, uint64_t y, uint32_t y_stride,
+                       uint32_t n) {
+    lora_delta_ex(e, layer, tidx, x, y, y_stride, n, n <= 1);
+}
+
+void engine_lora_counts(const Engine* e,uint64_t* decode,uint64_t* prefill) {
+    *decode=e->lora_decode_dispatches; *prefill=e->lora_prefill_dispatches;
+}
+
 static void step(Engine* e, uint32_t pos, uint32_t forced, uint32_t slot, int sample, float inv_temp,
                  uint32_t seed) {
+    int shared = e->k_delta_ref && !e->delta_legacy;
+    const GpuKernel* norm = shared ? e->k_rmsr : e->k_rmsnorm;
     if (e->cpu_embed) {   // the CPU put this token's row in staging slot `slot`
         uint64_t src = e->staging + (uint64_t)slot * e->hidden * 4;
         dispatch(e, e->k_copy, args(e, "ppu", src, e->x, e->hidden), e->hidden / 256, 256);
@@ -801,21 +832,32 @@ static void step(Engine* e, uint32_t pos, uint32_t forced, uint32_t slot, int sa
         int full = e->full_mask >> i & 1;
         uint32_t mlp = b + (full ? 6 : 8);
         uint64_t kc = e->kc[i], vc = e->vc[i];
-        dispatch(e, e->k_rmsnorm, args(e, "pppuf", e->x, W(e, b), e->xn, e->hidden, (double)e->eps), 1, 256);
+        dispatch(e, norm, args(e, "pppuf", e->x, W(e, b), e->xn, e->hidden, (double)e->eps), 1, 256);
         if (!full) {
             uint32_t vd = e->n_vh * e->dv;
             matvec(e, b + 2, e->xn, e->lin);
+            lora_delta(e, i, b + 2, e->xn, e->lin, 0, 1);
+#ifdef GARLIC_SPEC
+            if (!shared || !spec_conv_single(e,e->lin,W(e,b+3),kc,e->t[b+2].rows))
+#endif
             dispatch(e, e->k_conv, args(e, "pppu", e->lin, W(e, b + 3), kc, (uint32_t)e->conv_n),
                      (uint32_t)(e->conv_n + 255) / 256, 256);
-            dispatch(e, e->k_delta,
+            if (e->k_delta_ref && !e->delta_legacy)
+                dispatch(e, e->k_delta_ref,
+                         args(e, "ppppppuufuupu", e->lin, W(e, b + 4), W(e, b + 5), vc, W(e, b + 6), e->attn,
+                              e->n_kh, e->n_vh, (double)e->eps, e->t[b + 2].rows, 1u, (uint64_t)0, 1u),
+                         e->n_vh, 256);
+            else dispatch(e, e->k_delta,
                      args(e, "ppppppuuf", e->lin, W(e, b + 4), W(e, b + 5), vc, W(e, b + 6), e->attn, e->n_kh,
                           e->n_vh, (double)e->eps),
                      e->n_vh, 256);
             matvec(e, b + 7, e->attn, e->o);
+            lora_delta(e, i, b + 7, e->attn, e->o, 0, 1);
             (void)vd;
             goto mlp_block;
         }
         matvec(e, b + 4, e->xn, e->qkv);
+        lora_delta(e, i, b + 4, e->xn, e->qkv, 0, 1);
         // attention in blocks of 64 positions (one group per block and kv head), then merge the blocks
         uint32_t blocks = pos / ATT_BLOCK + 1;
         double sc = 1.0 / sqrt((double)e->head_dim);
@@ -853,19 +895,24 @@ static void step(Engine* e, uint32_t pos, uint32_t forced, uint32_t slot, int sa
         if (e->qwen35) {   // output gate: attn *= sigmoid(gate), the gate rows follow q, k, v in the projection
             uint32_t n = e->n_heads * e->head_dim;
             uint64_t gate = e->qkv + (uint64_t)(e->n_heads + 2 * e->n_kv) * e->head_dim * 4;
-            dispatch(e, e->k_sig, args(e, "ppu", e->attn, gate, n), (n + 255) / 256, 256);
+            if(shared)dispatch(e,e->k_sigr,args(e,"ppuuu",e->attn,gate,n,e->t[b+4].rows,1u),(n+255)/256,256);
+            else dispatch(e, e->k_sig, args(e, "ppu", e->attn, gate, n), (n + 255) / 256, 256);
         }
         matvec(e, b + 5, e->attn, e->o);
+        lora_delta(e, i, b + 5, e->attn, e->o, 0, 1);
     mlp_block:
         dispatch(e, e->k_add, args(e, "ppu", e->x, e->o, e->hidden), e->hidden / 256, 256);
-        dispatch(e, e->k_rmsnorm, args(e, "pppuf", e->x, W(e, b + 1), e->xn, e->hidden, (double)e->eps), 1, 256);
+        dispatch(e, norm, args(e, "pppuf", e->x, W(e, b + 1), e->xn, e->hidden, (double)e->eps), 1, 256);
         matvec(e, mlp, e->xn, e->gu);
-        dispatch(e, e->k_silu, args(e, "ppu", e->gu, e->hmlp, e->inter), (e->inter + 255) / 256, 256);
+        lora_delta(e, i, mlp, e->xn, e->gu, 0, 1);
+        if(shared)dispatch(e,e->k_silur,args(e,"ppuu",e->gu,e->hmlp,e->inter,1u),(e->inter+255)/256,256);
+        else dispatch(e, e->k_silu, args(e, "ppu", e->gu, e->hmlp, e->inter), (e->inter + 255) / 256, 256);
         matvec(e, mlp + 1, e->hmlp, e->down);
+        lora_delta(e, i, mlp + 1, e->hmlp, e->down, 0, 1);
         dispatch(e, e->k_add, args(e, "ppu", e->x, e->down, e->hidden), e->hidden / 256, 256);
     }
     if (sample) {
-        dispatch(e, e->k_rmsnorm, args(e, "pppuf", e->x, W(e, 1), e->xn, e->hidden, (double)e->eps), 1, 256);
+        dispatch(e, norm, args(e, "pppuf", e->x, W(e, 1), e->xn, e->hidden, (double)e->eps), 1, 256);
         matvec(e, e->head_idx, e->xn, e->logits);
         // min-p 0.05: drop tokens under 5 % of the top token's probability (gap T * ln 20 in logits)
         double min_gap = inv_temp > 0.0f ? 2.9957 / inv_temp : 0.0;
@@ -927,6 +974,7 @@ static void prefill(Engine* e, uint64_t stage, const uint32_t* tokens, uint32_t 
         if (!full) {   // Gated DeltaNet: input projection, conv + delta rule over the tokens in order, out projection
             uint32_t ld = e->t[b + 2].rows;
             mmr(e, b + 2, e->pf_xn, e->pf_a, n, 0);
+            lora_delta(e, i, b + 2, e->pf_xn, e->pf_a, ld, n);
             dispatch(e, e->k_convr, args(e, "pppuuu", e->pf_a, W(e, b + 3), kc, (uint32_t)e->conv_n, ld, n),
                      (uint32_t)(e->conv_n + 255) / 256, 256);
             dispatch(e, e->k_deltar,
@@ -934,10 +982,12 @@ static void prefill(Engine* e, uint64_t stage, const uint32_t* tokens, uint32_t 
                           e->n_vh, (double)e->eps, ld, n),
                      e->n_vh, 256);
             mmr(e, b + 7, e->pf_h, e->pf_x, n, 1);
+            lora_delta(e, i, b + 7, e->pf_h, e->pf_x, H, n);
         } else {       // full attention: q | k | v | gate for all, then norms + RoPE + cache and attention per token
             uint32_t ld = e->t[b + 4].rows, nq = e->n_heads * e->head_dim, G = e->n_heads + 2 * e->n_kv;
             double sc = 1.0 / sqrt((double)e->head_dim);
             mmr(e, b + 4, e->pf_xn, e->pf_a, n, 0);
+            lora_delta(e, i, b + 4, e->pf_xn, e->pf_a, ld, n);
             for (uint32_t r = 0; r < n; r++) {
                 uint64_t q = e->pf_a + (uint64_t)r * ld * 4;
                 if (e->tq)
@@ -974,11 +1024,14 @@ static void prefill(Engine* e, uint64_t stage, const uint32_t* tokens, uint32_t 
             uint64_t gate = e->pf_a + (uint64_t)(e->n_heads + 2 * e->n_kv) * e->head_dim * 4;
             dispatch(e, e->k_sigr, args(e, "ppuuu", e->pf_h, gate, nq, ld, n), (n * nq + 255) / 256, 256);
             mmr(e, b + 5, e->pf_h, e->pf_x, n, 1);
+            lora_delta(e, i, b + 5, e->pf_h, e->pf_x, H, n);
         }
         dispatch(e, e->k_rmsr, args(e, "pppuf", e->pf_x, W(e, b + 1), e->pf_xn, H, (double)e->eps), n, 256);
         mmr(e, mlp, e->pf_xn, e->pf_a, n, 0);
+        lora_delta(e, i, mlp, e->pf_xn, e->pf_a, e->t[mlp].rows, n);
         dispatch(e, e->k_silur, args(e, "ppuu", e->pf_a, e->pf_h, e->inter, n), (n * e->inter + 255) / 256, 256);
         mmr(e, mlp + 1, e->pf_h, e->pf_x, n, 1);
+        lora_delta(e, i, mlp + 1, e->pf_h, e->pf_x, H, n);
     }
     if (sample) {   // as step(): the last token's final norm, the logits and the pick
         uint64_t xl = e->pf_x + (uint64_t)(n - 1) * H * 4;
@@ -1002,13 +1055,17 @@ static int submit_go(Engine* e) {
         return -1;
     }
     *e->label = 0;
+    // Conservative, before the real submit: from here the submission's outcome is unknown. Only submit_wait
+    // observing the label clears gpu_pending; a refusal here or a timeout there leaves it set (the GPU may have
+    // started), and nothing may then be freed, recycled or run on the engine (review s058).
+    e->gpu_pending = 1;
     __asm__ volatile("sfence" ::: "memory");   // the GPU must see the command buffer the CPU just wrote
     void* dcbs[1] = {e->dcb};
     uint32_t sizes[1] = {e->ndw * 4};
     int r = sceGnmSubmitCommandBuffers(1, dcbs, sizes, NULL, NULL);
     if (r) {
         fail(e, "sceGnmSubmitCommandBuffers -> 0x%08x", (unsigned)r);
-        return -1;
+        return -1;   // (ambiguous: the GPU may already be executing; gpu_pending stays set)
     }
     sceGnmSubmitDone();
     e->submit_tsc = sceKernelReadTsc();
@@ -1024,13 +1081,14 @@ static int submit_wait(Engine* e) {
         uint64_t dt = sceKernelReadTsc() - t0;
         if (dt > e->tsc_freq * 10) {
             fail(e, "GPU did not finish within 10 s");
-            return -1;
+            return -1;   // (gpu_pending stays set: not proving the GPU stopped is exactly what it marks)
         }
         if (dt > e->tsc_freq / 50) sceKernelUsleep(200);
         else __asm__ volatile("pause" ::: "memory");
     }
     __asm__ volatile("mfence" ::: "memory");
     __asm__ volatile("lfence" ::: "memory");
+    e->gpu_pending = 0;   // observed completion: everything submitted before this is done, nothing is in flight
     e->last_gpu_seconds = (double)(e->stamps[1] - e->stamps[0]) / 100.0e6;   // GPU timestamps tick at 100 MHz
     return 0;
 }
@@ -1056,6 +1114,8 @@ static void begin(Engine* e) {
 // Only tested on one console (FW 11.52); on another model or firmware a difference there would give nonsense answers
 // instead of an error. Takes well under a millisecond; the buffers are given back.
 // /data/garlic_selftest.txt = 0 skips it.
+#include "lora_gpu_probe.inc"
+
 static int gpu_selftest(Engine* e) {
     size_t fs;
     char* off = (char*)read_file("/data/garlic_selftest.txt", &fs);
@@ -1143,6 +1203,10 @@ uint64_t engine_state_size(const Engine* e) {
 }
 
 int engine_state_copy(Engine* e, uint64_t buf, int save) {
+    if (e->gpu_pending) {   // (a submission is unresolved: the GPU may still be reading the command buffer begin()
+        fail(e, "GPU submission unresolved; refusing to copy state");   //  would rewrite -- no new work until it is observed)
+        return -1;
+    }
     if (!e->qwen35 || !e->k_copy) return -1;
     begin(e);
     uint64_t p = buf;
@@ -1164,6 +1228,10 @@ int engine_state_copy(Engine* e, uint64_t buf, int save) {
 }
 
 int engine_run(Engine* e, const uint32_t* tokens, int n, int pos0, float temperature, uint32_t seed, uint32_t* next) {
+    if (e->gpu_pending) {   // (a submission is unresolved: the GPU may still be reading the buffers this would
+        fail(e, "GPU submission unresolved; refusing to run");   //  rewrite -- no new work until it is observed)
+        return -1;
+    }
     if (pos0 + n > (int)e->max_seq || pos0 + n > (int)e->ctx_limit) {
         fail(e, "context full (%d tokens)", pos0 + n);
         return -1;
@@ -1200,6 +1268,9 @@ int engine_run(Engine* e, const uint32_t* tokens, int n, int pos0, float tempera
             uint64_t next_stage = e->staging + (uint64_t)(c ^ 1) * PF_ROWS * rowb;
             for (int i = 0; e->cpu_embed && i < k1; i++)
                 if (fetch_row(e, tokens[i1 + i], (float*)(uintptr_t)(next_stage + (uint64_t)i * rowb))) {
+                    // (the batch in flight decides how the caller may treat this failure: submit_wait clears
+                    // gpu_pending when its label arrives -- a failed disk read is then safe to clean up after --
+                    // and leaves it set on the 10 s timeout, which the caller must treat as ambiguous)
                     submit_wait(e);
                     return -1;
                 }
@@ -1356,7 +1427,11 @@ static void swar_tune_shape(Engine* e, const Tensor* shape, uint64_t w) {
 static void swar_tune(Engine* e) {
     if (!e->swar) return;
     for (uint32_t i = 0; i < e->n_tensors; i++)
-        if (e->t[i].fmt == 6 || e->t[i].fmt == 8) swar_tune_shape(e, &e->t[i], W(e, i));
+        if (e->t[i].fmt == 6 || e->t[i].fmt == 8) {
+            swar_tune_shape(e, &e->t[i], W(e, i));
+            if (e->gpu_pending) return;   // (unresolved: the next shape would rewrite the command buffer and staging
+                                          //  the GPU may still be reading; a safe pre-arm overflow keeps tuning)
+        }
 }
 
 
@@ -1580,6 +1655,10 @@ static void dec_update(Engine* e, uint32_t token) {
 
 int asr_transcribe(Engine* e, const float* audio, int n, char* text, int max) {
     Asr* a = &e->asr;
+    if (e->gpu_pending) {   // (a submission is unresolved: the mel / relative-position writes below are CPU writes
+        fail(e, "GPU submission unresolved; refusing to transcribe");   //  into buffers it may still be reading)
+        return -1;
+    }
     text[0] = 0;
     if (!a->ready) {
         fail(e, "speech to text not loaded");

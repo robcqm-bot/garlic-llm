@@ -8,8 +8,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import build as b  # noqa: E402
 
-for p in map(Path, sys.argv[1:]):
-    t0 = time.time()
+def upload(p):
+    t0 = time.perf_counter()
     ftp = b.ps4_ftp(timeout=60)
     with open(p, "rb") as f:
         ftp.storbinary(f"STOR /data/{p.name}.part", f, blocksize=4 << 20)
@@ -24,5 +24,12 @@ for p in map(Path, sys.argv[1:]):
         pass
     ftp.rename(f"/data/{p.name}.part", f"/data/{p.name}")
     ftp.quit()
-    print(f"{p.name}: {size / 2**20:.0f} MiB in {time.time() - t0:.0f} s ({size / 2**20 / (time.time() - t0):.1f} MiB/s)",
-          flush=True)
+    elapsed = max(time.perf_counter() - t0, 1e-9)
+    print(f"{p.name}: {size / 2**20:.0f} MiB in {elapsed:.0f} s ({size / 2**20 / elapsed:.1f} MiB/s)", flush=True)
+
+
+def main(argv=None):
+    for p in map(Path, sys.argv[1:] if argv is None else argv): upload(p)
+
+
+if __name__ == "__main__": main()

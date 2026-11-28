@@ -1,3 +1,4 @@
+#include "ps_client.h"
 // Garlic LLM: chat with Qwen3.5 running on the PS4's own GPU, on the TV, with the controller; speech to text with
 // Parakeet. This file is the console side (screen, controller, microphone, the conversation with the engine);
 // everything that draws is in ui.c.
@@ -7,6 +8,9 @@
 // think before answering on / off, L3 = the OpenAI-compatible API on / off (api.h).
 // The model weights live in /data (see model.idx); GPU code, tokenizer and fonts are in the package's assets.
 
+#include <dirent.h>
+#include <errno.h>
+#include <sys/stat.h>
 #include <math.h>
 #include <stdarg.h>
 #include <stdint.h>
@@ -28,7 +32,22 @@
 
 #include "api.h"
 #include "api_proto.h"
+#include "api_memory.h"
+#include "input_usb.h"
+#include "spec_bench.h"
+#include "spec_trace.h"
+#include "log_line.h"
 #include "engine.h"
+#include "firewall.h"
+#include "sidecar.h"
+#include "lora.h"
+#include "lora_profile.h"
+#include "expert_catalog.h"
+#include "quant_budget.h"
+#include "kv_fs_posix.h"
+#include "kv_fs_observer.h"
+#include "kv_fs_recovery.h"
+#include "telemetry.h"
 #include "tokenizer.h"
 #include "pyrun.h"
 #include "ui.h"
@@ -55,23 +74,20 @@ uint32_t* back;
 
 // Log to the kernel log and to LOG_FILE (synced every line, so it survives a crash; read it over FTP).
 void say(const char* fmt, ...) {   // a line in the log, with the seconds since the app started
-    char buf[420];
-    int h = snprintf(buf, 32, "[garlic %8.3f] ", sceKernelGetProcessTime() / 1e6);
+    LogLine line;
     va_list ap;
     va_start(ap, fmt);
-    int n = vsnprintf(buf + h, sizeof(buf) - h - 2, fmt, ap);
+    int failed = log_line_format(&line, sceKernelGetProcessTime() / 1e6, fmt, ap);
     va_end(ap);
-    if (n < 0) return;
-    if (n > (int)sizeof(buf) - h - 2) n = sizeof(buf) - h - 2;
-    buf[h + n] = '\n';
-    buf[h + n + 1] = 0;
-    sceKernelDebugOutText(0, buf);
+    if (failed) { log_line_release(&line); return; }
+    sceKernelDebugOutText(0, line.text);
     int f = open(LOG_FILE, O_WRONLY | O_CREAT | O_APPEND, 0666);
     if (f >= 0) {
-        write(f, buf, h + n + 1);
+        write(f, line.text, line.length);
         fsync(f);
         close(f);
     }
+    log_line_release(&line);
 }
 
 uint8_t* read_all(const char* path, size_t* size) {
@@ -280,10 +296,33 @@ static uint32_t inj_buttons(void) {
     return 0;
 }
 
+#define PAD_KEYBOARD_HELP (1u<<31)
+static void keyboard_controls(void);
+static InputFrame native_frame;
+static int native_ready, native_editing;
+static uint32_t native_buttons(void) {
+    if(!native_ready) return 0;
+    input_usb_poll(&native_frame,(double)sceKernelReadTsc()/sceKernelGetTscFrequency(),SCREEN_W,SCREEN_H);
+    ps_client_poll(input_usb_ps_held(),(double)sceKernelReadTsc()/sceKernelGetTscFrequency());
+    uint32_t b=native_frame.right_pressed?ORBIS_PAD_BUTTON_CIRCLE:0;
+    uint32_t shortcuts=input_usb_buttons(native_editing);
+    static const struct {uint32_t input,pad;} buttons[]={
+        {INPUT_PAD_CROSS,ORBIS_PAD_BUTTON_CROSS},{INPUT_PAD_CIRCLE,ORBIS_PAD_BUTTON_CIRCLE},
+        {INPUT_PAD_SQUARE,ORBIS_PAD_BUTTON_SQUARE},{INPUT_PAD_TRIANGLE,ORBIS_PAD_BUTTON_TRIANGLE},
+        {INPUT_PAD_OPTIONS,ORBIS_PAD_BUTTON_OPTIONS},{INPUT_PAD_L1,ORBIS_PAD_BUTTON_L1},
+        {INPUT_PAD_R1,ORBIS_PAD_BUTTON_R1},{INPUT_PAD_L2,ORBIS_PAD_BUTTON_L2},
+        {INPUT_PAD_R2,ORBIS_PAD_BUTTON_R2},{INPUT_PAD_L3,ORBIS_PAD_BUTTON_L3},
+        {INPUT_PAD_R3,ORBIS_PAD_BUTTON_R3},{INPUT_PAD_HELP,PAD_KEYBOARD_HELP},
+        {INPUT_PAD_UP,ORBIS_PAD_BUTTON_UP},{INPUT_PAD_DOWN,ORBIS_PAD_BUTTON_DOWN},
+        {INPUT_PAD_LEFT,ORBIS_PAD_BUTTON_LEFT},{INPUT_PAD_RIGHT,ORBIS_PAD_BUTTON_RIGHT}
+    };
+    for(unsigned i=0;i<sizeof(buttons)/sizeof(buttons[0]);i++)if(shortcuts&buttons[i].input)b|=buttons[i].pad;
+    return b;
+}
 static uint32_t read_buttons(void) {
     OrbisPadData pd;
     memset(&pd, 0, sizeof(pd));
-    uint32_t inj = inj_buttons();
+    uint32_t inj = inj_buttons() | native_buttons();
     if (g_pad < 0 || scePadReadState(g_pad, &pd) != 0) return inj;
     uint32_t b = pd.buttons | inj;
     if (pd.leftStick.x < 50) b |= ORBIS_PAD_BUTTON_LEFT;   // the left stick moves like the D-pad
@@ -344,6 +383,7 @@ static int code_msg(void) {
 }
 
 static void view_update(void) {
+    view.keyboard_controls=input_usb_keyboard_ready();
     view.model = MODEL_NAME;
     view.pos = pos;
     view.max_seq = (int)eng.max_seq;
@@ -475,6 +515,7 @@ static void show_chat(void) {
     view_update();
     double t0 = now();
     draw_chat(&view);
+    if(native_frame.mouse_present) cursor_draw((float)native_frame.x,(float)native_frame.y);
     double t1 = now();
     present();
     if (generating && ++frames % 300 == 0)   // drawing time on the console's CPU, now and then
@@ -690,6 +731,8 @@ static void system_ahead(int tokens) {
     uint32_t next;
     if (engine_run(&eng, sys_ids + sys_pre, k, sys_pre, 0.0f, 1, &next)) {
         sys_pre = 0;
+        if (eng.gpu_pending) show_error(eng.error);   // (the submit may be unresolved: an engine_run refusal from a
+                                                      //  stale flag lands here too, so the idle loop stops hiding it)
         return;
     }
     sys_pre += k;
@@ -698,6 +741,8 @@ static void system_ahead(int tokens) {
         say("system prompt read ahead (%d tokens)", sys_n);
     }
 }
+
+#include "chat_prompt.inc"
 
 static void start_turn(const char* user_text) {
     static uint32_t ids[8192];   // (with what is left of a thought turn's answer, hist_ids)
@@ -722,24 +767,9 @@ static void start_turn(const char* user_text) {
         ids[n++] = IM_END;
         n = encode_into(ids, n, max, "\n");
     }
-    ids[n++] = IM_START;
-    n = encode_into(ids, n, max, "user\n");
-    n = encode_into(ids, n, max - 8, user_text);
-    ids[n++] = IM_END;
-    n = encode_into(ids, n, max, "\n");
-    ids[n++] = IM_START;
-    n = encode_into(ids, n, max, "assistant\n");
-    int head = n;   // thinking: the prompt up to here, then the state is saved, then <think>\n
-    if (think) {
-        ids[n++] = THINK;
-        n = encode_into(ids, n, max, "\n");
-    } else
-    if (eng.qwen35) {   // Qwen3.5 thinks by default; the chat template's enable_thinking=false gives an empty block
-        ids[n++] = THINK;
-        n = encode_into(ids, n, max, "\n\n");
-        ids[n++] = THINK_END;
-        n = encode_into(ids, n, max, "\n\n");
-    }
+    int head;
+    n = chat_user_ids(ids, n, max, user_text, think, eng.qwen35, &head);
+    if (n < 0) { show_error("The prompt does not fit the token buffer."); return; }
 
     int room = 1024 + (think ? think_cap + 64 : 0);
     if (pos + n + room > (int)eng.ctx_limit) {   // a nearly full context starts over (1024 free for the reply)
@@ -759,6 +789,9 @@ static void start_turn(const char* user_text) {
     if (in_voice_mode) show_voice(VM_THINK);
     else show_chat();
     double t0 = now();
+#ifdef GARLIC_SPEC
+    if (!in_voice_mode) spec_generation_begin(&eng, pos);
+#endif
     if (think) {   // the prompt up to "assistant\n", the DeltaNet state saved there, then <think>\n
         if (engine_run(&eng, ids, head, pos, view.temperature, seed++, &next_token)) show_error(eng.error);
         think_saved = think_save();
@@ -937,7 +970,7 @@ static void finish_turn(int ended_by_model) {
         ended_by_model ? "ended" : "stopped", view.tok_per_s, t_ans > 0 ? reply_tokens / t_ans : 0.0, view.temperature,
         msgs[n_msgs - 1].text);
 #ifdef GARLIC_SPEC
-    if (spec_active(&eng)) {
+    {
         char sl[300];
         spec_stats(&eng, sl, sizeof(sl));
         say("%s", sl);
@@ -1207,6 +1240,8 @@ static int voice_to_text(uint32_t button, DrawUnder under, char* text, int max) 
     free(audio);
     if (r) {
         say("dictation failed: %s", eng.error);
+        if (eng.gpu_pending) show_error(eng.error);   // (a transcribe submit may be unresolved: dictation may not
+                                                      //  run again, and the weights may not go to Python below)
         toast(S_NO_SPEECH);
         return 0;
     }
@@ -1228,14 +1263,27 @@ static Kb kb;
 static const char* kb_text;
 
 static void draw_kb_under(void) { draw_keyboard(&kb, kb_text, now()); }
+static int native_kb_result(int result) {native_editing=0;return result;}
+
+// Help owns drawing only on idle/editor paths; it leaves the keyboard backdrop intact.
+static void keyboard_controls(void) {
+    uint32_t prev=read_buttons();
+    for(;;) {
+        uint32_t buttons=read_buttons(),pressed=buttons&~prev;prev=buttons;
+        if(pressed&(ORBIS_PAD_BUTTON_CIRCLE|PAD_KEYBOARD_HELP))return;
+        draw_keyboard_controls(native_editing);present();
+    }
+}
 
 // The app's own keyboard. Returns 1 with the text in out when the user sends, 0 if they close it. With keep,
 // out already holds text to edit.
 static int keyboard_ex(char* out, int max, int keep, int over_current) {
+    input_usb_reset_text();
     static int ready;
     if (!ready) kb_init(&kb, ui_lang), ready = 1;   // KB_* follow LANG_*: the console's language first
     if (!keep) out[0] = 0;
     kb_text = out;
+    native_editing=1;
     if (!over_current) {
         view_update();
         draw_chat(&view);
@@ -1243,11 +1291,32 @@ static int keyboard_ex(char* out, int max, int keep, int over_current) {
     }
     ui_backdrop_save();
     uint32_t prev = read_buttons();   // the button that opened the keyboard must not type
+    // A native key arriving while the backdrop was drawn belongs to this editor, not to the opening pad press.
+    for(unsigned i=0;i<native_frame.n;i++) {
+        InputKey* key=&native_frame.keys[i];
+        char text[5];
+        input_usb_set_layout(kb.layout);
+        if(input_usb_text(key,text)) kb_append(out,max,text);
+        int action=input_key_action(key->key);
+        if(action==INPUT_ESCAPE) return native_kb_result(0);
+        if(action==INPUT_BACKSPACE) kb_backspace(out);
+        if(action==INPUT_UP) kb_move(&kb,0,-1);
+        if(action==INPUT_DOWN) kb_move(&kb,0,1);
+        if(action==INPUT_LEFT) kb_move(&kb,-1,0);
+        if(action==INPUT_RIGHT) kb_move(&kb,1,0);
+        if(action==INPUT_ENTER) return native_kb_result(out[0]!=0);
+    }
     const uint32_t DIRS = ORBIS_PAD_BUTTON_UP | ORBIS_PAD_BUTTON_DOWN | ORBIS_PAD_BUTTON_LEFT | ORBIS_PAD_BUTTON_RIGHT;
     double rep_next = 0, rep_start = 0, del_next = 0, del_start = 0;
     for (;;) {
         uint32_t b = read_buttons(), pressed = b & ~prev;
         double t = now();
+        if(pressed&PAD_KEYBOARD_HELP) {keyboard_controls();prev=read_buttons();continue;}
+        for(unsigned i=0;i<native_frame.n;i++) {
+            char text[5];
+            input_usb_set_layout(kb.layout);
+            if(input_usb_text(&native_frame.keys[i],text)) kb_append(out,max,text);
+        }
         // Auto-repeat by time, not by frames: a first step at once, a pause (so a tap moves one key), then
         // steady steps that speed up a little after a second.
         uint32_t dirs = b & DIRS, move = pressed & DIRS;
@@ -1267,12 +1336,12 @@ static int keyboard_ex(char* out, int max, int keep, int over_current) {
         if (move & ORBIS_PAD_BUTTON_DOWN) kb_move(&kb, 0, 1);
         if (move & ORBIS_PAD_BUTTON_LEFT) kb_move(&kb, -1, 0);
         if (move & ORBIS_PAD_BUTTON_RIGHT) kb_move(&kb, 1, 0);
-        if (pressed & ORBIS_PAD_BUTTON_CIRCLE) return 0;
+        if (pressed & ORBIS_PAD_BUTTON_CIRCLE) return native_kb_result(0);
         if (del) kb_backspace(out);
         if (pressed & ORBIS_PAD_BUTTON_TRIANGLE) kb_append(out, max, " ");
         if (pressed & ORBIS_PAD_BUTTON_L1) kb.shift = !kb.shift;
         if (pressed & ORBIS_PAD_BUTTON_R1) kb_toggle_emoji(&kb);
-        if (pressed & ORBIS_PAD_BUTTON_R2) return out[0] != 0;
+        if (pressed & ORBIS_PAD_BUTTON_R2) return native_kb_result(out[0] != 0);
         if (pressed & ORBIS_PAD_BUTTON_L2) {   // dictation: hold L2 and speak, the text is added
             static char spoken[2048];
             if (voice_to_text(ORBIS_PAD_BUTTON_L2, draw_kb_under, spoken, sizeof(spoken))) {
@@ -1281,12 +1350,15 @@ static int keyboard_ex(char* out, int max, int keep, int over_current) {
             }
             prev = read_buttons();
         }
-        if ((pressed & ORBIS_PAD_BUTTON_CROSS) && kb_press(&kb, out, max)) return out[0] != 0;
+        if ((pressed & ORBIS_PAD_BUTTON_CROSS) && kb_press(&kb, out, max)) return native_kb_result(out[0] != 0);
+        if(native_frame.left_pressed && kb_pointer(&kb,native_frame.x,native_frame.y) && kb_press(&kb,out,max))
+            return native_kb_result(out[0]!=0);
         draw_keyboard(&kb, out, now());
         if (toast_until > now()) {   // a dictation problem: show it over the keyboard too
             view_update();
             draw_toast(view.toast, view.toast_alpha, 340);
         }
+        if(native_frame.mouse_present) cursor_draw((float)native_frame.x,(float)native_frame.y);
         present();
     }
 }
@@ -1518,6 +1590,8 @@ static void asr_wait(void) {
 }
 
 static void run_python(void) {
+    if (eng.gpu_pending) show_error(eng.error);   // (an unresolved submission may still be reading the dictation
+                                                  //  weights: they may not become Python's heap and stack below)
     asr_wait();   // (a reload still running from the last program)
     asr_release(&eng);
     py_lent = (uint8_t*)asr_lent(&eng, &py_lent_size);
@@ -1665,9 +1739,15 @@ static void show_voice(int state) { vs_publish(state == VM_THINK, 0, 0); }
 static int spec_lent;
 
 static void spec_lend(void) {
+    if (eng.gpu_pending) show_error(eng.error);   // (an unresolved submission halts before anything: the load below
+                                                  //  CPU-writes the lent T3 block and tunes over the command buffer)
     if (spec_lent || !eng.t3.ready) return;
     double t0 = now();
-    if (spec_load(&eng, eng.t3.model, eng.t3.gpu_size, pos) == 0) {   // (it follows the conversation from here)
+    int rc = spec_load(&eng, eng.t3.model, eng.t3.gpu_size, pos);   // (it follows the conversation from here)
+    if (eng.gpu_pending) show_error(eng.error);   // (a tune's submit may be unresolved, whatever the rc: fatal before
+                                                  //  the mark and the success log -- the weights read stand; a
+                                                  //  flag-clear failure stays the normal no-lend path)
+    if (rc == 0) {
         spec_lent = 1;
         say("spec: MTP head in T3's memory in %.2f s (following the conversation from position %d)", now() - t0, pos);
     }
@@ -1793,12 +1873,66 @@ static void boot_report(void) {
 // the speed and Circle stops the reply, as in the chat; with the stick pushed (scrolling) L3 does nothing.
 
 #define API_FILE "/data/garlic_api.txt"   // "1": the API is on when the app starts
+
+// Only the model-owning thread reads this fixture, before taking the screen or acquiring a generation ref.
+// Read one byte beyond the limit to reject oversized files without trusting a separate stat.
+static int api_bench_read(const char* path, char* text, size_t cap, size_t* n) {
+    int fd = open(path, O_RDONLY);
+    if(fd < 0) return errno == ENOENT ? 1 : -1;
+    *n = 0;
+    while(*n <= cap) {
+        ssize_t got = read(fd, text + *n, cap + 1 - *n);
+        if(got < 0 && errno == EINTR) continue;
+        if(got < 0) { close(fd); return -1; }
+        if(!got) break;
+        *n += (size_t)got;
+    }
+    close(fd);
+    return !*n || *n > cap ? -1 : 0;
+}
+static int api_bench_config(SpecBenchConfig* out) {
+    memset(out, 0, sizeof(*out));
+    out->mode = SPEC_BENCH_CONFIGURED;
+    char text[4097];
+    size_t n = 0;
+    int status = api_bench_read("/data/garlic_bench_mode.txt", text, 32, &n);
+    if(status == 1) return 0;
+    if(status || spec_bench_parse_mode(text, n, &out->mode)) return -1;
+    if(out->mode == SPEC_BENCH_ADAPTIVE || out->mode == SPEC_BENCH_ADAPTIVE_UNTRACED) {
+        if(api_bench_read("/data/garlic_bench_adaptive.txt", text, 4096, &n) ||
+           sc_parse(&out->adaptive, text, n)) return -1;
+    }
+    return 0;
+}
 // L3 is a click of the stick that also scrolls: it counts only while the stick and the D-pad are at rest
 #define PAD_DIRS (ORBIS_PAD_BUTTON_UP | ORBIS_PAD_BUTTON_DOWN | ORBIS_PAD_BUTTON_LEFT | ORBIS_PAD_BUTTON_RIGHT)
 
 static void api_label(void) {
     if (api_enabled()) snprintf(api_chip, sizeof(api_chip), "API · %s", api_address());
     else api_chip[0] = 0;
+}
+
+// The semantic firewall (P0-03): its policy loads once, if there is one; without it every capability stays
+// denied. Nothing calls fw_check yet (the console has no outbound paths to guard): the gate is in place for
+// P2-03's tools and P2-04's sidecar, which will not be able to skip it.
+#define FW_FILE "/data/garlic_firewall.txt"
+
+static Fw firewall;
+
+static void fw_config(void) {
+    fw_set_clock(&firewall, now);
+    size_t n = 0;
+    char* text = (char*)read_all(FW_FILE, &n);
+    if (!text || !n) {   // (no file, or a zero-byte one: both are a policy that allows nothing)
+        fw_load(&firewall, "", 0);
+        say("firewall: no %s (or it is empty): every capability stays denied", FW_FILE);
+        return;
+    }
+    if (fw_load(&firewall, text, n))   // (n bytes: read_all's buffer carries no terminator)
+        say("firewall: %s; until it is fixed, everything stays denied", firewall.error);
+    else
+        say("firewall: %d rules, %d redact patterns", firewall.nrules, firewall.nredact);
+    free(text);
 }
 
 static void api_config(void) {
@@ -1870,7 +2004,7 @@ static void api_chat_end(void) {
         msg_append(note, tr(S_API_DONE), strlen(tr(S_API_DONE)));
     }
 #ifdef GARLIC_SPEC
-    if (spec_active(&eng)) {   // (the MTP head's figures of this reply, as finish_turn logs them for the chat)
+    {   // also reset after economic fallback, when spec_active is already false
         char sl[300];
         spec_stats(&eng, sl, sizeof(sl));
         say("%s", sl);
@@ -1879,16 +2013,897 @@ static void api_chat_end(void) {
 #endif
 }
 
+// GET /v1/stats (api.c serves it): the requests' figures so far. The server thread reads api_tel while the main
+// thread records into it, so every read and write goes through a mutex of its own.
+static OrbisPthreadMutex tel_mu;
+static Telemetry api_tel;
+
+static void tel_lock(void* user) {
+    (void)user;
+    scePthreadMutexLock(&tel_mu);
+}
+
+static void tel_unlock(void* user) {
+    (void)user;
+    scePthreadMutexUnlock(&tel_mu);
+}
+
+static int32_t api_direct_total(void* user, uint64_t* bytes) {
+    (void)user;
+    *bytes = sceKernelGetDirectMemorySize();
+    return 0;
+}
+static int32_t api_flexible_available(void* user, uint64_t* bytes) {
+    (void)user;
+    size_t available = 0;
+    // the SDK declares a size_t instead of size_t*: use the same ABI adapter as
+    // the existing startup/voice memory queries, without editing SDK headers.
+    int32_t rc = ((int32_t(*)(size_t*))sceKernelAvailableFlexibleMemorySize)(&available);
+    if (!rc) *bytes = available;
+    return rc;
+}
+void api_stats_json(Sb* out) {
+    static const ApiMemoryIo memory_io = {NULL, api_direct_total, api_flexible_available};
+    api_memory_stats_json(out, &api_tel, &memory_io);
+}
+
+// Refused requests (api.c's error replies) also count: the figures of P0-01 cover them, not only the generations.
+void api_note_reject(void) { telemetry_add(&api_tel, "api_rejected", 1); }
+
+// ---- the LoRA adapters (P1-01, PR-03 + PR-04) ----
+// The pair (.lora.json + .lora.bin) is copied to /data like the API key. At start-up every manifest is checked
+// against the loaded model and the valid ones are staged into the adapters' arena: one block of Garlic carved once
+// (the engine's bump cannot free, and unloading an adapter must return its bytes -- the backlog's 100 cycles).
+// Activation publishes one adapter for the next generation (POST /v1/lora/activate; the job runs on the main
+// loop, which is the frontier); a generation that began with one keeps it to the end, through the registry's
+// refcount. The budget is Calculado (docs/design/P1-01-lora-activacion.md); the real ceiling is Medido on
+// hardware only.
+#ifdef GARLIC_4B
+#define LORA_DEFAULT_MIB 64u
+#else
+#define LORA_DEFAULT_MIB 16u
+#endif
+
+static LoraRegistry lora_reg;
+static LoraArena lora_arena;
+static LoraView lora_view;          // the engine's tensors as the plan builder sees them (built once)
+static OrbisPthreadMutex lora_mu;   // the server thread reads the registry for GET /v1/lora while the main loop mutates it
+
+static void* lora_alloc(void* user, uint64_t bytes) {
+    (void)user;
+    return lora_arena_alloc(&lora_arena, bytes);
+}
+
+static void lora_free(void* user, void* p, uint64_t bytes) {
+    (void)user;
+    (void)bytes;
+    lora_arena_free(&lora_arena, p);
+}
+
+// what the loaded model is, against which every manifest is checked (the fingerprint must match field by field)
+static void lora_model_info(LoraModelInfo* mi) {
+    snprintf(mi->arch, sizeof(mi->arch), "%s", eng.qwen35 ? "PMQ5" : "PMDL");
+    mi->layers = eng.n_layers;
+    mi->hidden = eng.hidden;
+    mi->inter = eng.inter;
+    mi->heads = eng.n_heads;
+    mi->kv_heads = eng.n_kv;
+    mi->head_dim = eng.head_dim;
+    mi->vocab = eng.vocab;
+    mi->rope_dim = eng.rope_dim;
+}
+
+// the plan builder's view of the engine's real tensors: for each matrix class, the first instance anywhere (for
+// the shape) and the offset the class takes inside each kind of layer's block -- the two kinds do not agree
+// (wgu/wdown sit at different places in a full-attention layer than in a DeltaNet one), so the plan binds per
+// layer kind. A class the loaded model lacks (wqkv/w_in on the 4B) is UINT32_MAX: activating an adapter that
+// targets it refuses.
+static void lora_view_build(void) {
+    LoraView* v = &lora_view;
+    memset(v, 0, sizeof(*v));
+    v->layers = eng.n_layers;
+    v->layer_base = eng.layer_base;
+    v->full_mask = eng.full_mask;
+    static const uint8_t in_full[6] = {6, 7, 5, 0, 4, 0};    // wgu, wdown, wo, -, wqkv, - (0: not in this kind)
+    static const uint8_t in_delta[6] = {8, 9, 0, 7, 0, 2};   // wgu, wdown, -, wout, -, w_in
+    int first_full = -1, first_delta = -1;
+    for (uint32_t i = 0; i < eng.n_layers && (first_full < 0 || first_delta < 0); i++) {
+        if (first_full < 0 && (eng.full_mask >> i & 1)) first_full = (int)i;
+        if (first_delta < 0 && !(eng.full_mask >> i & 1)) first_delta = (int)i;
+    }
+    for (int c = 0; c < 6; c++) {
+        v->off_full[c] = in_full[c];
+        v->off_delta[c] = in_delta[c];
+        int layer = (c == 2 || c == 4) ? first_full : (c == 3 || c == 5) ? first_delta
+                                            : first_full >= 0 ? first_full : first_delta;   // wgu/wdown live in both
+        uint8_t off = 0;
+        if (layer >= 0) off = ((eng.full_mask >> layer) & 1) ? in_full[c] : in_delta[c];
+        if (off == 0) {
+            v->idx[c] = UINT32_MAX;
+            continue;
+        }
+        v->idx[c] = eng.layer_base[layer] + off;
+        v->rows[c] = eng.t[v->idx[c]].rows;
+        v->cols[c] = eng.t[v->idx[c]].cols;
+    }
+}
+
+#include "lora_files.inc"   // path validation before any filesystem access
+
+static void lora_config(void) {
+    // Production and the opt-in probe have independent configuration and lifecycles.
+    FILE* flag=fopen("/data/garlic_lora_validate.txt","rb");
+    int validation=flag && fgetc(flag)=='1' && fgetc(flag)==EOF;
+    if(flag) fclose(flag);
+    uint32_t budget=0;
+    FILE* profile=fopen("/data/garlic_lora_arena_mib.txt","rb");
+    if(profile) {
+        char text[33];size_t n=fread(text,1,sizeof(text),profile);int read_error=ferror(profile);
+        int close_error=fclose(profile);
+        if(read_error || close_error || lora_profile_parse(text,n,LORA_DEFAULT_MIB,&budget))
+            say("lora: invalid/unreadable arena profile; LoRA disabled");
+    } else {
+        if(errno!=ENOENT)
+            say("lora: arena profile cannot be read; LoRA disabled");
+        else lora_profile_parse(NULL,0,LORA_DEFAULT_MIB,&budget);
+    }
+    if(validation) budget=16u<<20;
+    scePthreadMutexInit(&lora_mu, NULL, "garlic_lora");
+    lora_registry_init(&lora_reg, budget, lora_alloc, lora_free, NULL);
+    lora_view_build();
+    if(!budget && !validation) { say("lora: disabled by arena profile"); return; }
+    void* base = budget ? engine_alloc(&eng, budget) : NULL;
+    if (base) {
+        lora_arena_init(&lora_arena, base, budget);
+        say("lora: arena reserved %u MiB; validation=%d",budget>>20,validation);
+    }
+    else {
+        lora_reg.budget=0; // the API reports actual staging capacity, with policy_budget kept separately
+        say("lora: Garlic had no %u MiB left for the arena; no adapter can be staged",budget>>20);
+    }
+    if(!base && !validation) return;
+    DIR* d = opendir("/data");
+    if (!d) {
+        if(validation) show_error("LoRA validation cannot scan /data.");
+        say("lora: /data does not scan; no adapters");
+        return;
+    }
+    struct dirent* de;
+    while ((de = readdir(d))) {
+        size_t len = strlen(de->d_name);
+        if (len <= 10 || strcmp(de->d_name + len - 10, ".lora.json")) continue;   // (the manifest of the pair)
+        if(validation && strcmp(de->d_name,"chart-qa-real.lora.json")) continue;
+        char base_name[256];
+        snprintf(base_name, sizeof(base_name), "%.*s", (int)(len - 10), de->d_name);
+        const LoraEntry* e = lora_stage_pair(base_name);
+        telemetry_add(&api_tel, e ? "lora_loaded" : "lora_refused", 1);
+        if (e)
+            say("lora: %s ready, %u of %u MiB of the arena reserved", base_name, (unsigned)(e->reserved >> 20),
+                (unsigned)(budget >> 20));
+        else
+            say("lora: %s refused: %s", base_name, lora_reg.error);
+    }
+    closedir(d);
+    if(validation) {
+        char reason[LORA_REASON];
+        if(lora_activate(&lora_reg,"chart-qa-real",&lora_view,reason,sizeof(reason)))
+            show_error(reason);
+        else {
+            const LoraPlan* plan=lora_generation_begin(&lora_reg);
+            // show_error never returns or submits engine work; an in-flight GPU may still own these buffers.
+            int result=engine_lora_selftest(&eng,plan);
+            if(result) show_error(result==-2 ? eng.error : "LoRA GPU validation failed; see log before retrying.");
+            lora_generation_end(&lora_reg);
+            lora_deactivate(&lora_reg,reason,sizeof(reason));
+        }
+    }
+}
+
+// GET /v1/lora (api.c serves it on the server thread): the registry's state as one JSON object. The same deal as
+// /v1/stats: the server thread reads while the main loop mutates, so every read goes through lora_mu.
+void api_lora_json(Sb* out) {
+    scePthreadMutexLock(&lora_mu);
+    lora_registry_json(out, &lora_reg, lora_arena.high_water);
+    scePthreadMutexUnlock(&lora_mu);
+}
+
+// The /v1/lora control jobs (api.c queues them; the main loop runs them between generations, which is exactly the
+// frontier the swap is allowed at). The reply goes straight to the connection, then api_done releases it.
+static void lora_run_job(ApiJob* job) {
+    char reason[LORA_REASON] = "";
+    int ok = 0;
+    scePthreadMutexLock(&lora_mu);
+    uint32_t freed0 = lora_reg.freed;
+    if (job->kind == 1) {
+        // no kernels, no activation: an adapter that silently applied nothing would be a lie (the base matvecs
+        // would run alone while /v1/lora claimed it was active)
+        if (!eng.k_lora_mv || !eng.k_lora_mvr)
+            snprintf(reason, sizeof(reason), "%s", "this kernels.bin has no LoRA kernels: regenerate the assets");
+        else {
+            const LoraEntry* staged = NULL;
+            for (int i = 0; i < lora_reg.n && !staged; i++)
+                if (lora_reg.entry[i].state != LORA_ABSENT && !strcmp(lora_reg.entry[i].manifest.name, job->lora_name))
+                    staged = &lora_reg.entry[i];
+            if (!staged) staged = lora_stage_pair(job->lora_name);   // (installed while running: stage it now)
+            if (staged)
+                ok = lora_activate(&lora_reg, job->lora_name, &lora_view, reason, sizeof(reason)) == 0;
+            else
+                snprintf(reason, sizeof(reason), "%s", lora_reg.error);
+        }
+        telemetry_add(&api_tel, ok ? "lora_activated" : "lora_refused", 1);
+    } else {
+        ok = lora_deactivate(&lora_reg, reason, sizeof(reason)) == 0;
+        telemetry_add(&api_tel, ok ? "lora_retired" : "lora_refused", 1);
+    }
+    if (lora_reg.freed != freed0) telemetry_add(&api_tel, "lora_freed", lora_reg.freed - freed0);
+    scePthreadMutexUnlock(&lora_mu);
+    Sb body;
+    sb_init(&body);
+    if (ok) {
+        const char* nm = lora_reg.active ? lora_reg.active->manifest.name : "";
+        sb_str(&body, "{\"ok\":true,\"active\":");
+        if (nm[0]) sb_json_str(&body, nm, strlen(nm));
+        else sb_str(&body, "null");
+        sb_str(&body, "}");
+    } else {
+        sb_str(&body, "{\"ok\":false,\"error\":");
+        sb_json_str(&body, reason, strlen(reason));
+        sb_str(&body, "}");
+    }
+    api_release_busy(job);
+    api_reply_control(job->fd, ok, &body);
+    sb_free(&body);
+}
+
+// ---- Sidecar IPC ingress (P2-04, PR-27): firewall-gated, pure CPU, fail-closed ----
+#define SIDECAR_CLIENTS_FILE "/data/garlic_sidecar_clients.txt"
+static OrbisPthreadMutex sidecar_mu;
+static Sidecar sidecar;
+static int sidecar_ready;
+
+static void sidecar_audit(void* ctx, const char* json_line, size_t len) {
+    (void)ctx;
+    if (!json_line || !len) return;
+    say("sidecar audit: %.*s", (int)(len > 256 ? 256 : len), json_line);
+}
+
+static int sidecar_dispatch(void* ctx, const char* principal, const char* app_id, SidecarOp op,
+                            const char* safe_payload, size_t payload_len, uint32_t max_tokens,
+                            char* out_body, size_t out_cap, size_t* out_len) {
+    (void)ctx;
+    (void)principal;
+    (void)app_id;
+    (void)safe_payload;
+    (void)payload_len;
+    (void)max_tokens;
+    if (op == SCAR_OP_PING) {
+        int n = snprintf(out_body, out_cap, "{\"ok\":true,\"op\":\"ping\",\"version\":%u}", SIDECAR_API_VERSION);
+        if (n < 0 || (size_t)n >= out_cap) return -1;
+        *out_len = (size_t)n;
+        return 0;
+    }
+    if (op == SCAR_OP_CAPABILITIES) {
+        int n = snprintf(out_body, out_cap,
+                         "{\"ok\":true,\"op\":\"capabilities\",\"version\":%u,"
+                         "\"ops\":[\"ping\",\"capabilities\",\"memory-query\"],\"gpu_queue_isolated\":true}",
+                         SIDECAR_API_VERSION);
+        if (n < 0 || (size_t)n >= out_cap) return -1;
+        *out_len = (size_t)n;
+        return 0;
+    }
+    if (op == SCAR_OP_MEMORY_QUERY) {
+        uint64_t direct_b = 0, flex_b = 0;
+        int d_rc = api_direct_total(NULL, &direct_b);
+        int f_rc = api_flexible_available(NULL, &flex_b);
+        int n = snprintf(out_body, out_cap,
+                         "{\"ok\":true,\"op\":\"memory-query\",\"version\":%u,"
+                         "\"direct_total_bytes\":%llu,\"flex_available_bytes\":%llu,"
+                         "\"direct_ok\":%s,\"flex_ok\":%s}",
+                         SIDECAR_API_VERSION,
+                         (unsigned long long)(d_rc == 0 ? direct_b : 0ull),
+                         (unsigned long long)(f_rc == 0 ? flex_b : 0ull),
+                         d_rc == 0 ? "true" : "false", f_rc == 0 ? "true" : "false");
+        if (n < 0 || (size_t)n >= out_cap) return -1;
+        *out_len = (size_t)n;
+        return 0;
+    }
+    return -1;
+}
+
+static void sidecar_parse_clients(Sidecar* sc, const char* txt, size_t n, int* out_added, int* out_rejected) {
+    int added = 0, rejected = 0;
+    size_t i = 0;
+    while (i < n) {
+        while (i < n && (txt[i] == '\r' || txt[i] == '\n' || txt[i] == ' ' || txt[i] == '\t')) i++;
+        size_t start = i;
+        while (i < n && txt[i] != '\r' && txt[i] != '\n') i++;
+        size_t len = i - start;
+        if (!len || txt[start] == '#') continue;
+        char line[256];
+        if (len >= sizeof(line)) { rejected++; continue; }
+        memcpy(line, txt + start, len);
+        line[len] = 0;
+        char app_id[SIDECAR_MAX_APP_ID], principal[FW_MAX_TEXT], tok_buf[SIDECAR_MAX_TOKEN];
+        unsigned ops_mask = 0, max_tok = 0, max_rpm = 0;
+        if (sscanf(line, "%47s %95s %63s %x %u %u", app_id, principal, tok_buf, &ops_mask, &max_tok, &max_rpm) == 6 &&
+            sidecar_register_client(sc, app_id, principal, tok_buf, ops_mask, max_tok, max_rpm) == SCAR_OK) {
+            added++;
+        } else {
+            rejected++;
+        }
+        memset(tok_buf, 0, sizeof(tok_buf));
+        memset(line, 0, sizeof(line));
+    }
+    if (out_added) *out_added = added;
+    if (out_rejected) *out_rejected = rejected;
+}
+
+static void sidecar_config(void) {
+    if (scePthreadMutexInit(&sidecar_mu, NULL, "garlic_sidecar")) return;
+    if (sidecar_init(&sidecar, &firewall, sidecar_dispatch, NULL, sidecar_audit, NULL) != SCAR_OK) return;
+    sidecar_ready = 1;
+    size_t n = 0;
+    char* txt = (char*)read_all(SIDECAR_CLIENTS_FILE, &n);
+    if (!txt || !n) {
+        free(txt);
+        say("sidecar: no %s (fail-closed 403 default)", SIDECAR_CLIENTS_FILE);
+        return;
+    }
+    int added = 0, rejected = 0;
+    sidecar_parse_clients(&sidecar, txt, n, &added, &rejected);
+    memset(txt, 0, n);
+    free(txt);
+    say("sidecar: initialized with %d registered clients (%d rejected)", added, rejected);
+}
+
+static int sidecar_parse_op(const char* name, SidecarOp* op) {
+    if (!strcmp(name, "ping")) { *op = SCAR_OP_PING; return 0; }
+    if (!strcmp(name, "capabilities")) { *op = SCAR_OP_CAPABILITIES; return 0; }
+    if (!strcmp(name, "memory-query")) { *op = SCAR_OP_MEMORY_QUERY; return 0; }
+    if (!strcmp(name, "completion")) { *op = SCAR_OP_COMPLETION; return 0; }
+    if (!strcmp(name, "event-emit")) { *op = SCAR_OP_EVENT_EMIT; return 0; }
+    return -1;
+}
+
+static void sb_scrub_free(Sb* sb) {
+    if (sb && sb->p && sb->n) memset(sb->p, 0, sb->n);
+    if (sb) sb_free(sb);
+}
+
+static void sidecar_free_staging(Fw* fw, Sidecar* sc) {
+    free(fw);
+    if (sc) {
+        memset(sc, 0, sizeof(*sc));
+        free(sc);
+    }
+}
+
+void api_sidecar_handle(const char* body, size_t body_len, Sb* out, int* http_status) {
+    *http_status = 500;
+    if (!sidecar_ready) {
+        *http_status = 403;
+        api_json_error(out, "Sidecar subsystem disabled (fail-closed).", "permission_error", "sidecar_denied");
+        return;
+    }
+    JNode* pool = malloc(sizeof(JNode) * API_MAX_NODES);
+    if (!pool) {
+        out->oom = 1;
+        return;
+    }
+    int root = json_parse(body ? body : "", body_len, pool, API_MAX_NODES);
+    if (root < 0 || pool[root].type != J_OBJ) {
+        free(pool);
+        *http_status = 400;
+        api_json_error(out, "Sidecar body must be a JSON object.", "invalid_request_error", "invalid_body");
+        return;
+    }
+    int v_node = json_get(pool, root, "api_version");
+    int app_node = json_get(pool, root, "app_id");
+    int op_node = json_get(pool, root, "op");
+    if (v_node < 0 || pool[v_node].type != J_NUM || app_node < 0 || pool[app_node].type != J_STR ||
+        op_node < 0 || pool[op_node].type != J_STR) {
+        free(pool);
+        *http_status = 400;
+        api_json_error(out, "Missing api_version, app_id, or op.", "invalid_request_error", "invalid_body");
+        return;
+    }
+    Sb app_sb, op_sb, tok_sb, pay_sb;
+    sb_init(&app_sb); sb_init(&op_sb); sb_init(&tok_sb); sb_init(&pay_sb);
+    json_str_sb(pool, app_node, &app_sb);
+    json_str_sb(pool, op_node, &op_sb);
+    int tok_node = json_get(pool, root, "token");
+    if (tok_node >= 0 && pool[tok_node].type == J_STR) json_str_sb(pool, tok_node, &tok_sb);
+    int pay_node = json_get(pool, root, "payload");
+    if (pay_node >= 0 && pool[pay_node].type == J_STR) json_str_sb(pool, pay_node, &pay_sb);
+    int max_node = json_get(pool, root, "max_tokens");
+    double max_val = (max_node >= 0 && pool[max_node].type == J_NUM) ? pool[max_node].num : 0.0;
+    double ver_val = pool[v_node].num;
+    free(pool);
+
+    if (app_sb.oom || op_sb.oom || tok_sb.oom || pay_sb.oom) {
+        sb_free(&app_sb); sb_free(&op_sb); sb_scrub_free(&tok_sb); sb_free(&pay_sb);
+        out->oom = 1;
+        return;
+    }
+    SidecarOp op = SCAR_OP_PING;
+    if (!op_sb.p || sidecar_parse_op(op_sb.p, &op) || max_val < 0.0 || max_val > 1e6 || ver_val < 0.0) {
+        sb_free(&app_sb); sb_free(&op_sb); sb_scrub_free(&tok_sb); sb_free(&pay_sb);
+        *http_status = 400;
+        api_json_error(out, "Unsupported sidecar op or numeric field.", "invalid_request_error", "invalid_body");
+        return;
+    }
+    SidecarRequest req;
+    req.api_version = (uint32_t)ver_val;
+    req.app_id = app_sb.p ? app_sb.p : "";
+    req.token = tok_sb.p ? tok_sb.p : "";
+    req.op = op;
+    req.max_tokens = (uint32_t)max_val;
+    req.payload = pay_sb.p ? pay_sb.p : "";
+    req.payload_len = pay_sb.n;
+
+    SidecarResponse resp;
+    scePthreadMutexLock(&sidecar_mu);
+    int rc = (!firewall.loaded || firewall.nrules == 0 || sidecar.client_count == 0)
+                 ? SCAR_ERR_DENIED
+                 : sidecar_handle(&sidecar, &req, sceKernelGetProcessTime() / 1000u, &resp);
+    scePthreadMutexUnlock(&sidecar_mu);
+
+    sb_free(&app_sb); sb_free(&op_sb); sb_scrub_free(&tok_sb); sb_free(&pay_sb);
+    if (rc == SCAR_OK) {
+        *http_status = 200;
+        sb_add(out, resp.body, resp.body_len);
+    } else if (rc == SCAR_ERR_AUTH) {
+        *http_status = 401;
+        api_json_error(out, "Invalid sidecar app credentials.", "invalid_request_error", "sidecar_auth");
+    } else if (rc == SCAR_ERR_DENIED) {
+        *http_status = 403;
+        api_json_error(out, "Sidecar access denied by fail-closed policy.", "permission_error", "sidecar_denied");
+    } else if (rc == SCAR_ERR_QUOTA || rc == SCAR_ERR_BOUNDS) {
+        *http_status = 413;
+        api_json_error(out, "Sidecar quota or payload limit exceeded.", "invalid_request_error", "sidecar_quota");
+    } else if (rc == SCAR_ERR_VERSION) {
+        *http_status = 426;
+        api_json_error(out, "Unsupported sidecar API version.", "invalid_request_error", "sidecar_version");
+    } else if (rc == SCAR_ERR_RATE) {
+        *http_status = 429;
+        api_json_error(out, "Sidecar rate limit exceeded.", "rate_limit_error", "sidecar_rate");
+    } else {
+        *http_status = 400;
+        api_json_error(out, "Sidecar request rejected.", "invalid_request_error", sidecar_status_str(rc));
+    }
+}
+
+void api_sidecar_reload(Sb* out, int* http_status) {
+    *http_status = 500;
+    if (!out) return;
+    if (!sidecar_ready) {
+        *http_status = 503;
+        api_json_error(out, "Sidecar subsystem unavailable.", "server_error", "sidecar_unavailable");
+        return;
+    }
+    Fw* next_fw = calloc(1, sizeof(*next_fw));
+    Sidecar* next_sc = calloc(1, sizeof(*next_sc));
+    if (!next_fw || !next_sc) {
+        sidecar_free_staging(next_fw, next_sc);
+        out->oom = 1;
+        return;
+    }
+    fw_set_clock(next_fw, now);
+    size_t fw_n = 0;
+    char* fw_txt = (char*)read_all(FW_FILE, &fw_n);
+    int fw_rc = (!fw_txt || !fw_n) ? fw_load(next_fw, "", 0) : fw_load(next_fw, fw_txt, fw_n);
+    free(fw_txt);
+    if (fw_rc != 0) {
+        sidecar_free_staging(next_fw, next_sc);
+        *http_status = 400;
+        api_json_error(out, "Invalid /data/garlic_firewall.txt; previous policy preserved.",
+                       "invalid_request_error", "invalid_firewall_policy");
+        return;
+    }
+    if (sidecar_init(next_sc, &firewall, sidecar_dispatch, NULL, sidecar_audit, NULL) != SCAR_OK) {
+        sidecar_free_staging(next_fw, next_sc);
+        api_json_error(out, "Sidecar init failed.", "server_error", "sidecar_init_failed");
+        return;
+    }
+    int added = 0, rejected = 0;
+    size_t sc_n = 0;
+    char* sc_txt = (char*)read_all(SIDECAR_CLIENTS_FILE, &sc_n);
+    if (sc_txt && sc_n) sidecar_parse_clients(next_sc, sc_txt, sc_n, &added, &rejected);
+    if (sc_txt && sc_n) memset(sc_txt, 0, sc_n);
+    free(sc_txt);
+    scePthreadMutexLock(&sidecar_mu);
+    firewall = *next_fw;
+    sidecar = *next_sc;
+    sidecar.fw = &firewall;
+    sidecar_ready = 1;
+    int rules = firewall.nrules, redact = firewall.nredact;
+    scePthreadMutexUnlock(&sidecar_mu);
+    sidecar_free_staging(next_fw, next_sc);
+    char buf[160];
+    snprintf(buf, sizeof(buf),
+             "{\"ok\":true,\"fw_rules\":%d,\"fw_redact\":%d,\"clients\":%d,\"rejected\":%d}",
+             rules, redact, added, rejected);
+    sb_str(out, buf);
+    *http_status = 200;
+}
+
+// the registry mutates only on the main loop; lora_mu keeps the server thread's GET /v1/lora out of the mutating
+// sections (api_run.inc below). The host test has no threads at all, so it gets no-ops.
+#define LORA_LOCK() scePthreadMutexLock(&lora_mu)
+#define LORA_UNLOCK() scePthreadMutexUnlock(&lora_mu)
+
+// ---- Garlic Expert Library & Quantization Budget IPC (Phase 3/4, PR-32): pure CPU, never blocks GPU ----
+#define EXPERTS_CATALOG_FILE "/data/garlic_experts.json"
+static ExpertCatalog g_experts;
+static int g_experts_ready;
+static uint32_t g_experts_rejected;
+
+static int experts_load_file_into(ExpertCatalog* dst, const LoraModelInfo* mi, uint64_t budget, int* out_present,
+                                      uint32_t* out_loaded, uint32_t* out_rejected) {
+    *out_present = 0;
+    *out_loaded = 0u;
+    *out_rejected = 0u;
+    if (expert_catalog_init(dst, mi, budget) != ECAT_OK) return -3;
+    size_t n = 0;
+    char* txt = (char*)read_all(EXPERTS_CATALOG_FILE, &n);
+    if (!txt || !n) {
+        free(txt);
+        return 0;
+    }
+    *out_present = 1;
+    JNode* pool = malloc(sizeof(JNode) * 2048u);
+    if (!pool) {
+        free(txt);
+        return -2;
+    }
+    int parse_rc = expert_catalog_load_json(dst, txt, n, pool, 2048, out_loaded, out_rejected);
+    free(pool);
+    free(txt);
+    return parse_rc == ECAT_OK ? 0 : -1;
+}
+
+static void experts_config(void) {
+    LoraModelInfo mi;
+    lora_model_info(&mi);
+    uint64_t budget = lora_reg.budget ? (uint64_t)lora_reg.budget
+                    : lora_reg.policy_budget ? (uint64_t)lora_reg.policy_budget
+                    : ((uint64_t)LORA_DEFAULT_MIB << 20);
+    int present = 0;
+    uint32_t loaded = 0u, rejected = 0u;
+    int rc = experts_load_file_into(&g_experts, &mi, budget, &present, &loaded, &rejected);
+    if (rc == -3) {
+        say("experts: catalog init failed");
+        return;
+    }
+    g_experts_ready = 1;
+    g_experts_rejected = rejected;
+    if (!present) {
+        say("experts: no %s (empty catalog)", EXPERTS_CATALOG_FILE);
+        return;
+    }
+    if (rc == -1) say("experts: invalid JSON catalog in %s", EXPERTS_CATALOG_FILE);
+    say("experts: catalog ready (%u loaded, %u rejected)", (unsigned)loaded, (unsigned)rejected);
+}
+
+static void sync_experts_with_lora_locked(void) {
+    for (uint32_t i = 0u; i < g_experts.count; i++) {
+        ExpertEntry* e = &g_experts.entries[i];
+        int res = 0;
+        int is_active = 0;
+        for (int j = 0; j < lora_reg.n; j++) {
+            const LoraEntry* le = &lora_reg.entry[j];
+            if ((le->state == LORA_READY || le->state == LORA_ACTIVE) &&
+                strcmp(le->manifest.name, e->name) == 0) {
+                res = 1;
+                if (lora_reg.active == le || le->state == LORA_ACTIVE) is_active = 1;
+                break;
+            }
+        }
+        if (res != e->resident || (res && is_active)) {
+            expert_catalog_mark_used(&g_experts, e->name, res);
+        }
+    }
+}
+
+void api_experts_json(Sb* out) {
+    if (!out) return;
+    if (!g_experts_ready) {
+        sb_str(out, "{\"error\":\"experts catalog uninitialized\"}");
+        return;
+    }
+    QbConfig qcfg;
+    QbPlan qplan;
+#ifdef GARLIC_4B
+    qb_default_4b(&qcfg);
+#else
+    qb_default_9b_149(&qcfg);
+#endif
+    LORA_LOCK();
+    sync_experts_with_lora_locked();
+    qcfg.lora_arena_bytes = g_experts.arena_budget;
+    int qb_rc = qb_plan(&qcfg, &qplan);
+    sb_str(out, "{\"catalog\":");
+    expert_catalog_json(&g_experts, out);
+    char qbuf[320];
+    snprintf(qbuf, sizeof(qbuf),
+             ",\"rejected_on_load\":%u,\"quant_budget\":{\"status\":\"%s\",\"fits_budget\":%s,"
+             "\"direct_limit_mib\":%llu,\"direct_used_mib\":%llu,\"headroom_mib\":%llu,"
+             "\"lora_arena_mib\":%llu,\"q3s_layer_count\":%u,\"perf_benchmark_pending\":%s}}",
+             (unsigned)g_experts_rejected, qb_status_str(qb_rc), qplan.fits_budget ? "true" : "false",
+             (unsigned long long)(qplan.direct_limit_bytes >> 20),
+             (unsigned long long)(qplan.direct_used_bytes >> 20),
+             (unsigned long long)(qplan.headroom_bytes >> 20),
+             (unsigned long long)(qplan.lora_arena_bytes >> 20),
+             (unsigned)qplan.q3s_layer_count, qplan.perf_benchmark_pending ? "true" : "false");
+    sb_str(out, qbuf);
+    LORA_UNLOCK();
+}
+
+void api_experts_route(const char* body, size_t body_len, Sb* out, int* http_status) {
+    *http_status = 500;
+    if (!g_experts_ready) {
+        api_json_error(out, "Experts catalog uninitialized.", "server_error", "experts_uninitialized");
+        return;
+    }
+    JNode pool[64];
+    int root = json_parse(body ? body : "", body_len, pool, 64);
+    if (root < 0 || pool[root].type != J_OBJ) {
+        *http_status = 400;
+        api_json_error(out, "Route body must be a JSON object.", "invalid_request_error", "invalid_body");
+        return;
+    }
+    char domain[EXPERT_DOMAIN_MAX] = "";
+    int dnode = json_get(pool, root, "domain");
+    if (dnode >= 0) {
+        if (pool[dnode].type != J_STR || pool[dnode].slen == 0u || pool[dnode].slen >= sizeof(domain) ||
+            memchr(pool[dnode].s, '\\', pool[dnode].slen) != NULL) {
+            *http_status = 400;
+            api_json_error(out, "Invalid domain filter.", "invalid_request_error", "invalid_body");
+            return;
+        }
+        memcpy(domain, pool[dnode].s, pool[dnode].slen);
+        domain[pool[dnode].slen] = '\0';
+    }
+    int req_hw = 0;
+    int hnode = json_get(pool, root, "require_hw_validated");
+    if (hnode >= 0) {
+        if (pool[hnode].type == J_BOOL) req_hw = pool[hnode].b ? 1 : 0;
+        else if (pool[hnode].type == J_NUM && (pool[hnode].num == 0.0 || pool[hnode].num == 1.0)) req_hw = (int)pool[hnode].num;
+        else {
+            *http_status = 400;
+            api_json_error(out, "Invalid require_hw_validated flag.", "invalid_request_error", "invalid_body");
+            return;
+        }
+    }
+    int32_t min_qbps = -1000000;
+    int qnode = json_get(pool, root, "min_quality_delta_bps");
+    if (qnode >= 0) {
+        if (pool[qnode].type != J_NUM || !(pool[qnode].num >= -1000000.0 && pool[qnode].num <= 1000000.0) ||
+            (double)(int32_t)pool[qnode].num != pool[qnode].num) {
+            *http_status = 400;
+            api_json_error(out, "Invalid min_quality_delta_bps.", "invalid_request_error", "invalid_body");
+            return;
+        }
+        min_qbps = (int32_t)pool[qnode].num;
+    }
+    uint64_t max_arena = 0u;
+    int anode = json_get(pool, root, "max_arena_bytes");
+    if (anode >= 0) {
+        if (pool[anode].type != J_NUM || !(pool[anode].num >= 0.0 && pool[anode].num <= 9007199254740991.0) ||
+            (double)(uint64_t)pool[anode].num != pool[anode].num) {
+            *http_status = 400;
+            api_json_error(out, "Invalid max_arena_bytes.", "invalid_request_error", "invalid_body");
+            return;
+        }
+        max_arena = (uint64_t)pool[anode].num;
+    }
+
+    LORA_LOCK();
+    sync_experts_with_lora_locked();
+    uint32_t best_idx = 0u;
+    int sel_rc = expert_catalog_select(&g_experts, domain, req_hw, min_qbps, max_arena, &best_idx);
+    if (sel_rc == ECAT_ERR_NOT_FOUND) {
+        LORA_UNLOCK();
+        *http_status = 404;
+        api_json_error(out, "No matching expert satisfies routing constraints.", "invalid_request_error", "expert_not_found");
+        return;
+    }
+    if (sel_rc != ECAT_OK) {
+        LORA_UNLOCK();
+        *http_status = 400;
+        api_json_error(out, "Expert selection failed.", "invalid_request_error", expert_catalog_status_str(sel_rc));
+        return;
+    }
+    const ExpertEntry* best = &g_experts.entries[best_idx];
+    uint32_t evict[EXPERT_CATALOG_MAX];
+    uint32_t nevict = 0u;
+    uint64_t after_bytes = 0u;
+    int plan_rc = expert_catalog_plan_swap(&g_experts, best->name, evict, &nevict, &after_bytes);
+    if (plan_rc != ECAT_OK) {
+        LORA_UNLOCK();
+        *http_status = 409;
+        api_json_error(out, "Expert exceeds arena budget.", "invalid_request_error", expert_catalog_status_str(plan_rc));
+        return;
+    }
+    sb_str(out, "{\"ok\":true,\"selected\":");
+    sb_json_str(out, best->name, strlen(best->name));
+    sb_str(out, ",\"domain\":");
+    sb_json_str(out, best->domain, strlen(best->domain));
+    sb_str(out, ",\"already_resident\":");
+    sb_str(out, best->resident ? "true" : "false");
+    sb_str(out, ",\"arena_bytes\":");
+    sb_int(out, (long long)best->arena_bytes);
+    sb_str(out, ",\"quality_delta_bps\":");
+    sb_int(out, (long long)best->quality_delta_bps);
+    sb_str(out, ",\"hw_validated\":");
+    sb_str(out, best->hw_validated ? "true" : "false");
+    sb_str(out, ",\"evict\":[");
+    for (uint32_t i = 0u; i < nevict; i++) {
+        const char* ename = g_experts.entries[evict[i]].name;
+        if (i > 0u) sb_str(out, ",");
+        sb_json_str(out, ename, strlen(ename));
+    }
+    sb_str(out, "],\"resident_after_bytes\":");
+    sb_int(out, (long long)after_bytes);
+    sb_str(out, "}");
+    LORA_UNLOCK();
+    *http_status = 200;
+}
+
+void api_experts_reload(Sb* out, int* http_status) {
+    *http_status = 500;
+    if (!out) return;
+    ExpertCatalog* next_cat = calloc(1, sizeof(*next_cat));
+    if (!next_cat) {
+        api_json_error(out, "Out of memory.", "server_error", "out_of_memory");
+        return;
+    }
+    LoraModelInfo mi;
+    lora_model_info(&mi);
+    LORA_LOCK();
+    uint64_t budget = lora_reg.budget ? (uint64_t)lora_reg.budget
+                    : lora_reg.policy_budget ? (uint64_t)lora_reg.policy_budget
+                    : ((uint64_t)LORA_DEFAULT_MIB << 20);
+    LORA_UNLOCK();
+    int present = 0;
+    uint32_t loaded = 0u, rejected = 0u;
+    int rc = experts_load_file_into(next_cat, &mi, budget, &present, &loaded, &rejected);
+    if (rc == -2 || rc == -3) {
+        free(next_cat);
+        api_json_error(out, rc == -2 ? "Out of memory." : "Experts catalog init failed.", "server_error",
+                       rc == -2 ? "out_of_memory" : "experts_init_failed");
+        return;
+    }
+    if (rc == -1) {
+        free(next_cat);
+        *http_status = 400;
+        api_json_error(out, "Invalid JSON in /data/garlic_experts.json; previous catalog preserved.",
+                       "invalid_request_error", "invalid_experts_catalog");
+        return;
+    }
+    LORA_LOCK();
+    g_experts = *next_cat;
+    free(next_cat);
+    g_experts_rejected = rejected;
+    g_experts_ready = 1;
+    sync_experts_with_lora_locked();
+    char hdr[192];
+    snprintf(hdr, sizeof(hdr),
+             "{\"ok\":true,\"source\":\"%s\",\"file_present\":%s,\"loaded\":%u,\"rejected\":%u,\"catalog\":",
+             EXPERTS_CATALOG_FILE, present ? "true" : "false", (unsigned)loaded, (unsigned)rejected);
+    sb_str(out, hdr);
+    expert_catalog_json(&g_experts, out);
+    sb_str(out, "}");
+    LORA_UNLOCK();
+    *http_status = 200;
+}
+
+static int api_lora_spec_default_enabled(void) {
+    size_t n = 0;
+    char* txt = (char*)read_all("/data/garlic_lora_spec.txt", &n);
+    int off = txt && n > 0 && txt[0] == '0';
+    free(txt);
+    return !off;
+}
+
 #include "api_run.inc"   // the OpenAI-compatible API's jobs on the model (api.c serves the requests)
+
+static void kv_fs_probe_config(void) {
+    FILE* flag = fopen("/data/garlic_kv_fs_probe.txt", "rb");
+    int enabled, mode, read_error, close_error;
+    KvFsPosix ctx;
+    KvFsProbeOps ops;
+    KvFsProbeReport report;
+    char json[512];
+    if (!flag) return;
+    // exact opt-in, before GPU/device work; never probe the live KV namespace.
+    mode = fgetc(flag);
+    enabled = (mode == '1' || mode == '2') && fgetc(flag) == EOF;
+    read_error = ferror(flag);
+    close_error = fclose(flag);
+    if (!enabled || read_error || close_error) {
+        say("kv fs probe: invalid/unreadable opt-in; skipped");
+        return;
+    }
+    if (kv_fs_posix_init(&ctx, "/data/garlic-kv-fs-probe", &ops)) return;
+    kv_fs_probe_run(&ops, &report);
+    if (kv_fs_probe_json(&report, json, sizeof(json)) >= 0)
+        say("kv fs probe: %s", json);
+    if (mode == '2' && report.io_passed) {
+        KvFsObserverReport control, observation;
+        char observation_json[768];
+        kv_fs_observer_run("/data/garlic-kv-fs-observer-control", 2, 1, &control);
+        if (kv_fs_observer_json(&control, observation_json, sizeof(observation_json)) >= 0)
+            say("kv fs observation control: %s", observation_json);
+        // A reader that did not detect the deliberately missing pointer cannot
+        // support a passing observation of the real replacement operation.
+        if (!control.error_code && !control.cleanup_error && control.missing && control.replacements == 2) {
+            kv_fs_observer_run("/data/garlic-kv-fs-observer", KV_FS_OBSERVER_ROUNDS, 0, &observation);
+            if (kv_fs_observer_json(&observation, observation_json, sizeof(observation_json)) >= 0)
+                say("kv fs observation: %s", observation_json);
+        }
+    }
+}
+
+static void kv_fs_recovery_config(void) {
+    FILE* flag=fopen("/data/garlic_kv_recovery.txt","rb");
+    char bytes[36],id[33],json[768];KvFsRecoveryReport report;
+    if (!flag) return;
+    size_t size=fread(bytes,1,sizeof(bytes),flag);
+    int bad=ferror(flag),closed=fclose(flag);
+    // P/V + 32 lower-case hex digits + boundary 1..4 + schema byte 1.
+    // A single boundary per boot avoids later probe writes washing it out.
+    if (size!=35 || bad || closed || (bytes[0]!='P' && bytes[0]!='V') ||
+        bytes[33]<'1' || bytes[33]>'4' || bytes[34]!='1') {
+        say("kv fs recovery: skipped invalid opt-in");return;
+    }
+    memcpy(id,bytes+1,32);id[32]=0;
+    if (!kv_fs_recovery_id(id)) { say("kv fs recovery: skipped invalid run id");return; }
+    kv_fs_recovery_native("/data",id,(unsigned)(bytes[33]-'0'),bytes[0]=='V',&report);
+    if (kv_fs_recovery_json(&report,json,sizeof(json))>=0) say("kv fs recovery: %s",json);
+}
 
 int main(void) {
     if (rename(LOG_FILE, LOG_PREV)) unlink(LOG_FILE);   // the last log of this app is kept, as LOG_PREV
     say("starting");
     boot_report();
+    kv_fs_probe_config();
+    kv_fs_recovery_config();
+    scePthreadMutexInit(&tel_mu, NULL, "garlic_tel");
+    telemetry_set_clock(&api_tel, now);   // (now(): the TSC in seconds, the same clock the requests are timed with)
+    telemetry_set_lock(&api_tel, tel_lock, tel_unlock, NULL);
+    fw_config();
+    sidecar_config();
     sceSysmoduleLoadModule(ORBIS_SYSMODULE_IME_DIALOG);
     sceCommonDialogInitialize();
-    sceUserServiceInitialize(NULL);
-    sceUserServiceGetInitialUser(&user_id);
+    int user_init_rc=sceUserServiceInitialize(NULL);
+    user_id=-1;
+    int user_initial_rc=sceUserServiceGetInitialUser(&user_id);
+    int user_foreground_rc=0, user_list_rc=0;
+    if(user_initial_rc || user_id<=0 || user_id==255) {
+        user_id=-1;
+        user_foreground_rc=sceUserServiceGetForegroundUser(&user_id);
+        if(user_foreground_rc || user_id<=0 || user_id==255) {
+            OrbisUserServiceLoginUserIdList users={{-1,-1,-1,-1}};
+            user_list_rc=sceUserServiceGetLoginUserIdList(&users);
+            int unique=-1, count=0;
+            if(!user_list_rc) for(int i=0;i<4;i++) {
+                int candidate=users.userId[i];
+                if(candidate>0 && candidate!=255 && candidate!=unique) {unique=candidate;count++;}
+            }
+            user_id=count==1?unique:-1;
+        }
+    }
+    say("user service: init 0x%x initial 0x%x foreground 0x%x list 0x%x selected %d",
+        user_init_rc,user_initial_rc,user_foreground_rc,user_list_rc,user_id);
+    if(user_id<=0 || user_id==255) {
+        // A remotely launched app can lack a user context. Do not trap the owner
+        // in a fatal screen with no usable controller or initialize devices as -1.
+        say("fatal: no valid active user; returning before device/GPU initialization");
+        return 1;
+    }
+    input_usb_init(user_id);
+    native_ready=1;
     scePadInit();
     g_pad = scePadOpen(user_id, 0, 0, NULL);
     int lang = 1;
@@ -1922,11 +2937,14 @@ int main(void) {
     } else {
         say("T3 not loaded: %s", eng.error);
     }
+    if (eng.gpu_pending) show_error(eng.error);   // (belt: t3_init reports an unresolved tune itself now -- the flag
+                                                  //  here means it was set elsewhere; no further engine work runs)
     loading((void*)tr(S_LOADING_VOICE), 0.99f, NULL);
     if (asr_init(&eng, ASSETS) == 0)
         say("speech to text ready: up to %u s of audio", eng.asr.max_frames * 8 / 100);
     else
         say("speech to text not available (missing or no GPU memory left)");
+    if (eng.gpu_pending) show_error(eng.error);   // (as before: the inits are optional, an unresolved submission is not)
     size_t flex0 = 0;   // system memory left (the 9B's dictation weights live there; Python borrows them)
     ((int32_t(*)(size_t*))sceKernelAvailableFlexibleMemorySize)(&flex0);
     say("GPU memory used: %u of %u MiB; system RAM free: %u MiB", (unsigned)(eng.next >> 20),
@@ -1935,6 +2953,8 @@ int main(void) {
     if (spec_init(&eng, eng_assets) == 0) spec_lend();   // (before the start-up tests: they use it)
     else say("spec: no MTP head (mtp.idx, the q4s model or a kernel missing)");
 #endif
+    lora_config();   // (outside GARLIC_SPEC: the 4B stages adapters too, and after every Garlic consumer)
+    experts_config();
     kv_split_test();
     tts_boot();
     size_t flex1 = 0;
@@ -1957,13 +2977,40 @@ int main(void) {
         uint32_t buttons = read_buttons();
         uint32_t pressed = buttons & ~prev;
         prev = buttons;
+        static char native_text[2048];
+        native_text[0]=0;
+        if(!generating) {
+            for(unsigned i=0;i<native_frame.n;i++) {
+                char text[5];
+                input_usb_set_layout(kb.layout);
+            if(input_usb_text(&native_frame.keys[i],text)) kb_append(native_text,sizeof(native_text),text);
+            }
+            // Footer geometry belongs to the last frame; main owns drawing only while not generating.
+            if(native_frame.left_pressed) {
+                int hit=ui_footer_hit(native_frame.x,native_frame.y);
+                if(hit==BTN_CROSS) pressed|=ORBIS_PAD_BUTTON_CROSS;
+                if(hit==BTN_TRIANGLE) pressed|=ORBIS_PAD_BUTTON_TRIANGLE;
+                if(hit==BTN_R3) pressed|=ORBIS_PAD_BUTTON_R3;
+            }
+        }
+        if(native_frame.wheel) {
+            int scroll=view.scroll+native_frame.wheel*80;
+            view.scroll=scroll>0?scroll:0;
+        }
         if (generating) {
             if (pressed & ORBIS_PAD_BUTTON_CIRCLE) finish_turn(0);
             else generate_one();
-        } else if (pressed & (ORBIS_PAD_BUTTON_CROSS | ORBIS_PAD_BUTTON_OPTIONS)) {
+        } else if (pressed&PAD_KEYBOARD_HELP) {
+            keyboard_controls();prev=read_buttons();
+        } else if (native_text[0] || (pressed & (ORBIS_PAD_BUTTON_CROSS | ORBIS_PAD_BUTTON_OPTIONS))) {
             static char text[2048];
             int cross = (pressed & ORBIS_PAD_BUTTON_CROSS) != 0;
-            if (cross ? keyboard(text, 1500, 0) : ask_user(text, sizeof(text))) {
+            int accepted;
+            if(native_text[0]) {
+                snprintf(text,sizeof(text),"%s",native_text);
+                accepted=keyboard(text,1500,1);
+            } else accepted=cross?keyboard(text,1500,0):ask_user(text,sizeof(text));
+            if (accepted) {
                 say("user wrote %d bytes", (int)strlen(text));
                 start_turn(text);
             }

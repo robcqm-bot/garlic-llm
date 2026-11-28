@@ -2,7 +2,12 @@
 #ifndef CHAT_ENGINE_H
 #define CHAT_ENGINE_H
 
+// the plan of a staged LoRA adapter (chat/lora.h, which owns the typedef); the engine only carries the pointer,
+// the deltas dispatch through it between the base matvecs
+struct LoraPlan;
+
 #include <stdint.h>
+#include "spec_bench.h"
 
 // Speculative decoding with the MTP head (engine_spec.inc): the 9B app only. Not the 4B (its own MTP head is not
 // converted). Without mtp.idx or the q4s model it stays off (spec_init fails).
@@ -194,6 +199,12 @@ typedef struct {
     const GpuKernel *k_mm4r, *k_mm3r, *k_rmsr, *k_silur, *k_sigr, *k_convr, *k_deltar;
     double pf_seconds;            // GPU time of the last batched prompt (diagnostics)
     uint64_t submit_tsc;          // when the last submission went to the GPU (submit_go)
+    int gpu_pending;              // a submission whose outcome is unknown: set conservatively before the real
+                                  // submit (sceGnmSubmitCommandBuffers refused after arming, or submit_wait's
+                                  // 10 s timeout, both leave it set) and cleared only by submit_wait observing
+                                  // the end-of-pipe label. While it is set, engine_run refuses new work and
+                                  // engine_reset refuses to clear the caches, and no caller may free, recycle
+                                  // or reset GPU memory: the GPU may still be reading it (host review s058)
     // the fastest product kernel for each matrix shape, timed at start-up (engine.c mm_tune): [0] for batches of
     // more than 16 tokens, [1] for up to 16; r = tokens per group of that kernel
     struct { uint32_t fmt, rows, cols, r[2]; const GpuKernel* k[2]; } pf_mm[8];
@@ -211,10 +222,21 @@ typedef struct {
     // fastest kernel variant (swar_tune at start-up)
     int swar;
     const GpuKernel *k_qx8, *k_sumsplit, *k_swar[4][5], *k_swar3[4][5];   // q4s (fmt 6), q3s (fmt 8)
+    // staged LoRA adapters (lora.h, PR-04): the plan the generation runs with (NULL: the base model alone) and
+    // the two delta kernels; missing from an older kernels.bin, which just means adapters cannot be activated
+    const struct LoraPlan* lora;
+    uint64_t lora_decode_dispatches,lora_prefill_dispatches;
+    const GpuKernel *k_lora_mv, *k_lora_mvr, *k_lora_a, *k_lora_b;
+    uint64_t lora_dots;
     uint64_t x8, dx8, init8, yp;
     uint64_t yp_rows;                            // the largest rows x 4 tokens x 4 parts the partial sums take
     struct { uint32_t rows, cols, fmt; uint8_t v[4]; } swar_tab[24];
     int swar_n;
+    int swar_policy;             // 0 fixed 9B profile, 1 timed diagnostic, 2 previous-launch replay
+    uint64_t swar_boot_tsc;      // identifies process launches without changing inference state
+    int swar_reference;          // 0 tuned by count, 1 serial reference, 2 batched with single-token topology
+    int delta_legacy;            // explicit diagnostic reference to the separately compiled old step
+    const GpuKernel* k_delta_ref;
     uint32_t init_state[256];
     uint64_t tsc_freq;
     double last_gpu_seconds;
@@ -236,6 +258,12 @@ int engine_run(Engine* e, const uint32_t* tokens, int n, int pos0, float tempera
 // (-1 if that token is not in lm_head: it can be read but not written).
 uint32_t engine_token_of(const Engine* e, uint32_t row);
 int32_t engine_row_of(const Engine* e, uint32_t token);
+// Garlic memory still free, allocated from the tail (256-aligned): the LoRA staging uses it after everything
+// else has taken its share. NULL if it does not fit.
+void* engine_alloc(Engine* e, uint64_t bytes);
+// Opt-in validation: -2 means submission state is ambiguous; caller must halt GPU work without freeing the plan.
+int engine_lora_selftest(Engine* e, const struct LoraPlan* plan);
+void engine_lora_counts(const Engine* e,uint64_t* decode,uint64_t* prefill);
 // Forget the conversation: clears the Gated DeltaNet states (the KV cache is simply overwritten from position 0).
 void engine_reset(Engine* e);
 // The Gated DeltaNet states saved to GPU memory at buf (engine_state_size bytes; save 1) or put back from it
@@ -299,9 +327,15 @@ int engine_spec_step(Engine* e, uint32_t tok, int pos, float temperature, uint32
                      int* n_out, uint32_t* next);
 void spec_stats(const Engine* e, char* buf, int n);
 void spec_stats_reset(void);
+void spec_generation_begin(Engine* e, int pos);   // before prefill; reset policy, resync head after fallback
+int spec_bench_apply(Engine* e, const SpecBenchConfig* config);   // API only, immediately after engine_reset
+#include "spec_figures.h"
+void spec_figures(SpecFigures* f);   // no locks: call from the thread that owns the engine (the main loop)
+int spec_policy_trace(SpecTrace* out);   // adaptive requests only; call before the next generation reset
 // T3's weights read again into their memory (after the head borrowed it).
 int t3_reload(Engine* e);
 // The draft length cap (0 = the head off; k < 0 keeps it); returns the old one.
+// After off, a positive cap resumes only at spec_generation_begin + prefill (head history was discarded).
 int spec_kmax(int k);
 float spec_theta(float theta);   // the draft's stop threshold (theta < 0 keeps it); returns the old one
 

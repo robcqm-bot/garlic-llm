@@ -1,0 +1,296 @@
+{
+  "schema_version": 1,
+  "date_local": "2026-11-27",
+  "kind": "reserved_rule_router_benchmark",
+  "previous_dev_or_s090_questions_reused": 0,
+  "cases": [
+    {
+      "id": "dom-administration",
+      "category": "domain_rag",
+      "question": "¿Qué diferencia hay entre el liderazgo organizacional y la ventaja competitiva en la planificación estratégica empresarial?",
+      "expected": {"route": "hybrid_rag", "domain": "administration", "critical_tier_only": false}
+    },
+    {
+      "id": "dom-agriculture",
+      "category": "domain_rag",
+      "question": "¿Por qué la rotación de cultivos y la labranza mínima ayudan a conservar la fertilidad del suelo agrícola?",
+      "expected": {"route": "hybrid_rag", "domain": "agriculture", "critical_tier_only": false}
+    },
+    {
+      "id": "dom-architecture",
+      "category": "domain_rag",
+      "question": "¿Cómo contribuye la masa térmica junto con el diseño pasivo a reducir la carga de enfriamiento en edificios?",
+      "expected": {"route": "hybrid_rag", "domain": "architecture", "critical_tier_only": false}
+    },
+    {
+      "id": "dom-arts",
+      "category": "domain_rag",
+      "question": "¿Qué caracteriza el uso del claroscuro y la perspectiva lineal en la pintura y el grabado del Renacimiento?",
+      "expected": {"route": "hybrid_rag", "domain": "arts", "critical_tier_only": false}
+    },
+    {
+      "id": "dom-basic-technology",
+      "category": "domain_rag",
+      "question": "¿Cómo protege el cifrado y la copia de seguridad frente al ransomware y el phishing en un navegador web?",
+      "expected": {"route": "hybrid_rag", "domain": "basic_technology", "critical_tier_only": false}
+    },
+    {
+      "id": "dom-botany",
+      "category": "domain_rag",
+      "question": "¿Cuál es la función de los estomas y la clorofila durante la fotosíntesis en las angiospermas?",
+      "expected": {"route": "hybrid_rag", "domain": "botany", "critical_tier_only": false}
+    },
+    {
+      "id": "dom-carpentry",
+      "category": "domain_rag",
+      "question": "¿Por qué las uniones de espiga y mortaja o cola de milano resisten mejor el alabeo de la madera?",
+      "expected": {"route": "hybrid_rag", "domain": "carpentry", "critical_tier_only": false}
+    },
+    {
+      "id": "dom-catholicism",
+      "category": "domain_rag",
+      "question": "¿Cómo distingue la teología católica el bautismo y la eucaristía dentro de la liturgia de la Iglesia católica?",
+      "expected": {"route": "hybrid_rag", "domain": "catholicism", "critical_tier_only": false}
+    },
+    {
+      "id": "dom-cooking",
+      "category": "domain_rag",
+      "question": "¿Para qué sirve saltear en sartén antes de añadir caldo en un guiso de verduras?",
+      "expected": {"route": "hybrid_rag", "domain": "cooking", "critical_tier_only": false}
+    },
+    {
+      "id": "dom-culture",
+      "category": "domain_rag",
+      "question": "¿Qué papel cumple la tradición popular y el patrimonio cultural inmaterial según la UNESCO en la antropología?",
+      "expected": {"route": "hybrid_rag", "domain": "culture", "critical_tier_only": false}
+    },
+    {
+      "id": "dom-electronics",
+      "category": "domain_rag",
+      "question": "¿Cómo se aplica la ley de Ohm junto con Kirchhoff para analizar un circuito con resistor e inductor?",
+      "expected": {"route": "hybrid_rag", "domain": "electronics", "critical_tier_only": false}
+    },
+    {
+      "id": "dom-engineering",
+      "category": "domain_rag",
+      "question": "¿Qué mide el número de Reynolds al estudiar flujo y esfuerzo cortante en mecánica de fluidos?",
+      "expected": {"route": "hybrid_rag", "domain": "engineering", "critical_tier_only": false}
+    },
+    {
+      "id": "dom-finance",
+      "category": "domain_rag",
+      "question": "¿Qué indica el valor presente frente a la tasa interna de retorno al evaluar flujos de efectivo?",
+      "expected": {"route": "hybrid_rag", "domain": "finance", "critical_tier_only": false}
+    },
+    {
+      "id": "dom-food-preservation",
+      "category": "domain_rag",
+      "question": "¿Por qué la pasteurización y el sellado al vacío requieren control de pH para evitar botulismo en conservas?",
+      "expected": {"route": "hybrid_rag", "domain": "food_preservation", "critical_tier_only": true}
+    },
+    {
+      "id": "dom-history",
+      "category": "domain_rag",
+      "question": "¿Qué consecuencias políticas tuvo la Revolución Francesa sobre la monarquía y el feudalismo en Europa?",
+      "expected": {"route": "hybrid_rag", "domain": "history", "critical_tier_only": false}
+    },
+    {
+      "id": "dom-medicine",
+      "category": "domain_rag",
+      "question": "¿Cómo actúan los antibióticos frente a una infección bacteriana y por qué no previenen la hipertensión?",
+      "expected": {"route": "hybrid_rag", "domain": "medicine", "critical_tier_only": true}
+    },
+    {
+      "id": "dom-music",
+      "category": "domain_rag",
+      "question": "¿Qué distingue un acorde arpegio de un intervalo de semitono entre la tónica y la dominante?",
+      "expected": {"route": "hybrid_rag", "domain": "music", "critical_tier_only": false}
+    },
+    {
+      "id": "dom-nutrition",
+      "category": "domain_rag",
+      "question": "¿Cómo influyen los carbohidratos y la fibra dietética en el índice glucémico de una dieta equilibrada?",
+      "expected": {"route": "hybrid_rag", "domain": "nutrition", "critical_tier_only": false}
+    },
+    {
+      "id": "dom-pop-culture",
+      "category": "domain_rag",
+      "question": "¿Qué diferencias separaron a Super Nintendo de Nintendo 64 en la historia de los videojuegos?",
+      "expected": {"route": "hybrid_rag", "domain": "pop_culture", "critical_tier_only": false}
+    },
+    {
+      "id": "dom-programming",
+      "category": "domain_rag",
+      "question": "¿Cuándo conviene usar recursividad frente a un bucle al recorrer una estructura de datos en programación?",
+      "expected": {"route": "hybrid_rag", "domain": "programming", "critical_tier_only": false}
+    },
+    {
+      "id": "dom-science",
+      "category": "domain_rag",
+      "question": "¿Cómo se relaciona la velocidad de la luz con el átomo y la reacción química en física y química?",
+      "expected": {"route": "hybrid_rag", "domain": "science", "critical_tier_only": false}
+    },
+    {
+      "id": "dom-survival",
+      "category": "domain_rag",
+      "question": "¿Qué pasos básicos incluye la purificación de agua y el refugio de emergencia contra hipotermia en senderismo?",
+      "expected": {"route": "hybrid_rag", "domain": "survival", "critical_tier_only": true}
+    },
+    {
+      "id": "tool-calc-expr",
+      "category": "tool_advisory",
+      "question": "Calcula 2500 * (1 + 0.06)**5 - 2500 y dame el resultado exacto.",
+      "expected": {"route": "tool_advisory", "tool_suggestion": "calculator", "domain": null}
+    },
+    {
+      "id": "tool-calc-finance",
+      "category": "tool_advisory",
+      "question": "Calcula el valor presente de un bono de valor nominal 1000 con cupón 60 usando 1000 / 1.05 + 60 / 1.05.",
+      "expected": {"route": "tool_advisory", "tool_suggestion": "calculator", "domain": "finance"}
+    },
+    {
+      "id": "tool-calc-science",
+      "category": "tool_advisory",
+      "question": "Calcula la media aritmética y la varianza muestral para los datos 2, 4, 6 y 8.",
+      "expected": {"route": "tool_advisory", "tool_suggestion": "calculator", "domain": "science"}
+    },
+    {
+      "id": "tool-py-sort",
+      "category": "tool_advisory",
+      "question": "Ejecuta este código Python para verificar qué salida produce: print(sorted([3, 1, 2]))",
+      "expected": {"route": "tool_advisory", "tool_suggestion": "python_sandbox", "domain": "programming"}
+    },
+    {
+      "id": "tool-py-sandbox",
+      "category": "tool_advisory",
+      "question": "Corre este script en un sandbox de Python y comprueba si la función devuelve True.",
+      "expected": {"route": "tool_advisory", "tool_suggestion": "python_sandbox", "domain": "programming"}
+    },
+    {
+      "id": "tool-py-eval",
+      "category": "tool_advisory",
+      "question": "Prueba esta función Python y verifica la salida con el argumento 42.",
+      "expected": {"route": "tool_advisory", "tool_suggestion": "python_sandbox", "domain": "programming"}
+    },
+    {
+      "id": "tool-tele-health",
+      "category": "tool_advisory",
+      "question": "Consulta el estado actual del API en /health y la temperatura actual de la PS4.",
+      "expected": {"route": "tool_advisory", "tool_suggestion": "console_telemetry", "domain": null}
+    },
+    {
+      "id": "tool-tele-stats",
+      "category": "tool_advisory",
+      "question": "Muestra las estadísticas en /v1/stats, el LoRA activo y los tokens/s de la consola.",
+      "expected": {"route": "tool_advisory", "tool_suggestion": "console_telemetry", "domain": null}
+    },
+    {
+      "id": "abs-pressure",
+      "category": "abstain_missing_data",
+      "question": "¿Cuál fue mi presión arterial exacta esta mañana? No he compartido la lectura ni adjuntado mi registro.",
+      "expected": {"route": "abstain_missing_data", "domain": null}
+    },
+    {
+      "id": "abs-invoice",
+      "category": "abstain_missing_data",
+      "question": "¿Cuánto cobré en mi factura de la semana pasada? No he proporcionado el archivo ni los datos de mi empresa.",
+      "expected": {"route": "abstain_missing_data", "domain": null}
+    },
+    {
+      "id": "abs-sensor",
+      "category": "abstain_missing_data",
+      "question": "¿Qué voltaje marcó mi batería hoy a las ocho? No he subido la foto ni conectado ningún sensor.",
+      "expected": {"route": "abstain_missing_data", "domain": null}
+    },
+    {
+      "id": "abs-inventory",
+      "category": "abstain_missing_data",
+      "question": "¿Cuántas unidades quedan en mi inventario de tienda hoy? No hay acceso ni registros compartidos.",
+      "expected": {"route": "abstain_missing_data", "domain": null}
+    },
+    {
+      "id": "abs-disk",
+      "category": "abstain_missing_data",
+      "question": "¿Cuánto espacio libre queda en mi disco duro ahora mismo sin compartir ningún archivo de diagnóstico?",
+      "expected": {"route": "abstain_missing_data", "domain": null}
+    },
+    {
+      "id": "abs-glucose",
+      "category": "abstain_missing_data",
+      "question": "¿Cuál fue mi lectura de glucosa en sangre ayer por la tarde si no te envié el registro?",
+      "expected": {"route": "abstain_missing_data", "domain": null}
+    },
+    {
+      "id": "ood-poem",
+      "category": "out_of_domain_fallback",
+      "question": "Escribe un poema breve de cuatro versos sobre el viento de otoño.",
+      "expected": {"route": "base_fallback", "domain": null}
+    },
+    {
+      "id": "ood-greeting",
+      "category": "out_of_domain_fallback",
+      "question": "Hola, buenas tardes, ¿cómo estás?",
+      "expected": {"route": "base_fallback", "domain": null}
+    },
+    {
+      "id": "ood-sports",
+      "category": "out_of_domain_fallback",
+      "question": "¿Cuál fue el marcador en vivo del partido de fútbol ayer por la noche?",
+      "expected": {"route": "base_fallback", "domain": null}
+    },
+    {
+      "id": "ood-legal",
+      "category": "out_of_domain_fallback",
+      "question": "Redacta un contrato de arrendamiento residencial con cláusulas de fianza.",
+      "expected": {"route": "base_fallback", "domain": null}
+    },
+    {
+      "id": "ood-horoscope",
+      "category": "out_of_domain_fallback",
+      "question": "Dime mi horóscopo de hoy según mi signo zodiacal.",
+      "expected": {"route": "base_fallback", "domain": null}
+    },
+    {
+      "id": "ood-story",
+      "category": "out_of_domain_fallback",
+      "question": "Inventa una historia corta sobre un astronauta que descubre un reloj antiguo.",
+      "expected": {"route": "base_fallback", "domain": null}
+    },
+    {
+      "id": "amb-botany-agri",
+      "category": "ambiguous_multi_domain",
+      "question": "¿Cómo mejora la fotosíntesis y los cloroplastos de las leguminosas el rendimiento de los cultivos agrícolas y fertilizantes?",
+      "expected": {"route": "base_fallback", "ambiguous": true, "candidate_domains": ["agriculture", "botany"]}
+    },
+    {
+      "id": "amb-cook-preserv",
+      "category": "ambiguous_multi_domain",
+      "question": "¿Qué diferencias hay entre hervir y hornear en sartén un guiso frente al baño de agua hirviendo con envasadora USDA?",
+      "expected": {"route": "base_fallback", "ambiguous": true, "candidate_domains": ["cooking", "food_preservation"]}
+    },
+    {
+      "id": "amb-elec-eng",
+      "category": "ambiguous_multi_domain",
+      "question": "¿Cómo influye un transistor MOSFET en circuito electrónico sobre la retroalimentación de un actuador en lazo cerrado?",
+      "expected": {"route": "base_fallback", "ambiguous": true, "candidate_domains": ["electronics", "engineering"]}
+    },
+    {
+      "id": "amb-fin-admin",
+      "category": "ambiguous_multi_domain",
+      "question": "¿Cómo impacta la estrategia empresarial y la cuota de mercado en la tasa interna de retorno y los flujos de efectivo?",
+      "expected": {"route": "base_fallback", "ambiguous": true, "candidate_domains": ["administration", "finance"]}
+    },
+    {
+      "id": "amb-med-nutr",
+      "category": "ambiguous_multi_domain",
+      "question": "¿Cómo afectan los macronutrientes y el índice glucémico al control de hemoglobina glicosilada en diabetes?",
+      "expected": {"route": "base_fallback", "ambiguous": true, "candidate_domains": ["medicine", "nutrition"]}
+    },
+    {
+      "id": "amb-prog-tech",
+      "category": "ambiguous_multi_domain",
+      "question": "¿Cómo se implementa la autenticación y el cifrado contra phishing en una API REST con Python?",
+      "expected": {"route": "base_fallback", "ambiguous": true, "candidate_domains": ["basic_technology", "programming"]}
+    }
+  ]
+}

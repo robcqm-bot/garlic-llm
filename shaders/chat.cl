@@ -6,3 +6,4 @@
 #include "parakeet.cl"
 #include "t3.cl"
 #include "s3gen.cl"
+#include "lora.h"

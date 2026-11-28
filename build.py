@@ -9,6 +9,7 @@ GARLIC_TOOLCHAIN environment variable):
 
 import ftplib
 import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -19,7 +20,10 @@ OO = TOOLCHAIN / "OpenOrbis" / "PS4Toolchain"
 WIN = os.name == "nt"
 EXE = ".exe" if WIN else ""                       # the tools' names on Windows and on Linux
 ZIG = TOOLCHAIN / "zig" / f"zig{EXE}"
-DOTNET = TOOLCHAIN / "dotnet" / "dotnet.exe"      # Windows only: PkgTool.Core.dll runs on it there
+# Windows only: PkgTool.Core.dll runs on dotnet there; the system's dotnet does if the toolchain has none
+DOTNET = TOOLCHAIN / "dotnet" / "dotnet.exe"
+if not DOTNET.exists():
+    DOTNET = shutil.which("dotnet") or DOTNET
 BIN = OO / ("bin/windows" if WIN else "bin/linux")
 BUILD = ROOT / "build"
 PKGDIR = BUILD / "pkg"

@@ -1,6 +1,8 @@
 // OpenAI-compatible HTTP API, protocol part (see api_proto.h).
 #include "api_proto.h"
 
+#include <limits.h>
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -112,33 +114,61 @@ int api_http_parse(const char* buf, size_t len, HttpRequest* req) {
     if (plen == 0 || plen >= sizeof(req->path)) return -1;
     memcpy(req->path, sp1 + 1, plen);
     req->path[plen] = 0;
-    if (memchr(sp2 + 1, 'H', eol - sp2 - 1) == NULL) return -1;
+    // the API speaks HTTP/1.x and nothing else, and the version token is exactly 8 bytes ("HTTP/1.1junk" is
+    // not a version): the request line ends right after the digit, CR stripped
+    const char* vend = eol;
+    if (vend > sp2 + 1 && vend[-1] == '\r') vend--;
+    if (vend - sp2 - 1 != 8 || memcmp(sp2 + 1, "HTTP/1.", 7) != 0 || sp2[8] < '0' || sp2[8] > '9') return -1;
     // headers
     p = eol + 1;
+    long first_cl = -1;
+    int seen_auth = 0;
     while (p < end) {
         eol = memchr(p, '\n', end - p);
         if (!eol) break;
         const char* line_end = eol;
         if (line_end > p && line_end[-1] == '\r') line_end--;
         if (line_end == p) break;
+        if (memchr(p, '\r', (size_t)(line_end-p))) return -1;
+        if (*p == ' ' || *p == '\t') return -1;   // (obs-fold: the API has no header continuations)
         const char* colon = memchr(p, ':', line_end - p);
+        if (!colon || colon == p) return -1;
         if (colon) {
+            // whitespace inside the name ("Transfer-Encoding : chunked") is not a valid field name (RFC 9112
+            // 5.1): refuse it, so that what the API ignores cannot be read differently by anything in between
+            for (const char* q = p; q < colon; q++)
+                if (*q == ' ' || *q == '\t') return -1;
             const char* v = colon + 1;
             while (v < line_end && (*v == ' ' || *v == '\t')) v++;
             size_t vlen = line_end - v;
             if (ci_eq(p, colon - p, "content-length")) {
-                char num[24];
-                if (vlen == 0 || vlen >= sizeof(num)) return -1;
-                memcpy(num, v, vlen);
-                num[vlen] = 0;
-                char* ep;
-                long cl = strtol(num, &ep, 10);
-                if (*ep || cl < 0 || cl > 1 << 20) return -1;
+                // digits and nothing else, every byte of the value: strtol would accept "+5" and stop at an
+                // embedded NUL, and either misreading lands on the framing
+                long cl = 0;
+                if (vlen == 0 || vlen > 7) return -1;
+                for (size_t q = 0; q < vlen; q++) {
+                    if (v[q] < '0' || v[q] > '9') return -1;
+                    cl = cl * 10 + (v[q] - '0');
+                }
+                if (cl > 1 << 20) return -1;
+                // two Content-Length headers that disagree are refused: which one applies would depend on the
+                // reader, and the API has only one reading to give
+                if (first_cl >= 0 && first_cl != cl) return -1;
+                first_cl = cl;
                 req->content_length = cl;
+            } else if (ci_eq(p, colon - p, "transfer-encoding")) {
+                return -1;   // (chunked is not implemented: refusing it beats misreading its framing)
             } else if (ci_eq(p, colon - p, "authorization")) {
-                size_t k = vlen < sizeof(req->auth) - 1 ? vlen : sizeof(req->auth) - 1;
+                // two Authorization headers are refused outright: which credential applies would depend on the
+                // reader, and this API authenticates with exactly one
+                if (seen_auth++) return -1;
+                // kept as bytes with its length (a NUL inside must not cut the value short), and refused whole
+                // if it does not fit (a truncated key must never pass for the real one)
+                if (vlen >= sizeof(req->auth)) req->auth_overlong = 1;
+                size_t k = vlen < sizeof(req->auth) ? vlen : sizeof(req->auth) - 1;
                 memcpy(req->auth, v, k);
                 req->auth[k] = 0;
+                req->auth_len = k;
             }
         }
         p = eol + 1;
@@ -148,6 +178,37 @@ int api_http_parse(const char* buf, size_t len, HttpRequest* req) {
     req->body = buf + head;
     req->body_len = (size_t)req->content_length;
     return 1;
+}
+
+// ---- authentication ------------------------------------------------------------------------------------------------
+
+int api_ct_eq(const char* a, size_t an, const char* b, size_t bn) {
+    // both runs are read either way, so how long the comparison takes says nothing about where (or whether) the
+    // keys differ; only their lengths show (a header's length is public anyway)
+    size_t n = an < bn ? an : bn;
+    volatile unsigned char diff = 0;
+    for (size_t i = 0; i < n; i++) diff |= (unsigned char)a[i] ^ (unsigned char)b[i];
+    diff |= an != bn;
+    return !diff;
+}
+
+int api_key_parse(const unsigned char* data, size_t n, char out[API_KEY_MAX + 1]) {
+    out[0] = 0;
+    if (!data || n > 1024) return 0;
+    while (n && (data[n-1] == '\r' || data[n-1] == '\n' || data[n-1] == ' ')) n--;
+    if (!n || n > API_KEY_MAX) return 0;
+    for (size_t i = 0; i < n; i++)
+        if (data[i] < 0x21 || data[i] > 0x7e) return 0;
+    memcpy(out, data, n);
+    out[n] = 0;
+    return 1;
+}
+
+int api_auth_ok(const HttpRequest* req, const char* key) {
+    if (req->auth_overlong) return 0;   // (the header did not fit whole: what remains must never pass for a key)
+    if (!key || !*key) return 0;   // no unauthenticated fallback
+    if (req->auth_len < 7 || !ci_eq(req->auth, 7, "bearer ")) return 0;
+    return api_ct_eq(req->auth + 7, req->auth_len - 7, key, strlen(key));
 }
 
 // ---- JSON reader --------------------------------------------------------------------------------------------------
@@ -261,15 +322,31 @@ static int jp_value(JP* P, int* out) {
         r = 0;
     } else if (c == '-' || (c >= '0' && c <= '9')) {
         size_t start = P->i;
-        while (P->i < P->n && strchr("+-0123456789.eE", P->s[P->i])) P->i++;
+        if (P->s[P->i] == '-') P->i++;
+        if (P->i >= P->n) goto done;
+        if (P->s[P->i] == '0') P->i++;
+        else {
+            if (P->s[P->i] < '1' || P->s[P->i] > '9') goto done;
+            do { P->i++; } while (P->i < P->n && P->s[P->i] >= '0' && P->s[P->i] <= '9');
+        }
+        if (P->i < P->n && P->s[P->i] == '.') {
+            size_t digits = ++P->i;
+            while (P->i < P->n && P->s[P->i] >= '0' && P->s[P->i] <= '9') P->i++;
+            if (P->i == digits) goto done;
+        }
+        if (P->i < P->n && (P->s[P->i] == 'e' || P->s[P->i] == 'E')) {
+            P->i++;
+            if (P->i < P->n && (P->s[P->i] == '+' || P->s[P->i] == '-')) P->i++;
+            size_t digits = P->i;
+            while (P->i < P->n && P->s[P->i] >= '0' && P->s[P->i] <= '9') P->i++;
+            if (P->i == digits) goto done;
+        }
         size_t m = P->i - start;
         if (m == 0 || m > 40) goto done;
-        char num[48];
-        memcpy(num, P->s + start, m);
-        num[m] = 0;
+        char num[48]; memcpy(num, P->s + start, m); num[m] = 0;
         char* ep;
         d->num = strtod(num, &ep);
-        if (*ep) goto done;
+        if (ep != num+m || !isfinite(d->num)) goto done;
         d->type = J_NUM;
         r = 0;
     }
@@ -382,6 +459,11 @@ int api_message(const JNode* pool, int msg, char* role, size_t rcap, Sb* out) {
     Sb rs;
     sb_init(&rs);
     json_str_sb(pool, r, &rs);
+    if (rs.oom) {
+        out->oom = 1;   // propagate role allocation failure just like content failure
+        sb_free(&rs);
+        return -1;
+    }
     size_t k = rs.n < rcap - 1 ? rs.n : rcap - 1;
     if (rs.n) memcpy(role, rs.p, k);
     role[k] = 0;
@@ -390,7 +472,7 @@ int api_message(const JNode* pool, int msg, char* role, size_t rcap, Sb* out) {
     if (c < 0 || pool[c].type == J_NULL) return 0;
     if (pool[c].type == J_STR) {
         json_str_sb(pool, c, out);
-        return 0;
+        return out->oom ? -1 : 0;   // (a partial content is not this message's content)
     }
     if (pool[c].type != J_ARR) return -1;
     for (int part = pool[c].first; part >= 0; part = pool[part].next) {
@@ -398,7 +480,7 @@ int api_message(const JNode* pool, int msg, char* role, size_t rcap, Sb* out) {
         int t = json_get(pool, part, "text");
         if (t >= 0 && pool[t].type == J_STR) json_str_sb(pool, t, out);
     }
-    return 0;
+    return out->oom ? -1 : 0;   // (the parts of a text that did not fit whole are not the text)
 }
 
 // ---- JSON writers -------------------------------------------------------------------------------------------------
@@ -525,8 +607,14 @@ int api_chat_parse(const char* body, size_t len, JNode* pool, int max, ChatReque
         return -1;
     }
     int sd = json_get(pool, req->root, "seed");
-    if (sd >= 0 && pool[sd].type == J_NUM && pool[sd].num >= 0) {
-        req->seed = (unsigned)pool[sd].num;
+    if (sd >= 0 && pool[sd].type != J_NULL) {
+        double value = pool[sd].type == J_NUM ? pool[sd].num : -1.0;
+        if (pool[sd].type != J_NUM || !isfinite(value) || value < 0 || value > UINT_MAX ||
+            value != (double)(unsigned)value) {
+            *err = "'seed' must be an unsigned integer in range.";
+            return -1;
+        }
+        req->seed = (unsigned)value;
         req->has_seed = 1;
     }
     return 0;

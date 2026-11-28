@@ -1,0 +1,136 @@
+{
+  "schema_version": 1,
+  "id": "fusion-heldout-s093",
+  "index_sha256": "79bf80899e92a10c718e7eb492d3eed90650ab1bc05fa27e02eb27b7c2b5a087",
+  "top_k": 8,
+  "cases": [
+    {
+      "id": "adm-venture-exit",
+      "domain": "administration",
+      "question": "¿En qué consiste la etapa de salida o cosecha de un emprendimiento y qué ocurre en la fase de renacimiento cuando el fundador busca un nuevo proyecto?",
+      "es_keywords": ["etapa de salida", "cosecha emprendimiento", "retorno inversión", "fase renacimiento"],
+      "en_keywords": ["exit stage", "harvested venture", "rebirth phase", "entrepreneurial journey ROI"],
+      "gold_keys": ["K48d55d7ac0849658"]
+    },
+    {
+      "id": "agr-ispa-smallholders",
+      "domain": "agriculture",
+      "question": "¿Cómo beneficia la investigación en intensificación sostenible centrada en cultivos básicos a los productores en pequeña escala?",
+      "es_keywords": ["ISPA", "cultivos alimentarios básicos", "productores pequeña escala", "seguridad alimentaria"],
+      "en_keywords": ["sustainable crop production intensification", "smallholder staple crops", "food security"],
+      "gold_keys": ["K82b270d92f671f43"]
+    },
+    {
+      "id": "arc-leed-views",
+      "domain": "architecture",
+      "question": "¿Qué porcentaje de los espacios regularmente ocupados exige el Crédito 8.2 de vistas para acristalamiento visual directo?",
+      "es_keywords": ["Crédito 8.2", "vistas 90 por ciento", "acristalamiento visual", "espacios ocupados"],
+      "en_keywords": ["Credit 8.2 Views", "90% of spaces", "direct line of sight", "vision glazing"],
+      "gold_keys": ["K8409f2bb5e20968b"]
+    },
+    {
+      "id": "art-porphyry-royalty",
+      "domain": "arts",
+      "question": "¿De dónde se extraía el pórfido púrpura en la antigüedad romana y bizantina y con qué se asoció ese mármol?",
+      "es_keywords": ["pórfido mármol púrpura", "Roma Bizancio canteras", "materiales arte"],
+      "en_keywords": ["porphyry purple marble", "Rome Byzantium quarries", "precious stone royalty"],
+      "gold_keys": ["K99e08771a671a964"]
+    },
+    {
+      "id": "tech-digital-atc",
+      "domain": "basic_technology",
+      "question": "¿Qué tecnologías combinan las torres digitales de control aéreo para monitorear pistas y vehículos de apoyo?",
+      "es_keywords": ["torres digitales control aéreo", "cámaras alta definición", "análisis imágenes radar"],
+      "en_keywords": ["Digital ATC towers", "air traffic management", "high-definition cameras", "AI-powered image analysis"],
+      "gold_keys": ["K34d0ceb0d081e29d"]
+    },
+    {
+      "id": "bot-evaporative-cooling",
+      "domain": "botany",
+      "question": "¿Por qué romper los enlaces de hidrógeno al evaporarse el agua produce enfriamiento evaporativo en los organismos vivos?",
+      "es_keywords": ["enlaces de hidrógeno", "evaporación agua", "enfriamiento evaporativo", "energía"],
+      "en_keywords": ["hydrogen bonds broken", "water evaporate", "evaporative cooling", "substantial energy"],
+      "gold_keys": ["K3937b764c25ab1d9"]
+    },
+    {
+      "id": "carp-limba-heartwood",
+      "domain": "carpentry",
+      "question": "¿Dónde se distribuye la madera limba (Terminalia superba) y qué aspecto presenta su duramen?",
+      "es_keywords": ["madera limba afara", "Terminalia superba", "duramen vetas oscuras", "África occidental"],
+      "en_keywords": ["Limba Terminalia superba", "afara plantation", "heartwood gray-white", "dark streaks"],
+      "gold_keys": ["Kf04fd908d9f5ee00"]
+    },
+    {
+      "id": "cath-resurrection-body",
+      "domain": "catholicism",
+      "question": "¿Por qué la Resurrección de Cristo no es un simple retorno a la vida terrena y qué propiedades tiene su cuerpo glorioso?",
+      "es_keywords": ["Resurrección de Cristo", "cuerpo glorioso", "vida terrena", "huellas pasión"],
+      "en_keywords": ["Christ Resurrection", "glorious body", "earthly life", "crucified"],
+      "gold_keys": ["K566e3ff1a4f0c964"]
+    },
+    {
+      "id": "cook-peas-lemon",
+      "domain": "cooking",
+      "question": "En la receta de guisantes con limón de Good and Cheap, ¿cuántas cucharadas de agua se añaden para cocer al vapor los guisantes y hasta qué color se dejan?",
+      "es_keywords": ["guisantes con limón", "cucharadas de agua", "cocer al vapor", "verde brillante"],
+      "en_keywords": ["peas and lemon", "2 tablespoons of water", "steam bright green", "lemon juice Romano"],
+      "gold_keys": ["K897cfe3562559300"]
+    },
+    {
+      "id": "cult-summers-collection",
+      "domain": "culture",
+      "question": "¿Qué valor antropológico tiene la Colección Summers de objetos nativos de Grand Ronde conservada en el Museo Británico?",
+      "es_keywords": ["Colección Summers", "Grand Ronde", "Museo Británico", "objetos nativos"],
+      "en_keywords": ["Summers Collection", "Grand Ronde Reservation", "British Museum", "cultural background documentation"],
+      "gold_keys": ["Kffb98741bf23ddfc"]
+    },
+    {
+      "id": "elec-capacitor-phase",
+      "domain": "electronics",
+      "question": "En un capacitor ideal en corriente alterna, ¿cuál es el ángulo de desfase de la corriente y de la impedancia reactiva respecto al voltaje?",
+      "es_keywords": ["capacitor desfase corriente voltaje", "ángulo fase -90 grados", "reactancia capacitiva"],
+      "en_keywords": ["capacitor phase shift", "voltage lags current 90", "negative imaginary impedance"],
+      "gold_keys": ["Kb655e8fe1903d6ca"]
+    },
+    {
+      "id": "eng-multiple-belts",
+      "domain": "engineering",
+      "question": "¿Por qué en sistemas de transmisión de alta potencia con múltiples correas deben reemplazarse todas las correas al mismo tiempo?",
+      "es_keywords": ["múltiples correas transmisión", "reemplazo simultáneo", "polea carga desigual"],
+      "en_keywords": ["multiple belts drive systems", "replaced simultaneously", "old belt loose overload"],
+      "gold_keys": ["K39ac8ac852c7abbd"]
+    },
+    {
+      "id": "fin-adam-smith-interest",
+      "domain": "finance",
+      "question": "¿Cómo explica el enfoque de Adam Smith que el comportamiento guiado por el interés propio pueda generar resultados sociales positivos?",
+      "es_keywords": ["Adam Smith interés propio", "resultados sociales positivos", "bienes y servicios"],
+      "en_keywords": ["Adam Smith self-interested behavior", "positive social results", "Wealth of Nations"],
+      "gold_keys": ["K8d390ce6773ece37"]
+    },
+    {
+      "id": "food-apricots-canning",
+      "domain": "food_preservation",
+      "question": "Al enlatar fruta siguiendo el método en agua hirviendo de 30 a 60 segundos para soltar pieles, ¿con qué solución se evita el oscurecimiento?",
+      "es_keywords": ["agua hirviendo soltar piel", "evitar oscurecimiento", "ácido ascórbico enlatado"],
+      "en_keywords": ["boiling water 30 to 60 seconds skins", "prevent darkening", "ascorbic acid solution"],
+      "gold_keys": ["K46ada0bdf995aa6c"]
+    },
+    {
+      "id": "med-angioplasty-recovery",
+      "domain": "medicine",
+      "question": "Después de una angioplastia por dolor en el pecho, ¿qué medicamentos suele recetar el médico y qué riesgos infrecuentes existen?",
+      "es_keywords": ["después angioplastia", "coágulos sanguíneos", "sangrado riesgos"],
+      "en_keywords": ["after an angioplasty chest pain", "prevent blood clots", "risks serious bleeding"],
+      "gold_keys": ["Kf7a183b2cc5a28ef"]
+    },
+    {
+      "id": "prog-recursion-advantage",
+      "domain": "programming",
+      "question": "¿Cuál es la ventaja principal de la recursión frente a bucles iterativos largos para tareas repetitivas?",
+      "es_keywords": ["ventaja recursión", "bucles iterativos largos", "código mínimo"],
+      "en_keywords": ["advantages of recursion", "lengthy iterative loops", "calls itself modified input"],
+      "gold_keys": ["Ke64f771fa81e2285"]
+    }
+  ]
+}

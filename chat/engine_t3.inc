@@ -129,6 +129,8 @@ int t3_init(Engine* e, const char* dir) {
     free(pd);
     t->ready = 1;
     t3_tune(e, 1);
+    if (e->gpu_pending) return -1;   // (an unresolved submission in the tune: like the other init failures nothing
+                                     //  is freed and the caller halts on the -1; t3_start would refuse anyway)
     return 0;
 }
 
@@ -324,14 +326,21 @@ static void t3_tune(Engine* e, int verbose) {
     uint32_t pick = 1;
     for (uint32_t k = 1; k <= 4; k *= 2) {
         t->nks = k;
-        double ms = t3_time(e, 3, 100) + t3_time(e, 6, 100);
+        double ms = t3_time(e, 3, 100);
+        if (e->gpu_pending) return;   // (unresolved: the next t3_time would begin() a new command buffer and
+        ms += t3_time(e, 6, 100);     //  rewrite xn / gu / hm the GPU may still be reading; t3_init reports it)
+        if (e->gpu_pending) return;
         if (verbose) say("T3 o+down with %u K slices: %.2f ms per token", k, ms);
         if (ms > 0 && ms < best) best = ms, pick = k;
     }
     t->nks = pick;
     if (verbose) {
         static const char* names[8] = {"rmsnorm", "qkv", "attention", "o", "gate|up", "silu", "down", "whole pass"};
-        for (int w = 0; w < 8; w++) say("T3 %s: %.2f ms per token (position 100)", names[w], t3_time(e, w, 100));
+        for (int w = 0; w < 8; w++) {
+            double ms = t3_time(e, w, 100);
+            if (e->gpu_pending) return;   // (same, before the next kind's begin())
+            say("T3 %s: %.2f ms per token (position 100)", names[w], ms);
+        }
     }
 }
 
@@ -346,6 +355,10 @@ void t3_voice(Engine* e, const char* lang) {
 int t3_start(Engine* e, const uint16_t* text, int n_text, int max_out, uint32_t seed, int greedy) {
     T3* t = &e->t3;
     if (!t->ready) return -1;
+    if (e->gpu_pending) {   // (a submission is unresolved: the g_seen / staging writes and the prefill's begin()
+        fail(e, "GPU submission unresolved; refusing to start T3");   //  below would rewrite memory it may read)
+        return -1;
+    }
     e->error[0] = 0;
     int n_in = 34 + n_text + 2;
     if (n_in + max_out > T3_MAX_SEQ) max_out = T3_MAX_SEQ - n_in;
@@ -407,6 +420,10 @@ int t3_start(Engine* e, const uint16_t* text, int n_text, int max_out, uint32_t 
 
 int t3_next(Engine* e) {
     T3* t = &e->t3;
+    if (e->gpu_pending) {   // (a submission is unresolved: the staging write and begin() below would rewrite
+        fail(e, "GPU submission unresolved; refusing to step T3");   //  buffers it may still be reading; -2, the
+        return -2;                                                   //  submit-failure code, not the stop -1)
+    }
     if (t->k >= t->max_out) return -1;
     uint64_t c0 = sceKernelReadTsc();
     int tok = (int)*(volatile uint32_t*)(uintptr_t)t->g_res;   // drawn on the GPU after the last pass (t3_sample)

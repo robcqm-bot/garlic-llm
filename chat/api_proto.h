@@ -26,6 +26,9 @@ typedef struct {
     char method[8];
     char path[256];
     char auth[256];             // the Authorization header's value ("" if none)
+    size_t auth_len;            // its length in bytes (a NUL inside does not cut the value short)
+    int auth_overlong;          // the header did not fit whole: refused by api_auth_ok (a truncated key must
+                                // never match the real one)
     long content_length;        // 0 if none
     const char* body;           // points into the buffer given to api_http_parse
     size_t body_len;
@@ -33,7 +36,21 @@ typedef struct {
 } HttpRequest;
 
 // Returns 1 when buf holds a whole request, 0 when more bytes are needed, -1 on a malformed or too big request.
+// Malformed also covers what the API does not implement and must not misread: Transfer-Encoding (chunked),
+// Content-Length headers that disagree (a request whose length two readers could take differently), header
+// continuations (obs-fold), and whitespace inside a header's name.
 int api_http_parse(const char* buf, size_t len, HttpRequest* req);
+
+// Constant-time byte comparison of two runs (both fully read either way): 1 if the contents and lengths are equal.
+int api_ct_eq(const char* a, size_t an, const char* b, size_t bn);
+
+#define API_KEY_MAX 248   // fits "Bearer " plus key and NUL in HttpRequest.auth
+// Decode a bounded key file, trimming trailing CR/LF/spaces. Visible ASCII only,
+// no embedded whitespace/NUL. Returns 1 on success; failure clears out[0].
+int api_key_parse(const unsigned char* data, size_t n, char out[API_KEY_MAX + 1]);
+// The API's authentication decision (P0-02): a nonempty configured key is required.
+// Missing/empty keys and overlong headers are refused.
+int api_auth_ok(const HttpRequest* req, const char* key);
 
 // ---- JSON reader --------------------------------------------------------------------------------------------------
 // The whole document is parsed into a pool of nodes; children are linked (first child, then next sibling). An
@@ -57,7 +74,8 @@ int json_get(const JNode* pool, int obj, const char* key);
 // Appends the decoded text of a string node to out (escapes, \uXXXX and surrogate pairs turned into UTF-8).
 void json_str_sb(const JNode* pool, int node, Sb* out);
 // The text of one chat message: its role (copied into role, NUL-terminated) and its content into out. Content may be
-// a string or an array of parts (their "text" parts are joined). Returns 0, or -1 if the message is malformed.
+// a string or an array of parts (their "text" parts are joined). Returns 0, or -1 if malformed or incomplete
+// (out->oom marks allocation failure).
 int api_message(const JNode* pool, int msg, char* role, size_t rcap, Sb* out);
 
 // ---- JSON writers used by the API ------------------------------------------------------------------------------------

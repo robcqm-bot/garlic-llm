@@ -25,6 +25,7 @@ static void test_http(void) {
     CHECK(r.content_length == 13);
     CHECK(r.body_len == 13 && !memcmp(r.body, "{\"a\":\"b\"}    ", 13));
     CHECK(!strcmp(r.auth, "Bearer abc"));
+    CHECK(!r.auth_overlong);
 
     const char* partial = "POST /x HTTP/1.1\r\nContent-Length: 10\r\n\r\nabc";
     CHECK(api_http_parse(partial, strlen(partial), &r) == 0);
@@ -39,6 +40,93 @@ static void test_http(void) {
     CHECK(api_http_parse(badcl, strlen(badcl), &r) == -1);
     const char* bigcl = "POST / HTTP/1.1\r\nContent-Length: 99999999\r\n\r\n";
     CHECK(api_http_parse(bigcl, strlen(bigcl), &r) == -1);
+    // (audit 2026-11-17: the version token is exactly 8 bytes, and Content-Length is digits and nothing else --
+    // strtol used to accept "+5" and stop at an embedded NUL)
+    const char* version_junk = "GET / HTTP/1.1junk\r\n\r\n";
+    CHECK(api_http_parse(version_junk, strlen(version_junk), &r) == -1);
+    const char* version_10 = "GET / HTTP/1.0\r\n\r\n";
+    CHECK(api_http_parse(version_10, strlen(version_10), &r) == 1);
+    const char* plus_cl = "POST / HTTP/1.1\r\nContent-Length: +5\r\n\r\nhello";
+    CHECK(api_http_parse(plus_cl, strlen(plus_cl), &r) == -1);
+    const char* nul_cl = "POST / HTTP/1.1\r\nContent-Length: 5\r\n\r\nhello";
+    CHECK(api_http_parse(nul_cl, strlen(nul_cl), &r) == 1 && r.content_length == 5);
+}
+
+// a request with one Authorization header, as a client sends it (so auth and its length are the parser's own)
+static int auth_req(HttpRequest* r, const char* with) {
+    static char buf[512];
+    snprintf(buf, sizeof(buf), "POST / HTTP/1.1\r\nAuthorization: %s\r\nContent-Length: 0\r\n\r\n", with);
+    return api_http_parse(buf, strlen(buf), r) == 1;
+}
+
+// P0-02: framing the API does not implement is refused, not misread (api_http_parse), and the key check reads
+// everything it is given either way (api_ct_eq) without ever accepting a truncated header (api_auth_ok).
+static void test_hardening(void) {
+    HttpRequest r;
+    const char* chunked = "POST / HTTP/1.1\r\nTransfer-Encoding: chunked\r\n\r\n5\r\nhello\r\n0\r\n\r\n";
+    CHECK(api_http_parse(chunked, strlen(chunked), &r) == -1);
+    const char* cls = "POST / HTTP/1.1\r\nContent-Length: 5\r\nContent-Length: 6\r\n\r\nhello!";
+    CHECK(api_http_parse(cls, strlen(cls), &r) == -1);
+    const char* same_twice = "POST / HTTP/1.1\r\nContent-Length: 5\r\nContent-Length: 5\r\n\r\nhello";
+    CHECK(api_http_parse(same_twice, strlen(same_twice), &r) == 1 && r.body_len == 5);
+    const char* two_auths = "POST / HTTP/1.1\r\nAuthorization: Bearer a\r\nAuthorization: Bearer b\r\n\r\n";
+    CHECK(api_http_parse(two_auths, strlen(two_auths), &r) == -1);
+    const char* bad_version = "GET / HTTPgarbage\r\n\r\n";
+    CHECK(api_http_parse(bad_version, strlen(bad_version), &r) == -1);
+    const char* http2 = "GET / HTTP/2.0\r\n\r\n";
+    CHECK(api_http_parse(http2, strlen(http2), &r) == -1);
+
+    CHECK(api_ct_eq("abc", 3, "abc", 3));
+    CHECK(!api_ct_eq("abc", 3, "abd", 3));
+    CHECK(!api_ct_eq("abc", 3, "abc", 2));
+    CHECK(!api_ct_eq("abc", 2, "abc", 3));
+    CHECK(api_ct_eq("", 0, "", 0));
+
+    CHECK(!api_auth_ok(&r, NULL));
+    CHECK(!api_auth_ok(&r, ""));
+    // the auth decision on requests built by the parser itself (auth and its length as a client sends them)
+    CHECK(auth_req(&r, "Bearer abc"));
+    CHECK(api_auth_ok(&r, "abc"));
+    CHECK(!api_auth_ok(&r, "abd"));
+    CHECK(!api_auth_ok(&r, "ab"));
+    CHECK(!api_auth_ok(&r, "abcd"));
+    CHECK(auth_req(&r, "bearer abc"));
+    CHECK(api_auth_ok(&r, "abc"));
+    CHECK(auth_req(&r, "bEaReR abc"));
+    CHECK(api_auth_ok(&r, "abc"));
+    CHECK(!api_auth_ok(&r, "ABC"));
+    CHECK(auth_req(&r, "Basic abc"));
+    CHECK(!api_auth_ok(&r, "abc"));
+    CHECK(auth_req(&r, ""));
+    CHECK(!api_auth_ok(&r, "abc"));
+
+    // an Authorization header that did not fit is refused, even when its first 255 characters are the key
+    char big[600] = "POST / HTTP/1.1\r\nAuthorization: Bearer ";
+    memset(big + strlen(big), 'k', 299);
+    strcpy(big + strlen(big), "\r\nContent-Length: 0\r\n\r\n");
+    CHECK(api_http_parse(big, strlen(big), &r) == 1);
+    CHECK(r.auth_overlong);
+    char key[256];
+    memset(key, 'k', 255);
+    key[255] = 0;
+    CHECK(!api_auth_ok(&r, key));
+    CHECK(!api_auth_ok(&r, "whatever"));
+
+    char decoded[API_KEY_MAX + 1];
+    CHECK(api_key_parse((const unsigned char*)"abc \r\n", 6, decoded));
+    CHECK(!strcmp(decoded, "abc"));
+    CHECK(!api_key_parse(NULL, 0, decoded) && !decoded[0]);
+    CHECK(!api_key_parse((const unsigned char*)" \r\n", 3, decoded));
+    CHECK(!api_key_parse((const unsigned char*)"ab\0cd", 5, decoded));
+    CHECK(!api_key_parse((const unsigned char*)"ab cd", 5, decoded));
+    CHECK(!api_key_parse((const unsigned char*)"ab\t", 3, decoded));
+    CHECK(!api_key_parse((const unsigned char*)"a\xff", 2, decoded));
+    unsigned char key_bytes[1025]; memset(key_bytes, 'k', sizeof(key_bytes));
+    CHECK(api_key_parse(key_bytes, API_KEY_MAX, decoded));
+    char bearer[256]; snprintf(bearer, sizeof(bearer), "Bearer %s", decoded);
+    CHECK(auth_req(&r, bearer) && api_auth_ok(&r, decoded));
+    CHECK(!api_key_parse(key_bytes, API_KEY_MAX + 1, decoded) && !decoded[0]);
+    CHECK(!api_key_parse(key_bytes, sizeof(key_bytes), decoded));
 }
 
 static void test_json(void) {
@@ -142,8 +230,33 @@ static void test_writers(void) {
     sb_free(&s);
 }
 
+
+static void test_audit_numbers_headers(void) {
+    JNode pool[128];
+    const char* bad[]={"01","1.","1e","1e+","+1","--1","1e999","[1,01]"};
+    for(unsigned i=0;i<sizeof(bad)/sizeof(bad[0]);i++) CHECK(json_parse(bad[i],strlen(bad[i]),pool,128)<0);
+    const char binary[]={'[','1',0,'9',']'};
+    CHECK(json_parse(binary,sizeof(binary),pool,128)<0);
+    const char* seeds[]={"0","4294967295","4294967296","5000000000","1e999","-1","0.5","\"bad\""};
+    for(int i=0;i<8;i++) {
+        char text[256]; ChatRequest req; const char* err=NULL;
+        snprintf(text,sizeof(text),"{\"messages\":[{\"role\":\"user\",\"content\":\"x\"}],\"seed\":%s}",seeds[i]);
+        int rc=api_chat_parse(text,strlen(text),pool,128,&req,&err);
+        CHECK((rc==0)==(i<2)); if(i<2) CHECK(req.has_seed && req.seed==(i ? 4294967295u : 0));
+    }
+    const char* headers[]={"X: a\rTransfer-Encoding: chunked","X: a\rContent-Length: 50","orphan","Bad\rName: x",": x"};
+    for(int i=0;i<5;i++) { char text[256]; HttpRequest req;
+        snprintf(text,sizeof(text),"GET / HTTP/1.1\r\n%s\r\n\r\n",headers[i]);
+        CHECK(api_http_parse(text,strlen(text),&req)<0);
+    }
+    HttpRequest req; const char* lf="GET / HTTP/1.1\nX: good\n\n";
+    CHECK(api_http_parse(lf,strlen(lf),&req)==1);
+}
+
 int main(void) {
+    test_audit_numbers_headers();
     test_http();
+    test_hardening();
     test_json();
     test_chat();
     test_writers();

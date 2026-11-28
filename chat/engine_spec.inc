@@ -16,9 +16,13 @@
 //      the draft chain from its last output: up to K_MAX steps, each proposed only if the draft's top probability is
 //      at least theta (draft_sample stops the chain and the gated kernels skip the rest).
 // The prompt (engine_run, batched) also feeds the head with its pairs, so the draft sees the whole conversation.
+// SPEC_KMAX comes from engine.h now (the contract's draft cap).
 
-#define SPEC_KMAX 3
 #define SPEC_ROWS PF_ROWS            // rows of the MTP buffers (a prompt batch)
+#include "spec_control.h"
+#if SC_KMAX != SPEC_KMAX
+#error controller and engine draft bounds differ
+#endif
 #define ST_STOP 0
 #define ST_K 1
 #define ST_D 2
@@ -27,6 +31,7 @@
 #define ST_COMMIT 10
 #define ST_REJ 11
 #define ST_STOPROWS 12
+#define ST_ONE 16
 #define MT_PRE_E 0
 #define MT_PRE_H 1
 #define MT_FC 2
@@ -54,7 +59,14 @@ typedef struct {
     const GpuKernel *k_emb, *k_draft, *k_accept, *k_convv, *k_commit, *k_deltav, *k_copyg, *k_rmsg;
     float theta;
     int kmax;
+    SpecConfig adaptive_cfg;
+    SpecControl control;
+    int adaptive_ok, adaptive, fixed_k, pending_k;
+    double pending_cost;          // wall cost of the draft consumed by the next verifier
     int trace;                    // (unused)
+    int legacy_math;              // explicit diagnostic negative control, reset for each generation
+    int legacy_residual;
+    int serial_math;              // same-launch 1.58 performance reference
     // The head's own index of conversation position p is p - pbase: after voice mode it starts again from where the
     // conversation is (pbase), seeing only what comes after. RoPE attention depends only on the distance between
     // positions, so for the head this is the same as a conversation that began there.
@@ -63,6 +75,13 @@ typedef struct {
     // statistics since the last spec_stats_reset
     uint64_t cycles, proposed, kept, tokens;
     double gpu_v, gpu_d, wall;
+    // the last completed cycles, in execution order (the rings advance together; spec_figures unwinds them
+    // oldest first, so the consumer's window sees the run's order, not an emission order)
+    uint32_t j_seq[SPEC_FIG_RING];
+    uint32_t w_ms_seq[SPEC_FIG_RING];
+    uint32_t k_seq[SPEC_FIG_RING], requested_seq[SPEC_FIG_RING];
+    double draft_seq[SPEC_FIG_RING], verify_seq[SPEC_FIG_RING];
+    uint64_t r_n;
 } Spec;
 
 static Spec g_spec;
@@ -127,6 +146,14 @@ int spec_init(Engine* e, const char* dir) {
         }
         free(f);
     }
+    s->fixed_k = s->kmax;
+    {
+        char* f = (char*)read_file("/data/garlic_spec_adaptive.txt", &sz);
+        s->adaptive_ok = f && !sc_parse(&s->adaptive_cfg, f, sz);
+        say("spec adaptive: %s", s->adaptive_ok ? "configured (experimental; hardware gate pending)" :
+            "fixed mode (configuration absent or invalid)");
+        free(f);
+    }
     s->idx_ok = 1;
     return 0;
 }
@@ -166,6 +193,10 @@ static uint64_t spec_layout(Engine* e, uint64_t base) {
 // start: the conversation position the head follows from (0 for an empty one; after voice mode, where it is).
 int spec_load(Engine* e, uint64_t base, uint64_t size, int start) {
     Spec* s = &g_spec;
+    if (e->gpu_pending) {   // (a submission is unresolved: the reads below CPU-write the head into the lent T3 block
+        fail(e, "GPU submission unresolved; refusing to load the MTP head");   //  the GPU may still own, and the tunes
+        return -1;                                                             //  would begin() over its command buffer)
+    }
     if (!s->idx_ok) return -1;
     s->ready = s->on = s->drafted = 0;
     uint64_t need = spec_layout(e, base);
@@ -193,15 +224,29 @@ int spec_load(Engine* e, uint64_t base, uint64_t size, int start) {
         return -1;
     }
     s->base = base, s->size = size;
-    {   // the head's matrix shapes and the draft's rows of lm_head, for the SWAR variants (once)
+    {   // the head's matrix shapes and the draft's rows of lm_head, for the SWAR variants (once). Each tune submits:
+        // an unresolved one (gpu_pending) stops the load right there -- the weights already read stand, nothing is
+        // freed or rewritten, and the st writes / ready never run (the caller halts on the flag). A safe pre-arm
+        // overflow or an already tuned shape returns with the flag clear and the load continues, as in swar_tune.
         Tensor d = e->t[e->head_idx];
         d.rows = s->nd;
         swar_tune_shape(e, &d, W(e, e->head_idx));
+        if (e->gpu_pending) {   // (the tune's submit is unresolved: the next shape would begin() a new command buffer
+            fail(e, "MTP head tune unresolved");   //  over it -- the weights loaded stand; no st writes / ready)
+            return -1;
+        }
         for (int i = 0; i < MT_N; i++)
-            if (s->t[i].fmt == 6) swar_tune_shape(e, &s->t[i], SW(e, i));
+            if (s->t[i].fmt == 6) {
+                swar_tune_shape(e, &s->t[i], SW(e, i));
+                if (e->gpu_pending) {   // (same: stop before the next shape and the st writes / ready below -- the
+                    fail(e, "MTP head tune unresolved");   //  weights loaded stand; the caller halts on the flag)
+                    return -1;
+                }
+            }
     }
     uint32_t* st = (uint32_t*)(uintptr_t)s->st;
     memset(st, 0, 256);
+    st[ST_ONE] = 1;
     uint32_t stops[4] = {e->im_end, e->eos2, 248069u /* </think> */, NO_TOKEN};
     for (int i = 0; i < 4; i++) {
         int32_t r = stops[i] == NO_TOKEN ? -1 : engine_row_of(e, stops[i]);
@@ -209,6 +254,7 @@ int spec_load(Engine* e, uint64_t base, uint64_t size, int start) {
     }
     __asm__ volatile("sfence" ::: "memory");
     s->ready = 1;
+    e->k_delta_ref = s->k_deltav;
     s->on = 1;
     s->pbase = start > 0 ? (uint32_t)start : 0;
     say("spec: MTP head ready (%u MiB of the %u lent; draft rows %u, K up to %d, theta %.2f)", (unsigned)(need >> 20),
@@ -217,11 +263,171 @@ int spec_load(Engine* e, uint64_t base, uint64_t size, int start) {
 }
 
 void spec_unload(Engine* e) {
-    (void)e;
+    e->k_delta_ref = NULL;
     g_spec.ready = g_spec.on = g_spec.drafted = 0;
 }
 
 int spec_active(const Engine* e) { (void)e; return g_spec.ready && g_spec.on && g_spec.kmax > 0; }
+
+void spec_generation_begin(Engine* e, int pos) {
+    Spec* s = &g_spec;
+    (void)e;
+    if (!s->on) s->pbase = (uint32_t)pos;   // no head history survived request-local fallback
+    s->on = s->ready;
+    s->drafted = 0;
+    s->pending_cost = 0;
+    s->legacy_math = 0;
+    s->legacy_residual = 0;
+    s->serial_math = 0;
+    e->delta_legacy = 0;
+    e->swar_reference = 0;
+    e->swar_policy = 0;
+    s->adaptive = s->adaptive_ok && s->fixed_k > 0;
+    s->kmax = s->fixed_k;
+    memset(&s->control, 0, sizeof(s->control));
+    if (s->adaptive) {
+        sc_init(&s->control, &s->adaptive_cfg);
+        s->kmax = s->control.k;
+    }
+}
+
+// Called only after engine_reset and before prefill; the next reset restores the startup policy.
+// Explicit diagnostic mode only. Scratch is overwritten by prefill; no model/KV state is used.
+static int spec_math_probe(Engine* e) {
+    const char* tmp = "/data/garlic_mtp_math_probe.jsonl.tmp";
+    const char* dst = "/data/garlic_mtp_math_probe.jsonl";
+    FILE* f = fopen(tmp, "wb");
+    float* ref = NULL;
+    unsigned shapes = 0;
+    uint64_t legacy_bad = 0, fixed_bad = 0;
+    if (!f) { fail(e, "math probe: cannot open report"); return -1; }
+    fprintf(f, "{\"kind\":\"swar_target_parity\",\"rows\":4}\n");
+    for (uint32_t i = 0; i < e->n_tensors; i++) {
+        const Tensor* t = &e->t[i];
+        if (t->fmt != 6 && t->fmt != 8) continue;
+        int seen = 0;
+        for (uint32_t j = 0; j < i; j++)
+            if (e->t[j].fmt == t->fmt && e->t[j].rows == t->rows && e->t[j].cols == t->cols) seen = 1;
+        if (seen) continue;
+        if ((uint64_t)4 * t->cols > (uint64_t)PF_ROWS * e->hidden || SPEC_KMAX + 1 < 4) goto error;
+        ref = malloc((size_t)4 * t->rows * sizeof(float));
+        if (!ref) goto error;
+        float* x = (float*)(uintptr_t)e->pf_xn;
+        float* y = (float*)(uintptr_t)g_spec.L;
+        for (uint32_t r = 0; r < 4; r++) for (uint32_t c = 0; c < t->cols; c++)
+            x[(uint64_t)r * t->cols + c] = ((int)((c * 37u + r * 19u) % 127u) - 63) / 31.0f;
+        __asm__ volatile("sfence" ::: "memory");
+        e->swar_reference = 0;
+        for (uint32_t r = 0; r < 4; r++) {
+            begin(e);
+            swar_mm(e, i, e->pf_xn + (uint64_t)r * t->cols * 4, g_spec.L, 1, 0, 0);
+            if (submit(e)) goto error;
+            memcpy(ref + (uint64_t)r * t->rows, y, (size_t)t->rows * sizeof(float));
+        }
+        for (uint32_t tokens = 2; tokens <= 4; tokens++) {
+            for (int canonical = 0; canonical < 2; canonical++) {
+                e->swar_reference = canonical ? 2 : 0;
+                begin(e);
+                swar_mm(e, i, e->pf_xn, g_spec.L, tokens, 0, 0);
+                e->swar_reference = 0;
+                if (submit(e)) goto error;
+                uint64_t bad = 0; double max_abs = 0;
+                for (uint64_t j = 0; j < (uint64_t)tokens * t->rows; j++) {
+                    if (!isfinite(y[j]) || !isfinite(ref[j])) goto error;
+                    if (memcmp(y + j, ref + j, sizeof(float))) bad++;
+                    double d = fabs((double)y[j] - ref[j]);
+                    if (d > max_abs) max_abs = d;
+                }
+                if (canonical) fixed_bad += bad; else legacy_bad += bad;
+                fprintf(f, "{\"tensor\":%u,\"fmt\":%u,\"out\":%u,\"in\":%u,\"tokens\":%u,\"canonical\":%d,\"mismatches\":%llu,\"max_abs\":%.9g}\n",
+                        i, t->fmt, t->rows, t->cols, tokens, canonical, (unsigned long long)bad, max_abs);
+            }
+            shapes++;
+        }
+        free(ref); ref = NULL;
+    }
+    fprintf(f, "{\"complete\":true,\"shapes\":%u,\"legacy_mismatches\":%llu,\"canonical_mismatches\":%llu}\n",
+            shapes, (unsigned long long)legacy_bad, (unsigned long long)fixed_bad);
+    if (fclose(f)) { fail(e, "math probe: report close failed"); return -1; }
+    if (rename(tmp, dst)) { fail(e, "math probe: report rename failed"); return -1; }
+    if (!shapes || fixed_bad) { fail(e, "math probe: canonical product parity failed"); return -1; }
+    return 0;
+error:
+    e->swar_reference = 0;
+    free(ref);
+    fprintf(f, "{\"complete\":false}\n");
+    fclose(f);
+    if (!e->gpu_pending) fail(e, "math probe: failed (partial report retained)");
+    return -1;
+}
+static int spec_conv_single(Engine* e,uint64_t x,uint64_t w,uint64_t state,uint32_t stride) {
+    if(!g_spec.ready)return 0;
+    uint32_t n=(uint32_t)e->conv_n;
+    dispatch(e,g_spec.k_convv,args(e,"pppuuup",x,w,state,n,stride,1u,g_spec.raw),(n+255)/256,256);
+    dispatch(e,g_spec.k_commit,args(e,"ppup",state,g_spec.raw,n,g_spec.st+ST_ONE*4),(n+255)/256,256);
+    return 1;
+}
+static void target_mmr(Engine*, uint32_t, uint64_t, uint64_t, uint32_t, uint32_t);
+#include "engine_spec_ops_probe.inc"
+// diagnostic receipt records timing choices separately from the effective numeric policy.
+static int swar_policy_report(Engine* e) {
+    const char* tmp = "/data/garlic_swar_policy.json.tmp";
+    FILE* f = fopen(tmp, "wb");
+    if (!f) return -1;
+    fprintf(f, "{\"profile_revision\":1,\"boot_tsc\":%llu,\"policy\":%d,\"shapes\":[",
+            (unsigned long long)e->swar_boot_tsc, e->swar_policy);
+    for (int i = 0; i < e->swar_n; i++) {
+        Tensor t = {0};
+        t.rows = e->swar_tab[i].rows; t.cols = e->swar_tab[i].cols; t.fmt = e->swar_tab[i].fmt;
+        fprintf(f, "%s{\"fmt\":%u,\"rows\":%u,\"cols\":%u,\"timed\":[", i ? "," : "", t.fmt, t.rows, t.cols);
+        for (uint32_t n = 1; n <= 4; n++) fprintf(f, "%s%u", n > 1 ? "," : "", e->swar_tab[i].v[n - 1]);
+        fprintf(f, "],\"effective\":[");
+        for (uint32_t n = 1; n <= 4; n++) fprintf(f, "%s%d", n > 1 ? "," : "", swar_variant(e, &t, n));
+        fprintf(f, "],\"profiled\":%s}", swar_profile_variant(&t, 1, 0) >= 0 ? "true" : "false");
+    }
+    fprintf(f, "]}\n");
+    if (fclose(f)) return -1;
+    return rename(tmp, "/data/garlic_swar_policy.json");
+}
+int spec_bench_apply(Engine* e, const SpecBenchConfig* config) {
+    Spec* s = &g_spec;
+    if(config->mode == SPEC_BENCH_CONFIGURED) return 0;
+    e->swar_policy = (config->mode == SPEC_BENCH_NORMAL_TUNED || config->mode == SPEC_BENCH_FIXED_TUNED) ? 1 :
+                     ((config->mode == SPEC_BENCH_NORMAL_PREV || config->mode == SPEC_BENCH_FIXED_PREV) ? 2 : 0);
+    if (swar_policy_report(e)) { fail(e, "bench: cannot record SWAR policy"); return -1; }
+    if(config->mode == SPEC_BENCH_NORMAL || config->mode == SPEC_BENCH_NORMAL_LEGACY ||
+       config->mode == SPEC_BENCH_NORMAL_TUNED || config->mode == SPEC_BENCH_NORMAL_PREV) {
+        s->adaptive = 0;
+        s->kmax = 0;
+        e->delta_legacy = config->mode == SPEC_BENCH_NORMAL_LEGACY;
+        return 0;
+    }
+    if(!s->ready || s->fixed_k <= 0) {
+        fail(e, "bench: the speculative head or configured draft cap is unavailable");
+        return -1;
+    }
+    if(config->mode == SPEC_BENCH_FIXED || config->mode == SPEC_BENCH_LORA_SPEC_FIXED ||
+       config->mode == SPEC_BENCH_FIXED_LEGACY || config->mode == SPEC_BENCH_FIXED_PROBE ||
+       config->mode == SPEC_BENCH_FIXED_157 || config->mode == SPEC_BENCH_FIXED_SERIAL ||
+       config->mode == SPEC_BENCH_FIXED_TUNED || config->mode == SPEC_BENCH_FIXED_PREV) {
+        s->adaptive = 0;
+        s->kmax = s->fixed_k;
+        s->legacy_math = config->mode == SPEC_BENCH_FIXED_LEGACY;
+        s->legacy_residual = s->legacy_math || config->mode == SPEC_BENCH_FIXED_157;
+        s->serial_math = config->mode == SPEC_BENCH_FIXED_SERIAL || config->mode == SPEC_BENCH_FIXED_157;
+        if(config->mode == SPEC_BENCH_FIXED_PROBE && (spec_math_probe(e) || spec_ops_probe(e))) return -1;
+        return 0;
+    }
+    if((config->mode == SPEC_BENCH_ADAPTIVE || config->mode == SPEC_BENCH_ADAPTIVE_UNTRACED) &&
+       !sc_init(&s->control, &config->adaptive)) {
+        s->control.trace_disabled = config->mode == SPEC_BENCH_ADAPTIVE_UNTRACED;
+        s->adaptive = 1;
+        s->kmax = s->control.k;
+        return 0;
+    }
+    fail(e, "bench: invalid diagnostic mode or adaptive configuration");
+    return -1;
+}
 
 // A new conversation (engine_reset): from position 0 every pair goes into the head's cache.
 static void spec_reset(Engine* e) {
@@ -229,6 +435,7 @@ static void spec_reset(Engine* e) {
     g_spec.on = g_spec.ready;
     g_spec.pbase = 0;
     g_spec.drafted = 0;
+    spec_generation_begin(e, 0);
 }
 
 // The head over c rows: embeddings E (rows of hidden floats), hidden states Hs (after the 9B's final norm), MTP
@@ -344,6 +551,7 @@ static volatile uint32_t* ST(void) { return (volatile uint32_t*)(uintptr_t)g_spe
 static int spec_draft(Engine* e, const uint32_t* rows, uint32_t c, uint32_t i0, int stage_last, float inv_temp,
                       uint32_t seed, int kmax) {
     Spec* s = &g_spec;
+    double draft_t0 = (double)sceKernelReadTsc() / e->tsc_freq;
     uint64_t H = e->hidden;
     double min_gap = inv_temp > 0.0f ? 2.9957 / inv_temp : 0.0;
     volatile uint32_t* st = ST();
@@ -371,11 +579,21 @@ static int spec_draft(Engine* e, const uint32_t* rows, uint32_t c, uint32_t i0, 
     if (submit(e)) return -1;
     s->gpu_d += e->last_gpu_seconds;
     s->drafted = 1;
+    s->pending_k = kmax;
+    s->pending_cost = (double)sceKernelReadTsc() / e->tsc_freq - draft_t0;
     return 0;
 }
 
 // Submission V: the 9B over [tok, d_1..d_K] at pos..pos+K, acceptance, commit. Hc rows 1..K+1 get the final-norm
 // hidden states (Hc row 0 keeps the carry: h at pos - 1).
+static void target_mmr(Engine* e, uint32_t idx, uint64_t X, uint64_t Y, uint32_t n, uint32_t accumulate) {
+    if (accumulate && !g_spec.legacy_residual) {
+        // Match step's separate product and residual add, including its rounding boundary.
+        mmr(e, idx, X, e->pf_a, n, 0);
+        uint32_t count = n * e->t[idx].rows;
+        dispatch(e, e->k_add, args(e, "ppu", Y, e->pf_a, count), (count + 255) / 256, 256);
+    } else mmr(e, idx, X, Y, n, accumulate);
+}
 static int spec_verify(Engine* e, uint32_t tok, uint32_t pos, uint32_t K, float inv_temp, uint32_t seed) {
     Spec* s = &g_spec;
     uint32_t H = e->hidden, n = K + 1;
@@ -387,6 +605,7 @@ static int spec_verify(Engine* e, uint32_t tok, uint32_t pos, uint32_t K, float 
     int staged = r0 < 0 || (uint32_t)r0 >= s->nd;
     if (staged && fetch_row(e, tok, (float*)(uintptr_t)e->staging)) return -1;
     __asm__ volatile("sfence" ::: "memory");
+    e->swar_reference = s->legacy_math ? 0 : (s->serial_math ? 1 : 2);
     begin(e);
     if (staged)
         dispatch(e, e->k_copy, args(e, "ppu", e->staging, e->pf_x, H), H / 256, 256);
@@ -406,7 +625,8 @@ static int spec_verify(Engine* e, uint32_t tok, uint32_t pos, uint32_t K, float 
             uint32_t ld = e->t[b + 2].rows;
             uint64_t raw = s->raw + (uint64_t)li * (SPEC_KMAX + 1) * e->conv_n * 4;
             uint64_t xs = s->xs + (uint64_t)li * (SPEC_KMAX + 1) * ld * 4;
-            mmr(e, b + 2, e->pf_xn, e->pf_a, n, 0);
+            target_mmr(e, b + 2, e->pf_xn, e->pf_a, n, 0);
+            lora_delta_ex(e, i, b + 2, e->pf_xn, e->pf_a, ld, n, 1);
             dispatch(e, s->k_convv, args(e, "pppuuup", e->pf_a, W(e, b + 3), kc, (uint32_t)e->conv_n, ld, n, raw),
                      (uint32_t)(e->conv_n + 255) / 256, 256);
             dispatch(e, e->k_copy, args(e, "ppu", e->pf_a, xs, n * ld), (n * ld + 255) / 256, 256);
@@ -414,12 +634,14 @@ static int spec_verify(Engine* e, uint32_t tok, uint32_t pos, uint32_t K, float 
                      args(e, "ppppppuufuupu", e->pf_a, W(e, b + 4), W(e, b + 5), vc, W(e, b + 6), e->pf_h, e->n_kh,
                           e->n_vh, (double)e->eps, ld, n, (uint64_t)0, 0u),
                      e->n_vh, 256);
-            mmr(e, b + 7, e->pf_h, e->pf_x, n, 1);
+            target_mmr(e, b + 7, e->pf_h, e->pf_x, n, 1);
+            lora_delta_ex(e, i, b + 7, e->pf_h, e->pf_x, H, n, 1);
             li++;
         } else {
             uint32_t ld = e->t[b + 4].rows, nq = e->n_heads * e->head_dim, G = e->n_heads + 2 * e->n_kv;
             double sc = 1.0 / sqrt((double)e->head_dim);
-            mmr(e, b + 4, e->pf_xn, e->pf_a, n, 0);
+            target_mmr(e, b + 4, e->pf_xn, e->pf_a, n, 0);
+            lora_delta_ex(e, i, b + 4, e->pf_xn, e->pf_a, ld, n, 1);
             for (uint32_t r = 0; r < n; r++)
                 dispatch(e, e->k_qk_tq,
                          args(e, "pppppppuuufp", e->pf_a + (uint64_t)r * ld * 4, W(e, b + 2), W(e, b + 3), e->rope, kc, vc,
@@ -436,12 +658,15 @@ static int spec_verify(Engine* e, uint32_t tok, uint32_t pos, uint32_t K, float 
             }
             uint64_t gate = e->pf_a + (uint64_t)(e->n_heads + 2 * e->n_kv) * e->head_dim * 4;
             dispatch(e, e->k_sigr, args(e, "ppuuu", e->pf_h, gate, nq, ld, n), (n * nq + 255) / 256, 256);
-            mmr(e, b + 5, e->pf_h, e->pf_x, n, 1);
+            target_mmr(e, b + 5, e->pf_h, e->pf_x, n, 1);
+            lora_delta_ex(e, i, b + 5, e->pf_h, e->pf_x, H, n, 1);
         }
         dispatch(e, e->k_rmsr, args(e, "pppuf", e->pf_x, W(e, b + 1), e->pf_xn, H, (double)e->eps), n, 256);
-        mmr(e, mlp, e->pf_xn, e->pf_a, n, 0);
+        target_mmr(e, mlp, e->pf_xn, e->pf_a, n, 0);
+        lora_delta_ex(e, i, mlp, e->pf_xn, e->pf_a, e->t[mlp].rows, n, 1);
         dispatch(e, e->k_silur, args(e, "ppuu", e->pf_a, e->pf_h, e->inter, n), (n * e->inter + 255) / 256, 256);
-        mmr(e, mlp + 1, e->pf_h, e->pf_x, n, 1);
+        target_mmr(e, mlp + 1, e->pf_h, e->pf_x, n, 1);
+        lora_delta_ex(e, i, mlp + 1, e->pf_h, e->pf_x, H, n, 1);
     }
     // final norm of every row (the head's h), logits of every row, acceptance
     dispatch(e, e->k_rmsr, args(e, "pppuf", e->pf_x, W(e, 1), s->Hc + rowb, H, (double)e->eps), n, 256);
@@ -467,6 +692,7 @@ static int spec_verify(Engine* e, uint32_t tok, uint32_t pos, uint32_t K, float 
                  e->n_vh, 256);
         li++;
     }
+    e->swar_reference = 0;
     if (submit(e)) return -1;
     s->gpu_v += e->last_gpu_seconds;
     return 0;
@@ -476,6 +702,10 @@ static int spec_verify(Engine* e, uint32_t tok, uint32_t pos, uint32_t K, float 
 // drawn after them to *next. max_new caps the tokens kept (out + next). Returns 0, or -1 with e->error set.
 int engine_spec_step(Engine* e, uint32_t tok, int pos, float temperature, uint32_t seed, int max_new, uint32_t* out,
                      int* n_out, uint32_t* next) {
+    if (e->gpu_pending) {   // (a submission is unresolved: the GPU may still be reading the command buffer begin()
+        fail(e, "GPU submission unresolved; refusing to spec step");   //  would rewrite -- no new work until it is observed)
+        return -1;
+    }
     Spec* s = &g_spec;
     float inv_temp = temperature > 0.0f ? 1.0f / temperature : 0.0f;
     double t0 = (double)sceKernelReadTsc() / e->tsc_freq;
@@ -484,6 +714,13 @@ int engine_spec_step(Engine* e, uint32_t tok, int pos, float temperature, uint32
         fail(e, "context full (%d tokens)", pos + 1);
         return -1;
     }
+    if (s->adaptive && s->control.warm_n < s->control.cfg.warmup) {
+        // engine_run feeds the head as well; this reference includes head maintenance overhead.
+        int rc = engine_run(e, &tok, 1, pos, temperature, seed, next);
+        if (!rc) sc_normal(&s->control, (double)sceKernelReadTsc() / e->tsc_freq - t0);
+        s->drafted = 0;
+        return rc;
+    }
     uint32_t H = e->hidden;
     if ((uint32_t)pos <= s->pbase) {   // (nothing of the conversation in the head yet: one token the usual way)
         *n_out = 0;
@@ -491,20 +728,27 @@ int engine_spec_step(Engine* e, uint32_t tok, int pos, float temperature, uint32
     }
     uint32_t hp = (uint32_t)pos - s->pbase;   // the head's index of pos
     if (!s->drafted) {   // the pair (carry, tok) first: the head and a draft
+        double producer_t0 = (double)sceKernelReadTsc() / e->tsc_freq;
         int32_t r = engine_row_of_fast(e, tok);
         int stage_last = r < 0 || (uint32_t)r >= s->nd;
         if (stage_last && fetch_row(e, tok, (float*)(uintptr_t)e->staging)) return -1;
         uint32_t rr = (uint32_t)(r < 0 ? 0 : r);
         if (spec_draft(e, &rr, 1, hp - 1, stage_last, inv_temp, seed * 2654435761u + 17, s->kmax)) return -1;
+        s->pending_cost = (double)sceKernelReadTsc() / e->tsc_freq - producer_t0;
     }
     volatile uint32_t* st = ST();
     uint32_t K = st[ST_STOP] && st[ST_K] == 0 ? 0 : st[ST_K];
+    uint32_t proposed = K;
+    int requested = s->pending_k;
+    double draft_cost = s->pending_cost;
     int room = (int)e->ctx_limit - pos - 1;
     if ((int)K > room) K = room < 0 ? 0 : (uint32_t)room;
     if ((int)K > max_new - 1) K = max_new > 1 ? (uint32_t)(max_new - 1) : 0;
     uint32_t d[SPEC_KMAX];
     for (uint32_t i = 0; i < K; i++) d[i] = st[ST_D + i];
+    double verify_t0 = (double)sceKernelReadTsc() / e->tsc_freq;
     if (spec_verify(e, tok, (uint32_t)pos, K, inv_temp, seed)) return -1;
+    double verify_cost = (double)sceKernelReadTsc() / e->tsc_freq - verify_t0;
     uint32_t j = st[ST_J], nx = st[ST_NEXT];
     if (j > K || nx >= e->vocab) {
         fail(e, "spec: acceptance gave j %u next %u", j, nx);
@@ -515,10 +759,21 @@ int engine_spec_step(Engine* e, uint32_t tok, int pos, float temperature, uint32
     *next = engine_token_of(e, nx);
     e->last_row = nx;
     s->cycles++, s->proposed += K, s->kept += j, s->tokens += j + 1;
+    if (s->adaptive) {
+        SpecObservation observation = {requested, (int)K, (int)j, K != proposed, draft_cost, verify_cost};
+        int next_k = sc_observe(&s->control, &observation);
+        if (!next_k) {
+            // committed target state is valid; never retry a failed GPU submission as normal decode.
+            s->on = 0;
+            s->drafted = 0;
+        } else s->kmax = next_k;
+    }
     // the head over the new pairs (h_pos+r, x_pos+r+1), r = 0..j (the last with the token just drawn), and a draft
     int stop = 0;
     for (int i = 0; i < 4; i++) stop |= s->stop_rows[i] == nx;
-    if (stop) {
+    if (!s->on) {
+        // head state is intentionally discarded until next generation's prefill.
+    } else if (stop) {
         // (the turn or the reasoning ends: no draft. The head still gets the pairs of the drafts kept, (h_pos+r,
         // d_r+1) at index pos + r, so that its cache has no hole there; the carry is h at pos + j, for what comes next)
         begin(e);
@@ -531,6 +786,7 @@ int engine_spec_step(Engine* e, uint32_t tok, int pos, float temperature, uint32
         s->drafted = 0;
     } else {
         uint32_t rows[SPEC_KMAX + 1];
+        double producer_t0 = (double)sceKernelReadTsc() / e->tsc_freq;
         for (uint32_t i = 0; i < j; i++) rows[i] = d[i];
         rows[j] = nx;
         int stage_last = nx >= s->nd;
@@ -541,8 +797,19 @@ int engine_spec_step(Engine* e, uint32_t tok, int pos, float temperature, uint32
         dispatch(e, e->k_copy, args(e, "ppu", s->X, s->Hc, (j + 1) * H), (j + 1) * H / 256, 256);
         if (submit(e)) return -1;
         if (spec_draft(e, rows, j + 1, hp, stage_last, inv_temp, seed * 2654435761u + 17, s->kmax)) return -1;
+        s->pending_cost = (double)sceKernelReadTsc() / e->tsc_freq - producer_t0;
     }
-    s->wall += (double)sceKernelReadTsc() / e->tsc_freq - t0;
+    // the completed cycle joins the per-cycle rings in execution order (the accepted prefix it kept, and its
+    // own wall time in ms): every figure the API publishes per cycle comes from here, never from a reordering
+    double dt = (double)sceKernelReadTsc() / e->tsc_freq - t0;
+    s->wall += dt;
+    uint64_t r = s->r_n++ % SPEC_FIG_RING;
+    s->j_seq[r] = j;
+    s->w_ms_seq[r] = (uint32_t)(dt * 1e3 + 0.5);
+    s->k_seq[r] = K;
+    s->requested_seq[r] = (uint32_t)requested;
+    s->draft_seq[r] = draft_cost;
+    s->verify_seq[r] = verify_cost;
     e->last_gpu_seconds = 0;
     return 0;
 }
@@ -562,6 +829,44 @@ void spec_stats_reset(void) {
     Spec* s = &g_spec;
     s->cycles = s->proposed = s->kept = s->tokens = 0;
     s->gpu_v = s->gpu_d = s->wall = 0;
+    s->r_n = 0;
+    s->control.up = s->control.down = s->control.revert = s->control.fallback = 0;
+}
+
+// The photograph the request end reads (api_run.inc, before api_chat_end resets): the counters as integer
+// milliseconds (the mean per cycle is ms/cycles over any span), and the last completed cycles' accepted
+// prefixes and wall durations in execution order -- the distribution without the reordering artefact the
+// audit demonstrated.
+void spec_figures(SpecFigures* f) {
+    const Spec* s = &g_spec;
+    f->cycles = s->cycles;
+    f->proposed = s->proposed;
+    f->kept = s->kept;
+    f->gpu_v_ms = (uint64_t)(s->gpu_v * 1e3 + 0.5);
+    f->gpu_d_ms = (uint64_t)(s->gpu_d * 1e3 + 0.5);
+    f->wall_ms = (uint64_t)(s->wall * 1e3 + 0.5);
+    f->adaptive_up = s->control.up;
+    f->adaptive_down = s->control.down;
+    f->adaptive_revert = s->control.revert;
+    f->adaptive_fallback = s->control.fallback;
+    uint32_t n = s->r_n < SPEC_FIG_RING ? (uint32_t)s->r_n : SPEC_FIG_RING;
+    f->j_n = f->w_n = n;
+    uint64_t first = s->r_n - n;   // (the rings are full: the oldest kept cycle is r_n - n turns ago)
+    for (uint32_t i = 0; i < n; i++) {
+        uint64_t at = (first + i) % SPEC_FIG_RING;
+        f->j_seq[i] = s->j_seq[at];
+        f->w_ms_seq[i] = s->w_ms_seq[at];
+        f->k_seq[i] = s->k_seq[at];
+        f->requested_seq[i] = s->requested_seq[at];
+        f->draft_seq[i] = s->draft_seq[at];
+        f->verify_seq[i] = s->verify_seq[at];
+    }
+}
+
+int spec_policy_trace(SpecTrace* out) {
+    if (!g_spec.adaptive || g_spec.control.trace_disabled) return 0;
+    sc_trace_copy(&g_spec.control, out);
+    return 1;
 }
 
 // The head's carry (h at the position before the next token) goes with the DeltaNet state ("Pensar"): 16 KiB.
@@ -585,7 +890,16 @@ int t3_reload(Engine* e) {
 // The draft length cap (0 = the head off); k < 0 leaves it. Returns the previous one.
 int spec_kmax(int k) {
     int old = g_spec.kmax;
-    if (k >= 0 && k <= SPEC_KMAX) g_spec.kmax = k;
+    if (k >= 0 && k <= SPEC_KMAX) {
+        g_spec.fixed_k = k;
+        g_spec.adaptive = 0;
+        g_spec.kmax = k;   // existing pending draft is consumed unchanged; new cap applies to its successor
+        if (!k) {
+            // normal decode no longer maintains head history. A later positive cap must wait for prefill.
+            g_spec.on = 0;
+            g_spec.drafted = 0;
+        }
+    }
     return old;
 }
 

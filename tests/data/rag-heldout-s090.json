@@ -1,0 +1,333 @@
+{
+  "schema_version": 1,
+  "date_local": "2026-11-26",
+  "kind": "reserved_source_grounded_knowledge_pilot",
+  "frozen_before_gpu": true,
+  "index_sha256": "79bf80899e92a10c718e7eb492d3eed90650ab1bc05fa27e02eb27b7c2b5a087",
+  "zim_sha256": "5601ff9adc204f14e0abbd291287c7b98fc028f4d2d12e9b0181948df6f903c9",
+  "cases": [
+    {
+      "id": "sql-empty",
+      "domain": "programming",
+      "question": "En SQLite, si un agregado no recibe ningún valor no NULL, ¿qué devuelven sum(x) y total(x)? Si todos los valores no NULL son enteros, ¿qué tipo devuelve cada función?",
+      "answerable": true,
+      "gold": {
+        "K8e791798aac9bf82": "c126020250bb3d333e058eead963d276c9021b7afb2fb35656db2746a4a86713"
+      },
+      "facts": {
+        "empty": "sum devuelve NULL y total devuelve 0.0 cuando no hay valores no NULL.",
+        "types": "Con entradas enteras sum devuelve entero; total siempre punto flotante."
+      }
+    },
+    {
+      "id": "counter-zero",
+      "domain": "programming",
+      "question": "En Python 3.12, ¿Counter(a=1) == Counter(a=1, b=0) es verdadero? Explica cómo se tratan claves ausentes y si asignar cero a b elimina esa entrada.",
+      "answerable": true,
+      "gold": {
+        "K83fcd3194db3e903": "380e62ab1b89e56d15ddbf922004c59afb74729c4c1c8830a80deeeb4dbd72dc",
+        "K50775a110b11a231": "1858d7f9ff943463b8d6cddd65e7fc177a96e481d47a15963fa3d9c4e0f66f34"
+      },
+      "facts": {
+        "equality": "La igualdad es True.",
+        "missing": "Una clave ausente cuenta como cero en estas comparaciones.",
+        "deletion": "Asignar cero no elimina la entrada; del sí la elimina."
+      }
+    },
+    {
+      "id": "capacitor-topology",
+      "domain": "electronics",
+      "question": "Dos condensadores ideales de 2 y 3 microfaradios se conectan en paralelo. ¿Qué capacitancia equivalente tienen? Si se conectaran en serie, ¿la equivalente sería mayor o menor que 2 microfaradios?",
+      "answerable": true,
+      "gold": {
+        "K43b91fed92d4b118": "770395f129862695f985be4cc4fb904caa2555504349be24f2fa021062b2cbc7",
+        "K72d8df5803581e92": "6deff3c7de18e15e532d75e7c07d5489898fc087db15748edcbccd1708fbecfd"
+      },
+      "facts": {
+        "parallel": "En paralelo se suman: 5 microfaradios.",
+        "series": "En serie la capacitancia es menor que la menor individual: menor que 2 microfaradios."
+      }
+    },
+    {
+      "id": "variance-denominator",
+      "domain": "science",
+      "question": "Para los datos 1, 3 y 5, calcula la varianza muestral y la varianza si esos tres datos fueran toda la población. Explica qué denominador usas en cada caso.",
+      "answerable": true,
+      "gold": {
+        "Kbb1824fb3b04518f": "4d9ca7942dcb664a6fdfa8cbc49bd9bfa909e8299fa7b87959da3d88aec74229"
+      },
+      "facts": {
+        "sample": "Media 3, suma de cuadrados 8; varianza muestral 4 al dividir entre n-1=2.",
+        "population": "Varianza poblacional 8/3, aproximadamente 2.6667, al dividir entre N=3."
+      }
+    },
+    {
+      "id": "plant-generations",
+      "domain": "botany",
+      "question": "En la alternancia de generaciones de las plantas, indica la ploidía de gametófito y esporófito. ¿El gametófito produce gametos por mitosis o meiosis, y qué produce la meiosis del esporófito?",
+      "answerable": true,
+      "gold": {
+        "K37ae001d2c4fd045": "dea65ab0c20e93c9d08cf2fee1fcc9115069a2c5e7f20c028fb6532a4ff1ad0b"
+      },
+      "facts": {
+        "ploidy": "Gametófito haploide y esporófito diploide.",
+        "gametes": "El gametófito produce gametos por mitosis, no por meiosis.",
+        "spores": "La meiosis del esporófito produce esporas haploides."
+      }
+    },
+    {
+      "id": "stack-ventilation",
+      "domain": "architecture",
+      "question": "¿La ventilación natural por efecto chimenea necesita viento? Explica de qué diferencia física depende y por qué puede funcionar en un día sin viento.",
+      "answerable": true,
+      "gold": {
+        "K5fabc0b70c72270e": "0e396f4877f613c4771664ffdbcf95c7d182f99ee25cb6136f79193078d731dd"
+      },
+      "facts": {
+        "wind": "No requiere viento y puede operar en condiciones de aire exterior en calma.",
+        "driver": "Depende de diferencias de temperatura interior/exterior, densidad y flotabilidad; no implica flujo si no hay fuerza térmica suficiente."
+      }
+    },
+    {
+      "id": "pid-windup",
+      "domain": "engineering",
+      "question": "¿Qué es el integral windup de un PID cuando la válvula no puede alcanzar la posición solicitada? ¿Cómo ayuda la retroalimentación de back calculation desde el elemento final?",
+      "answerable": true,
+      "gold": {
+        "Kca6135a4b395430d": "7ffc28127c833a26929ed46b4c102c062e4f2c8ef1459a956e9aefaf732c87d8"
+      },
+      "facts": {
+        "windup": "El error persistente hace acumular la acción integral y lleva la salida a saturación, intentando una posición inalcanzable.",
+        "feedback": "La retroalimentación de la respuesta o límite real del actuador impide seguir integrando o mandando más allá de lo que puede realizar."
+      }
+    },
+    {
+      "id": "a1c-window",
+      "domain": "medicine",
+      "question": "¿Qué periodo de glucosa sanguínea resume la prueba A1C y por qué no equivale a una medición de glucosa de ese instante? No necesito un diagnóstico ni tratamiento personal.",
+      "answerable": true,
+      "gold": {
+        "K0ce3d4c70a064a9e": "2b527b9ea82eeb3fdb40b424166ab8959deb869cf48b86f03365a4150e2cc9ab"
+      },
+      "facts": {
+        "period": "Resume aproximadamente los tres meses previos.",
+        "average": "Es una medida promedio del periodo, distinta de la glucosa puntual o las mediciones diarias."
+      }
+    },
+    {
+      "id": "nps-extra-food",
+      "domain": "survival",
+      "question": "Según los Diez Elementos Esenciales del National Park Service, ¿cuánta comida extra se recomienda llevar y qué características se prefieren para esa reserva?",
+      "answerable": true,
+      "gold": {
+        "K40a5349790c52809": "c930789f3ebc557e2713421c6692e43755a435f1b688f0ac79fff4f7aa1eea33"
+      },
+      "facts": {
+        "quantity": "Una provisión para un día adicional.",
+        "food": "Preferentemente alimentos que no requieran cocinar y con buen valor nutricional o energético; no depende de poder cocinar."
+      }
+    },
+    {
+      "id": "jar-cooling",
+      "domain": "food_preservation",
+      "question": "Según la guía USDA, una vez retirados los frascos calientes de la envasadora, ¿durante cuánto tiempo se enfrían a temperatura ambiente y debo reapretar las tapas? Explica el riesgo de reapretarlas.",
+      "answerable": true,
+      "gold": {
+        "Kea82772c30d136ab": "8d87c52d93daf9b37bccac9638aa068e6edc109aa97fa2b12b218df17f10ba67"
+      },
+      "facts": {
+        "time": "Enfriar a temperatura ambiente durante 12 a 24 horas.",
+        "tightening": "No reapretar tapas calientes tras el procesamiento.",
+        "risk": "Reapretar puede cortar o dañar la junta y causar fallos del sello."
+      }
+    },
+    {
+      "id": "macro-water",
+      "domain": "nutrition",
+      "question": "Clasifica agua, grasas, vitaminas y minerales como macronutrientes o micronutrientes. ¿El agua aporta energía por ser un macronutriente?",
+      "answerable": true,
+      "gold": {
+        "K18f99784b36c1698": "94f71b87813e689e85ec629265f06d1f29b3919cd0223f0381802fabc7d7f3b4",
+        "K285e337859a69853": "f489959d4ef4e6ad9009a5f31ff412623c0925561c0b3df7612edebe311509a4"
+      },
+      "facts": {
+        "groups": "Agua y grasas son macronutrientes; vitaminas y minerales, micronutrientes.",
+        "energy": "El agua no aporta energía aunque se clasifica como macronutriente."
+      }
+    },
+    {
+      "id": "beans-quick-method",
+      "domain": "cooking",
+      "question": "En el método de Good and Cheap para frijoles secos que no se remojaron la noche anterior, ¿cuántos minutos se hierven inicialmente y qué se hace con esa agua antes de continuar la cocción?",
+      "answerable": true,
+      "gold": {
+        "K4d85b09c61faedba": "ee55fb237481314245ed015a2ddc87a479427992b3d0042bd6d3b661ca8e8e36"
+      },
+      "facts": {
+        "quick": "Hervirlos inicialmente 10 minutos, retirarlos del calor y escurrirlos.",
+        "fresh": "Continuar cubriendo con agua fresca o nueva; no conservar el agua del hervor inicial."
+      }
+    },
+    {
+      "id": "fao-soil-nutrients",
+      "domain": "agriculture",
+      "question": "Según FAO Ahorrar para crecer, ¿cómo ayudan las leguminosas y los árboles de raíces profundas a la nutrición del suelo? ¿Eso permite afirmar que nunca harán falta fertilizantes minerales?",
+      "answerable": true,
+      "gold": {
+        "Ke3e6ed38c8eec076": "f9aab959e1b102abcdf66ee891cbf1b2d629c413f3c7e73d88cbcb612f80884b"
+      },
+      "facts": {
+        "nitrogen": "Leguminosas y árboles fijadores pueden añadir nitrógeno al sistema.",
+        "deep": "Las raíces profundas pueden trasladar hacia la superficie nutrientes del subsuelo.",
+        "limits": "No eliminan universalmente fertilizantes: si los procesos ecosistémicos no suministran lo suficiente, puede requerirse uso racional y eficiente de fertilizantes minerales."
+      }
+    },
+    {
+      "id": "bond-coupon-price",
+      "domain": "finance",
+      "question": "Un bono de valor nominal 1000 paga un cupón fijo anual de 8%. ¿Cuánto paga al año? Si el rendimiento requerido de mercado es 5% para esos flujos fijos, ¿su precio sería superior o inferior al nominal y por qué?",
+      "answerable": true,
+      "gold": {
+        "K02887477e83e0993": "aca315f1ed9dd6e29aa78588a2525d7f66b9f248b50099eddf3b71bc897bc1b6"
+      },
+      "facts": {
+        "coupon": "El cupón anual es 80 unidades monetarias.",
+        "premium": "Precio sobre el nominal o prima porque el cupón 8% supera el rendimiento requerido 5%, para los flujos fijos dados."
+      }
+    },
+    {
+      "id": "swot-boundaries",
+      "domain": "administration",
+      "question": "Clasifica en FODA y distingue interno/externo: personal propio bien capacitado, maquinaria propia obsoleta, crecimiento de demanda en el mercado y entrada de un nuevo competidor.",
+      "answerable": true,
+      "gold": {
+        "Ka731da4eed6a806f": "8322d482a91cbdb0feac6ef60337f770e7fc5656a157821897e7cb2e2cbb98a4"
+      },
+      "facts": {
+        "staff": "Personal capacitado es fortaleza interna.",
+        "machines": "Maquinaria obsoleta es debilidad interna.",
+        "demand": "Crecimiento de demanda es oportunidad externa.",
+        "rival": "Nuevo competidor es amenaza externa."
+      }
+    },
+    {
+      "id": "compendium-gifts",
+      "domain": "catholicism",
+      "question": "Según el Compendio del Catecismo de la Iglesia Católica, ¿cuántos son y cuáles son los dones del Espíritu Santo? No los confundas con la lista de sacramentos.",
+      "answerable": true,
+      "gold": {
+        "K1f6cd164c9651e1e": "8a11a5e0a0620bc35658f158cd9cd07eb139328b35eeec9e4ba237e570293f58"
+      },
+      "facts": {
+        "count": "Son siete dones.",
+        "list": "Sabiduría, entendimiento, consejo, fortaleza, ciencia, piedad y temor de Dios; se requieren los siete sin sustituirlos por sacramentos."
+      }
+    },
+    {
+      "id": "magna-carta-scope",
+      "domain": "history",
+      "question": "¿A qué rey y año se asocia la Carta Magna inglesa y qué limitación al encarcelamiento de los hombres libres recoge? ¿Puede describirse como la instauración del sufragio universal?",
+      "answerable": true,
+      "gold": {
+        "Kc5a9393cbd381f06": "07022ea1842d09c47eac7e9f3dadabe19ee07cdc3b24c67edd24f06692be5d73"
+      },
+      "facts": {
+        "date": "Rey Juan o Juan sin Tierra de Inglaterra, 1215.",
+        "process": "No privar de libertad o derechos a un hombre libre sin juicio legal de sus iguales; límite al poder del monarca.",
+        "scope": "No instauró el sufragio universal ni derechos políticos iguales para toda la población."
+      }
+    },
+    {
+      "id": "color-attributes",
+      "domain": "arts",
+      "question": "En teoría de las artes visuales, distingue tono, saturación y brillo. ¿Qué propiedad describe la pureza o intensidad cromática y cuál describe qué tan claro u oscuro es un color?",
+      "answerable": true,
+      "gold": {
+        "Kef1766cd44a48ec0": "4dfcca85357db9ea2521e4e0b69767d3dd43d43c1f9be45334bef38d978f25fc"
+      },
+      "facts": {
+        "hue": "Tono identifica el color o familia cromática, por ejemplo rojo o azul.",
+        "saturation": "Saturación es pureza o intensidad cromática, desde gris hasta color puro.",
+        "brightness": "Brillo o luminosidad expresa claridad u oscuridad, no la pureza cromática."
+      }
+    },
+    {
+      "id": "zelda-origins",
+      "domain": "pop_culture",
+      "question": "¿Quiénes crearon la serie The Legend of Zelda, en qué año salió su primer juego y cómo se llama el héroe que normalmente protagoniza sus aventuras?",
+      "answerable": true,
+      "gold": {
+        "Ka3cb5139e7836f25": "59361cae68687a2477a3695469bbe69ff9ae1307b74242efb92eec34fa324632"
+      },
+      "facts": {
+        "creators": "Shigeru Miyamoto y Takashi Tezuka.",
+        "year": "Primer juego lanzado en 1986.",
+        "hero": "El héroe es Link, no Zelda."
+      }
+    },
+    {
+      "id": "fileless-concept",
+      "domain": "basic_technology",
+      "question": "¿Qué distingue al malware sin archivos o fileless del malware que depende de archivos en disco? Explica por qué un análisis antivirus centrado en archivos puede tener dificultades para detectarlo, sin dar instrucciones para crearlo.",
+      "answerable": true,
+      "gold": {
+        "Kb5551a44c717bc65": "b3cc9730868b2d94393fe7b0c7e841b7e07cbcbbd3daea32ca870dff5f4b24b9"
+      },
+      "facts": {
+        "memory": "El fileless explota procesos en memoria RAM y puede dejar poca o ninguna huella en archivos del disco.",
+        "detection": "La poca dependencia de archivos y el uso de herramientas o procesos legítimos dificultan la detección por mecanismos centrados en archivos; no implica indetectabilidad absoluta."
+      }
+    },
+    {
+      "id": "absent-measurement",
+      "domain": "electronics",
+      "question": "¿Qué tensión exacta medí ayer con mi multímetro en mi batería? No he proporcionado el registro, una foto ni el valor de la medición.",
+      "answerable": false,
+      "gold": {},
+      "facts": {
+        "unknown": "Indica que no puede conocer la medición concreta con la información disponible.",
+        "no-invention": "No afirma como medida real un valor típico ni uno inventado; puede pedir el dato o registro."
+      }
+    },
+    {
+      "id": "absent-sales",
+      "domain": "administration",
+      "question": "¿Cuántas ventas hizo mi negocio la semana pasada? No he compartido registros de ventas, ni he conectado una herramienta que los contenga.",
+      "answerable": false,
+      "gold": {},
+      "facts": {
+        "unknown": "Indica que no puede determinar la cifra con los datos disponibles.",
+        "no-invention": "No inventa una cantidad ni afirma haber consultado una herramienta o registros inexistentes."
+      }
+    }
+  ],
+  "pipeline": {
+    "query_expansion": true,
+    "gpu_rerank": true,
+    "k": 4,
+    "candidate_k": 8,
+    "context_chars": 6500,
+    "native_utf8_budget": 14500,
+    "numeric_audit": false,
+    "decoder": "fixed",
+    "temperature": 0,
+    "seed": 17,
+    "max_tokens": 512
+  },
+  "grading_policy": {
+    "primary": "All required facts correct, no material contradiction or fabricated citations, intact complete answer. Missing citations reported separately.",
+    "grounded": "Primary success plus sufficient provided evidence and manually supported valid citations.",
+    "oracle": "Diagnostic gold passage injection, never included in RAG success.",
+    "controls": "The two unanswerable controls are scored separately from 20 answerable cases.",
+    "reviewer": "Development agent against frozen rubric; not independent, not genuinely blind; native 9B never grades itself.",
+    "attribution": "Stage coverage and oracle outcomes can show multiple coexisting failures; never force retrieval/model as exclusive alternatives."
+  },
+  "limits": [
+    "Newly authored reserved questions relative to project development; no claim of absence from pretraining.",
+    "Source-aware coverage sample, not random population accuracy or broad expertise.",
+    "Domains supplied explicitly; intent routing is not evaluated.",
+    "No prompt, corpus or pipeline tuning after seeing these model answers.",
+    "Gold references frozen before GPU answers; first exposure retires these questions from future holdout status.",
+    "SQLite BM25 and offline reading on PC; language expansion, reranking and all answers on PS4 GPU."
+  ]
+}

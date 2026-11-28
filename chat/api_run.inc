@@ -5,8 +5,21 @@
 // it (GARLIC_SPEC), and Circle on the controller stops it. What the screen shows meanwhile is main.c's part
 // (api_chat_begin / _reply / _step / _end).
 
-static uint32_t api_ids[16384];   // the prompt of a job (byte-level tokens: at most one per byte of text)
+#define API_MAX_IDS 16384
+static uint32_t api_ids[API_MAX_IDS];   // the prompt of a job (byte-level tokens: at most one per byte of text)
 #define API_MAX_TEXT 15000        // bytes of message text a request may carry (the prompt must fit api_ids)
+
+// Figures of the requests so far (P0-01): they go into api_tel (declared by the context around this include, as
+// eng and the rest are; telemetry.h comes with it), which GET /v1/stats serves and the log gets as one JSON line
+// per request. Nothing here is console-bound: the test gives api_tel a plain one of its own.
+
+// The staged adapters (lora.h, main.c's lora_reg/lora_mu, PR-04): a generation runs with whatever adapter was
+// active when it began, to its very end. The locking is context-provided (real mutexes on the console, no-ops in
+// the host test, which has no threads).
+#ifndef LORA_LOCK
+#define LORA_LOCK() ((void)0)
+#define LORA_UNLOCK() ((void)0)
+#endif
 
 // How many bytes at the start of p (n) are whole UTF-8 characters (the rest waits for the next token).
 static size_t api_utf8_whole(const uint8_t* p, size_t n) {
@@ -21,20 +34,27 @@ static size_t api_utf8_whole(const uint8_t* p, size_t n) {
     return n;
 }
 
-// one server-sent event; -1 if the client went away
-static int api_send_event(int fd, const char* json) {
-    Sb s;
-    sb_init(&s);
-    sb_str(&s, "data: ");
-    sb_str(&s, json);
-    sb_str(&s, "\n\n");
-    int r = s.p && !s.oom ? api_send(fd, s.p, s.n) : -1;
-    sb_free(&s);
-    return r;
+enum { API_EVENT_OOM = -2 };
+// Validate the whole JSON before writing a prefix. Framing itself needs no heap.
+// -2: local construction failure; -1: transport failure; 0: complete event.
+static int api_send_event(int fd, const Sb* json) {
+    if (json->oom || !json->p) return API_EVENT_OOM;
+    return api_send_sse(fd, json->p, json->n);
 }
 
 // Builds the prompt: each message as <|im_start|>role\ncontent<|im_end|>\n, then the assistant's turn with the empty
-// thought block (as the chat does, enable_thinking=false). Returns the number of ids, or -1 if it does not fit.
+// thought block (as the chat does, enable_thinking=false). Returns the number of ids, -1 if the text or the ids do
+// not fit, or -2 if a message's text could not be completed (the caller answers 500, never a shortened prompt).
+static int api_ids_put(int* n, uint32_t id) {
+    if (*n >= API_MAX_IDS) return -1;
+    api_ids[(*n)++] = id;
+    return 0;
+}
+// tok_encode stops at the cap: a full buffer is a truncated prompt, not a shorter valid one.
+static int api_ids_text(int* n, const char* text) {
+    *n = encode_into(api_ids, *n, API_MAX_IDS, text);
+    return *n >= API_MAX_IDS;
+}
 static int api_prompt(const JNode* pool, const ChatRequest* cr) {
     int n = 0;
     size_t total = 0;
@@ -44,32 +64,48 @@ static int api_prompt(const JNode* pool, const ChatRequest* cr) {
         char role[16] = "user";
         int ok = api_message(pool, m, role, sizeof(role), &content) == 0;
         if (ok) total += content.n;
+        if (content.oom) {   // (a failed growth leaves a partial text: never build a prompt with it)
+            sb_free(&content);
+            return -2;
+        }
         if (!ok || total > API_MAX_TEXT) {
             sb_free(&content);
             return -1;
         }
         if (strcmp(role, "system") && strcmp(role, "assistant") && strcmp(role, "user") && strcmp(role, "tool"))
             strcpy(role, "user");
-        api_ids[n++] = IM_START;
-        n = encode_into(api_ids, n, 16384, role);
-        n = encode_into(api_ids, n, 16384, "\n");
-        if (content.p) n = encode_into(api_ids, n, 16384, content.p);
-        api_ids[n++] = IM_END;
-        n = encode_into(api_ids, n, 16384, "\n");
+        if (api_ids_put(&n, IM_START) || api_ids_text(&n, role) || api_ids_text(&n, "\n") ||
+            (content.p && api_ids_text(&n, content.p)) || api_ids_put(&n, IM_END) || api_ids_text(&n, "\n")) {
+            sb_free(&content);
+            return -1;
+        }
         sb_free(&content);
     }
-    api_ids[n++] = IM_START;
-    n = encode_into(api_ids, n, 16384, "assistant\n");
+    if (api_ids_put(&n, IM_START) || api_ids_text(&n, "assistant\n")) return -1;
     if (eng.qwen35) {
-        api_ids[n++] = THINK;
-        n = encode_into(api_ids, n, 16384, "\n\n");
-        api_ids[n++] = THINK_END;
-        n = encode_into(api_ids, n, 16384, "\n\n");
+        if (api_ids_put(&n, THINK) || api_ids_text(&n, "\n\n") || api_ids_put(&n, THINK_END) ||
+            api_ids_text(&n, "\n\n")) return -1;
     }
     return n;
 }
 
-static void api_error(int fd, const char* status_line, const char* message, const char* type, const char* code) {
+#define API_OOM_JSON "{\"error\":{\"message\":\"Out of memory.\",\"type\":\"server_error\",\"code\":\"out_of_memory\"}}"
+// Construction failure must not need another allocation or send partial JSON.
+static int api_oom_error(int fd) {
+    static const char body[] = API_OOM_JSON;
+    char head[256];
+    int n = snprintf(head, sizeof(head), "HTTP/1.1 500 Internal Server Error\r\nContent-Type: application/json\r\n"
+                     "Content-Length: %zu\r\nAccess-Control-Allow-Origin: *\r\nConnection: close\r\n\r\n", sizeof(body)-1);
+    if (api_send(fd, head, (size_t)n)) return -1;
+    return api_send(fd, body, sizeof(body)-1);
+}
+static int api_oom_event(int fd) {
+    static const char event[] = "data: " API_OOM_JSON "\n\n";
+    return api_send(fd, event, sizeof(event)-1);
+}
+#undef API_OOM_JSON
+
+static int api_error(int fd, const char* status_line, const char* message, const char* type, const char* code) {
     Sb s;
     sb_init(&s);
     api_json_error(&s, message, type, code);
@@ -79,35 +115,99 @@ static void api_error(int fd, const char* status_line, const char* message, cons
     sb_str(&h, "\r\nContent-Type: application/json\r\nContent-Length: ");
     sb_int(&h, (long long)s.n);
     sb_str(&h, "\r\nAccess-Control-Allow-Origin: *\r\nConnection: close\r\n\r\n");
-    if (h.p && s.p && api_send(fd, h.p, h.n) == 0) api_send(fd, s.p, s.n);
+    int result;
+    if (h.oom || s.oom || !h.p || !s.p) result = api_oom_error(fd);
+    else { result = api_send(fd, h.p, h.n); if (!result) result = api_send(fd, s.p, s.n); }
     sb_free(&h);
     sb_free(&s);
+    return result;
 }
 
 static void api_job(ApiJob* job) {
+    if (job->kind) {   // a /v1/lora control job: the main loop runs it between generations, which is the frontier
+        lora_run_job(job);
+        return;
+    }
+    int client_gone = api_client_gone(job->fd);
+    if (client_gone) {
+        api_release_busy(job);
+        telemetry_add(&api_tel, "api_client_disconnected", 1);
+        return; // no conversation or engine state has been touched
+    }
     static unsigned api_count;
     JNode* pool = malloc(sizeof(JNode) * API_MAX_NODES);
+    if (!pool) {
+        api_release_busy(job);
+        api_error(job->fd, "HTTP/1.1 500 Internal Server Error", "Out of memory.", "server_error", "out_of_memory");
+        return;
+    }
     ChatRequest cr;
     const char* err = NULL;
-    if (!pool || api_chat_parse(job->body, job->body_len, pool, API_MAX_NODES, &cr, &err)) {
+    if (api_chat_parse(job->body, job->body_len, pool, API_MAX_NODES, &cr, &err)) {
         free(pool);
+        api_release_busy(job);
         api_error(job->fd, "HTTP/1.1 400 Bad Request", err ? err : "Out of memory.", "invalid_request_error",
                   "invalid_body");
         return;
     }
     int n = api_prompt(pool, &cr);
+    if (n == -2) {   // (a message text that could not be read whole is not a shorter request)
+        free(pool);
+        api_release_busy(job);
+        api_error(job->fd, "HTTP/1.1 500 Internal Server Error", "Out of memory.", "server_error", "out_of_memory");
+        return;
+    }
     if (n < 0) {
         free(pool);
+        api_release_busy(job);
         api_error(job->fd, "HTTP/1.1 400 Bad Request", "The messages are malformed or too long.",
                   "invalid_request_error", "context_length_exceeded");
         return;
     }
     free(pool);
     if (n + cr.max_tokens + 2 > (int)eng.ctx_limit) {
+        api_release_busy(job);
         api_error(job->fd, "HTTP/1.1 400 Bad Request", "The messages and max_tokens do not fit the context window.",
                   "invalid_request_error", "context_length_exceeded");
         return;
     }
+    SpecBenchConfig bench_config;
+    if(api_bench_config(&bench_config)) {
+        api_release_busy(job);
+        api_error(job->fd, "HTTP/1.1 503 Service Unavailable", "The diagnostic mode file is invalid or unreadable.",
+                  "server_error", "invalid_bench_config");
+        return;
+    }
+#ifndef GARLIC_SPEC
+    if(bench_config.mode > SPEC_BENCH_NORMAL) {
+        api_release_busy(job);
+        api_error(job->fd, "HTTP/1.1 503 Service Unavailable", "This build has no speculative head.",
+                  "server_error", "bench_unavailable");
+        return;
+    }
+#endif
+    LORA_LOCK();
+    int uses_lora=lora_reg.active!=NULL;
+    LORA_UNLOCK();
+    if(!uses_lora && bench_config.mode==SPEC_BENCH_LORA_SPEC_FIXED) {
+        api_release_busy(job);
+        api_error(job->fd,"HTTP/1.1 503 Service Unavailable","lora_spec_fixed requires an active LoRA adapter.",
+                  "server_error","lora_spec_requires_adapter");
+        return;
+    }
+    if(uses_lora && bench_config.mode>SPEC_BENCH_NORMAL && bench_config.mode!=SPEC_BENCH_LORA_SPEC_FIXED) {
+        api_release_busy(job);
+        api_error(job->fd,"HTTP/1.1 503 Service Unavailable","LoRA requires normal decoding until speculative integration is validated.",
+                  "server_error","lora_spec_unvalidated");
+        return;
+    }
+#ifdef GARLIC_SPEC
+    if(uses_lora && bench_config.mode==SPEC_BENCH_CONFIGURED) {
+        bench_config.mode=api_lora_spec_default_enabled() ? SPEC_BENCH_LORA_SPEC_FIXED : SPEC_BENCH_NORMAL;
+    }
+#else
+    if(uses_lora && bench_config.mode==SPEC_BENCH_CONFIGURED) bench_config.mode=SPEC_BENCH_NORMAL;
+#endif
     // the model answers this request: the conversation on screen starts again from nothing (a request refused
     // above leaves it as it was)
     pos = 0;
@@ -124,16 +224,74 @@ static void api_job(ApiJob* job) {
     long long created = (long long)time(NULL);
     say("api: prompt of %d tokens, up to %d new, T %.2f%s", n, cr.max_tokens, cr.temperature,
         cr.stream ? ", streamed" : "");
+    // the generation begins: it runs with whatever adapter was active now, to its very end (the swap frontier).
+    // Its end releases the registry's ref and may free a retiring adapter, so the figures take the delta too
+    uint32_t lora_freed0;
+    LORA_LOCK();
+    eng.lora = lora_generation_begin(&lora_reg);
+    lora_freed0 = lora_reg.freed;
+    LORA_UNLOCK();
+    uint64_t lora_decode0,lora_prefill0;
+    engine_lora_counts(&eng,&lora_decode0,&lora_prefill0);
+    say("api: generation %s adapter=%s mode=%d",id,eng.lora ? lora_reg.gen->manifest.name : "base",(int)bench_config.mode);
+#ifdef GARLIC_SPEC
+    int policy_trace_allowed = 0;
+#endif
     engine_reset(&eng);
-    if (engine_run(&eng, api_ids, n, 0, (float)cr.temperature, seed++, &next_token)) {
+    if(eng.lora && bench_config.mode==SPEC_BENCH_LORA_SPEC_FIXED) {
+        telemetry_add(&api_tel,"lora_spec_requests",1);
+    } else if(eng.lora) {
+        // The speculative verifier's adapted target path has not passed its integration Gate unless opted into lora_spec_fixed.
+        telemetry_add(&api_tel,"lora_normal_requests",1);
+    }
+#ifdef GARLIC_SPEC
+    if(spec_bench_apply(&eng, &bench_config)) {
+        if (!eng.gpu_pending) api_release_busy(job);
+        api_error(job->fd, "HTTP/1.1 503 Service Unavailable", eng.error, "server_error", "bench_unavailable");
+        goto done;
+    }
+    policy_trace_allowed = 1;
+#endif
+    if(bench_config.mode >= SPEC_BENCH_NORMAL && bench_config.mode <= SPEC_BENCH_FIXED_PREV) {
+        static const char* const metrics[] = {
+            [SPEC_BENCH_NORMAL] = "bench_mode_normal",
+            [SPEC_BENCH_FIXED] = "bench_mode_fixed",
+            [SPEC_BENCH_ADAPTIVE] = "bench_mode_adaptive",
+            [SPEC_BENCH_ADAPTIVE_UNTRACED] = "bench_mode_adapt_untraced",
+            [SPEC_BENCH_LORA_SPEC_FIXED] = "bench_mode_lora_spec_fixed",
+            [SPEC_BENCH_FIXED_LEGACY] = "bench_mode_fixed_legacy",
+            [SPEC_BENCH_FIXED_PROBE] = "bench_mode_fixed_probe",
+            [SPEC_BENCH_NORMAL_LEGACY] = "bench_mode_normal_legacy",
+            [SPEC_BENCH_FIXED_157] = "bench_mode_fixed_157",
+            [SPEC_BENCH_FIXED_SERIAL] = "bench_mode_fixed_serial",
+            [SPEC_BENCH_NORMAL_TUNED] = "bench_mode_normal_tuned",
+            [SPEC_BENCH_FIXED_TUNED] = "bench_mode_fixed_tuned",
+            [SPEC_BENCH_NORMAL_PREV] = "bench_mode_normal_prev",
+            [SPEC_BENCH_FIXED_PREV] = "bench_mode_fixed_prev",
+        };
+        telemetry_add(&api_tel, metrics[bench_config.mode], 1);
+    }
+    if ((client_gone = api_client_gone(job->fd))) goto done;
+    telemetry_add(&api_tel, "api_prefill_attempts", 1);
+    double prefill_t0 = now();
+    int prefill_error = engine_run(&eng, api_ids, n, 0, (float)cr.temperature, seed++, &next_token);
+    double prefill_seconds = now() - prefill_t0;
+    // engine_run is synchronous: observe cancellation only after GPU work has returned.
+    client_gone = api_client_gone(job->fd);
+    // Failure takes precedence if the engine failed and the connection reset.
+    // Distribution counts partition attempts; successful timings stay uncontaminated.
+    telemetry_record(&api_tel, prefill_error ? "api_prefill_failed_seconds"
+                              : client_gone ? "api_prefill_cancel_seconds" : "api_prefill_seconds", prefill_seconds);
+    if (client_gone) goto done;
+    if (prefill_error) {
+        if (!eng.gpu_pending) api_release_busy(job);
         api_error(job->fd, "HTTP/1.1 500 Internal Server Error", eng.error, "server_error", NULL);
-        pos = 0;
-        api_chat_end();
-        return;
+        goto done;   // (the tail gives the screen back and releases the generation's ref)
     }
     pos = n;
+    say("api: prefill next_token=%u, bench_mode=%d", next_token, (int)bench_config.mode);
 
-    int fd = job->fd, streamed = 0, client_gone = 0, error = 0;
+    int fd = job->fd, streamed = 0, error = 0, oom = 0;
     if (cr.stream) {
         const char* h = "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nCache-Control: no-cache\r\n"
                         "Access-Control-Allow-Origin: *\r\nConnection: close\r\n\r\n";
@@ -142,14 +300,18 @@ static void api_job(ApiJob* job) {
         Sb first;
         sb_init(&first);
         api_json_chunk(&first, id, model, created, "assistant", "", 0, NULL);
-        if (!client_gone && first.p && api_send_event(fd, first.p)) client_gone = 1;
+        if (!client_gone) {
+            int rc = api_send_event(fd, &first);
+            if (rc == API_EVENT_OOM) oom = 1;
+            else if (rc) client_gone = 1;
+        }
         sb_free(&first);
     }
 
     Sb text, pend;   // the reply (all of it), and the bytes of the last tokens not yet a whole character
     sb_init(&text);
     sb_init(&pend);
-    int produced = 0, stopped = 0;
+    int produced = 0, stopped = 0, kept = 0;   // kept: tokens a step wrote from the MTP head's draft
     const char* finish = "length";
     // The tokens to write: the one a step drew, after those it kept from the MTP head's draft (the model has read
     // these already). Without the head a step is one token.
@@ -157,8 +319,10 @@ static void api_job(ApiJob* job) {
     int nq = 1, iq = 0;
     q[0] = next_token;
     double t0 = now();
+    double previous_token_at = 0;
     api_chat_reply();
     while (produced < cr.max_tokens) {
+        if (oom || client_gone || (client_gone = api_client_gone(fd))) break;
         uint32_t t = q[iq++];
         if (t == IM_END || t == eng.eos2 || t == eng.eos) {
             finish = "stop";
@@ -166,10 +330,14 @@ static void api_job(ApiJob* job) {
         }
         const uint8_t* bytes = NULL;
         int nb = tok_piece(&tok, t, &bytes);
+        double token_at = now();
+        if (produced) telemetry_record(&api_tel, "api_token_gap_seconds", token_at - previous_token_at);
+        previous_token_at = token_at;
         produced++;
         if (nb > 0) {
             sb_add(&text, (const char*)bytes, nb);
             sb_add(&pend, (const char*)bytes, nb);
+            if (text.oom || pend.oom) { oom = 1; break; }
         }
         if (streamed && pend.n) {
             size_t whole = api_utf8_whole((const uint8_t*)pend.p, pend.n);
@@ -177,8 +345,11 @@ static void api_job(ApiJob* job) {
                 Sb ev;
                 sb_init(&ev);
                 api_json_chunk(&ev, id, model, created, NULL, pend.p, whole, NULL);
-                if (ev.p && api_send_event(fd, ev.p)) client_gone = 1;
+                int rc = api_send_event(fd, &ev);
+                if (rc == API_EVENT_OOM) oom = 1;
+                else if (rc) client_gone = 1;
                 sb_free(&ev);
+                if (oom || client_gone) break;
                 memmove(pend.p, pend.p + whole, pend.n - whole);
                 pend.n -= whole;
                 pend.p[pend.n] = 0;
@@ -190,9 +361,12 @@ static void api_job(ApiJob* job) {
             stopped = 1;
             break;
         }
+        if ((client_gone = api_client_gone(fd))) break;
         int ne = 0;   // tokens of the draft this step keeps
 #ifdef GARLIC_SPEC
         if (spec_active(&eng)) {   // (never more than max_tokens: the step keeps at most what is left of them)
+            // (the block's wall time is the engine's own, per completed cycle: an api-side timer would also
+            // time the head's plain-decode fallback steps, which are not speculative blocks)
             if (engine_spec_step(&eng, t, pos, (float)cr.temperature, seed++, cr.max_tokens - produced + 1, q, &ne,
                                  &next_token)) {
                 error = 1;
@@ -205,32 +379,46 @@ static void api_job(ApiJob* job) {
             break;
         }
         pos += 1 + ne;
+        kept += ne;
         q[ne] = next_token;
         nq = ne + 1, iq = 0;
     }
+    if (!client_gone) client_gone = api_client_gone(fd);
     double dt = now() - t0;
     say("api: %d tokens in %.1f s (%.1f tokens/s), %s", produced, dt, dt > 0 ? produced / dt : 0.0,
-        error ? "engine error" : stopped ? "stopped on the console" : finish);
-
+        client_gone ? "client disconnected" : oom ? "out of memory" : error ? "engine error"
+                                                             : stopped ? "stopped on the console" : finish);
+    telemetry_add(&api_tel, "api_prompt_tokens", (uint64_t)n);
+    telemetry_add(&api_tel, "api_completion_tokens", (uint64_t)produced);
+    telemetry_add(&api_tel, "api_spec_kept", (uint64_t)kept);   // (draft tokens the model read; a reply cut short
+                                                                // may have read more than it wrote)
+    if (dt > 0) {   // (dt is the decoding phase only: the prefill above is not in it)
+        telemetry_record(&api_tel, "api_tokens_per_second", produced / dt);
+        telemetry_record(&api_tel, "api_decode_seconds", dt);
+    }
+    if (!eng.gpu_pending) api_release_busy(job);
     if (streamed) {
-        if (!client_gone && !error) {
-            Sb last;
-            sb_init(&last);
-            api_json_chunk(&last, id, model, created, NULL, "", 0, finish);
-            if (last.p) api_send_event(fd, last.p);
-            sb_free(&last);
-            api_send(fd, "data: [DONE]\n\n", 14);
+        if (!client_gone) {
+            if (!oom) {
+                Sb last;
+                sb_init(&last);
+                if (error) api_json_error(&last, eng.error, "server_error", NULL);
+                else api_json_chunk(&last, id, model, created, NULL, "", 0, finish);
+                int rc = api_send_event(fd, &last);
+                if (rc == API_EVENT_OOM) oom = 1;
+                else if (rc) client_gone = 1;
+                sb_free(&last);
+            }
+            // Once SSE headers are out, failure is one error event, never HTTP 500.
+            if (!client_gone && oom) {
+                if (api_oom_event(fd)) client_gone = 1;
+            } else if (!client_gone && !error && api_send(fd, "data: [DONE]\n\n", 14)) client_gone = 1;
         }
-        if (error && !client_gone) {   // the headers are out: the error goes in the stream
-            Sb e;
-            sb_init(&e);
-            api_json_error(&e, eng.error, "server_error", NULL);
-            if (e.p) api_send_event(fd, e.p);
-            sb_free(&e);
-        }
-    } else if (error) {
-        api_error(fd, "HTTP/1.1 500 Internal Server Error", eng.error, "server_error", NULL);
-    } else {
+    } else if (!client_gone && oom) {
+        if (api_oom_error(fd)) client_gone = 1;
+    } else if (!client_gone && error) {
+        if (api_error(fd, "HTTP/1.1 500 Internal Server Error", eng.error, "server_error", NULL)) client_gone = 1;
+    } else if (!client_gone) {
         Sb body, head;
         sb_init(&body);
         sb_init(&head);
@@ -238,12 +426,93 @@ static void api_job(ApiJob* job) {
         sb_str(&head, "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: ");
         sb_int(&head, (long long)body.n);
         sb_str(&head, "\r\nAccess-Control-Allow-Origin: *\r\nConnection: close\r\n\r\n");
-        if (head.p && body.p && api_send(fd, head.p, head.n) == 0) api_send(fd, body.p, body.n);
+        if (head.oom || body.oom || !head.p || !body.p) {
+            error = 1;
+            if (api_oom_error(fd)) client_gone = 1;
+        } else {
+            if (api_send(fd, head.p, head.n) || api_send(fd, body.p, body.n)) client_gone = 1;
+        }
         sb_free(&body);
         sb_free(&head);
     }
+    telemetry_add(&api_tel, client_gone ? "api_finish_disconnected" : (error || oom) ? "api_finish_error"
+                           : stopped ? "api_finish_stopped" : finish[0] == 's' ? "api_finish_stop"
+                                                                                 : "api_finish_length", 1);
     sb_free(&text);
     sb_free(&pend);
+done:
+    // An unresolved GPU submission (engine.c's gpu_pending: a submit refused after arming, or a submit_wait
+    // timeout) means the command buffer, the staging, the caches and the adapter's memory may still be owned by
+    // hardware. Nothing may be freed, recycled or reset, and no further engine work may run: keep the
+    // generation's ref and every allocation, leave the API busy (api_chat_end and api_done never run), and stop
+    // the CPU here -- the show_error halt the UI and the LoRA probe already use. Failures refused before any
+    // submission leave gpu_pending clear and take the normal path below; their release is safe as before.
+    if (eng.gpu_pending) show_error(eng.error);
+    api_release_busy(job);
+    if (client_gone) telemetry_add(&api_tel, "api_client_disconnected", 1);
+    // the speculative figures of this request: api_chat_end (just below) prints and RESETS the engine's head
+    // counters once per reply, so this photograph is exactly the request's own -- it goes into the figures only
+    // when the request completed at least one speculative cycle. The per-cycle samples go out in execution
+    // order (the rings carry it): the window's percentiles then mean what the run did, not what the emission
+    // order was
+#ifdef GARLIC_SPEC
+    {
+        SpecFigures f;
+        spec_figures(&f);
+        if (f.cycles) {
+            telemetry_add(&api_tel, "spec_cycles", f.cycles);
+            telemetry_add(&api_tel, "spec_proposed", f.proposed);   // (the kept drafts are api_spec_kept already)
+            telemetry_add(&api_tel, "spec_k_up", f.adaptive_up);
+            telemetry_add(&api_tel, "spec_k_down", f.adaptive_down);
+            telemetry_add(&api_tel, "spec_k_revert", f.adaptive_revert);
+            telemetry_add(&api_tel, "spec_fallback", f.adaptive_fallback);
+            for (uint32_t i = 0; i < f.j_n; i++) {
+                telemetry_record(&api_tel, "spec_k_requested", f.requested_seq[i]);
+                telemetry_record(&api_tel, "spec_k_effective", f.k_seq[i]);
+                telemetry_record(&api_tel, "spec_draft_seconds", f.draft_seq[i]);
+                telemetry_record(&api_tel, "spec_verify_seconds", f.verify_seq[i]);
+            }
+            if (f.proposed)
+                telemetry_record(&api_tel, "spec_acceptance_rate", (double)f.kept / (double)f.proposed);
+            for (uint32_t i = 0; i < f.j_n; i++)
+                telemetry_record(&api_tel, "spec_accepted_prefix", (double)f.j_seq[i]);
+            telemetry_add(&api_tel, "spec_gpu_verify_ms", f.gpu_v_ms);
+            telemetry_add(&api_tel, "spec_gpu_draft_ms", f.gpu_d_ms);
+            for (uint32_t i = 0; i < f.w_n; i++)
+                telemetry_record(&api_tel, "spec_step_seconds", (double)f.w_ms_seq[i] / 1e3);
+        }
+    }
+#endif
+    LORA_LOCK();
+    if(eng.lora) {
+        uint64_t decode,prefill;engine_lora_counts(&eng,&decode,&prefill);
+        telemetry_add(&api_tel,"api_lora_decode_dispatches",decode-lora_decode0);
+        telemetry_add(&api_tel,"api_lora_prefill_dispatches",prefill-lora_prefill0);
+    }
+    eng.lora = NULL;
+    lora_generation_end(&lora_reg);
+    if (lora_reg.freed != lora_freed0) telemetry_add(&api_tel, "lora_freed", lora_reg.freed - lora_freed0);
+    LORA_UNLOCK();
+    // publish the log only after THIS request's head and retirement figures joined the registry.
+    // Logging above done used to pair current token counts with the previous request's speculative figures.
+    Sb line;
+    sb_init(&line);
+    telemetry_json_line(&api_tel, &line);
+    say("%s", line.p && !line.oom ? line.p : "");
+    sb_free(&line);
+    // One bounded photograph after the response, never synchronous logging inside the decode loop.
+#ifdef GARLIC_SPEC
+    {
+        SpecTrace trace;
+        if (policy_trace_allowed && spec_policy_trace(&trace)) {
+            Sb policy;
+            sb_init(&policy);
+            if (!spec_trace_json(&policy, id, &trace) && !policy.oom) say("%s", policy.p);
+            else say("api: policy trace unavailable");
+            sb_free(&policy);
+        }
+    }
+#endif
     // the engine's state is this request's; the conversation on screen starts again at position 0
     pos = 0;
     need_close = 0;
