@@ -1885,5 +1885,22 @@
     "backlog_rsi_loopers_note": "docs/design/2026-11-20-backlog-addendum.md",
     "scheduler_1_63_live": "PASS (submit, paused_standby, deferred_busy, dispatch, paused_protect, complete, cancel, 404/400)",
     "host_suite": "100/100"
+  },
+  "continuation_s106": {
+    "pr": "PR-88",
+    "continuity": "todo+s106.md",
+    "report": "docs/validation/live-ps4-1.64-s106.json",
+    "status": "LIVE_1_64_VALIDATED_AND_PKG_1_65_BUILT",
+    "auditor_1_64_live": "PASS (p95_cpu_us=12, check_critical allow/403, add_pattern, enqueue, drain)",
+    "worker_1_64_live_gpu": "PASS (summarize 19.98 tok/s / 222 tok; extract 16.0 tok/s / 188 tok)",
+    "p2_01_02_memory_endpoints": [
+      "GET /v1/memory",
+      "POST /v1/memory"
+    ],
+    "pkg_version": "1.65",
+    "pkg_bytes": 41418752,
+    "pkg_sha256": "6992342235027a2fcf48c742b90a701b633463d48c77534d5da1d5c7936d8d54",
+    "host_suite": "100/100",
+    "memory_rag_checks": "369/369"
   }
 }

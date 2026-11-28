@@ -1,0 +1,154 @@
+{
+  "pkg_version": "1.64",
+  "host": "http://192.168.137.2:8080",
+  "auditor": {
+    "initial": {
+      "ok": true,
+      "initialized": true,
+      "pending": 0,
+      "rules": 0,
+      "require_valid_json_for_critical": true,
+      "max_json_depth": 8,
+      "block_injection_markers": true,
+      "drop_oldest_on_async_full": false,
+      "stats": {
+        "sync_checks": 0,
+        "sync_allowed": 0,
+        "sync_blocked": 0,
+        "async_enqueued": 0,
+        "async_dropped": 0,
+        "async_processed": 0,
+        "async_flagged": 0,
+        "async_blocked": 0,
+        "budget_stops": 0,
+        "p95_cpu_us": 0,
+        "max_cpu_us": 0
+      }
+    },
+    "check_valid_json": {
+      "ok": true,
+      "action": "check_critical",
+      "verdict": "allow",
+      "seq": 1,
+      "reason": "ok",
+      "duration_us": 7,
+      "redacted": false
+    },
+    "check_bad_json": {
+      "ok": false,
+      "action": "check_critical",
+      "verdict": "block",
+      "seq": 2,
+      "reason": "invalid_or_deep_json",
+      "duration_us": 2,
+      "redacted": false
+    },
+    "check_injection": {
+      "ok": false,
+      "action": "check_critical",
+      "verdict": "block",
+      "seq": 3,
+      "reason": "injection_marker",
+      "duration_us": 12,
+      "redacted": false
+    },
+    "add_pattern": {
+      "ok": true,
+      "action": "add_pattern",
+      "verdict": "flag",
+      "rules": 1
+    },
+    "enqueue": [
+      {
+        "ok": true,
+        "action": "enqueue",
+        "seq": 4,
+        "pending": 1
+      },
+      {
+        "ok": true,
+        "action": "enqueue",
+        "seq": 5,
+        "pending": 2
+      }
+    ],
+    "drain": {
+      "ok": true,
+      "action": "drain",
+      "drained": 2,
+      "pending": 0,
+      "results": [
+        {
+          "seq": 4,
+          "verdict": "allow",
+          "reason": "ok",
+          "duration_us": 9,
+          "redacted": false
+        },
+        {
+          "seq": 5,
+          "verdict": "flag",
+          "reason": "custom_pattern_match",
+          "duration_us": 2,
+          "redacted": false
+        }
+      ]
+    },
+    "bogus_400": 400,
+    "final": {
+      "ok": true,
+      "initialized": true,
+      "pending": 0,
+      "rules": 1,
+      "require_valid_json_for_critical": true,
+      "max_json_depth": 8,
+      "block_injection_markers": true,
+      "drop_oldest_on_async_full": false,
+      "stats": {
+        "sync_checks": 3,
+        "sync_allowed": 1,
+        "sync_blocked": 2,
+        "async_enqueued": 2,
+        "async_dropped": 0,
+        "async_processed": 2,
+        "async_flagged": 1,
+        "async_blocked": 0,
+        "budget_stops": 0,
+        "p95_cpu_us": 12,
+        "max_cpu_us": 12
+      }
+    }
+  },
+  "worker_live": {
+    "summarize": {
+      "ok": true,
+      "content": "*   Endpoint: `P2-07 /v1/scheduler`\n    *   Status: HTTP 200\n*   Endpoint: `P2-09 /v1/auditor`\n    *   Status: HTTP 403 (check_critical blocked malformed JSON)\n*   Build Status: ready on Qwen3.5-9B",
+      "finish_reason": "stop",
+      "prompt_tokens": 143,
+      "completion_tokens": 79,
+      "elapsed_s": 3.953,
+      "tok_per_s": 19.98,
+      "attempts": 1,
+      "task": "summarize",
+      "input_chars": 189,
+      "sent_chars": 189,
+      "truncated": false,
+      "est_cloud_tokens_offloaded": 222
+    },
+    "extract": {
+      "ok": true,
+      "content": "{\n  \"version\": \"1.64\",\n  \"endpoints\": [\n    \"/v1/scheduler\",\n    \"/v1/auditor\"\n  ],\n  \"status\": \"ready\"\n}",
+      "finish_reason": "stop",
+      "prompt_tokens": 139,
+      "completion_tokens": 49,
+      "elapsed_s": 3.063,
+      "tok_per_s": 16.0,
+      "attempts": 1,
+      "task": "extract",
+      "input_chars": 189,
+      "sent_chars": 189,
+      "truncated": false,
+      "est_cloud_tokens_offloaded": 188
+    }
+  }
+}

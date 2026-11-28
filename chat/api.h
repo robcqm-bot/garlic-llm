@@ -81,5 +81,8 @@ void api_sched_action(const char* body, size_t body_len, Sb* out, int* http_stat
 // GET /v1/auditor and POST /v1/auditor: P2-09 asymmetric CPU auditor (CPU-only).
 void api_auditor_status(Sb* out, int* http_status);
 void api_auditor_action(const char* body, size_t body_len, Sb* out, int* http_status);
+// GET /v1/memory and POST /v1/memory: P2-01/P2-02 isolated persistent memory & hybrid RAG (CPU-only).
+void api_memory_status(Sb* out, int* http_status);
+void api_memory_action(const char* body, size_t body_len, Sb* out, int* http_status);
 
 #endif
