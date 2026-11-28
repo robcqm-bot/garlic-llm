@@ -22,6 +22,7 @@ from pc.sidecar_sdk import (  # noqa: E402
     SidecarRateError,
     SidecarToolBridge,
     SidecarVersionError,
+    selftest as sidecar_selftest,
 )
 from pc.rag_tools import FirewallPolicy  # noqa: E402
 
@@ -236,6 +237,12 @@ class SidecarSdkTests(unittest.TestCase):
         denied_bridge = SidecarToolBridge(self.client, policy, principal="untrusted_bob")
         with self.assertRaises(SidecarDeniedError):
             denied_bridge.ping()
+
+    def test_sidecar_sdk_cli_selftest(self) -> None:
+        res = sidecar_selftest()
+        self.assertTrue(res.get("ok"))
+        self.assertEqual(res.get("checks"), 6)
+        self.assertEqual(res.get("bridge_redacted"), "info on <redacted> now")
 
 
 if __name__ == "__main__":

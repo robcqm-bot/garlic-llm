@@ -385,3 +385,116 @@ class SidecarToolBridge:
         return self.tool_runtime.execute(
             self.principal, tool_name, target, payload=payload, client=console_client
         )
+
+
+def selftest() -> dict[str, Any]:
+    """Run self-checks for SidecarClient validation and SidecarToolBridge fail-closed behavior."""
+    try:
+        from pc.rag_tools import FirewallPolicy
+    except ModuleNotFoundError:
+        from rag_tools import FirewallPolicy
+
+    # 1. Parameter validations
+    try:
+        SidecarClient(base_url="ftp://127.0.0.1", app_id="test_app", token="0123456789abcdef")
+        raise AssertionError("invalid scheme must raise ValueError")
+    except ValueError:
+        pass
+
+    try:
+        SidecarClient(base_url="http://127.0.0.1", app_id="", token="0123456789abcdef")
+        raise AssertionError("empty app_id must raise ValueError")
+    except ValueError:
+        pass
+
+    try:
+        SidecarClient(base_url="http://127.0.0.1", app_id="test_app", token="short")
+        raise AssertionError("short token must raise ValueError")
+    except ValueError:
+        pass
+
+    # 2. Mock client verifying bridge behavior
+    class _MockClient:
+        def __init__(self) -> None:
+            self.app_id = "test_app"
+            self.last_op = ""
+            self.last_payload: str | None = None
+
+        def ping(self) -> dict[str, Any]:
+            self.last_op = "ping"
+            return {"ok": True, "op": "ping", "version": 1}
+
+        def capabilities(self) -> dict[str, Any]:
+            self.last_op = "capabilities"
+            return {"ok": True, "op": "capabilities", "ops": ["ping", "capabilities", "memory-query"]}
+
+        def memory_query(self, query: str, max_tokens: int = 0) -> dict[str, Any]:
+            self.last_op = "memory-query"
+            self.last_payload = query
+            return {"ok": True, "op": "memory-query", "version": 1}
+
+        def reload(self) -> dict[str, Any]:
+            self.last_op = "reload"
+            return {"ok": True, "fw_rules": 1, "clients": 1}
+
+    mock = _MockClient()
+    pol = FirewallPolicy.from_text(
+        "allow agent sidecar test_app\n"
+        "allow agent sidecar:ping *\n"
+        "allow agent sidecar:memory-query *\n"
+        "redact SECRET_TOP\n"
+    )
+    bridge = SidecarToolBridge(
+        client=mock,  # type: ignore[arg-type]
+        policy=pol,
+        principal="agent",
+        max_tokens_per_req=256,
+        max_reqs_per_min=30,
+    )
+
+    r_ping = bridge.ping()
+    assert r_ping["ok"] is True
+    assert mock.last_op == "ping"
+
+    r_mem = bridge.memory_query("info on SECRET_TOP now")
+    assert r_mem["ok"] is True
+    assert mock.last_payload == "info on <redacted> now"
+
+    # 3. Test denial on unallowed principal
+    bridge_denied = SidecarToolBridge(
+        client=mock,  # type: ignore[arg-type]
+        policy=pol,
+        principal="unauthorized_agent",
+        max_tokens_per_req=256,
+        max_reqs_per_min=30,
+    )
+    try:
+        bridge_denied.ping()
+        raise AssertionError("unauthorized principal must raise SidecarDeniedError")
+    except SidecarDeniedError:
+        pass
+
+    return {
+        "ok": True,
+        "checks": 6,
+        "bridge_redacted": mock.last_payload,
+    }
+
+
+def main() -> None:
+    import argparse
+
+    parser = argparse.ArgumentParser(description="GarlicLLM Sidecar SDK CLI / Self-Test")
+    parser.add_argument("--selftest", action="store_true", help="Run offline self-tests")
+    args = parser.parse_args()
+
+    if args.selftest:
+        res = selftest()
+        print(json.dumps(res, indent=2))
+    else:
+        parser.print_help()
+
+
+if __name__ == "__main__":
+    main()
+

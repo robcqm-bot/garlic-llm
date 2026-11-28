@@ -1,0 +1,82 @@
+{
+  "schema_version": 1,
+  "date_local": "2026-11-27",
+  "status": "LIVE_PS4_VALIDATED_AND_HOST_VERIFIED",
+  "predecessor": "s096/c4a1e2b",
+  "pr": "PR-79",
+  "session": "s097",
+  "backlog_items": [
+    "P2-04",
+    "P2-05",
+    "P0-03"
+  ],
+  "hardware_live_validation": {
+    "target_ip": "192.168.137.2",
+    "http_port": 8080,
+    "ftp_port": 2121,
+    "api_version_reported": "1.60",
+    "native_model": "Qwen3.5-9B",
+    "authentication": {
+      "key_source": "/data/garlic_api_key.txt",
+      "status": "PASS",
+      "unauthenticated_probe": "HTTP 401 Unauthorized (properly gated)",
+      "authenticated_probe": "HTTP 200 OK"
+    },
+    "sidecar_reload": {
+      "path": "/v1/sidecar/reload",
+      "response": {
+        "ok": true,
+        "fw_rules": 1,
+        "fw_redact": 1,
+        "clients": 1,
+        "rejected": 0
+      },
+      "cleanup_response": {
+        "ok": true,
+        "fw_rules": 0,
+        "fw_redact": 0,
+        "clients": 0,
+        "rejected": 0
+      }
+    },
+    "sidecar_ipc_operations": {
+      "ping": {
+        "status": 200,
+        "response": {"ok": true, "op": "ping", "version": 1}
+      },
+      "capabilities": {
+        "status": 200,
+        "response": {
+          "ok": true,
+          "op": "capabilities",
+          "version": 1,
+          "ops": ["ping", "capabilities", "memory-query"],
+          "gpu_queue_isolated": true
+        }
+      },
+      "memory_query": {
+        "status": 200,
+        "response": {
+          "ok": true,
+          "op": "memory-query",
+          "version": 1,
+          "direct_total_bytes": 4831838208,
+          "flex_available_bytes": 30408704,
+          "direct_ok": true,
+          "flex_ok": true
+        }
+      }
+    },
+    "security_negative_controls": {
+      "rogue_app": "HTTP 401 Invalid sidecar app credentials",
+      "wrong_token": "HTTP 401 Invalid sidecar app credentials",
+      "unauthorized_principal": "SidecarDeniedError raised client-side and 403 on server"
+    }
+  },
+  "host_suite": {
+    "tests_passed": 99,
+    "tests_total": 99,
+    "selftest_added": "pc/sidecar_sdk.py --selftest (6 checks verified)",
+    "sidecar_sdk_unit_tests": "7/7 PASS"
+  }
+}
