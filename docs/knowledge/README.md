@@ -256,3 +256,7 @@ Se integraron **`P2-03` Tool Runtime** (`ToolRuntime` bajo `tool_mu` enlazado a 
 ## Integración `P2-05` Capability Router (`/v1/router`) y `P2-08` Time Travel (`/v1/time-travel`) `s109`
 
 Se integraron **`P2-05` Adaptive Capability & LoRA Router** (`CapabilityRouter` bajo `router_mu`, `GET/POST /v1/router` para `register`, `set_enabled` y `route`) y **`P2-08` Time Travel KV Snapshots** (`KvReg` + `TtStore` bajo `tt_mu`, `GET/POST /v1/time-travel` para `create`, `list`, `restore` y `delete`) en [chat/main.c](../../chat/main.c), [chat/api.h](../../chat/api.h) y [chat/api.c](../../chat/api.c); suite host **`100/100`** (`capability_router_test` `31` checks, `time_travel_test` `57` checks) y PKG `Garlic-LLM-1.68.pkg` compilado (`41,484,288` bytes). Ver [todo+s109.md](../../todo+s109.md).
+
+## Integración `P2-10` Duplex Voice, `P3-01` MoE Cache y `P3-07` Cluster `s110`
+
+Se integraron **`P2-10` Duplex Voice** (`DuplexController` bajo `duplex_mu` con gate D5 fail-closed, `GET/POST /v1/voice/duplex`), **`P3-01` MoE Streaming Expert Cache** (`MoeCache` bajo `moe_mu`, `GET/POST /v1/moe`) y **`P3-07` Heterogeneous Cluster Planner** (`ClusterCoord` bajo `cluster_mu`, `GET/POST /v1/cluster`) en [chat/main.c](../../chat/main.c), [chat/api.h](../../chat/api.h) y [chat/api.c](../../chat/api.c); suite host **`100/100`** (`duplex_voice_test` `94` checks, `moe_cache_test` `45` checks, `cluster_coord_test` `30` checks) y PKG `Garlic-LLM-1.69.pkg` compilado (`41,484,288` bytes). Ver [todo+s110.md](../../todo+s110.md).

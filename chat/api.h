@@ -102,5 +102,14 @@ void api_router_action(const char* body, size_t body_len, Sb* out, int* http_sta
 // GET/POST /v1/time-travel: P2-08 KV snapshot & rollback store over KvReg (CPU-only).
 void api_tt_status(Sb* out, int* http_status);
 void api_tt_action(const char* body, size_t body_len, Sb* out, int* http_status);
+// GET/POST /v1/voice/duplex: P2-10 duplex voice turn & barge-in controller (CPU-only, D5 gate).
+void api_duplex_status(Sb* out, int* http_status);
+void api_duplex_action(const char* body, size_t body_len, Sb* out, int* http_status);
+// GET/POST /v1/moe: P3-01 MoE streaming expert cache & prefetch planner (CPU-only).
+void api_moe_status(Sb* out, int* http_status);
+void api_moe_action(const char* body, size_t body_len, Sb* out, int* http_status);
+// GET/POST /v1/cluster: P3-07 heterogeneous PS4 LAN cluster planner (CPU-only).
+void api_cluster_status(Sb* out, int* http_status);
+void api_cluster_action(const char* body, size_t body_len, Sb* out, int* http_status);
 
 #endif

@@ -1960,5 +1960,29 @@
     "host_suite": "100/100",
     "capability_router_checks": "31/31",
     "time_travel_checks": "57/57"
+  },
+  "continuation_s110": {
+    "pr": "PR-92",
+    "continuity": "todo+s110.md",
+    "status": "HOST_AND_PKG_1_69_BUILT",
+    "p2_10_duplex_endpoints": [
+      "GET /v1/voice/duplex",
+      "POST /v1/voice/duplex"
+    ],
+    "p3_01_moe_endpoints": [
+      "GET /v1/moe",
+      "POST /v1/moe"
+    ],
+    "p3_07_cluster_endpoints": [
+      "GET /v1/cluster",
+      "POST /v1/cluster"
+    ],
+    "pkg_version": "1.69",
+    "pkg_bytes": 41484288,
+    "pkg_sha256": "aa3ab4cd46512f7ae93d03315761fd4704dd56927b57bcdf14cceba2d460bc8d",
+    "host_suite": "100/100",
+    "duplex_voice_checks": "94/94",
+    "moe_cache_checks": "45/45",
+    "cluster_coord_checks": "30/30"
   }
 }

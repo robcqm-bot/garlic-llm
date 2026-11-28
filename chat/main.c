@@ -49,6 +49,9 @@
 #include "ds4_feedback.h"
 #include "capability_router.h"
 #include "time_travel.h"
+#include "duplex_voice.h"
+#include "moe_cache.h"
+#include "cluster_coord.h"
 #include "lora.h"
 #include "lora_profile.h"
 #include "expert_catalog.h"
@@ -4481,6 +4484,444 @@ void api_tt_action(const char* body, size_t body_len, Sb* out, int* http_status)
                    "tt_rejected");
 }
 
+// ---- Duplex Voice Controller (P2-10): CPU-only, under duplex_mu, fail-closed D5 gate ----
+static OrbisPthreadMutex duplex_mu;
+static DuplexController duplex_ctl;
+static int duplex_ready;
+
+static void duplex_config(void) {
+    if (scePthreadMutexInit(&duplex_mu, NULL, "garlic_dup")) return;
+    DuplexConfig cfg;
+    duplex_default_config(&cfg);
+    cfg.audio_route_verified = 0; /* Exp D5 hardware audio route gate: fail-closed until verified */
+    if (duplex_init(&duplex_ctl, &cfg) == DUPLEX_OK) {
+        duplex_ready = 1;
+        say("duplex_voice: initialized (D5_audio_gate=%d)", cfg.audio_route_verified);
+    }
+}
+
+void api_duplex_status(Sb* out, int* http_status) {
+    *http_status = 500;
+    if (!out) return;
+    if (!duplex_ready) {
+        *http_status = 503;
+        api_json_error(out, "Duplex voice controller unavailable.", "server_error", "duplex_unavailable");
+        return;
+    }
+    scePthreadMutexLock(&duplex_mu);
+    const char* st_s = duplex_state_str(duplex_ctl.state);
+    int verified = duplex_ctl.cfg.audio_route_verified;
+    uint64_t turns = duplex_ctl.total_turns;
+    uint64_t barges = duplex_ctl.total_barge_ins;
+    uint64_t aborts = duplex_ctl.total_budget_aborts;
+    uint64_t false_t = duplex_ctl.total_false_triggers;
+    scePthreadMutexUnlock(&duplex_mu);
+
+    sb_str(out, "{\"ok\":true,\"initialized\":true,\"state\":");
+    sb_json_str(out, st_s, strlen(st_s));
+    sb_str(out, ",\"audio_route_verified\":");
+    sb_str(out, verified ? "true" : "false");
+    sb_str(out, ",\"total_turns\":");
+    sb_int(out, (long long)turns);
+    sb_str(out, ",\"total_barge_ins\":");
+    sb_int(out, (long long)barges);
+    sb_str(out, ",\"total_budget_aborts\":");
+    sb_int(out, (long long)aborts);
+    sb_str(out, ",\"total_false_triggers\":");
+    sb_int(out, (long long)false_t);
+    sb_str(out, "}");
+    if (!out->oom) *http_status = 200;
+}
+
+void api_duplex_action(const char* body, size_t body_len, Sb* out, int* http_status) {
+    *http_status = 500;
+    if (!out) return;
+    if (!duplex_ready) {
+        *http_status = 503;
+        api_json_error(out, "Duplex voice controller unavailable.", "server_error", "duplex_unavailable");
+        return;
+    }
+    JNode* pool = malloc(sizeof(JNode) * API_MAX_NODES);
+    if (!pool) { out->oom = 1; return; }
+    int root = json_parse(body ? body : "", body_len, pool, API_MAX_NODES);
+    if (root < 0 || pool[root].type != J_OBJ) {
+        free(pool);
+        *http_status = 400;
+        api_json_error(out, "Duplex body must be a JSON object.", "invalid_request_error", "invalid_body");
+        return;
+    }
+    char action[24] = "";
+    sofa_jstr(pool, json_get(pool, root, "action"), action, sizeof(action));
+    int n_ver = json_get(pool, root, "verified");
+    int n_mic = json_get(pool, root, "mic_db");
+    int n_aec = json_get(pool, root, "aec_residual_db");
+    int n_tts = json_get(pool, root, "tts_active");
+    int verified = (n_ver >= 0 && pool[n_ver].type == J_BOOL) ? pool[n_ver].b : 0;
+    float mic_db = (n_mic >= 0 && pool[n_mic].type == J_NUM) ? (float)pool[n_mic].num : -60.0f;
+    float aec_db = (n_aec >= 0 && pool[n_aec].type == J_NUM) ? (float)pool[n_aec].num : -60.0f;
+    int tts_active = (n_tts >= 0 && pool[n_tts].type == J_BOOL) ? pool[n_tts].b : 0;
+    free(pool);
+
+    uint64_t ts = sofa_now_ms();
+    DuplexStepOut step;
+    memset(&step, 0, sizeof(step));
+    int rc = DUPLEX_ERR_ARG;
+
+    scePthreadMutexLock(&duplex_mu);
+    if (!strcmp(action, "step")) {
+        DuplexFrame f = { .now_ms = ts, .mic_db = mic_db, .aec_residual_db = aec_db, .tts_active = tts_active };
+        rc = duplex_step(&duplex_ctl, &f, &step);
+    } else if (!strcmp(action, "asr_ready")) {
+        rc = duplex_notify_asr_ready(&duplex_ctl, ts, &step);
+    } else if (!strcmp(action, "tts_begin")) {
+        rc = duplex_notify_tts_begin(&duplex_ctl, ts, &step);
+    } else if (!strcmp(action, "tts_end")) {
+        rc = duplex_notify_tts_end(&duplex_ctl, ts, &step);
+    } else if (!strcmp(action, "reset")) {
+        rc = duplex_reset(&duplex_ctl);
+        step.state = duplex_ctl.state;
+    } else if (!strcmp(action, "set_audio_verified")) {
+        rc = duplex_set_audio_verified(&duplex_ctl, verified);
+        step.state = duplex_ctl.state;
+    } else {
+        scePthreadMutexUnlock(&duplex_mu);
+        *http_status = 400;
+        api_json_error(out, "Unsupported duplex action.", "invalid_request_error", "invalid_body");
+        return;
+    }
+    scePthreadMutexUnlock(&duplex_mu);
+
+    if (rc == DUPLEX_OK) {
+        const char* st_s = duplex_state_str(step.state);
+        *http_status = 200;
+        sb_str(out, "{\"ok\":true,\"action\":");
+        sb_json_str(out, action, strlen(action));
+        sb_str(out, ",\"state\":");
+        sb_json_str(out, st_s, strlen(st_s));
+        sb_str(out, ",\"actions_mask\":");
+        sb_int(out, (long long)step.actions);
+        sb_str(out, ",\"turn_elapsed_ms\":");
+        sb_int(out, (long long)step.turn_elapsed_ms);
+        sb_str(out, ",\"barge_in_triggered\":");
+        sb_str(out, step.barge_in_triggered ? "true" : "false");
+        sb_str(out, "}");
+        return;
+    }
+    *http_status = (rc == DUPLEX_ERR_AUDIO_GATE) ? 403
+                 : (rc == DUPLEX_ERR_STATE || rc == DUPLEX_ERR_BUDGET) ? 409 : 400;
+    api_json_error(out, duplex_status_str(rc),
+                   *http_status == 403 ? "permission_error" : "invalid_request_error",
+                   "duplex_rejected");
+}
+
+// ---- MoE Streaming Expert Cache & Lookahead Prefetch (P3-01): CPU-only, under moe_mu ----
+static OrbisPthreadMutex moe_mu;
+static MoeCache moe_cache;
+static int moe_ready;
+
+static void moe_config(void) {
+    if (scePthreadMutexInit(&moe_mu, NULL, "garlic_moe")) return;
+    MoeConfig cfg = {
+        .budget_bytes = (32u << 20),
+        .prefetch_step_budget_bytes = (8u << 20),
+        .max_slots = 32u,
+    };
+    if (moe_init(&moe_cache, &cfg) == MOE_OK) {
+        moe_ready = 1;
+        say("moe_cache: initialized (budget=32MiB, step=8MiB, max_slots=32)");
+    }
+}
+
+void api_moe_status(Sb* out, int* http_status) {
+    *http_status = 500;
+    if (!out) return;
+    if (!moe_ready) {
+        *http_status = 503;
+        api_json_error(out, "MoE cache subsystem unavailable.", "server_error", "moe_unavailable");
+        return;
+    }
+    MoeStats st;
+    memset(&st, 0, sizeof(st));
+    scePthreadMutexLock(&moe_mu);
+    moe_stats(&moe_cache, &st);
+    uint64_t bud = moe_cache.cfg.budget_bytes;
+    scePthreadMutexUnlock(&moe_mu);
+
+    sb_str(out, "{\"ok\":true,\"initialized\":true,\"budget_bytes\":");
+    sb_int(out, (long long)bud);
+    sb_str(out, ",\"used_bytes\":");
+    sb_int(out, (long long)st.used_bytes);
+    sb_str(out, ",\"resident_slots\":");
+    sb_int(out, (long long)st.resident_slots);
+    sb_str(out, ",\"queued_prefetches\":");
+    sb_int(out, (long long)st.queued_prefetches);
+    sb_str(out, ",\"hits\":");
+    sb_int(out, (long long)st.hits);
+    sb_str(out, ",\"misses\":");
+    sb_int(out, (long long)st.misses);
+    sb_str(out, ",\"evictions\":");
+    sb_int(out, (long long)st.evictions);
+    sb_str(out, ",\"prefetches_hit\":");
+    sb_int(out, (long long)st.prefetches_hit);
+    sb_str(out, ",\"stall_count\":");
+    sb_int(out, (long long)st.stall_count);
+    sb_str(out, "}");
+    if (!out->oom) *http_status = 200;
+}
+
+void api_moe_action(const char* body, size_t body_len, Sb* out, int* http_status) {
+    *http_status = 500;
+    if (!out) return;
+    if (!moe_ready) {
+        *http_status = 503;
+        api_json_error(out, "MoE cache subsystem unavailable.", "server_error", "moe_unavailable");
+        return;
+    }
+    JNode* pool = malloc(sizeof(JNode) * API_MAX_NODES);
+    if (!pool) { out->oom = 1; return; }
+    int root = json_parse(body ? body : "", body_len, pool, API_MAX_NODES);
+    if (root < 0 || pool[root].type != J_OBJ) {
+        free(pool);
+        *http_status = 400;
+        api_json_error(out, "MoE body must be a JSON object.", "invalid_request_error", "invalid_body");
+        return;
+    }
+    char action[24] = "";
+    sofa_jstr(pool, json_get(pool, root, "action"), action, sizeof(action));
+    int n_lay = json_get(pool, root, "layer_id");
+    int n_exp = json_get(pool, root, "expert_id");
+    int n_byt = json_get(pool, root, "bytes");
+    int n_pin = json_get(pool, root, "pin");
+    int n_max = json_get(pool, root, "max_items");
+    uint32_t layer_id = (n_lay >= 0 && pool[n_lay].type == J_NUM && pool[n_lay].num >= 0) ? (uint32_t)pool[n_lay].num : 0u;
+    uint32_t expert_id = (n_exp >= 0 && pool[n_exp].type == J_NUM && pool[n_exp].num >= 0) ? (uint32_t)pool[n_exp].num : 0u;
+    uint64_t bytes = (n_byt >= 0 && pool[n_byt].type == J_NUM && pool[n_byt].num > 0) ? (uint64_t)pool[n_byt].num : (1u << 20);
+    int pin = (n_pin >= 0 && pool[n_pin].type == J_BOOL) ? pool[n_pin].b : 0;
+    uint32_t max_items = (n_max >= 0 && pool[n_max].type == J_NUM && pool[n_max].num > 0) ? (uint32_t)pool[n_max].num : 4u;
+    free(pool);
+
+    int rc = MOE_ERR_ARG;
+    scePthreadMutexLock(&moe_mu);
+    if (!strcmp(action, "request")) {
+        int hit = 0;
+        rc = moe_request_expert(&moe_cache, layer_id, expert_id, bytes, pin, &hit);
+        uint32_t slots = moe_cache.resident_slots;
+        uint64_t used = moe_cache.used_bytes;
+        scePthreadMutexUnlock(&moe_mu);
+        if (rc == MOE_OK) {
+            *http_status = 200;
+            sb_str(out, "{\"ok\":true,\"action\":\"request\",\"hit\":");
+            sb_str(out, hit ? "true" : "false");
+            sb_str(out, ",\"resident_slots\":");
+            sb_int(out, (long long)slots);
+            sb_str(out, ",\"used_bytes\":");
+            sb_int(out, (long long)used);
+            sb_str(out, "}");
+            return;
+        }
+    } else if (!strcmp(action, "unpin")) {
+        rc = moe_unpin_expert(&moe_cache, layer_id, expert_id);
+        scePthreadMutexUnlock(&moe_mu);
+        if (rc == MOE_OK) {
+            *http_status = 200;
+            sb_str(out, "{\"ok\":true,\"action\":\"unpin\"}");
+            return;
+        }
+    } else if (!strcmp(action, "queue_prefetch")) {
+        rc = moe_queue_prefetch(&moe_cache, layer_id, expert_id, bytes);
+        uint32_t qcnt = moe_cache.q_count;
+        scePthreadMutexUnlock(&moe_mu);
+        if (rc == MOE_OK) {
+            *http_status = 200;
+            sb_str(out, "{\"ok\":true,\"action\":\"queue_prefetch\",\"queued\":");
+            sb_int(out, (long long)qcnt);
+            sb_str(out, "}");
+            return;
+        }
+    } else if (!strcmp(action, "prefetch_step")) {
+        uint32_t loaded = 0u;
+        rc = moe_prefetch_step(&moe_cache, max_items, &loaded);
+        uint32_t qcnt = moe_cache.q_count;
+        scePthreadMutexUnlock(&moe_mu);
+        if (rc == MOE_OK) {
+            *http_status = 200;
+            sb_str(out, "{\"ok\":true,\"action\":\"prefetch_step\",\"loaded\":");
+            sb_int(out, (long long)loaded);
+            sb_str(out, ",\"queued\":");
+            sb_int(out, (long long)qcnt);
+            sb_str(out, "}");
+            return;
+        }
+    } else {
+        scePthreadMutexUnlock(&moe_mu);
+        *http_status = 400;
+        api_json_error(out, "Unsupported MoE action.", "invalid_request_error", "invalid_body");
+        return;
+    }
+
+    *http_status = (rc == MOE_ERR_NOT_FOUND) ? 404
+                 : (rc == MOE_ERR_BUDGET || rc == MOE_ERR_FULL || rc == MOE_ERR_STATE) ? 409 : 400;
+    api_json_error(out, moe_status_str(rc), "invalid_request_error", "moe_rejected");
+}
+
+// ---- Heterogeneous PS4 LAN Cluster Planner (P3-07): CPU-only, under cluster_mu ----
+static OrbisPthreadMutex cluster_mu;
+static ClusterCoord cluster_coord;
+static int cluster_ready;
+
+static void cluster_config(void) {
+    if (scePthreadMutexInit(&cluster_mu, NULL, "garlic_clu")) return;
+    if (cluster_init(&cluster_coord, 10000u, 25u) != CLUSTER_OK) return;
+    cluster_register_node(&cluster_coord, "ps4-local", CLUSTER_NODE_PS4_BASE, 4608u, 1, sofa_now_ms());
+    cluster_ready = 1;
+    say("cluster_coord: initialized (local node=ps4-local, vram=4608MiB)");
+}
+
+void api_cluster_status(Sb* out, int* http_status) {
+    *http_status = 500;
+    if (!out) return;
+    if (!cluster_ready) {
+        *http_status = 503;
+        api_json_error(out, "Cluster coordinator unavailable.", "server_error", "cluster_unavailable");
+        return;
+    }
+    scePthreadMutexLock(&cluster_mu);
+    sb_str(out, "{\"ok\":true,\"initialized\":true,\"node_count\":");
+    sb_int(out, (long long)cluster_coord.count);
+    sb_str(out, ",\"heartbeat_timeout_ms\":");
+    sb_int(out, (long long)cluster_coord.heartbeat_timeout_ms);
+    sb_str(out, ",\"max_sync_overhead_ms\":");
+    sb_int(out, (long long)cluster_coord.max_sync_overhead_ms);
+    sb_str(out, ",\"nodes\":[");
+    int first = 1;
+    for (uint32_t i = 0u; i < CLUSTER_MAX_NODES; i++) {
+        const ClusterNode* nd = &cluster_coord.nodes[i];
+        if (!nd->active) continue;
+        if (!first) sb_str(out, ",");
+        first = 0;
+        const char* rname = nd->role == CLUSTER_NODE_PS4_PRO ? "ps4_pro"
+                          : nd->role == CLUSTER_NODE_PS4_SLIM ? "ps4_slim" : "ps4_base";
+        sb_str(out, "{\"node_id\":");
+        sb_json_str(out, nd->node_id, strlen(nd->node_id));
+        sb_str(out, ",\"role\":");
+        sb_json_str(out, rname, strlen(rname));
+        sb_str(out, ",\"usable_vram_mb\":");
+        sb_int(out, (long long)nd->usable_vram_mb);
+        sb_str(out, ",\"rtt_ms\":");
+        sb_int(out, (long long)nd->rtt_ms);
+        sb_str(out, ",\"is_local\":");
+        sb_str(out, nd->is_local ? "true" : "false");
+        sb_str(out, "}");
+    }
+    sb_str(out, "]}");
+    scePthreadMutexUnlock(&cluster_mu);
+    if (!out->oom) *http_status = 200;
+}
+
+void api_cluster_action(const char* body, size_t body_len, Sb* out, int* http_status) {
+    *http_status = 500;
+    if (!out) return;
+    if (!cluster_ready) {
+        *http_status = 503;
+        api_json_error(out, "Cluster coordinator unavailable.", "server_error", "cluster_unavailable");
+        return;
+    }
+    JNode* pool = malloc(sizeof(JNode) * API_MAX_NODES);
+    if (!pool) { out->oom = 1; return; }
+    int root = json_parse(body ? body : "", body_len, pool, API_MAX_NODES);
+    if (root < 0 || pool[root].type != J_OBJ) {
+        free(pool);
+        *http_status = 400;
+        api_json_error(out, "Cluster body must be a JSON object.", "invalid_request_error", "invalid_body");
+        return;
+    }
+    char action[24] = "", node_id[CLUSTER_MAX_NODE_ID] = "", role_s[16] = "ps4_base";
+    sofa_jstr(pool, json_get(pool, root, "action"), action, sizeof(action));
+    sofa_jstr(pool, json_get(pool, root, "node_id"), node_id, sizeof(node_id));
+    sofa_jstr(pool, json_get(pool, root, "role"), role_s, sizeof(role_s));
+    int n_vram = json_get(pool, root, "usable_vram_mb");
+    int n_loc = json_get(pool, root, "is_local");
+    int n_rtt = json_get(pool, root, "rtt_ms");
+    int n_tlay = json_get(pool, root, "total_layers");
+    int n_lvram = json_get(pool, root, "layer_vram_mb");
+    int n_hop = json_get(pool, root, "per_hop_sync_ms");
+    uint32_t vram_mb = (n_vram >= 0 && pool[n_vram].type == J_NUM && pool[n_vram].num > 0) ? (uint32_t)pool[n_vram].num : 4608u;
+    int is_local = (n_loc >= 0 && pool[n_loc].type == J_BOOL) ? pool[n_loc].b : 0;
+    uint32_t rtt_ms = (n_rtt >= 0 && pool[n_rtt].type == J_NUM && pool[n_rtt].num >= 0) ? (uint32_t)pool[n_rtt].num : 1u;
+    uint32_t tlay = (n_tlay >= 0 && pool[n_tlay].type == J_NUM && pool[n_tlay].num > 0) ? (uint32_t)pool[n_tlay].num : 32u;
+    uint32_t lvram = (n_lvram >= 0 && pool[n_lvram].type == J_NUM && pool[n_lvram].num > 0) ? (uint32_t)pool[n_lvram].num : 120u;
+    uint32_t hop_ms = (n_hop >= 0 && pool[n_hop].type == J_NUM && pool[n_hop].num >= 0) ? (uint32_t)pool[n_hop].num : 2u;
+    free(pool);
+
+    uint64_t ts = sofa_now_ms();
+    int rc = CLUSTER_ERR_ARG;
+
+    scePthreadMutexLock(&cluster_mu);
+    if (!strcmp(action, "register")) {
+        ClusterRole role = !strcmp(role_s, "ps4_pro") ? CLUSTER_NODE_PS4_PRO
+                         : !strcmp(role_s, "ps4_slim") ? CLUSTER_NODE_PS4_SLIM : CLUSTER_NODE_PS4_BASE;
+        rc = cluster_register_node(&cluster_coord, node_id, role, vram_mb, is_local, ts);
+        uint32_t cnt = cluster_coord.count;
+        scePthreadMutexUnlock(&cluster_mu);
+        if (rc == CLUSTER_OK) {
+            *http_status = 200;
+            sb_str(out, "{\"ok\":true,\"action\":\"register\",\"node_count\":");
+            sb_int(out, (long long)cnt);
+            sb_str(out, "}");
+            return;
+        }
+    } else if (!strcmp(action, "heartbeat")) {
+        rc = cluster_heartbeat(&cluster_coord, node_id, ts, rtt_ms, vram_mb);
+        scePthreadMutexUnlock(&cluster_mu);
+        if (rc == CLUSTER_OK) {
+            *http_status = 200;
+            sb_str(out, "{\"ok\":true,\"action\":\"heartbeat\"}");
+            return;
+        }
+    } else if (!strcmp(action, "plan")) {
+        ClusterPlan plan;
+        memset(&plan, 0, sizeof(plan));
+        rc = cluster_plan_layers(&cluster_coord, tlay, lvram, hop_ms, ts, &plan);
+        scePthreadMutexUnlock(&cluster_mu);
+        if (rc == CLUSTER_OK) {
+            const char* mname = (plan.mode == CLUSTER_MODE_DISTRIBUTED) ? "distributed" : "local_fallback";
+            *http_status = 200;
+            sb_str(out, "{\"ok\":true,\"action\":\"plan\",\"mode\":");
+            sb_json_str(out, mname, strlen(mname));
+            sb_str(out, ",\"node_count\":");
+            sb_int(out, (long long)plan.node_count);
+            sb_str(out, ",\"total_layers\":");
+            sb_int(out, (long long)plan.total_layers);
+            sb_str(out, ",\"estimated_sync_ms\":");
+            sb_int(out, (long long)plan.estimated_sync_ms);
+            sb_str(out, ",\"assignments\":[");
+            for (uint32_t i = 0u; i < plan.node_count && i < CLUSTER_MAX_NODES; i++) {
+                if (i > 0u) sb_str(out, ",");
+                sb_str(out, "{\"node_id\":");
+                sb_json_str(out, plan.nodes[i].node_id, strlen(plan.nodes[i].node_id));
+                sb_str(out, ",\"start_layer\":");
+                sb_int(out, (long long)plan.nodes[i].start_layer);
+                sb_str(out, ",\"end_layer\":");
+                sb_int(out, (long long)plan.nodes[i].end_layer);
+                sb_str(out, ",\"layer_count\":");
+                sb_int(out, (long long)plan.nodes[i].layer_count);
+                sb_str(out, "}");
+            }
+            sb_str(out, "]}");
+            return;
+        }
+    } else {
+        scePthreadMutexUnlock(&cluster_mu);
+        *http_status = 400;
+        api_json_error(out, "Unsupported cluster action.", "invalid_request_error", "invalid_body");
+        return;
+    }
+
+    *http_status = (rc == CLUSTER_ERR_NOT_FOUND) ? 404
+                 : (rc == CLUSTER_ERR_EXISTS || rc == CLUSTER_ERR_FULL || rc == CLUSTER_ERR_CAPACITY) ? 409 : 400;
+    api_json_error(out, cluster_status_str(rc), "invalid_request_error", "cluster_rejected");
+}
+
 // the registry mutates only on the main loop; lora_mu keeps the server thread's GET /v1/lora out of the mutating
 // sections (api_run.inc below). The host test has no threads at all, so it gets no-ops.
 #define LORA_LOCK() scePthreadMutexLock(&lora_mu)
@@ -4843,6 +5284,9 @@ int main(void) {
     ds4_config();
     router_config();
     tt_config();
+    duplex_config();
+    moe_config();
+    cluster_config();
     sceSysmoduleLoadModule(ORBIS_SYSMODULE_IME_DIALOG);
     sceCommonDialogInitialize();
     int user_init_rc=sceUserServiceInitialize(NULL);
