@@ -1902,5 +1902,25 @@
     "pkg_sha256": "6992342235027a2fcf48c742b90a701b633463d48c77534d5da1d5c7936d8d54",
     "host_suite": "100/100",
     "memory_rag_checks": "369/369"
+  },
+  "continuation_s107": {
+    "pr": "PR-89",
+    "continuity": "todo+s107.md",
+    "status": "OVERNIGHT_RESUMED_AND_PKG_1_66_BUILT",
+    "overnight_worker": "PID 9392 (81/597 completed, 178702 tokens offloaded at commit)",
+    "p3_03_worm_endpoints": [
+      "GET /v1/audit/worm",
+      "POST /v1/audit/worm"
+    ],
+    "p1_04_thermal_endpoints": [
+      "GET /v1/thermal",
+      "POST /v1/thermal"
+    ],
+    "pkg_version": "1.66",
+    "pkg_bytes": 41418752,
+    "pkg_sha256": "57eea3bd282d90e548c3e79a0b4fc459fba589b7ca46eb1c1db489f31f52e948",
+    "host_suite": "100/100",
+    "worm_checks": "73/73",
+    "thermal_gov_checks": "175/175"
   }
 }

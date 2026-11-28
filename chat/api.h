@@ -84,5 +84,11 @@ void api_auditor_action(const char* body, size_t body_len, Sb* out, int* http_st
 // GET /v1/memory and POST /v1/memory: P2-01/P2-02 isolated persistent memory & hybrid RAG (CPU-only).
 void api_memory_status(Sb* out, int* http_status);
 void api_memory_action(const char* body, size_t body_len, Sb* out, int* http_status);
+// GET/POST /v1/audit/worm: P3-03 hash-chained HMAC-SHA256 WORM audit archive (CPU-only).
+void api_worm_status(Sb* out, int* http_status);
+void api_worm_action(const char* body, size_t body_len, Sb* out, int* http_status);
+// GET/POST /v1/thermal: P1-04 hysteresis thermal governor (CPU-only).
+void api_thermal_status(Sb* out, int* http_status);
+void api_thermal_action(const char* body, size_t body_len, Sb* out, int* http_status);
 
 #endif

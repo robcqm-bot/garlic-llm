@@ -44,6 +44,7 @@
 #include "bg_sched.h"
 #include "cpu_auditor.h"
 #include "memory_rag.h"
+#include "worm_archive.h"
 #include "lora.h"
 #include "lora_profile.h"
 #include "expert_catalog.h"
@@ -3425,6 +3426,356 @@ void api_memory_action(const char* body, size_t body_len, Sb* out, int* http_sta
                    "memory_rejected");
 }
 
+// ---- WORM Hash-Chained Audit Archive (P3-03): CPU-only, under worm_mu ----
+#define WORM_ARCHIVE_FILE "/data/garlic_worm.gwrm"
+static OrbisPthreadMutex worm_mu;
+static WormArchive worm_arch;
+static int worm_ready;
+
+static void worm_hex(const uint8_t d[SHA256_DIGEST], char out[65]) {
+    static const char hx[] = "0123456789abcdef";
+    for (int i = 0; i < SHA256_DIGEST; i++) {
+        out[i * 2] = hx[(d[i] >> 4) & 0xF];
+        out[i * 2 + 1] = hx[d[i] & 0xF];
+    }
+    out[64] = 0;
+}
+
+static void worm_config(void) {
+    if (scePthreadMutexInit(&worm_mu, NULL, "garlic_worm")) return;
+    if (worm_init(&worm_arch) == WORM_OK) {
+        worm_ready = 1;
+        say("worm_archive: initialized (capacity=%u)", (unsigned)WORM_MAX_ENTRIES);
+    }
+}
+
+void api_worm_status(Sb* out, int* http_status) {
+    *http_status = 500;
+    if (!out) return;
+    if (!worm_ready) {
+        *http_status = 503;
+        api_json_error(out, "WORM archive subsystem unavailable.", "server_error", "worm_unavailable");
+        return;
+    }
+    char head_hex[65];
+    scePthreadMutexLock(&worm_mu);
+    uint32_t count = worm_arch.count;
+    int sealed = worm_arch.sealed;
+    worm_hex(worm_arch.chain_head, head_hex);
+    scePthreadMutexUnlock(&worm_mu);
+
+    sb_str(out, "{\"ok\":true,\"initialized\":true,\"count\":");
+    sb_int(out, (long long)count);
+    sb_str(out, ",\"capacity\":");
+    sb_int(out, (long long)WORM_MAX_ENTRIES);
+    sb_str(out, ",\"sealed\":");
+    sb_str(out, sealed ? "true" : "false");
+    sb_str(out, ",\"chain_head\":");
+    sb_json_str(out, head_hex, 64u);
+    sb_str(out, ",\"persistence_file\":");
+    sb_json_str(out, WORM_ARCHIVE_FILE, strlen(WORM_ARCHIVE_FILE));
+    sb_str(out, "}");
+    if (!out->oom) *http_status = 200;
+}
+
+void api_worm_action(const char* body, size_t body_len, Sb* out, int* http_status) {
+    *http_status = 500;
+    if (!out) return;
+    if (!worm_ready) {
+        *http_status = 503;
+        api_json_error(out, "WORM archive subsystem unavailable.", "server_error", "worm_unavailable");
+        return;
+    }
+    JNode* pool = malloc(sizeof(JNode) * API_MAX_NODES);
+    if (!pool) { out->oom = 1; return; }
+    int root = json_parse(body ? body : "", body_len, pool, API_MAX_NODES);
+    if (root < 0 || pool[root].type != J_OBJ) {
+        free(pool);
+        *http_status = 400;
+        api_json_error(out, "WORM body must be a JSON object.", "invalid_request_error", "invalid_body");
+        return;
+    }
+    char action[24] = "", principal[WORM_MAX_PRINCIPAL] = "api", kind[WORM_MAX_KIND] = "event";
+    char payload[WORM_MAX_PAYLOAD + 16] = "", hkey[WORM_KEY_MAX + 16] = "";
+    sofa_jstr(pool, json_get(pool, root, "action"), action, sizeof(action));
+    int n_prin = json_get(pool, root, "principal");
+    if (n_prin >= 0) sofa_jstr(pool, n_prin, principal, sizeof(principal));
+    int n_kind = json_get(pool, root, "kind");
+    if (n_kind >= 0) sofa_jstr(pool, n_kind, kind, sizeof(kind));
+    sofa_jstr(pool, json_get(pool, root, "payload"), payload, sizeof(payload));
+    sofa_jstr(pool, json_get(pool, root, "hmac_key"), hkey, sizeof(hkey));
+    free(pool);
+
+    size_t hkey_len = strlen(hkey);
+    uint64_t ts = sofa_now_ms();
+    int rc = WORM_ERR_ARG;
+    char head_hex[65] = "";
+
+    if (!strcmp(action, "append")) {
+        scePthreadMutexLock(&worm_mu);
+        rc = worm_append(&worm_arch, ts, principal, kind, payload, strlen(payload),
+                         (const uint8_t*)hkey, hkey_len);
+        uint32_t cnt = worm_arch.count;
+        worm_hex(worm_arch.chain_head, head_hex);
+        scePthreadMutexUnlock(&worm_mu);
+        memset(hkey, 0, sizeof(hkey));
+        if (rc == WORM_OK) {
+            *http_status = 200;
+            sb_str(out, "{\"ok\":true,\"action\":\"append\",\"count\":");
+            sb_int(out, (long long)cnt);
+            sb_str(out, ",\"chain_head\":");
+            sb_json_str(out, head_hex, 64u);
+            sb_str(out, "}");
+            return;
+        }
+    } else if (!strcmp(action, "seal")) {
+        scePthreadMutexLock(&worm_mu);
+        rc = worm_seal(&worm_arch, (const uint8_t*)hkey, hkey_len);
+        uint32_t cnt = worm_arch.count;
+        worm_hex(worm_arch.seal_mac, head_hex);
+        scePthreadMutexUnlock(&worm_mu);
+        memset(hkey, 0, sizeof(hkey));
+        if (rc == WORM_OK) {
+            *http_status = 200;
+            sb_str(out, "{\"ok\":true,\"action\":\"seal\",\"count\":");
+            sb_int(out, (long long)cnt);
+            sb_str(out, ",\"seal_mac\":");
+            sb_json_str(out, head_hex, 64u);
+            sb_str(out, "}");
+            return;
+        }
+    } else if (!strcmp(action, "verify")) {
+        scePthreadMutexLock(&worm_mu);
+        rc = worm_verify(&worm_arch, (const uint8_t*)hkey, hkey_len);
+        uint32_t cnt = worm_arch.count;
+        int sealed = worm_arch.sealed;
+        scePthreadMutexUnlock(&worm_mu);
+        memset(hkey, 0, sizeof(hkey));
+        if (rc == WORM_OK) {
+            *http_status = 200;
+            sb_str(out, "{\"ok\":true,\"action\":\"verify\",\"valid\":true,\"count\":");
+            sb_int(out, (long long)cnt);
+            sb_str(out, ",\"sealed\":");
+            sb_str(out, sealed ? "true" : "false");
+            sb_str(out, "}");
+            return;
+        }
+    } else if (!strcmp(action, "save")) {
+        memset(hkey, 0, sizeof(hkey));
+        uint8_t* buf = malloc(WORM_MAX_BLOB);
+        if (!buf) { out->oom = 1; return; }
+        size_t out_len = 0u;
+        scePthreadMutexLock(&worm_mu);
+        rc = worm_serialize(&worm_arch, buf, WORM_MAX_BLOB, &out_len);
+        scePthreadMutexUnlock(&worm_mu);
+        if (rc == WORM_OK && out_len > 0u) {
+            FILE* f = fopen(WORM_ARCHIVE_FILE, "wb");
+            size_t wrote = f ? fwrite(buf, 1u, out_len, f) : 0u;
+            int cerr = f ? fclose(f) : -1;
+            free(buf);
+            if (wrote == out_len && cerr == 0) {
+                *http_status = 200;
+                sb_str(out, "{\"ok\":true,\"action\":\"save\",\"bytes\":");
+                sb_int(out, (long long)out_len);
+                sb_str(out, "}");
+                return;
+            }
+            *http_status = 500;
+            api_json_error(out, "Failed to write WORM archive.", "server_error", "worm_save_failed");
+            return;
+        }
+        free(buf);
+    } else if (!strcmp(action, "reload")) {
+        size_t n = 0u;
+        uint8_t* blob = read_all(WORM_ARCHIVE_FILE, &n);
+        if (!blob || n == 0u) {
+            free(blob);
+            memset(hkey, 0, sizeof(hkey));
+            *http_status = 404;
+            api_json_error(out, "No saved WORM archive found.", "invalid_request_error", "worm_not_found");
+            return;
+        }
+        WormArchive* tmp = malloc(sizeof(WormArchive));
+        if (!tmp) { free(blob); memset(hkey, 0, sizeof(hkey)); out->oom = 1; return; }
+        rc = worm_deserialize(tmp, blob, n, (const uint8_t*)hkey, hkey_len);
+        free(blob);
+        memset(hkey, 0, sizeof(hkey));
+        if (rc == WORM_OK) {
+            scePthreadMutexLock(&worm_mu);
+            worm_arch = *tmp;
+            uint32_t cnt = worm_arch.count;
+            int sealed = worm_arch.sealed;
+            scePthreadMutexUnlock(&worm_mu);
+            free(tmp);
+            *http_status = 200;
+            sb_str(out, "{\"ok\":true,\"action\":\"reload\",\"count\":");
+            sb_int(out, (long long)cnt);
+            sb_str(out, ",\"sealed\":");
+            sb_str(out, sealed ? "true" : "false");
+            sb_str(out, "}");
+            return;
+        }
+        free(tmp);
+    } else if (!strcmp(action, "reset")) {
+        memset(hkey, 0, sizeof(hkey));
+        scePthreadMutexLock(&worm_mu);
+        rc = worm_init(&worm_arch);
+        scePthreadMutexUnlock(&worm_mu);
+        if (rc == WORM_OK) {
+            *http_status = 200;
+            sb_str(out, "{\"ok\":true,\"action\":\"reset\"}");
+            return;
+        }
+    } else {
+        memset(hkey, 0, sizeof(hkey));
+        *http_status = 400;
+        api_json_error(out, "Unsupported WORM action.", "invalid_request_error", "invalid_body");
+        return;
+    }
+
+    *http_status = (rc == WORM_ERR_SEALED || rc == WORM_ERR_AUTH || rc == WORM_ERR_CORRUPT) ? 403
+                 : (rc == WORM_ERR_FULL) ? 409 : 400;
+    api_json_error(out, worm_status_str(rc),
+                   *http_status == 403 ? "permission_error" : "invalid_request_error",
+                   "worm_rejected");
+}
+
+// ---- Hysteresis Thermal Governor (P1-04): CPU-only, under thermal_mu ----
+static OrbisPthreadMutex thermal_mu;
+static ThermalGov thermal_gov;
+static int thermal_ready;
+
+static void thermal_config(void) {
+    if (scePthreadMutexInit(&thermal_mu, NULL, "garlic_therm")) return;
+    ThermalGovConfig cfg = {
+        .temp_preventive_mc = 72000,
+        .temp_protect_mc = 82000,
+        .hysteresis_mc = 3000,
+        .min_hold_ms = 5000u,
+        .max_sensor_errors = 3u,
+        .normal_max_k = 2u,
+        .preventive_max_k = 1u,
+    };
+    if (thermal_gov_init(&thermal_gov, &cfg) == THERMAL_OK) {
+        thermal_ready = 1;
+        say("thermal_gov: initialized (prev=%d mC, prot=%d mC)",
+            (int)cfg.temp_preventive_mc, (int)cfg.temp_protect_mc);
+    }
+}
+
+void api_thermal_status(Sb* out, int* http_status) {
+    *http_status = 500;
+    if (!out) return;
+    if (!thermal_ready) {
+        *http_status = 503;
+        api_json_error(out, "Thermal governor unavailable.", "server_error", "thermal_unavailable");
+        return;
+    }
+    scePthreadMutexLock(&thermal_mu);
+    ThermalState st = thermal_gov.state;
+    int has_s = thermal_gov.has_sample;
+    uint32_t trans = thermal_gov.transitions;
+    uint32_t errs = thermal_gov.consecutive_sensor_errors;
+    ThermalGovConfig cfg = thermal_gov.cfg;
+    scePthreadMutexUnlock(&thermal_mu);
+
+    const char* sname = thermal_state_str(st);
+    sb_str(out, "{\"ok\":true,\"initialized\":true,\"state\":");
+    sb_json_str(out, sname, strlen(sname));
+    sb_str(out, ",\"has_sample\":");
+    sb_str(out, has_s ? "true" : "false");
+    sb_str(out, ",\"transitions\":");
+    sb_int(out, (long long)trans);
+    sb_str(out, ",\"consecutive_sensor_errors\":");
+    sb_int(out, (long long)errs);
+    sb_str(out, ",\"cfg\":{\"temp_preventive_mc\":");
+    sb_int(out, (long long)cfg.temp_preventive_mc);
+    sb_str(out, ",\"temp_protect_mc\":");
+    sb_int(out, (long long)cfg.temp_protect_mc);
+    sb_str(out, ",\"hysteresis_mc\":");
+    sb_int(out, (long long)cfg.hysteresis_mc);
+    sb_str(out, ",\"min_hold_ms\":");
+    sb_int(out, (long long)cfg.min_hold_ms);
+    sb_str(out, "}}");
+    if (!out->oom) *http_status = 200;
+}
+
+void api_thermal_action(const char* body, size_t body_len, Sb* out, int* http_status) {
+    *http_status = 500;
+    if (!out) return;
+    if (!thermal_ready) {
+        *http_status = 503;
+        api_json_error(out, "Thermal governor unavailable.", "server_error", "thermal_unavailable");
+        return;
+    }
+    JNode* pool = malloc(sizeof(JNode) * API_MAX_NODES);
+    if (!pool) { out->oom = 1; return; }
+    int root = json_parse(body ? body : "", body_len, pool, API_MAX_NODES);
+    if (root < 0 || pool[root].type != J_OBJ) {
+        free(pool);
+        *http_status = 400;
+        api_json_error(out, "Thermal body must be a JSON object.", "invalid_request_error", "invalid_body");
+        return;
+    }
+    char action[24] = "update";
+    int n_act = json_get(pool, root, "action");
+    if (n_act >= 0) sofa_jstr(pool, n_act, action, sizeof(action));
+    int n_ok = json_get(pool, root, "sensor_ok");
+    int n_temp = json_get(pool, root, "temp_mc");
+    int n_hw = json_get(pool, root, "hw_throttle_flag");
+    int n_tps = json_get(pool, root, "tok_per_s");
+    int n_p95 = json_get(pool, root, "p95_inter_token_ms");
+    int sensor_ok = (n_ok >= 0 && pool[n_ok].type == J_BOOL) ? pool[n_ok].b : 1;
+    int32_t temp_mc = (n_temp >= 0 && pool[n_temp].type == J_NUM) ? (int32_t)pool[n_temp].num : 55000;
+    uint8_t hw_flag = (n_hw >= 0 && pool[n_hw].type == J_BOOL) ? (uint8_t)(pool[n_hw].b ? 1u : 0u) : 0u;
+    double tps = (n_tps >= 0 && pool[n_tps].type == J_NUM && pool[n_tps].num >= 0.0) ? pool[n_tps].num : 0.0;
+    double p95 = (n_p95 >= 0 && pool[n_p95].type == J_NUM && pool[n_p95].num >= 0.0) ? pool[n_p95].num : 0.0;
+    free(pool);
+
+    if (strcmp(action, "update") != 0) {
+        *http_status = 400;
+        api_json_error(out, "Unsupported thermal action (expected 'update').", "invalid_request_error", "invalid_body");
+        return;
+    }
+
+    ThermalSample sample = {
+        .sensor_ok = sensor_ok,
+        .temp_mc = temp_mc,
+        .now_ms = sofa_now_ms(),
+        .hw_throttle_flag = hw_flag,
+        .tok_per_s = tps,
+        .p95_inter_token_ms = p95,
+    };
+    ThermalDecision dec;
+    memset(&dec, 0, sizeof(dec));
+    scePthreadMutexLock(&thermal_mu);
+    int rc = thermal_gov_update(&thermal_gov, &sample, &dec);
+    scePthreadMutexUnlock(&thermal_mu);
+
+    if (rc != THERMAL_OK) {
+        *http_status = 400;
+        api_json_error(out, "Thermal sample rejected.", "invalid_request_error", "thermal_rejected");
+        return;
+    }
+    const char* sname = thermal_state_str(dec.state);
+    *http_status = 200;
+    sb_str(out, "{\"ok\":true,\"action\":\"update\",\"state\":");
+    sb_json_str(out, sname, strlen(sname));
+    sb_str(out, ",\"allow_background\":");
+    sb_str(out, dec.allow_background ? "true" : "false");
+    sb_str(out, ",\"pause_non_critical\":");
+    sb_str(out, dec.pause_non_critical ? "true" : "false");
+    sb_str(out, ",\"throttle_generation\":");
+    sb_int(out, (long long)dec.throttle_generation);
+    sb_str(out, ",\"max_spec_k\":");
+    sb_int(out, (long long)dec.max_spec_k);
+    sb_str(out, ",\"transitions\":");
+    sb_int(out, (long long)dec.transitions);
+    sb_str(out, ",\"consecutive_sensor_errors\":");
+    sb_int(out, (long long)dec.consecutive_sensor_errors);
+    sb_str(out, "}");
+}
+
 // the registry mutates only on the main loop; lora_mu keeps the server thread's GET /v1/lora out of the mutating
 // sections (api_run.inc below). The host test has no threads at all, so it gets no-ops.
 #define LORA_LOCK() scePthreadMutexLock(&lora_mu)
@@ -3781,6 +4132,8 @@ int main(void) {
     sched_config();
     aud_config();
     mem_config();
+    worm_config();
+    thermal_config();
     sceSysmoduleLoadModule(ORBIS_SYSMODULE_IME_DIALOG);
     sceCommonDialogInitialize();
     int user_init_rc=sceUserServiceInitialize(NULL);
