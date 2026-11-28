@@ -2034,5 +2034,25 @@
       "worker_rag_tok_per_s": 13.66,
       "chat_tv_tok_per_s": 11.98
     }
+  },
+  "continuation_s113": {
+    "pr": "PR-95",
+    "continuity": "todo+s113.md",
+    "status": "DISK_RAG_LASTBOOK_AND_OPENAPI_171_BUILT",
+    "rag_pack": {
+      "path": "chat/assets/rag/lastbook.grag",
+      "docs": 219,
+      "bytes": 192206,
+      "sha256": "2f26a3fca149cb0c823ed221f68b54ff21941dae0af2cf43aa3f5cfbdac14b8f"
+    },
+    "built_pkg_171": {
+      "local_path": "build/chat/IV0000-PSAI00001_00-PS4LOCALAICHAT01.pkg",
+      "bytes": 41746432,
+      "sha256": "205e05ae2abbaa33a023344e6049910ff72d688c7fceec99a8e30d9ff5ea9ace"
+    },
+    "host_suite": "103/103 tests passed",
+    "endpoints_wired": [
+      "/v1/rag"
+    ]
   }
 }

@@ -2,7 +2,7 @@
  "openapi": "3.1.0",
  "info": {
   "title": "Garlic LLM API",
-    "version": "1.56",
+    "version": "1.71",
   "summary": "OpenAI-compatible chat API for Garlic LLM, running on a PlayStation 4.",
   "description": "Garlic LLM runs Qwen3.5 on the PS4's own GPU. This API speaks the OpenAI Chat Completions protocol, so existing OpenAI client libraries work by changing the base URL to http://<console-address>:8080/v1.\n\nThe API is off until it is turned on with L3 on the console's chat screen, which then shows the address.\n\nOne request runs at a time; a request sent meanwhile waits for it. While the model answers, the console's screen says so and the conversation that was on it is cleared. Circle on the controller stops the reply: the client gets what was written so far, with finish_reason \"length\".\n\nReasoning is always off. Parameters the console does not implement (for example tools, logprobs, presence_penalty) are ignored. Only n = 1 is supported.",
   "license": {
@@ -578,6 +578,230 @@
       "description": "The OpenAPI document."
      }
     }
+   }
+  },
+  "/v1/sofa": {
+   "get": {
+    "tags": ["Subsystems"],
+    "operationId": "getSofaStatus",
+    "summary": "Get P2-06 multi-user pad identity & session isolation status",
+    "responses": {"200": {"description": "Current sofa session state."}}
+   },
+   "post": {
+    "tags": ["Subsystems"],
+    "operationId": "postSofaAction",
+    "summary": "Register/select/clear active pad session",
+    "responses": {"200": {"description": "Action applied."}, "400": {"$ref": "#/components/responses/Error"}}
+   }
+  },
+  "/v1/scheduler": {
+   "get": {
+    "tags": ["Subsystems"],
+    "operationId": "getSchedulerStatus",
+    "summary": "Get P2-07 background scheduler & thermal credit budget",
+    "responses": {"200": {"description": "Current scheduler state."}}
+   },
+   "post": {
+    "tags": ["Subsystems"],
+    "operationId": "postSchedulerAction",
+    "summary": "Enqueue/lease/complete/cancel background jobs",
+    "responses": {"200": {"description": "Action applied."}, "400": {"$ref": "#/components/responses/Error"}}
+   }
+  },
+  "/v1/auditor": {
+   "get": {
+    "tags": ["Subsystems"],
+    "operationId": "getAuditorStatus",
+    "summary": "Get P2-09 asymmetric CPU auditor status & counters",
+    "responses": {"200": {"description": "Auditor counters and active policy."}}
+   },
+   "post": {
+    "tags": ["Subsystems"],
+    "operationId": "postAuditorAction",
+    "summary": "Scan prompt/output/URL/tool inputs on Jaguar CPU before GPU execution",
+    "responses": {"200": {"description": "Audit passed."}, "403": {"$ref": "#/components/responses/Error"}}
+   }
+  },
+  "/v1/memory": {
+   "get": {
+    "tags": ["Subsystems"],
+    "operationId": "getMemoryStatus",
+    "summary": "Get P2-01/P2-02 isolated persistent memory & hybrid RAG status",
+    "responses": {"200": {"description": "Memory store usage."}}
+   },
+   "post": {
+    "tags": ["Subsystems"],
+    "operationId": "postMemoryAction",
+    "summary": "Put/query/delete owner-isolated persistent memory entries",
+    "responses": {"200": {"description": "Memory operation result."}, "403": {"$ref": "#/components/responses/Error"}}
+   }
+  },
+  "/v1/audit/worm": {
+   "get": {
+    "tags": ["Subsystems"],
+    "operationId": "getWormAuditStatus",
+    "summary": "Get P3-03 hash-chained HMAC-SHA256 WORM audit archive status",
+    "responses": {"200": {"description": "Archive count and chain tip."}}
+   },
+   "post": {
+    "tags": ["Subsystems"],
+    "operationId": "postWormAuditAction",
+    "summary": "Append/verify hash-chained WORM audit records",
+    "responses": {"200": {"description": "WORM archive operation result."}, "400": {"$ref": "#/components/responses/Error"}}
+   }
+  },
+  "/v1/thermal": {
+   "get": {
+    "tags": ["Subsystems"],
+    "operationId": "getThermalStatus",
+    "summary": "Get P1-04 hysteresis thermal governor status",
+    "responses": {"200": {"description": "Thermal band and cap state."}}
+   },
+   "post": {
+    "tags": ["Subsystems"],
+    "operationId": "postThermalAction",
+    "summary": "Step thermal governor or update hysteresis bands",
+    "responses": {"200": {"description": "Thermal state updated."}, "400": {"$ref": "#/components/responses/Error"}}
+   }
+  },
+  "/v1/tools": {
+   "get": {
+    "tags": ["Subsystems"],
+    "operationId": "getToolsStatus",
+    "summary": "Get P2-03 firewall-gated deterministic tool runtime status",
+    "responses": {"200": {"description": "Tool runtime counters and confirmation policy."}}
+   },
+   "post": {
+    "tags": ["Subsystems"],
+    "operationId": "postToolsAction",
+    "summary": "Invoke or confirm firewall-gated deterministic tool calls",
+    "responses": {"200": {"description": "Tool result."}, "403": {"$ref": "#/components/responses/Error"}}
+   }
+  },
+  "/v1/ds4": {
+   "get": {
+    "tags": ["Subsystems"],
+    "operationId": "getDs4Status",
+    "summary": "Get P1-05 DualShock 4 semantic feedback state machine status",
+    "responses": {"200": {"description": "Current lightbar/rumble virtual sink state."}}
+   },
+   "post": {
+    "tags": ["Subsystems"],
+    "operationId": "postDs4Action",
+    "summary": "Emit/reset DualShock 4 semantic feedback cues",
+    "responses": {"200": {"description": "Feedback state updated."}, "400": {"$ref": "#/components/responses/Error"}}
+   }
+  },
+  "/v1/router": {
+   "get": {
+    "tags": ["Subsystems"],
+    "operationId": "getRouterStatus",
+    "summary": "Get P2-05 adaptive capability & LoRA router status (since 1.68)",
+    "responses": {"200": {"description": "Capability router status."}}
+   },
+   "post": {
+    "tags": ["Subsystems"],
+    "operationId": "postRouterAction",
+    "summary": "Select execution tier and LoRA policy for a prompt under firewall/thermal constraints",
+    "responses": {"200": {"description": "Routing decision."}, "403": {"$ref": "#/components/responses/Error"}}
+   }
+  },
+  "/v1/time-travel": {
+   "get": {
+    "tags": ["Subsystems"],
+    "operationId": "getTimeTravelStatus",
+    "summary": "Get P2-08 KV snapshot & timeline rollback store status (since 1.68)",
+    "responses": {"200": {"description": "Saved timeline snapshot count."}}
+   },
+   "post": {
+    "tags": ["Subsystems"],
+    "operationId": "postTimeTravelAction",
+    "summary": "Pin/restore/drop KV-cache timeline snapshots",
+    "responses": {"200": {"description": "Timeline operation succeeded."}, "404": {"$ref": "#/components/responses/Error"}}
+   }
+  },
+  "/v1/voice/duplex": {
+   "get": {
+    "tags": ["Subsystems"],
+    "operationId": "getDuplexVoiceStatus",
+    "summary": "Get P2-10 full-duplex voice & barge-in controller status (since 1.69, D5 fail-closed)",
+    "responses": {"200": {"description": "Duplex voice controller state."}}
+   },
+   "post": {
+    "tags": ["Subsystems"],
+    "operationId": "postDuplexVoiceAction",
+    "summary": "Step duplex voice state machine (live audio capture fail-closed 403 until hardware gate)",
+    "responses": {"200": {"description": "State transition succeeded."}, "403": {"$ref": "#/components/responses/Error"}}
+   }
+  },
+  "/v1/moe": {
+   "get": {
+    "tags": ["Subsystems"],
+    "operationId": "getMoeStatus",
+    "summary": "Get P3-01 MoE streaming expert cache & prefetch planner status (since 1.69)",
+    "responses": {"200": {"description": "MoE cache budget and hit/miss counters."}}
+   },
+   "post": {
+    "tags": ["Subsystems"],
+    "operationId": "postMoeAction",
+    "summary": "Request/prefetch/evict MoE expert slots within 32 MiB budget",
+    "responses": {"200": {"description": "MoE cache action result."}, "409": {"$ref": "#/components/responses/Error"}}
+   }
+  },
+  "/v1/cluster": {
+   "get": {
+    "tags": ["Subsystems"],
+    "operationId": "getClusterStatus",
+    "summary": "Get P3-07 heterogeneous PS4 LAN cluster planner status (since 1.69)",
+    "responses": {"200": {"description": "Registered cluster nodes and local VRAM budget."}}
+   },
+   "post": {
+    "tags": ["Subsystems"],
+    "operationId": "postClusterAction",
+    "summary": "Register/heartbeat/plan/drop PS4 cluster nodes",
+    "responses": {"200": {"description": "Cluster plan or node update."}, "409": {"$ref": "#/components/responses/Error"}}
+   }
+  },
+  "/v1/game-gen": {
+   "get": {
+    "tags": ["Subsystems"],
+    "operationId": "getGameGenStatus",
+    "summary": "Get P3-12 sandboxed real-time game content generator status (since 1.70)",
+    "responses": {"200": {"description": "GameGen quotas and latency bounds."}}
+   },
+   "post": {
+    "tags": ["Subsystems"],
+    "operationId": "postGameGenAction",
+    "summary": "Generate audited sidecar-gated game content (npc_dialog, quest_hook, lore_entry, item_desc)",
+    "responses": {"200": {"description": "Generated game content."}, "403": {"$ref": "#/components/responses/Error"}}
+   }
+  },
+  "/v1/gameplay": {
+   "get": {
+    "tags": ["Subsystems"],
+    "operationId": "getGameplayIndexStatus",
+    "summary": "Get P3-02 gate-guarded gameplay index status (since 1.70, Exp D fail-closed)",
+    "responses": {"200": {"description": "Index occupancy and Exp D capture gate status."}}
+   },
+   "post": {
+    "tags": ["Subsystems"],
+    "operationId": "postGameplayIndexAction",
+    "summary": "Record offline notes, query, delete, or attempt fail-closed live capture ingestion",
+    "responses": {"200": {"description": "Gameplay index operation result."}, "403": {"$ref": "#/components/responses/Error"}}
+   }
+  },
+  "/v1/rag": {
+   "get": {
+    "tags": ["Subsystems"],
+    "operationId": "getDiskRagStatus",
+    "summary": "Get native PS4 disk-backed verified BM25 RAG pack status (since 1.71, Lastbook corpus)",
+    "responses": {"200": {"description": "Loaded .grag pack doc count, size, path, and SHA-256."}}
+   },
+   "post": {
+    "tags": ["Subsystems"],
+    "operationId": "postDiskRagAction",
+    "summary": "Query verified on-disk .grag pack (query, topic, max_hits) or reload from allowed paths",
+    "responses": {"200": {"description": "Ranked BM25 hits or reloaded pack info."}, "403": {"$ref": "#/components/responses/Error"}}
    }
   }
  },

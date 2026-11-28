@@ -117,5 +117,8 @@ void api_ggen_action(const char* body, size_t body_len, Sb* out, int* http_statu
 // GET/POST /v1/gameplay: P3-02 gate-guarded gameplay index (CPU-only, Exp D capture gate).
 void api_gidx_status(Sb* out, int* http_status);
 void api_gidx_action(const char* body, size_t body_len, Sb* out, int* http_status);
+// GET/POST /v1/rag: Native PS4 disk-backed verified BM25 RAG pack (/data/rag or /app0/assets/rag).
+void api_rag_status(Sb* out, int* http_status);
+void api_rag_action(const char* body, size_t body_len, Sb* out, int* http_status);
 
 #endif
