@@ -66,6 +66,7 @@ TESTS = [
     ("disk_rag_test.c", ["chat/disk_rag.c", "chat/sha256.c"], "c99"),
     ("cluster_coord_test.c", ["chat/cluster_coord.c"], "c99"),
     ("capability_router_test.c", ["chat/capability_router.c"], "c99"),
+    ("jaguar_microbench_test.c", ["chat/tokenizer.c", "chat/cpu_auditor.c", "chat/firewall.c", "chat/api_proto.c"], "c99"),
     ("expert_catalog_test.c", ["chat/expert_catalog.c", "chat/lora.c", "chat/sha256.c", "chat/api_proto.c"], "c99"),
     ("quant_budget_test.c", ["chat/quant_budget.c"], "c99"),
     ("engine_gpu_pending_test.c", ["chat/lora.c", "chat/sha256.c", "chat/api_proto.c", "chat/telemetry.c", "chat/spec_trace.c"], "c99"),
@@ -94,7 +95,7 @@ PYTHON_TESTS = ["pc/spec_sampling_oracle.py", "pc/sampling_protocol.py", "tests/
                 "tests/quant_weight_samples_test.py",
                 "tests/ftp_fixtures_test.py",
                 "tests/swar_weights_test.py",
-                "pc/coding_battery.py", "pc/bench.py", "tests/api_soak_test.py", "tests/package_api_audit_test.py", "pc/import_lora.py", "tests/host_tools_test.py", "tests/bench_observer_test.py", "tests/validate_lora_generation_test.py", "tests/sidecar_sdk_test.py", "tests/neural_desktop_test.py", "tests/adaptive_bench_harness_test.py", "tests/ps4_gpu_profiler_test.py", "tests/lora_census_scanner_test.py", "tests/lora_quality_eval_test.py", "tests/expert_catalog_tool_test.py", "tests/quant_sensitivity_planner_test.py", "tests/validate_150_hardware_test.py", "tests/quant_error_eval_test.py", "tests/lora_gpu04_bench_test.py", "tests/validate_151_hardware_test.py", "tests/validate_153_hardware_test.py", "pc/garlic_worker.py", "pc/build_rag_pack.py", "tests/openapi_contract_test.py"]
+                "pc/coding_battery.py", "pc/bench.py", "tests/api_soak_test.py", "tests/package_api_audit_test.py", "pc/import_lora.py", "tests/host_tools_test.py", "tests/bench_observer_test.py", "tests/validate_lora_generation_test.py", "tests/sidecar_sdk_test.py", "tests/neural_desktop_test.py", "tests/adaptive_bench_harness_test.py", "tests/ps4_gpu_profiler_test.py", "tests/lora_census_scanner_test.py", "tests/lora_quality_eval_test.py", "tests/expert_catalog_tool_test.py", "tests/quant_sensitivity_planner_test.py", "tests/validate_150_hardware_test.py", "tests/quant_error_eval_test.py", "tests/lora_gpu04_bench_test.py", "tests/validate_151_hardware_test.py", "tests/validate_153_hardware_test.py", "pc/garlic_worker.py", "pc/build_rag_pack.py", "tests/openapi_contract_test.py", "pc/moe_cluster_sim.py"]
 
 
 def find_compiler(arg):

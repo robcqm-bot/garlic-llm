@@ -141,15 +141,11 @@ static int pretoken(const uint8_t* s, int n, int i) {
 
     // 1. contractions 's 't 're 've 'm 'll 'd (case-insensitive)
     if (c == '\'' && i + 1 < n) {
-        static const char* suf[] = {"s", "t", "re", "ve", "m", "ll", "d"};
-        for (int k = 0; k < 7; k++) {
-            int m = (int)strlen(suf[k]);
-            if (i + 1 + m <= n) {
-                int ok = 1;
-                for (int j = 0; j < m; j++)
-                    if ((s[i + 1 + j] | 32) != suf[k][j]) ok = 0;
-                if (ok) return 1 + m;
-            }
+        uint8_t c1 = s[i + 1] | 32;
+        if (c1 == 's' || c1 == 't' || c1 == 'm' || c1 == 'd') return 2;
+        if (i + 2 < n) {
+            uint8_t c2 = s[i + 2] | 32;
+            if ((c1 == 'r' && c2 == 'e') || (c1 == 'v' && c2 == 'e') || (c1 == 'l' && c2 == 'l')) return 3;
         }
     }
     // 2. [^\r\n\p{L}\p{N}]?\p{L}+
@@ -215,23 +211,38 @@ static int pretoken(const uint8_t* s, int n, int i) {
 
 static int bpe(const Tokenizer* t, const uint8_t* s, int n, uint32_t* out, int max) {
     uint32_t buf[512];   // n <= 512: longer ones go to bpe_long
+    int pair_rank[512];
+    uint32_t pair_merged[512];
     for (int i = 0; i < n; i++) buf[i] = t->byte_id[s[i]];
     int len = n;
+    for (int i = 0; i + 1 < len; i++) {
+        pair_rank[i] = find_merge(t, buf[i], buf[i + 1], &pair_merged[i]);
+    }
     for (;;) {
         int best = -1, best_i = -1;
-        uint32_t best_id = 0, m;
+        uint32_t best_id = 0;
         for (int i = 0; i + 1 < len; i++) {
-            int r = find_merge(t, buf[i], buf[i + 1], &m);
+            int r = pair_rank[i];
             if (r >= 0 && (best < 0 || r < best)) {
                 best = r;
                 best_i = i;
-                best_id = m;
+                best_id = pair_merged[i];
             }
         }
         if (best < 0) break;
         buf[best_i] = best_id;
-        memmove(buf + best_i + 1, buf + best_i + 2, (len - best_i - 2) * sizeof(uint32_t));
+        memmove(buf + best_i + 1, buf + best_i + 2, (size_t)(len - best_i - 2) * sizeof(uint32_t));
+        if (len - best_i - 2 > 0) {
+            memmove(pair_rank + best_i, pair_rank + best_i + 1, (size_t)(len - best_i - 2) * sizeof(int));
+            memmove(pair_merged + best_i, pair_merged + best_i + 1, (size_t)(len - best_i - 2) * sizeof(uint32_t));
+        }
         len--;
+        if (best_i > 0) {
+            pair_rank[best_i - 1] = find_merge(t, buf[best_i - 1], buf[best_i], &pair_merged[best_i - 1]);
+        }
+        if (best_i + 1 < len) {
+            pair_rank[best_i] = find_merge(t, buf[best_i], buf[best_i + 1], &pair_merged[best_i]);
+        }
     }
     if (len > max) len = max;
     memcpy(out, buf, (size_t)len * sizeof(uint32_t));
@@ -241,6 +252,12 @@ static int bpe(const Tokenizer* t, const uint8_t* s, int n, uint32_t* out, int m
 #define BPE_WINDOW 4096
 #define BPE_MARGIN 512
 #define BPE_DEAD 0xFFFFFFFFu
+
+typedef struct {
+    uint32_t id;
+    int32_t next;
+    int32_t prev;
+} BpeNode;
 
 typedef struct {
     uint32_t rank;
@@ -275,34 +292,36 @@ static BpePair heap_pop(BpePair* h, int* n) {
     return top;
 }
 
-static void push_pair(const Tokenizer* t, const uint32_t* id, const int32_t* next, BpePair* h, int* hn, int p) {
+static void push_pair(const Tokenizer* t, const BpeNode* nodes, BpePair* h, int* hn, int p) {
     uint32_t m;
-    int r = find_merge(t, id[p], id[next[p]], &m);
+    int r = find_merge(t, nodes[p].id, nodes[nodes[p].next].id, &m);
     if (r >= 0) heap_push(h, hn, (BpePair){(uint32_t)r, p});
 }
 
 static int bpe_heap(const Tokenizer* t, void* mem, int win, const uint8_t* s, int n, uint32_t* ids) {
-    uint32_t* id = mem;
-    int32_t* next = (int32_t*)(id + win);
-    int32_t* prev = next + win;
-    BpePair* heap = (BpePair*)(prev + 2 * win);
+    BpeNode* nodes = (BpeNode*)mem;
+    BpePair* heap = (BpePair*)((uint32_t*)mem + 4 * win);
     int hn = 0;
-    for (int i = 0; i < n; i++) id[i] = t->byte_id[s[i]], next[i] = i + 1 < n ? i + 1 : -1, prev[i] = i - 1;
-    for (int i = 0; i + 1 < n; i++) push_pair(t, id, next, heap, &hn, i);
+    for (int i = 0; i < n; i++) {
+        nodes[i].id = t->byte_id[s[i]];
+        nodes[i].next = i + 1 < n ? i + 1 : -1;
+        nodes[i].prev = i - 1;
+    }
+    for (int i = 0; i + 1 < n; i++) push_pair(t, nodes, heap, &hn, i);
     while (hn) {
         BpePair top = heap_pop(heap, &hn);
-        int p = top.pos, q = next[p];
+        int p = top.pos, q = nodes[p].next;
         uint32_t m;
-        if (id[p] == BPE_DEAD || q < 0 || find_merge(t, id[p], id[q], &m) != (int)top.rank) continue;
-        id[p] = m;
-        id[q] = BPE_DEAD;
-        next[p] = next[q];
-        if (next[p] >= 0) prev[next[p]] = p;
-        if (prev[p] >= 0) push_pair(t, id, next, heap, &hn, prev[p]);
-        if (next[p] >= 0) push_pair(t, id, next, heap, &hn, p);
+        if (nodes[p].id == BPE_DEAD || q < 0 || find_merge(t, nodes[p].id, nodes[q].id, &m) != (int)top.rank) continue;
+        nodes[p].id = m;
+        nodes[q].id = BPE_DEAD;
+        nodes[p].next = nodes[q].next;
+        if (nodes[p].next >= 0) nodes[nodes[p].next].prev = p;
+        if (nodes[p].prev >= 0) push_pair(t, nodes, heap, &hn, nodes[p].prev);
+        if (nodes[p].next >= 0) push_pair(t, nodes, heap, &hn, p);
     }
     int k = 0;
-    for (int p = 0; p >= 0; p = next[p]) ids[k++] = id[p];
+    for (int p = 0; p >= 0; p = nodes[p].next) ids[k++] = nodes[p].id;
     return k;
 }
 

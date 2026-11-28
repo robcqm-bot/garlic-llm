@@ -81,12 +81,7 @@ static int valid_short_token(const char* s, size_t max_buf)
 
 static int has_embedded_nul(const char* p, size_t len)
 {
-    for (size_t i = 0u; i < len; i++) {
-        if (p[i] == '\0') {
-            return 1;
-        }
-    }
-    return 0;
+    return len > 0u && memchr(p, '\0', len) != NULL;
 }
 
 /* Iterative JSON value validator checking grammar and max nesting depth. */
@@ -302,10 +297,16 @@ static int fw_check_redaction(const Fw* fw, const char* payload, size_t len)
     for (int i = 0; i < fw->nredact; i++) {
         size_t plen = strlen(fw->redact[i].pattern);
         if (plen > 0u && plen <= len) {
-            for (size_t k = 0u; k + plen <= len; k++) {
-                if (memcmp(payload + k, fw->redact[i].pattern, plen) == 0) {
+            const char* p = payload;
+            const char* end = payload + len - plen + 1u;
+            unsigned char first = (unsigned char)fw->redact[i].pattern[0];
+            while (p < end) {
+                const char* hit = (const char*)memchr(p, first, (size_t)(end - p));
+                if (!hit) break;
+                if (memcmp(hit, fw->redact[i].pattern, plen) == 0) {
                     return 1;
                 }
+                p = hit + 1;
             }
         }
     }
@@ -314,6 +315,48 @@ static int fw_check_redaction(const Fw* fw, const char* payload, size_t len)
     out_n = fw_redact_ex(fw, scratch, len, sizeof(scratch), &dropped);
     if (dropped != 0 || out_n != len || memcmp(scratch, payload, len) != 0) {
         return 1;
+    }
+    return 0;
+}
+
+static int contains_lower_prefiltered(const char* lower, size_t len,
+                                      const uint64_t present[4], const char* needle)
+{
+    char lneedle[AUD_MAX_PATTERN];
+    size_t nlen;
+    if (lower == NULL || needle == NULL) {
+        return 0;
+    }
+    nlen = strlen(needle);
+    if (nlen == 0u || nlen > len) {
+        return 0;
+    }
+    if (nlen > sizeof(lneedle)) {
+        return contains_ci(lower, len, needle);
+    }
+    for (size_t i = 0u; i < nlen; i++) {
+        lneedle[i] = fold_lower(needle[i]);
+    }
+    {
+        unsigned char first = (unsigned char)lneedle[0];
+        unsigned char last = (unsigned char)lneedle[nlen - 1u];
+        if ((present[first >> 6] & (UINT64_C(1) << (first & 63u))) == 0u ||
+            (present[last >> 6] & (UINT64_C(1) << (last & 63u))) == 0u) {
+            return 0;
+        }
+        if (nlen == 1u) {
+            return 1;
+        }
+        const char* p = lower;
+        const char* end = lower + len - nlen + 1u;
+        while (p < end) {
+            const char* hit = (const char*)memchr(p, first, (size_t)(end - p));
+            if (!hit) break;
+            if (memcmp(hit, lneedle, nlen) == 0) {
+                return 1;
+            }
+            p = hit + 1;
+        }
     }
     return 0;
 }
@@ -349,29 +392,47 @@ static void evaluate_payload(CpuAuditor* a, AudKind kind, const char* action,
             reason = "invalid_or_deep_json";
         }
     }
-    if (verdict == AUD_VERDICT_ALLOW && a->cfg.block_injection_markers != 0) {
-        for (size_t i = 0u; i < 3u; i++) {
-            if (contains_ci(payload, len, k_injections[i])) {
-                verdict = AUD_VERDICT_BLOCK;
-                reason = "injection_marker";
-                break;
+    if (verdict == AUD_VERDICT_ALLOW) {
+        char lower[AUD_MAX_TEXT];
+        uint64_t present[4] = {0u, 0u, 0u, 0u};
+        const int use_prefilter = (len > 0u && len <= sizeof(lower));
+        if (use_prefilter) {
+            for (size_t i = 0u; i < len; i++) {
+                unsigned char lc = (unsigned char)fold_lower(payload[i]);
+                lower[i] = (char)lc;
+                present[lc >> 6] |= (UINT64_C(1) << (lc & 63u));
             }
         }
-    }
-    if (verdict != AUD_VERDICT_BLOCK) {
-        for (uint32_t i = 0u; i < a->nrules; i++) {
-            const AudRule* r = &a->rules[i];
-            if (!r->used) continue;
-            if (contains_ci(payload, len, r->pattern)) {
-                AudVerdict rule_v = (kind == AUD_KIND_CRITICAL_ACTION)
-                                        ? AUD_VERDICT_BLOCK
-                                        : r->on_match;
-                if ((int)rule_v > (int)verdict) {
-                    verdict = rule_v;
-                    reason = "custom_pattern_match";
-                }
-                if (verdict == AUD_VERDICT_BLOCK) {
+        if (a->cfg.block_injection_markers != 0) {
+            for (size_t i = 0u; i < 3u; i++) {
+                int hit = use_prefilter
+                              ? contains_lower_prefiltered(lower, len, present, k_injections[i])
+                              : contains_ci(payload, len, k_injections[i]);
+                if (hit) {
+                    verdict = AUD_VERDICT_BLOCK;
+                    reason = "injection_marker";
                     break;
+                }
+            }
+        }
+        if (verdict != AUD_VERDICT_BLOCK) {
+            for (uint32_t i = 0u; i < a->nrules; i++) {
+                const AudRule* r = &a->rules[i];
+                if (!r->used) continue;
+                int hit = use_prefilter
+                              ? contains_lower_prefiltered(lower, len, present, r->pattern)
+                              : contains_ci(payload, len, r->pattern);
+                if (hit) {
+                    AudVerdict rule_v = (kind == AUD_KIND_CRITICAL_ACTION)
+                                            ? AUD_VERDICT_BLOCK
+                                            : r->on_match;
+                    if ((int)rule_v > (int)verdict) {
+                        verdict = rule_v;
+                        reason = "custom_pattern_match";
+                    }
+                    if (verdict == AUD_VERDICT_BLOCK) {
+                        break;
+                    }
                 }
             }
         }

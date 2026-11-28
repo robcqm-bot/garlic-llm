@@ -2054,5 +2054,18 @@
     "endpoints_wired": [
       "/v1/rag"
     ]
+  },
+  "continuation_s114": {
+    "pr": "PR-96",
+    "continuity": "todo+s114.md",
+    "status": "JAGUAR_OPT_SIM_WORKER_V2_AND_COMMUNITY_CURATED",
+    "host_suite": "105/105 tests passed",
+    "microbench": {
+      "checks": 2227,
+      "tok_bench_o2_us": 3.62,
+      "aud_bench_o2_us": 3.54
+    },
+    "worker_v2": "pc/garlic_worker.py",
+    "simulator": "pc/moe_cluster_sim.py"
   }
 }
