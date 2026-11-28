@@ -260,3 +260,7 @@ Se integraron **`P2-05` Adaptive Capability & LoRA Router** (`CapabilityRouter` 
 ## Integración `P2-10` Duplex Voice, `P3-01` MoE Cache y `P3-07` Cluster `s110`
 
 Se integraron **`P2-10` Duplex Voice** (`DuplexController` bajo `duplex_mu` con gate D5 fail-closed, `GET/POST /v1/voice/duplex`), **`P3-01` MoE Streaming Expert Cache** (`MoeCache` bajo `moe_mu`, `GET/POST /v1/moe`) y **`P3-07` Heterogeneous Cluster Planner** (`ClusterCoord` bajo `cluster_mu`, `GET/POST /v1/cluster`) en [chat/main.c](../../chat/main.c), [chat/api.h](../../chat/api.h) y [chat/api.c](../../chat/api.c); suite host **`100/100`** (`duplex_voice_test` `94` checks, `moe_cache_test` `45` checks, `cluster_coord_test` `30` checks) y PKG `Garlic-LLM-1.69.pkg` compilado (`41,484,288` bytes). Ver [todo+s110.md](../../todo+s110.md).
+
+## Estrategia de System Prompts y Comparativa Anthropic `s111`
+
+Se clonó `asgeirtj/system_prompts_leaks` en `../references/system_prompts_leaks` y se midió la estructura de `799` archivos en `Anthropic/` frente a `Claude Fable 5.2` (`453,640 B`) para destilar reglas aptas al `Qwen3.5-9B` de PS4 (`16K` KV, `API_MAX_TEXT = 15,000 B`, `keepctx`): tres perfiles compactos (`garlic_chat_tv`, `garlic_agent_tools`, `garlic_worker_rag`) en [PROMPT-ENGINEERING-STRATEGY-s111.md](PROMPT-ENGINEERING-STRATEGY-s111.md) y [todo+s111.md](../../todo+s111.md).

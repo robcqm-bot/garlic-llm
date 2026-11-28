@@ -1984,5 +1984,18 @@
     "duplex_voice_checks": "94/94",
     "moe_cache_checks": "45/45",
     "cluster_coord_checks": "30/30"
+  },
+  "continuation_s111": {
+    "pr": "PR-93",
+    "continuity": "todo+s111.md",
+    "doc": "docs/knowledge/PROMPT-ENGINEERING-STRATEGY-s111.md",
+    "status": "REFERENCE_CLONED_AND_PROMPT_STRATEGY_DOCUMENTED",
+    "reference_clone": "../references/system_prompts_leaks",
+    "anthropic_files_measured": 799,
+    "profiles": [
+      "garlic_chat_tv",
+      "garlic_agent_tools",
+      "garlic_worker_rag"
+    ]
   }
 }
