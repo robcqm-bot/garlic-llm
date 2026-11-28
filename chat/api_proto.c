@@ -112,6 +112,12 @@ int api_http_parse(const char* buf, size_t len, HttpRequest* req) {
     const char* q = memchr(sp1 + 1, '?', plen);
     if (q) plen = q - (sp1 + 1);
     if (plen == 0 || plen >= sizeof(req->path)) return -1;
+    for (size_t k = 0; k < plen; k++) {
+        char ch = sp1[1 + k];
+        if (ch == '\\' || ch == '\0') return -1;
+        if (k + 1 < plen && ch == '.' && sp1[2 + k] == '.') return -1;
+        if (k + 1 < plen && ch == '/' && sp1[2 + k] == '/') return -1;
+    }
     memcpy(req->path, sp1 + 1, plen);
     req->path[plen] = 0;
     // the API speaks HTTP/1.x and nothing else, and the version token is exactly 8 bytes ("HTTP/1.1junk" is
@@ -578,6 +584,45 @@ void api_json_usage_chunk(Sb* out, const char* id, const char* model, long long 
     sb_str(out, "}}");
 }
 
+void api_json_completion_tools(Sb* out, const char* id, const char* model, long long created,
+                               const char* reasoning, size_t rlen, const char* text, size_t tlen,
+                               const ApiToolCall* calls, int n_calls,
+                               int prompt_tokens, int completion_tokens) {
+    sb_str(out, "{\"id\":");
+    sb_json_str(out, id, strlen(id));
+    sb_str(out, ",\"object\":\"chat.completion\",\"created\":");
+    sb_int(out, created);
+    sb_str(out, ",\"model\":");
+    sb_json_str(out, model, strlen(model));
+    sb_str(out, ",\"choices\":[{\"index\":0,\"message\":{\"role\":\"assistant\",\"content\":");
+    if (text && tlen > 0) sb_json_str(out, text, tlen);
+    else sb_str(out, "null");
+    if (reasoning && rlen > 0) {
+        sb_str(out, ",\"reasoning_content\":");
+        sb_json_str(out, reasoning, rlen);
+    }
+    sb_str(out, ",\"tool_calls\":[");
+    for (int i = 0; i < n_calls; i++) {
+        if (i > 0) sb_str(out, ",");
+        char cid[32];
+        snprintf(cid, sizeof(cid), "call_%d", i);
+        sb_str(out, "{\"id\":");
+        sb_json_str(out, cid, strlen(cid));
+        sb_str(out, ",\"type\":\"function\",\"function\":{\"name\":");
+        sb_json_str(out, calls[i].name, strlen(calls[i].name));
+        sb_str(out, ",\"arguments\":");
+        sb_json_str(out, calls[i].args, calls[i].args_len);
+        sb_str(out, "}}");
+    }
+    sb_str(out, "]},\"finish_reason\":\"tool_calls\"}],\"usage\":{\"prompt_tokens\":");
+    sb_int(out, prompt_tokens);
+    sb_str(out, ",\"completion_tokens\":");
+    sb_int(out, completion_tokens);
+    sb_str(out, ",\"total_tokens\":");
+    sb_int(out, prompt_tokens + completion_tokens);
+    sb_str(out, "}}");
+}
+
 void api_json_error(Sb* out, const char* message, const char* type, const char* code) {
     sb_str(out, "{\"error\":{\"message\":");
     sb_json_str(out, message, strlen(message));
@@ -590,6 +635,38 @@ void api_json_error(Sb* out, const char* message, const char* type, const char* 
 }
 
 // ---- chat request -------------------------------------------------------------------------------------------------
+
+static int schema_type_str_ok(const char* s, size_t n) {
+    static const char* const types[] = {"string", "number", "integer", "boolean", "object", "array", "null"};
+    for (size_t i = 0; i < sizeof(types) / sizeof(types[0]); i++) {
+        if (strlen(types[i]) == n && !memcmp(s, types[i], n)) return 1;
+    }
+    return 0;
+}
+
+int api_tool_type_supported(const JNode* pool, int schema_node) {
+    if (!pool || schema_node < 0 || pool[schema_node].type != J_OBJ) return 0;
+    int tp = json_get(pool, schema_node, "type");
+    if (tp >= 0) {
+        if (pool[tp].type == J_STR) return schema_type_str_ok(pool[tp].s, pool[tp].slen);
+        if (pool[tp].type == J_ARR && pool[tp].count > 0) {
+            for (int c = pool[tp].first; c >= 0; c = pool[c].next) {
+                if (pool[c].type != J_STR || !schema_type_str_ok(pool[c].s, pool[c].slen)) return 0;
+            }
+            return 1;
+        }
+        return 0;
+    }
+    int ao = json_get(pool, schema_node, "anyOf");
+    if (ao >= 0) {
+        if (pool[ao].type != J_ARR || pool[ao].count == 0) return 0;
+        for (int c = pool[ao].first; c >= 0; c = pool[c].next) {
+            if (!api_tool_type_supported(pool, c)) return 0;
+        }
+        return 1;
+    }
+    return 1;
+}
 
 int api_chat_parse(const char* body, size_t len, JNode* pool, int max, ChatRequest* req, const char** err) {
     memset(req, 0, sizeof(*req));
@@ -665,6 +742,18 @@ int api_chat_parse(const char* body, size_t len, JNode* pool, int max, ChatReque
             if (pool[c].type != J_OBJ) {
                 *err = "Each tool entry must be an object.";
                 return -1;
+            }
+            int fn = json_get(pool, c, "function");
+            if (fn >= 0) {
+                if (pool[fn].type != J_OBJ) {
+                    *err = "'tools[].function' must be an object.";
+                    return -1;
+                }
+                int parms = json_get(pool, fn, "parameters");
+                if (parms >= 0 && !api_tool_type_supported(pool, parms)) {
+                    *err = "Unsupported tool parameter schema type.";
+                    return -1;
+                }
             }
             req->n_tools++;
         }

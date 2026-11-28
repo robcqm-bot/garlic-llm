@@ -2806,6 +2806,7 @@ static int api_lora_spec_default_enabled(void) {
     return !off;
 }
 
+#define API_FILTER_TOOLS(calls, nc, denied_ptr) fw_filter_tool_calls(&firewall, "api", (calls), (nc), (denied_ptr))
 #include "api_run.inc"   // the OpenAI-compatible API's jobs on the model (api.c serves the requests)
 
 static void kv_fs_probe_config(void) {

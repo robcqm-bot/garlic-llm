@@ -20,6 +20,20 @@ static uint32_t api_ids[API_MAX_IDS];   // the prompt of a job (byte-level token
 #define LORA_LOCK() ((void)0)
 #define LORA_UNLOCK() ((void)0)
 #endif
+#ifndef API_FILTER_TOOLS
+#define API_FILTER_TOOLS(calls, nc, denied_ptr) (*(denied_ptr) = 0, (nc))
+#endif
+
+static uint32_t api_live_ids[API_MAX_IDS];
+static int api_live_len;
+static const void* api_live_lora;
+static ApiPromptCache api_prompt_cache;
+static int api_prompt_cache_ready;
+
+static void api_live_invalidate(void) {
+    api_live_len = 0;
+    api_live_lora = NULL;
+}
 
 // How many bytes at the start of p (n) are whole UTF-8 characters (the rest waits for the next token).
 static size_t api_utf8_whole(const uint8_t* p, size_t n) {
@@ -237,7 +251,21 @@ static void api_job(ApiJob* job) {
 #ifdef GARLIC_SPEC
     int policy_trace_allowed = 0;
 #endif
-    engine_reset(&eng);
+    if (!api_prompt_cache_ready) {
+        api_prompt_cache_init(&api_prompt_cache);
+        api_prompt_cache_ready = 1;
+    }
+    int prefill_start = 0;
+    int reuse_hit = (api_live_len > 0 && api_live_len < n && api_live_lora == eng.lora &&
+                     memcmp(api_ids, api_live_ids, (size_t)api_live_len * sizeof(uint32_t)) == 0);
+    if (reuse_hit) {
+        prefill_start = api_live_len;
+        telemetry_add(&api_tel, "api_prompt_cache_hits", 1);
+        telemetry_add(&api_tel, "api_prompt_cache_reused_tokens", (uint64_t)prefill_start);
+    } else {
+        api_live_invalidate();
+        engine_reset(&eng);
+    }
     if(eng.lora && bench_config.mode==SPEC_BENCH_LORA_SPEC_FIXED) {
         telemetry_add(&api_tel,"lora_spec_requests",1);
     } else if(eng.lora) {
@@ -246,6 +274,7 @@ static void api_job(ApiJob* job) {
     }
 #ifdef GARLIC_SPEC
     if(spec_bench_apply(&eng, &bench_config)) {
+        api_live_invalidate();
         if (!eng.gpu_pending) api_release_busy(job);
         api_error(job->fd, "HTTP/1.1 503 Service Unavailable", eng.error, "server_error", "bench_unavailable");
         goto done;
@@ -271,10 +300,11 @@ static void api_job(ApiJob* job) {
         };
         telemetry_add(&api_tel, metrics[bench_config.mode], 1);
     }
-    if ((client_gone = api_client_gone(job->fd))) goto done;
+    if ((client_gone = api_client_gone(job->fd))) { api_live_invalidate(); goto done; }
     telemetry_add(&api_tel, "api_prefill_attempts", 1);
     double prefill_t0 = now();
-    int prefill_error = engine_run(&eng, api_ids, n, 0, (float)cr.temperature, seed++, &next_token);
+    int prefill_error = engine_run(&eng, api_ids + prefill_start, n - prefill_start, prefill_start,
+                                   (float)cr.temperature, seed++, &next_token);
     double prefill_seconds = now() - prefill_t0;
     // engine_run is synchronous: observe cancellation only after GPU work has returned.
     client_gone = api_client_gone(job->fd);
@@ -282,14 +312,17 @@ static void api_job(ApiJob* job) {
     // Distribution counts partition attempts; successful timings stay uncontaminated.
     telemetry_record(&api_tel, prefill_error ? "api_prefill_failed_seconds"
                               : client_gone ? "api_prefill_cancel_seconds" : "api_prefill_seconds", prefill_seconds);
-    if (client_gone) goto done;
+    if (client_gone) { api_live_invalidate(); goto done; }
     if (prefill_error) {
+        api_live_invalidate();
         if (!eng.gpu_pending) api_release_busy(job);
         api_error(job->fd, "HTTP/1.1 500 Internal Server Error", eng.error, "server_error", NULL);
         goto done;   // (the tail gives the screen back and releases the generation's ref)
     }
     pos = n;
-    say("api: prefill next_token=%u, bench_mode=%d", next_token, (int)bench_config.mode);
+    int live_n = n;
+    memcpy(api_live_ids, api_ids, (size_t)n * sizeof(uint32_t));
+    say("api: prefill next_token=%u (start=%d), bench_mode=%d", next_token, prefill_start, (int)bench_config.mode);
 
     int fd = job->fd, streamed = 0, error = 0, oom = 0;
     if (cr.stream) {
@@ -311,7 +344,7 @@ static void api_job(ApiJob* job) {
     Sb text, pend;   // the reply (all of it), and the bytes of the last tokens not yet a whole character
     sb_init(&text);
     sb_init(&pend);
-    int produced = 0, stopped = 0, kept = 0;   // kept: tokens a step wrote from the MTP head's draft
+    int produced = 0, stopped = 0, kept = 0, in_think = 0;   // kept: tokens a step wrote from the MTP head's draft
     const char* finish = "length";
     // The tokens to write: the one a step drew, after those it kept from the MTP head's draft (the model has read
     // these already). Without the head a step is one token.
@@ -327,6 +360,11 @@ static void api_job(ApiJob* job) {
         if (t == IM_END || t == eng.eos2 || t == eng.eos) {
             finish = "stop";
             break;
+        }
+        if (t == THINK) {
+            in_think = 1;
+        } else if (t == THINK_END) {
+            in_think = 0;
         }
         const uint8_t* bytes = NULL;
         int nb = tok_piece(&tok, t, &bytes);
@@ -344,7 +382,8 @@ static void api_job(ApiJob* job) {
             if (whole) {
                 Sb ev;
                 sb_init(&ev);
-                api_json_chunk(&ev, id, model, created, NULL, pend.p, whole, NULL);
+                if (in_think) api_json_chunk_ex(&ev, id, model, created, NULL, pend.p, whole, NULL, 0, NULL);
+                else api_json_chunk(&ev, id, model, created, NULL, pend.p, whole, NULL);
                 int rc = api_send_event(fd, &ev);
                 if (rc == API_EVENT_OOM) oom = 1;
                 else if (rc) client_gone = 1;
@@ -378,12 +417,21 @@ static void api_job(ApiJob* job) {
             error = 1;
             break;
         }
+        if (live_n < API_MAX_IDS) api_live_ids[live_n++] = t;
+        for (int qi = 0; qi < ne && live_n < API_MAX_IDS; qi++) api_live_ids[live_n++] = q[qi];
         pos += 1 + ne;
         kept += ne;
         q[ne] = next_token;
         nq = ne + 1, iq = 0;
     }
     if (!client_gone) client_gone = api_client_gone(fd);
+    if (!error && !oom && !client_gone && !stopped && !eng.gpu_pending && live_n > 0) {
+        api_live_len = live_n;
+        api_live_lora = eng.lora;
+        api_prompt_cache_store(&api_prompt_cache, api_ids, n);
+    } else {
+        api_live_invalidate();
+    }
     double dt = now() - t0;
     say("api: %d tokens in %.1f s (%.1f tokens/s), %s", produced, dt, dt > 0 ? produced / dt : 0.0,
         client_gone ? "client disconnected" : oom ? "out of memory" : error ? "engine error"
@@ -409,6 +457,15 @@ static void api_job(ApiJob* job) {
                 else if (rc) client_gone = 1;
                 sb_free(&last);
             }
+            if (!client_gone && !oom && !error && cr.include_usage) {
+                Sb uev;
+                sb_init(&uev);
+                api_json_usage_chunk(&uev, id, model, created, n, produced);
+                int rc = api_send_event(fd, &uev);
+                if (rc == API_EVENT_OOM) oom = 1;
+                else if (rc) client_gone = 1;
+                sb_free(&uev);
+            }
             // Once SSE headers are out, failure is one error event, never HTTP 500.
             if (!client_gone && oom) {
                 if (api_oom_event(fd)) client_gone = 1;
@@ -419,10 +476,49 @@ static void api_job(ApiJob* job) {
     } else if (!client_gone && error) {
         if (api_error(fd, "HTTP/1.1 500 Internal Server Error", eng.error, "server_error", NULL)) client_gone = 1;
     } else if (!client_gone) {
+        const char* raw_txt = text.p ? text.p : "";
+        size_t raw_len = text.n;
+        const char* reasoning = NULL;
+        size_t rlen = 0;
+        const char* content = raw_txt;
+        size_t clen = raw_len;
+        if (raw_len >= 7 && !memcmp(raw_txt, "<think>", 7)) {
+            const char* th_end = NULL;
+            for (size_t k = 7; k + 8 <= raw_len; k++) {
+                if (!memcmp(raw_txt + k, "</think>", 8)) { th_end = raw_txt + k; break; }
+            }
+            if (th_end) {
+                reasoning = raw_txt + 7;
+                rlen = (size_t)(th_end - reasoning);
+                content = th_end + 8;
+                clen = raw_len - (size_t)(content - raw_txt);
+                while (clen && (*content == '\n' || *content == '\r')) { content++; clen--; }
+            }
+        }
+        ApiToolCall calls[8];
+        int kept_calls = 0;
+        size_t clean_len = clen;
+        if (cr.tools >= 0 && cr.tool_choice != API_TOOL_CHOICE_NONE) {
+            int nc = api_extract_tool_calls(content, clen, calls, 8, &clean_len);
+            if (nc > 0) {
+                int denied = 0;
+                kept_calls = API_FILTER_TOOLS(calls, nc, &denied);
+                telemetry_add(&api_tel, "api_tool_calls_allowed", (uint64_t)kept_calls);
+                telemetry_add(&api_tel, "api_tool_calls_denied", (uint64_t)denied);
+            }
+        }
         Sb body, head;
         sb_init(&body);
         sb_init(&head);
-        api_json_completion(&body, id, model, created, text.p ? text.p : "", text.n, finish, n, produced);
+        if (kept_calls > 0) {
+            api_json_completion_tools(&body, id, model, created, reasoning, rlen, content, clean_len,
+                                      calls, kept_calls, n, produced);
+        } else if (rlen > 0) {
+            api_json_completion_ex(&body, id, model, created, reasoning, rlen, content, clean_len,
+                                   finish, n, produced);
+        } else {
+            api_json_completion(&body, id, model, created, content, clean_len, finish, n, produced);
+        }
         sb_str(&head, "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: ");
         sb_int(&head, (long long)body.n);
         sb_str(&head, "\r\nAccess-Control-Allow-Origin: *\r\nConnection: close\r\n\r\n");

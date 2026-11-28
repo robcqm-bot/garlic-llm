@@ -209,3 +209,8 @@ Se ejecuta la validación de hardware vivo en PlayStation 4 (192.168.137.2:8080)
 
 Se portaron de upstream (leonardo-alegria/garlic-llm) los locks de libc previos a scePthreadCreate (24e0d53) en [chat/main.c](../../chat/main.c), pe_long con ventanas de 4096 bytes (6cfc1ad) en [chat/tokenizer.c](../../chat/tokenizer.c) y dimensionamiento HTTP 1× exacto (1620b87) en [chat/api_transport.c](../../chat/api_transport.c). Además se incorporaron 
 easoning_content, stream_options.include_usage, parseo 	ools/	ool_choice, extractor XML/JSON de Qwen3.5, filtro w_filter_tool_calls y caché LRU de prefijos de 2 ranuras en [chat/api_proto.c](../../chat/api_proto.c) y [chat/firewall.c](../../chat/firewall.c), junto con referencias GPL-3.0 para P3 (PR #24 MoE, PR #21 clúster y PR #25 32K). Ver [UPSTREAM-PR-REFERENCES-s098.md](UPSTREAM-PR-REFERENCES-s098.md).
+
+## Cierre Paquete B en pi_run.inc y Portes Comunitarios s099
+
+Se cablearon extremo a extremo en [chat/api_run.inc](../../chat/api_run.inc) y [chat/main.c](../../chat/main.c) la reutilización append-only de prefijo vivo keepctx (segura para DeltaNet), separación de 
+easoning_content (THINK/THINK_END y <think>), stream_options.include_usage y 	ool_calls filtradas por [chat/firewall.c](../../chat/firewall.c) (w_filter_tool_calls). Además se portaron mejoras únicas de forks comunitarios: validación nyOf/arreglos de tipos en esquemas (psychoastronaut), rechazo de alias ..////\ en pi_http_parse (Luckydynasty) y herramienta web_search DuckDuckGo sin clave gateada por firewall (germanf) en [pc/rag_tools.py](../../pc/rag_tools.py). Verificado en host con **99/99** pruebas (pi_run_test 1061 checks, pi_proto_test 154 checks).

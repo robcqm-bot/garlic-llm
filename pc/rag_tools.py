@@ -18,6 +18,7 @@ from collections import Counter
 from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from fractions import Fraction
+from html.parser import HTMLParser
 import json
 import math
 from pathlib import Path
@@ -25,6 +26,8 @@ import re
 import sys
 import time
 from typing import Any
+import urllib.parse
+import urllib.request
 
 MAX_EXPR_CHARS = 512
 MAX_AST_NODES = 128
@@ -564,6 +567,87 @@ def run_console_telemetry(client: Any) -> dict[str, Any]:
     return summary
 
 
+class _DdgHtmlParser(HTMLParser):
+    """Minimal stdlib-only DuckDuckGo HTML result parser."""
+
+    def __init__(self, max_results: int = 5) -> None:
+        super().__init__()
+        self.max_results = max(1, min(10, int(max_results)))
+        self.results: list[dict[str, str]] = []
+        self._in_title = False
+        self._in_snippet = False
+        self._cur_title: list[str] = []
+        self._cur_url: str = ""
+        self._cur_snippet: list[str] = []
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        attr_map = dict(attrs)
+        cls = attr_map.get("class") or ""
+        if tag == "a" and "result__a" in cls:
+            self._in_title = True
+            self._cur_title = []
+            self._cur_url = attr_map.get("href") or ""
+        elif tag in ("a", "div", "span") and "result__snippet" in cls:
+            self._in_snippet = True
+            self._cur_snippet = []
+
+    def handle_endtag(self, tag: str) -> None:
+        if tag == "a" and self._in_title:
+            self._in_title = False
+        elif self._in_snippet and tag in ("a", "div", "span"):
+            self._in_snippet = False
+            title = " ".join("".join(self._cur_title).split())
+            snippet = " ".join("".join(self._cur_snippet).split())
+            url = self._cur_url.strip()
+            if title and url and len(self.results) < self.max_results:
+                self.results.append({"title": title, "url": url, "snippet": snippet})
+            self._cur_title = []
+            self._cur_url = ""
+            self._cur_snippet = []
+
+    def handle_data(self, data: str) -> None:
+        if self._in_title:
+            self._cur_title.append(data)
+        elif self._in_snippet:
+            self._cur_snippet.append(data)
+
+
+def parse_duckduckgo_html(html: str, max_results: int = 5) -> list[dict[str, str]]:
+    """Extract bounded title/url/snippet records from DuckDuckGo HTML markup."""
+    if not isinstance(html, str) or not html:
+        return []
+    parser = _DdgHtmlParser(max_results=max_results)
+    parser.feed(html)
+    parser.close()
+    return parser.results
+
+
+def run_web_search(
+    query: str, max_results: int = 5, fetcher: Any = None
+) -> dict[str, Any]:
+    """Keyless DuckDuckGo HTML web search (only invoked after FirewallPolicy approval)."""
+    if not isinstance(query, str) or not 1 <= len(query.strip()) <= 256:
+        raise ValueError("bounded web_search query (1..256 chars) required")
+    clean_q = query.strip()
+    url = "https://html.duckduckgo.com/html/?q=" + urllib.parse.quote_plus(clean_q)
+    if callable(fetcher):
+        html = fetcher(url)
+    else:
+        req = urllib.request.Request(
+            url,
+            headers={"User-Agent": "GarlicLLM-SearchBridge/1.0"},
+        )
+        with urllib.request.urlopen(req, timeout=8) as resp:
+            html = resp.read().decode("utf-8", errors="replace")
+    results = parse_duckduckgo_html(str(html), max_results=max_results)
+    return {
+        "mode": "duckduckgo_html",
+        "query": clean_q,
+        "count": len(results),
+        "results": results,
+    }
+
+
 def format_tool_block(execution: dict[str, Any]) -> str:
     """Format an allowed deterministic tool output for bounded prompt injection."""
     if not execution.get("allowed"):
@@ -660,6 +744,10 @@ class FirewallToolRuntime:
                 out = run_python_sandbox(str(expr))
             elif short_name == "console_telemetry":
                 out = run_console_telemetry(client)
+            elif short_name == "web_search":
+                q = payload.get("query", "") if isinstance(payload, dict) else raw_input
+                max_res = int(payload.get("max_results", 5)) if isinstance(payload, dict) else 5
+                out = run_web_search(str(q), max_results=max_res, fetcher=client)
             else:
                 raise ValueError(f"unknown tool: {short_name}")
         except ValueError as exc:

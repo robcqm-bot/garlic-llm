@@ -136,10 +136,19 @@ typedef struct {
     size_t args_len;
 } ApiToolCall;
 
+// Validates a JSON Schema node's type field (supports string, array of types, and anyOf).
+int api_tool_type_supported(const JNode* pool, int schema_node);
+
 // Extracts Qwen3.5 XML (<tool_call><function=NAME><parameter=K>V</parameter></function></tool_call>) or JSON
 // (<tool_call>{"name":"...","arguments":{...}}</tool_call>) calls from model output.
 // Returns number of calls extracted; *clean_len receives the prefix length before the first <tool_call> tag.
 int api_extract_tool_calls(const char* text, size_t len, ApiToolCall* out, int max_calls, size_t* clean_len);
+
+// Complete chat.completion with OpenAI tool_calls array and finish_reason "tool_calls".
+void api_json_completion_tools(Sb* out, const char* id, const char* model, long long created,
+                               const char* reasoning, size_t rlen, const char* text, size_t tlen,
+                               const ApiToolCall* calls, int n_calls,
+                               int prompt_tokens, int completion_tokens);
 
 #define API_PROMPT_CACHE_SLOTS 2
 #define API_PROMPT_CACHE_MAX_TOKS 2048

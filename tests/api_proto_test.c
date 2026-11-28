@@ -321,6 +321,31 @@ static void test_agent_api_and_cache(void) {
     api_prompt_cache_store(&cache, p4, 3);
     CHECK(api_prompt_cache_match(&cache, p1, 5, &slot) == 5);
     CHECK(api_prompt_cache_match(&cache, p2, 3, &slot) == 0);
+
+    // 5. psychoastronaut schema types (string, array, anyOf) & Luckydynasty endpoint-alias rejection
+    const char* schema_ok =
+        "{\"messages\":[{\"role\":\"user\",\"content\":\"hi\"}],"
+        "\"tools\":[{\"type\":\"function\",\"function\":{\"name\":\"f\",\"parameters\":"
+        "{\"anyOf\":[{\"type\":[\"string\",\"null\"]},{\"type\":\"integer\"}]}}}]}";
+    CHECK(api_chat_parse(schema_ok, strlen(schema_ok), pool, API_MAX_NODES, &req, &err) == 0);
+    const char* schema_bad =
+        "{\"messages\":[{\"role\":\"user\",\"content\":\"hi\"}],"
+        "\"tools\":[{\"type\":\"function\",\"function\":{\"name\":\"f\",\"parameters\":{\"type\":\"bogus\"}}}]}";
+    CHECK(api_chat_parse(schema_bad, strlen(schema_bad), pool, API_MAX_NODES, &req, &err) == -1);
+
+    sb_init(&s);
+    api_json_completion_tools(&s, "id2", "Qwen3.5-9B", 1, "r", 1, "ok", 2, calls, 1, 10, 4);
+    CHECK(strstr(s.p, "\"finish_reason\":\"tool_calls\"") != NULL);
+    CHECK(strstr(s.p, "\"tool_calls\":[{\"id\":\"call_0\"") != NULL);
+    sb_free(&s);
+
+    HttpRequest alias_req;
+    const char* alias1 = "GET /v1/../v1/models HTTP/1.1\r\nHost: x\r\n\r\n";
+    const char* alias2 = "GET //v1/models HTTP/1.1\r\nHost: x\r\n\r\n";
+    const char* alias3 = "GET /v1\\models HTTP/1.1\r\nHost: x\r\n\r\n";
+    CHECK(api_http_parse(alias1, strlen(alias1), &alias_req) == -1);
+    CHECK(api_http_parse(alias2, strlen(alias2), &alias_req) == -1);
+    CHECK(api_http_parse(alias3, strlen(alias3), &alias_req) == -1);
 }
 
 int main(void) {
