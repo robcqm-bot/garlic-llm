@@ -38,6 +38,7 @@ static struct {
     KeyChar key_char;
     MouseRead mouse_read;
     double key_retry, mouse_retry, bridge_retry;
+    double key_fail_said, mouse_fail_said, mouse_silent_said, mouse_last_alive;
     int bridge_active, bridge_said;
     InputMap map;
     uint32_t accent;
@@ -133,6 +134,12 @@ void input_usb_poll(InputFrame* f,double seconds,int width,int height) {
         OrbisKeyboardData data;
         memset(&data,0,sizeof(data));
         if(usb.key_read(usb.keyboard,&data)<0 || data.nkeys<0 || data.nkeys>INPUT_KEYS) {
+            // a wedged system service fails silently otherwise; the 10s cap keeps a
+            // persistent failure visible without flooding the log at the 1s retry pace
+            if(seconds-usb.key_fail_said>=10) {
+                usb.key_fail_said=seconds;
+                say("native keyboard: read failed, closing for retry");
+            }
             usb.key_close(usb.keyboard);usb.keyboard=-1;usb.key_retry=seconds+1;
             memset(usb.map.held,0,sizeof(usb.map.held));usb.map.repeat=0;usb.map.modifiers=0;usb.accent=0;
         } else input_map_keys(&usb.map,f,data.keycodes,(unsigned)data.nkeys,data.mods,data.locks,seconds);
@@ -141,16 +148,35 @@ void input_usb_poll(InputFrame* f,double seconds,int width,int height) {
         NativeMouseParam param={1,{0}};
         usb.mouse_retry=seconds+1;
         usb.mouse=usb.mouse_open(usb.user,0,0,&param);
-        if(usb.mouse>=0) say("native mouse: opened %d",usb.mouse);
+        if(usb.mouse>=0) {say("native mouse: opened %d",usb.mouse);usb.mouse_last_alive=seconds;}
+        else if(seconds-usb.mouse_fail_said>=10) {
+            usb.mouse_fail_said=seconds;
+            say("native mouse: open failed, retrying every second");
+        }
     }
     if(usb.mouse>=0 && usb.mouse_read) {
         NativeMouse samples[8];
         int n=usb.mouse_read(usb.mouse,samples,8);
         if(n<0 || n>8) {
+            if(seconds-usb.mouse_fail_said>=10) {
+                usb.mouse_fail_said=seconds;
+                say("native mouse: read failed n=%d, closing for retry",n);
+            }
             usb.mouse_close(usb.mouse);usb.mouse=-1;usb.mouse_retry=seconds+1;
             input_map_mouse(&usb.map,f,0,0,0,0,0,width,height);
-        } else for(int i=0;i<n;i++) input_map_mouse(&usb.map,f,samples[i].connected,samples[i].buttons,
-                                       samples[i].x,samples[i].y,samples[i].wheel,width,height);
+        } else {
+            for(int i=0;i<n;i++) {
+                input_map_mouse(&usb.map,f,samples[i].connected,samples[i].buttons,
+                                samples[i].x,samples[i].y,samples[i].wheel,width,height);
+                if(samples[i].connected) {usb.mouse_last_alive=seconds;usb.mouse_silent_said=0;}
+            }
+            // open with zero live samples means the device died under the handle
+            // (seen after the system error dialog); say it once per silence episode
+            if(usb.mouse_last_alive && seconds-usb.mouse_last_alive>=15 && !usb.mouse_silent_said) {
+                usb.mouse_silent_said=seconds;
+                say("native mouse: opened but no live samples for 15s (device silent/disconnected)");
+            }
+        }
     }
 }
 static int text_layout=LANG_ES;

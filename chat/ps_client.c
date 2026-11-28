@@ -16,7 +16,7 @@ void ps_client_poll(int held, double seconds) {
     static int fd=-1, previous=-1;
     static uint32_t session, sequence;
     static double next_send, next_probe, hold_start;
-    static int active, blocked, exit_sent;
+    static int active, blocked, exit_sent, hold_said;
     static double last_poll;
     if(last_poll && seconds-last_poll>=.3) blocked=1;
     last_poll=seconds;
@@ -35,13 +35,26 @@ void ps_client_poll(int held, double seconds) {
         fd=-1;previous=-1;
         if(held && !exit_sent) {
             if(hold_start==0.0) hold_start=seconds;
-            else if(seconds-hold_start>=0.6) {
+            // the 0.3s marker separates "button never registers" from "hold registered but dropped"
+            else if(seconds-hold_start>=0.3 && !hold_said) {
+                hold_said=1;
+                say("ps_button: hold in progress 0.3s (win/pause/middle)");
+            }
+            if(hold_start && seconds-hold_start>=0.6) {
                 exit_sent=1;
                 say("ps_button: clean exit to PS4 Home via sceSystemServiceLoadExec");
-                sceSystemServiceLoadExec("exit",NULL);
+                if(sceSystemServiceLoadExec("exit",NULL)) {
+                    exit_sent=0;hold_start=0.0;hold_said=0;
+                    say("ps_button: LoadExec refused, exit re-armed");
+                }
             }
+        } else if(!held && hold_start && seconds-hold_start<0.15) {
+            // pulse-style mice drop the bit for a frame or two while physically held;
+            // keep the window open so the next press resumes the same 0.6s measurement
         } else {
-            hold_start=0.0;
+            if(hold_start && !held && seconds-hold_start>=0.3)
+                say("ps_button: hold aborted after %d ms",(int)((seconds-hold_start)*1000.0));
+            hold_start=0.0;hold_said=0;
         }
         return;
     }
