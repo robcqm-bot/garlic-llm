@@ -222,3 +222,9 @@ Sobre hardware real (`192.168.137.2:8080`, `Garlic-LLM-1.61.pkg`, `Qwen3.5-9B`) 
 ## Fix `keepctx` Qwen3.5 e Integración `P2-06` Modo Sofá (`/v1/sofa`) `s101`
 
 Se alineó `api_prompt()` en [chat/api_run.inc](../../chat/api_run.inc) para insertar el bloque vacío `THINK + "\n\n" + THINK_END + "\n\n"` en mensajes históricos `assistant` cuando `eng.qwen35 != 0`, habilitando hits reales de prefijo KV/DeltaNet en `Qwen3.5-9B` (`api_run_test`: **`1,064/1,064`** checks). Además se integró **`P2-06` (Modo Sofá Multiusuario)** bajo `sofa_mu` en [chat/main.c](../../chat/main.c) y [chat/api.c](../../chat/api.c) (`GET/POST /v1/sofa`, gate Experimento D5 preservado), validado en host (**`99/99`** pruebas) y compilado en `Garlic-LLM-1.62.pkg`.
+
+## Validación viva en PS4 `1.62` de `keepctx` `Qwen3.5` y `P2-06` Modo Sofá (`s102`)
+
+Sobre hardware real (`192.168.137.2:8080`, `Garlic-LLM-1.62.pkg`, `Qwen3.5-9B`) se confirmó (**`Medido`**):
+- **`keepctx` con hit real**: Turno 1 (`start=0`, `29` tokens totales) seguido de Turno 2 (`start=29` verificado en `/data/ps4ai_log.txt`, `55` prompt tokens, `api_prompt_cache_hits` delta `= 1`) recordando `"GARLIC-162"` sin `engine_reset`.
+- **`P2-06` `/v1/sofa`**: arranque limpio (`pads=4, D5_private_audio=0`), `bind`/`focus` (`200`), aislamiento estricto entre mandos (`403` cruzado vs `200` propietario) y rechazo fail-closed de audio privado (`403 err_audio_gate`). Ver [todo+s102.md](../../todo+s102.md) y [live-ps4-1.62-s102.json](../validation/live-ps4-1.62-s102.json).

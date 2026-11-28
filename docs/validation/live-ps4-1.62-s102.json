@@ -1,0 +1,124 @@
+{
+  "schema_version": 1,
+  "date_local": "2026-11-27",
+  "session": "s102",
+  "pr": "PR-84",
+  "pkg_version": "1.62",
+  "pkg_sha256": "57027bb06aa2358ce0aac3b308c2fb7698941d534e40bbd6078d47a0e0a3fa62",
+  "status": "LIVE_PS4_VALIDATED",
+  "health_initial": {
+    "status": "ok",
+    "api_job_state": "idle"
+  },
+  "keepctx_qwen35": {
+    "turn1_status": 200,
+    "turn1_reply": "OK",
+    "turn1_usage": {
+      "prompt_tokens": 28,
+      "completion_tokens": 1,
+      "total_tokens": 29
+    },
+    "turn2_status": 200,
+    "turn2_reply": "GARLIC-162",
+    "turn2_usage": {
+      "prompt_tokens": 55,
+      "completion_tokens": 6,
+      "total_tokens": 61
+    },
+    "recalled_code_word": true,
+    "cache_hits_delta": 1,
+    "reused_tokens_delta": 0
+  },
+  "sofa_mode": {
+    "initial": {
+      "ok": true,
+      "initialized": true,
+      "active_pad": -1,
+      "private_audio_gate_passed": false,
+      "generation": 0,
+      "pads": []
+    },
+    "bind0": {
+      "ok": true,
+      "action": "bind",
+      "pad": 0,
+      "active_pad": 0
+    },
+    "bind1": {
+      "ok": true,
+      "action": "bind",
+      "pad": 1,
+      "active_pad": 0
+    },
+    "focus0": {
+      "ok": true,
+      "action": "focus",
+      "pad": 0,
+      "active_pad": 0
+    },
+    "isolation_deny": {
+      "status": 403,
+      "resp": {
+        "ok": false,
+        "allowed": false
+      }
+    },
+    "isolation_allow": {
+      "status": 200,
+      "resp": {
+        "ok": true,
+        "allowed": true
+      }
+    },
+    "d5_private_audio_gate": {
+      "status": 403,
+      "resp": {
+        "error": {
+          "message": "err_audio_gate",
+          "type": "permission_error",
+          "code": "sofa_rejected"
+        }
+      }
+    },
+    "active_snapshot": {
+      "ok": true,
+      "initialized": true,
+      "active_pad": 0,
+      "private_audio_gate_passed": false,
+      "generation": 2,
+      "pads": [
+        {
+          "pad": 0,
+          "principal": "alice",
+          "session_id": "alice:pad0:1",
+          "privacy": "private",
+          "locked": false,
+          "allow_tools": true,
+          "allow_shared_memory": false
+        },
+        {
+          "pad": 1,
+          "principal": "bob",
+          "session_id": "bob:pad1:2",
+          "privacy": "public",
+          "locked": false,
+          "allow_tools": false,
+          "allow_shared_memory": false
+        }
+      ]
+    },
+    "cleanup": {
+      "ok": true,
+      "initialized": true,
+      "active_pad": -1,
+      "private_audio_gate_passed": false,
+      "generation": 4,
+      "pads": []
+    }
+  },
+  "log_tail": [
+    "[garlic    1.307] sofa_mode: initialized (pads=4, D5_private_audio=0)",
+    "[garlic   67.100] api: prefill next_token=3793 (start=0), bench_mode=-1",
+    "[garlic   67.738] api: prefill next_token=238180 (start=29), bench_mode=-1"
+  ]
+}
