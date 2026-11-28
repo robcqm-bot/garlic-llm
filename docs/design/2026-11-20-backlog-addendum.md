@@ -88,3 +88,32 @@ de velocidad para PS4.
 La etiqueta histórica «PR cerrado» no elimina condiciones pendientes explícitas.
 Para elegir sprint, contrastar el backlog con esas condiciones y con el código;
 separar entregables locales terminados de gates que requieren consola.
+
+## Evaluación bare-metal / `llm.asm` y recuperación de RAM en PS4 (s104)
+
+Contraste técnico frente a la referencia [alesha-pro/llm.asm](https://github.com/alesha-pro/llm.asm)
+(kernel Multiboot bare-metal x86-64 de ~24 KB y prototipo de hipervisor AMD SVM Ring -1
+con `MiniCPM5-2B` en CPU AVX2):
+
+1. **Arquitectura de cómputo (Calculado / Arquitectura)**:
+   - La CPU AMD Jaguar de PS4 implementa AVX 128-bit **sin AVX2 ni FMA**, con ancho
+     de lectura de caché/memoria compartido muy por debajo de EPYC/Xeon AVX2.
+   - Ejecutar inferencia solo en CPU Jaguar sobre modelos `4B`/`9B` queda en órdenes
+     de ~1–2 tok/s (`Calculado`), muy por debajo de la GPU GCN (18 CUs sobre
+     `libSceGnmDriver` en Orbis OS).
+   - Un hipervisor Ring -1 tipo AMD SVM sobre `.pkg` en Orbis OS **no es viable**
+     ni desbloquea la RAM reservada por el kernel/Shell/VRAM sin reemplazar el SO
+     anfitrión.
+2. **Ubicación en backlog**:
+   - **P3 (rama exploratoria fuera de `.pkg` — PS4 Linux headless `kexec` + `amdgpu`)**:
+     única vía arquitectónica para recuperar ~2–2.5 GB de GDDR5 reservados por
+     Orbis/Shell/UI (~6.5–7.0 GB útiles totales) manteniendo la GPU GCN mediante
+     `amdgpu` headless sin entorno de escritorio. Requiere kernel PS4 Linux
+     compatible con la placa/southbridge y portar el runtime de `libSceGnmDriver` a
+     Vulkan/ROCm/OpenCL (`Pendiente`, sin asignación de sprint).
+   - **P2-09 / P3-11 (micro-kernels CPU sin sobrecarga y localidad TLB)**: las técnicas
+     de zero-overhead, ausencia de asignaciones dinámicas y localidad de caché de
+     `llm.asm` sí aplican a los caminos CPU-only sobre Jaguar (`bpe_long` en
+     `chat/tokenizer.c` y el Auditor Asimétrico CPU `P2-09` en `chat/cpu_auditor.c`),
+     manteniendo `libSceGnmDriver` como motor obligatorio para generación `9B` en
+     Orbis OS.

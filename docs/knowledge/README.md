@@ -232,3 +232,7 @@ Sobre hardware real (`192.168.137.2:8080`, `Garlic-LLM-1.62.pkg`, `Qwen3.5-9B`) 
 ## Integración `P2-07` Background Scheduler y Créditos Térmicos (`/v1/scheduler`) `s103`
 
 Se integró `BgSched` bajo `sched_mu` en [chat/main.c](../../chat/main.c), [chat/api.h](../../chat/api.h) y [chat/api.c](../../chat/api.c) (`GET/POST /v1/scheduler` para `submit`, `tick`, `complete`, `cancel` solo con consola encendida, respetando `api_busy` y presupuesto térmico), validado en host (**`99/99`** pruebas, `bg_sched_test` `290` checks) y compilado en `Garlic-LLM-1.63.pkg`. Ver [todo+s103.md](../../todo+s103.md).
+
+## Subida `1.63`, Nota `llm.asm` en Backlog e Integración `P2-09` Auditor CPU (`/v1/auditor`) `s104`
+
+Se subió `Garlic-LLM-1.63.pkg` al servidor FTP de la PS4 (`/data/pkg/Garlic-LLM-1.63.pkg`, `41,418,752` bytes verificados; prueba viva en `:8080` **`Pendiente`** al no estar lanzada la app). Se documentó en [2026-11-20-backlog-addendum.md](../design/2026-11-20-backlog-addendum.md) la evaluación de `alesha-pro/llm.asm` (`P3` PS4 Linux headless `kexec`+`amdgpu` para ~2–2.5 GB extra y `P2-09`/`P3-11` micro-kernels CPU sin AVX2 en Jaguar). Además se integró **`P2-09` Auditor Asimétrico CPU** (`CpuAuditor` bajo `aud_mu`) con `GET/POST /v1/auditor` (`check_critical`, `enqueue`, `drain`, `add_pattern`), validado en host (**`99/99`** pruebas, `cpu_auditor_test` `116` checks) y compilado en `Garlic-LLM-1.64.pkg` (`41,418,752` bytes). Ver [todo+s104.md](../../todo+s104.md).

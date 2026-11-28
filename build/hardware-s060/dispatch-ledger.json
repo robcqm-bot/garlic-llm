@@ -1,0 +1,1877 @@
+{
+  "task": "bounded 100-cycle reuse driver",
+  "plan": "start",
+  "model": "GLM-5.3-Flash",
+  "profile": "garlic-reuse100-host",
+  "session_id": 49117,
+  "last_observed": "live handle returned by write_stdin",
+  "last_poll_utc": "2026-11-22T20:44:11.583624+00:00",
+  "implementation_owner": "GLM Starter",
+  "verifier": "Codex",
+  "ownership": [
+    "pc/validate_lora_generation.py",
+    "tests/validate_lora_generation_test.py",
+    "docs/LORA-REUSE-DRIVER.md"
+  ],
+  "gate": "review and host tests before PS4 run",
+  "quota_1005_observed": true,
+  "independent_quality_plan": {
+    "session_id": 86398,
+    "profile": "garlic-quality-gate-plan",
+    "plan": "start",
+    "owner": "GLM Starter",
+    "ownership": [
+      "build/hardware-s060/QUALITY-GATE-PLAN.md"
+    ],
+    "network": false,
+    "purpose": "derive evidence-based heldout quality gate; no changes to implementation",
+    "status": "terminal exit0; review found statistical/cost/control defects; not promoted"
+  },
+  "status": "wave_11_3spec_gpu02_pr28_pr30_closed",
+  "launcher_exit": 1,
+  "provider_finish_reason": "length/max_tokens",
+  "stage1": {
+    "session_id": 29085,
+    "profile": "garlic-cycles-stage1",
+    "plan": "start",
+    "scope": "bounded cycle count and progress only; memory invariants deferred to stage2",
+    "ownership": [
+      "pc/validate_lora_generation.py",
+      "tests/validate_lora_generation_test.py"
+    ],
+    "status": "terminal exit0; Codex target55tests PASS8.916s; not hardware-ready until stage2"
+  },
+  "stage2": {
+    "session_id": 50291,
+    "profile": "garlic-cycles-stage2",
+    "plan": "start",
+    "status": "terminal exit0; Codex60testsPASS9.199s; review found four invariant/report gaps, not hardware-ready",
+    "ownership": [
+      "pc/validate_lora_generation.py",
+      "tests/validate_lora_generation_test.py",
+      "docs/LORA-REUSE-DRIVER.md"
+    ]
+  },
+  "quality_correction": {
+    "session_id": 1617,
+    "profile": "garlic-quality-plan-correct",
+    "plan": "start",
+    "status": "terminal exit0; corrections reviewed, feasibility receipt created; quality remains open",
+    "ownership": [
+      "build/hardware-s060/QUALITY-GATE-PLAN.md"
+    ]
+  },
+  "review_fix": {
+    "session_id": 81197,
+    "profile": "garlic-cycles-reviewfix",
+    "plan": "start",
+    "status": "terminal exit1; launcher incomplete empty output; final model diagnostic {'iteration': 1, 'finishReason': 'length', 'rawFinishReason': 'max_tokens', 'toolCallCount': 0, 'responseEmpty': True}",
+    "ownership": [
+      "pc/validate_lora_generation.py",
+      "tests/validate_lora_generation_test.py",
+      "docs/LORA-REUSE-DRIVER.md"
+    ]
+  },
+  "fix_a": {
+    "session_id": 4140,
+    "profile": "garlic-cycles-fix-a",
+    "plan": "start",
+    "status": "terminal exit0; Antigravity verified diff + 63 tests PASS (9.990s)",
+    "scope": "baseline equality, final checkpoint and honest failure state; active-entry shape deferred"
+  },
+  "kv_header_a12a": {
+    "profile": "garlic-kv-header-a12a",
+    "plan": "start",
+    "model": "GLM-5.3-Flash",
+    "implementation_owner": "GLM Starter",
+    "verifier": "Antigravity",
+    "ownership": [
+      "chat/kvcache.h",
+      "chat/kvcache.c",
+      "tests/kvcache_test.c",
+      "build/hardware-s060/kv-a12a/gen_header_vectors.py",
+      "build/hardware-s060/kv-a12a/SUMMARY.md"
+    ],
+    "status": "terminal exit49 (INCOMPLETE: turn 4 hit finish=length outputTokens=32000; no files modified; no 1005/3012); split into kv_a12a_codec + kv_a12a_tests",
+    "scope": "PR-07a1.2a: KvBlockHeader 382B LE codec + kv_prefix_id + frozen Python/C vectors"
+  },
+  "fix_b": {
+    "profile": "garlic-cycles-fix-b",
+    "plan": "start",
+    "model": "GLM-5.3-Flash",
+    "implementation_owner": "GLM Starter",
+    "verifier": "Antigravity",
+    "ownership": [
+      "pc/validate_lora_generation.py",
+      "tests/validate_lora_generation_test.py",
+      "docs/LORA-REUSE-DRIVER.md",
+      "build/hardware-s060/FIX-B.md"
+    ],
+    "status": "terminal exit0; Antigravity verified diff + 69 tests PASS (10.265s)",
+    "scope": "strict active-entry shape (len=1, name, state, strict int refs==0, strict int reserved==13107456), 6 tests, doc sync"
+  },
+  "kv_a12a_codec": {
+    "profile": "garlic-kv-a12a-codec",
+    "plan": "start",
+    "model": "GLM-5.3-Flash",
+    "implementation_owner": "GLM Starter",
+    "verifier": "Antigravity",
+    "ownership": [
+      "chat/kvcache.h",
+      "chat/kvcache.c",
+      "build/hardware-s060/kv-a12a/CODEC-SUMMARY.md"
+    ],
+    "status": "terminal exit0; Antigravity verified diff + zig cc -Werror + 686 baseline checks PASS",
+    "scope": "PR-07a1.2a part 1: C header + codec only + zig cc -Werror baseline check"
+  },
+  "kv_a12a_tests_argbug": {
+    "profile": "garlic-kv-a12a-tests",
+    "plan": "start",
+    "status": "launcher exit1 before zcode startup (Windows PowerShell 5.1 mangled quotes in -Prompt when invoking pwsh -File; no zcode call made); relaunched via pwsh -Command reading prompt file in-process"
+  },
+  "kv_a12a_tests": {
+    "profile": "garlic-kv-a12a-tests",
+    "plan": "start",
+    "model": "GLM-5.3-Flash",
+    "implementation_owner": "GLM Starter",
+    "verifier": "Antigravity",
+    "ownership": [
+      "tests/kvcache_test.c",
+      "build/hardware-s060/kv-a12a/gen_header_vectors.py",
+      "build/hardware-s060/kv-a12a/TESTS-SUMMARY.md"
+    ],
+    "status": "terminal exit1 (TIMEOUT at 900s right after completing TESTS-SUMMARY.md and kvcache_test.exe); Antigravity verified exact Python/C vectors (382B+32B+32B), zig cc -Werror (0 warnings), and 844 checks 0 failed",
+    "scope": "PR-07a1.2a part 2: Python frozen header/prefix vectors + C unit tests"
+  },
+  "reuse_100_attempt1": {
+    "type": "ps4_hardware_run",
+    "package_sha256": "306fd69451baafa2f885b36edd8cfd806f1f991816a883801b310619db812e20",
+    "raw_report": "build/hardware-s060/reuse-100-149.json",
+    "postflight": "build/hardware-s060/reuse-100-postflight.json",
+    "recovery": "build/hardware-s060/recovery-post-busy.json",
+    "status": "terminal exit1 (cycle 1 POST v1/lora/deactivate hit HTTP 503 busy; cleanup deferred; root cause verified in chat/api_run.inc:397 + chat/main.c:78-83,1991-2008 + chat/api.c:186: HTTP 200 sent before two say()/fsync() calls and api_done() clearing busy=0; PS4 state safely recovered via byte-verified cleanup)"
+  },
+  "cycles_idle_sync": {
+    "profile": "garlic-cycles-idle-sync",
+    "plan": "start",
+    "model": "GLM-5.3-Flash",
+    "implementation_owner": "GLM Starter",
+    "verifier": "Antigravity",
+    "ownership": [
+      "pc/validate_lora_generation.py",
+      "tests/validate_lora_generation_test.py",
+      "docs/LORA-REUSE-DRIVER.md",
+      "build/hardware-s060/IDLE-SYNC.md"
+    ],
+    "status": "terminal exit1 (INCOMPLETE: turn 1 hit finish=length outputTokens=32000; no files modified; no 1005/3012); split into idle_sync_driver + idle_sync_tests",
+    "scope": "bounded wait_until_idle (/health api_job_state == idle) after POSTs and at cleanup entry for 1.49 post-reply fsync/busy race + 3 unit tests"
+  },
+  "idle_sync_driver": {
+    "profile": "garlic-idle-sync-driver",
+    "plan": "start",
+    "model": "GLM-5.3-Flash",
+    "implementation_owner": "GLM Starter",
+    "verifier": "Antigravity",
+    "ownership": [
+      "pc/validate_lora_generation.py",
+      "build/hardware-s060/IDLE-SYNC-1.md"
+    ],
+    "status": "terminal exit0; Antigravity verified diff + py_compile + smoke test PASS (0.063s)",
+    "scope": "Part 1: add bounded wait_until_idle + 5 boundaries + idle_wait_polls to pc/validate_lora_generation.py only"
+  },
+  "idle_sync_tests": {
+    "profile": "garlic-idle-sync-tests",
+    "plan": "start",
+    "model": "GLM-5.3-Flash",
+    "implementation_owner": "GLM Starter",
+    "verifier": "Antigravity",
+    "ownership": [
+      "tests/validate_lora_generation_test.py",
+      "docs/LORA-REUSE-DRIVER.md",
+      "build/hardware-s060/IDLE-SYNC-2.md"
+    ],
+    "status": "terminal exit0; Antigravity verified diff + 72 tests PASS (10.370s)",
+    "scope": "Part 2: ScriptedConsole busy/transient-health hooks + fast test_busy_console + 3 wait_until_idle tests + doc sync"
+  },
+  "ps4_precheck_v2": {
+    "type": "ps4_readonly_probe",
+    "status": "unreachable (TCP 8080/2121 TimeoutError / WinError 10061); 100-cycle Gate kept PENDING; console state already recovered cleanly in recovery-post-busy.json"
+  },
+  "kv_a12b_codec": {
+    "profile": "garlic-kv-a12b-codec",
+    "plan": "start",
+    "model": "GLM-5.3-Flash",
+    "implementation_owner": "GLM Starter",
+    "verifier": "Antigravity",
+    "ownership": [
+      "chat/kvcache.h",
+      "chat/kvcache.c",
+      "build/hardware-s060/kv-a12b/CODEC-SUMMARY.md"
+    ],
+    "status": "terminal exit49 (INCOMPLETE: turn 2 hit finish=length outputTokens=32000; no files modified; no 1005/3012); split into kv_a12b_layout + kv_a12b_validate",
+    "scope": "PR-07a1.2b part 1: KvLayerLayout 44B + kv_block_expected_body_len + kv_block_validate C codec"
+  },
+  "kv_a12b_layout": {
+    "profile": "garlic-kv-a12b-layout",
+    "plan": "start",
+    "model": "GLM-5.3-Flash",
+    "implementation_owner": "GLM Starter",
+    "verifier": "Antigravity",
+    "ownership": [
+      "chat/kvcache.h",
+      "chat/kvcache.c",
+      "build/hardware-s060/kv-a12b/LAYOUT-SUMMARY.md"
+    ],
+    "status": "terminal exit49 (INCOMPLETE: turn 0 spent 18k + turn 1 hit finish=length 32000; 0 files modified; no 1005/3012); split into 1-file-per-dispatch (kv_a12b_h -> kv_a12b_layout_c -> kv_a12b_validate_c -> kv_a12b_tests)",
+    "scope": "PR-07a1.2b part 1a: KvBlockStatus -14..-21, KvLayerLayout 44B LE encode/decode & kv_block_expected_body_len"
+  },
+  "kv_a3_journal_c": {
+    "profile": "garlic-kv-a3-journal-c",
+    "plan": "start",
+    "model": "GLM-5.3-Flash",
+    "implementation_owner": "GLM Starter",
+    "verifier": "Antigravity",
+    "ownership": [
+      "chat/kvcache_journal.h",
+      "chat/kvcache_journal.c",
+      "build/hardware-s060/kv-a3/JOURNAL-SUMMARY.md"
+    ],
+    "status": "terminal exit49 (INCOMPLETE: turn 0 hit finish=length outputTokens=32000; 0 files modified; no 1005/3012); split into kv_a3_codecs + kv_a3_ops",
+    "scope": "PR-07a3 part 1: portable KvFsOps/KvLeaseOps journal, manifest, atomic pointer & recovery C module"
+  },
+  "kv_a3_codecs": {
+    "profile": "garlic-kv-a3-codecs",
+    "plan": "start",
+    "model": "GLM-5.3-Flash",
+    "implementation_owner": "GLM Starter",
+    "verifier": "Antigravity",
+    "ownership": [
+      "chat/kvcache_journal.h",
+      "chat/kvcache_journal.c",
+      "build/hardware-s060/kv-a3/CODECS-SUMMARY.md"
+    ],
+    "status": "terminal exit0; Antigravity reviewed & zig cc -Werror compiled 0 warnings (seq>0 check queued for publish step)",
+    "scope": "PR-07a3 part 1a: kvcache_journal.h + manifest/journal binary LE codecs"
+  },
+  "kv_a12b_h": {
+    "profile": "garlic-kv-a12b-h",
+    "plan": "start",
+    "model": "GLM-5.3-Flash",
+    "implementation_owner": "GLM Starter",
+    "verifier": "Antigravity",
+    "ownership": [
+      "chat/kvcache.h"
+    ],
+    "status": "terminal exit0; Antigravity verified diff + zig cc -x c -c -Werror (0 warnings)",
+    "scope": "PR-07a1.2b step 1.1: header declarations only in chat/kvcache.h"
+  },
+  "kv_a12b_layout_c": {
+    "profile": "garlic-kv-a12b-layout-c",
+    "plan": "start",
+    "model": "GLM-5.3-Flash",
+    "implementation_owner": "GLM Starter",
+    "verifier": "Antigravity",
+    "ownership": [
+      "chat/kvcache.c",
+      "build/hardware-s060/kv-a12b/LAYOUT-C-SUMMARY.md"
+    ],
+    "status": "live at launch",
+    "scope": "PR-07a1.2b step 1.2: status_str -14..-21, KvLayerLayout 44B encode/decode & kv_block_expected_body_len in chat/kvcache.c"
+  },
+  "kv_a3_publish": {
+    "profile": "garlic-kv-a3-publish",
+    "plan": "start",
+    "model": "GLM-5.3-Flash",
+    "implementation_owner": "GLM Starter",
+    "verifier": "Antigravity",
+    "ownership": [
+      "chat/kvcache_journal.c",
+      "build/hardware-s060/kv-a3/PUBLISH-SUMMARY.md"
+    ],
+    "status": "done_verified",
+    "scope": "PR-07a3 step 2.1: codec seq>0/dot hardening + kv_journal_publish",
+    "finished_at": "2026-11-22T15:49:55-07:00"
+  },
+  "kv_a3_prep": {
+    "profile": "garlic-kv-a3-prep",
+    "plan": "start",
+    "model": "GLM-5.3-Flash",
+    "implementation_owner": "GLM Starter",
+    "verifier": "Antigravity",
+    "ownership": [
+      "chat/kvcache_journal.c"
+    ],
+    "status": "terminal exit0 (partial: stdlib.h, dot and seq>0 hardening applied + -Werror compiled OK; prompt truncated after first double-quote due to despachar.ps1:88 quote-escaping bug '(\\\\*)\"' -> '\"$1$1\\\"'; helpers moved to kv_a3_publish_fn with zero double quotes)",
+    "scope": "PR-07a3 step 2.1a: stdlib.h, dot/seq>0 hardening & internal ops helpers"
+  },
+  "kv_a3_publish_fn": {
+    "profile": "garlic-kv-a3-publish-fn",
+    "plan": "start",
+    "model": "GLM-5.3-Flash",
+    "implementation_owner": "GLM Starter",
+    "verifier": "Antigravity",
+    "ownership": [
+      "chat/kvcache_journal.c",
+      "build/hardware-s060/kv-a3/PUBLISH-SUMMARY.md"
+    ],
+    "status": "done_verified",
+    "scope": "PR-07a3 step 2.1b: internal helpers + kv_journal_publish (zero-double-quote prompt)",
+    "finished_at": "2026-11-22T15:49:55-07:00"
+  },
+  "kv_a12b_layout_fix": {
+    "profile": "garlic-kv-a12b-layout-fix",
+    "track": "Track 1 (PR-07a1.2b Step 1.2 fix)",
+    "plan": "start",
+    "prompt_file": "build/hardware-s060/zcode-kv-a12b-layout-fix.txt",
+    "log_file": "build/hardware-s060/zcode-kv-a12b-layout-fix.log",
+    "launched_at": "2026-11-22T15:46:04-07:00",
+    "status": "done_verified",
+    "finished_at": "2026-11-22T15:51:04-07:00"
+  },
+  "kv_a3_recover_gc": {
+    "profile": "garlic-kv-a3-recover-gc",
+    "track": "Track 2 (PR-07a3 Step 2.2)",
+    "plan": "start",
+    "prompt_file": "build/hardware-s060/zcode-kv-a3-recover-gc.txt",
+    "log_file": "build/hardware-s060/zcode-kv-a3-recover-gc.log",
+    "launched_at": "2026-11-22T15:49:55-07:00",
+    "status": "done_verified",
+    "finished_at": "2026-11-22T15:57:42-07:00"
+  },
+  "kv_a12b_validate_c": {
+    "profile": "garlic-kv-a12b-validate-c",
+    "track": "Track 1 (PR-07a1.2b Step 1.3)",
+    "plan": "start",
+    "prompt_file": "build/hardware-s060/zcode-kv-a12b-validate-c.txt",
+    "log_file": "build/hardware-s060/zcode-kv-a12b-validate-c.log",
+    "launched_at": "2026-11-22T15:51:04-07:00",
+    "status": "done_verified",
+    "finished_at": "2026-11-22T15:56:09-07:00"
+  },
+  "kv_a12b_tests": {
+    "profile": "garlic-kv-a12b-tests",
+    "track": "Track 1 (PR-07a1.2b Step 1.4)",
+    "plan": "start",
+    "prompt_file": "build/hardware-s060/zcode-kv-a12b-tests.txt",
+    "log_file": "build/hardware-s060/zcode-kv-a12b-tests.log",
+    "launched_at": "2026-11-22T15:56:09-07:00",
+    "status": "incomplete_49_split_into_p1_p2",
+    "finished_at": "2026-11-22T16:05:02-07:00"
+  },
+  "kv_a3_tests": {
+    "profile": "garlic-kv-a3-tests",
+    "track": "Track 2 (PR-07a3 Step 2.3)",
+    "plan": "start",
+    "prompt_file": "build/hardware-s060/zcode-kv-a3-tests.txt",
+    "log_file": "build/hardware-s060/zcode-kv-a3-tests.log",
+    "launched_at": "2026-11-22T15:57:42-07:00",
+    "status": "timeout_44_split_p1_p2_p3",
+    "finished_at": "2026-11-22T16:13:28-07:00"
+  },
+  "kv_a12b_tests_p1": {
+    "profile": "garlic-kv-a12b-tests-p1",
+    "track": "Track 1 (PR-07a1.2b Step 1.4a)",
+    "plan": "start",
+    "prompt_file": "build/hardware-s060/zcode-kv-a12b-tests-p1.txt",
+    "log_file": "build/hardware-s060/zcode-kv-a12b-tests-p1.log",
+    "launched_at": "2026-11-22T16:05:02-07:00",
+    "status": "done_verified",
+    "finished_at": "2026-11-22T16:16:16-07:00"
+  },
+  "kv_a3_tests_p1": {
+    "profile": "garlic-kv-a3-tests-p1",
+    "track": "Track 2 (PR-07a3 Step 2.3a)",
+    "plan": "start",
+    "prompt_file": "build/hardware-s060/zcode-kv-a3-tests-p1.txt",
+    "log_file": "build/hardware-s060/zcode-kv-a3-tests-p1.log",
+    "launched_at": "2026-11-22T16:13:28-07:00",
+    "status": "incomplete_49_split_harness",
+    "finished_at": "2026-11-22T16:23:00-07:00"
+  },
+  "kv_a12b_tests_p2": {
+    "profile": "garlic-kv-a12b-tests-p2",
+    "track": "Track 1 (PR-07a1.2b Step 1.4b)",
+    "plan": "start",
+    "prompt_file": "build/hardware-s060/zcode-kv-a12b-tests-p2.txt",
+    "log_file": "build/hardware-s060/zcode-kv-a12b-tests-p2.log",
+    "launched_at": "2026-11-22T16:16:16-07:00",
+    "status": "incomplete_49_split_p2a_p2b",
+    "finished_at": "2026-11-22T16:24:38-07:00"
+  },
+  "kv_a3_tests_harness": {
+    "profile": "garlic-kv-a3-tests-harness",
+    "track": "Track 2 (PR-07a3 Step 2.3a1)",
+    "plan": "start",
+    "prompt_file": "build/hardware-s060/zcode-kv-a3-tests-harness.txt",
+    "log_file": "build/hardware-s060/zcode-kv-a3-tests-harness.log",
+    "launched_at": "2026-11-22T16:23:00-07:00",
+    "status": "done_verified",
+    "finished_at": "2026-11-22T16:27:48-07:00"
+  },
+  "kv_a12b_tests_p2a": {
+    "profile": "garlic-kv-a12b-tests-p2a",
+    "track": "Track 1 (PR-07a1.2b Step 1.4b1)",
+    "plan": "start",
+    "prompt_file": "build/hardware-s060/zcode-kv-a12b-tests-p2a.txt",
+    "log_file": "build/hardware-s060/zcode-kv-a12b-tests-p2a.log",
+    "launched_at": "2026-11-22T16:24:38-07:00",
+    "status": "done_verified",
+    "finished_at": "2026-11-22T16:29:13-07:00"
+  },
+  "kv_a3_tests_codecs": {
+    "profile": "garlic-kv-a3-tests-codecs",
+    "track": "Track 2 (PR-07a3 Step 2.3a2)",
+    "plan": "start",
+    "prompt_file": "build/hardware-s060/zcode-kv-a3-tests-codecs.txt",
+    "log_file": "build/hardware-s060/zcode-kv-a3-tests-codecs.log",
+    "launched_at": "2026-11-22T16:27:48-07:00",
+    "status": "done_verified",
+    "finished_at": "2026-11-22T16:38:47-07:00"
+  },
+  "kv_a12b_tests_p2b": {
+    "profile": "garlic-kv-a12b-tests-p2b",
+    "track": "Track 1 (PR-07a1.2b Step 1.4b2)",
+    "plan": "start",
+    "prompt_file": "build/hardware-s060/zcode-kv-a12b-tests-p2b.txt",
+    "log_file": "build/hardware-s060/zcode-kv-a12b-tests-p2b.log",
+    "launched_at": "2026-11-22T16:29:13-07:00",
+    "status": "done_verified",
+    "finished_at": "2026-11-22T16:30:57-07:00"
+  },
+  "kv_a3_tests_p2": {
+    "profile": "garlic-kv-a3-tests-p2",
+    "track": "Track 2 (PR-07a3 Step 2.3b)",
+    "plan": "start",
+    "prompt_file": "build/hardware-s060/zcode-kv-a3-tests-p2.txt",
+    "log_file": "build/hardware-s060/zcode-kv-a3-tests-p2.log",
+    "launched_at": "2026-11-22T16:38:47-07:00",
+    "status": "done_verified",
+    "finished_at": "2026-11-22T16:42:13-07:00"
+  },
+  "kv_a3_tests_p3": {
+    "profile": "garlic-kv-a3-tests-p3",
+    "track": "Track 2 (PR-07a3 Step 2.3c)",
+    "plan": "start",
+    "prompt_file": "build/hardware-s060/zcode-kv-a3-tests-p3.txt",
+    "log_file": "build/hardware-s060/zcode-kv-a3-tests-p3.log",
+    "launched_at": "2026-11-22T16:42:13-07:00",
+    "status": "done_verified",
+    "finished_at": "2026-11-22T16:45:14-07:00"
+  },
+  "wave_2b_closed_at": "2026-11-22T16:48:53-07:00",
+  "wave_2b_commits": [
+    "8ccf033",
+    "998c658"
+  ],
+  "next_wave": "PS4 Hardware Gates (100ciclosPS4 1.50+, GPU-01..04, LoRA x MTP, Experimentos B/C/D)",
+  "kv_a2_h": {
+    "profile": "garlic-kv-a2-h",
+    "track": "Wave 3 Track 1 (PR-07a2 Step 1.1)",
+    "plan": "start",
+    "prompt_file": "build/hardware-s060/zcode-kv-a2-h.txt",
+    "log_file": "build/hardware-s060/zcode-kv-a2-h.log",
+    "launched_at": "2026-11-22T16:53:05-07:00",
+    "status": "done_verified",
+    "finished_at": "2026-11-22T16:55:10-07:00"
+  },
+  "p104_h": {
+    "profile": "garlic-p104-h",
+    "track": "Wave 3 Track 2 (PR-09 / P1-04 Step 2.1a)",
+    "plan": "start",
+    "prompt_file": "build/hardware-s060/zcode-p104-h.txt",
+    "log_file": "build/hardware-s060/zcode-p104-h.log",
+    "launched_at": "2026-11-22T16:53:05-07:00",
+    "status": "done_verified",
+    "finished_at": "2026-11-22T16:55:10-07:00"
+  },
+  "p104_c": {
+    "profile": "garlic-p104-c",
+    "track": "Wave 3 Track 2 (PR-09 / P1-04 Step 2.1b)",
+    "plan": "start",
+    "prompt_file": "build/hardware-s060/zcode-p104-c.txt",
+    "log_file": "build/hardware-s060/zcode-p104-c.log",
+    "launched_at": "2026-11-22T16:55:10-07:00",
+    "status": "done_verified",
+    "finished_at": "2026-11-22T16:56:32-07:00"
+  },
+  "kv_a2_core_c": {
+    "profile": "garlic-kv-a2-core-c",
+    "track": "Wave 3 Track 1 (PR-07a2 Step 1.2)",
+    "plan": "start",
+    "prompt_file": "build/hardware-s060/zcode-kv-a2-core-c.txt",
+    "log_file": "build/hardware-s060/zcode-kv-a2-core-c.log",
+    "launched_at": "2026-11-22T16:55:10-07:00",
+    "status": "done_verified",
+    "finished_at": "2026-11-22T17:00:50-07:00"
+  },
+  "p104_tests": {
+    "profile": "garlic-p104-tests",
+    "track": "Wave 3 Track 2 (PR-09 / P1-04 Step 2.2)",
+    "plan": "start",
+    "prompt_file": "build/hardware-s060/zcode-p104-tests.txt",
+    "log_file": "build/hardware-s060/zcode-p104-tests.log",
+    "launched_at": "2026-11-22T16:56:32-07:00",
+    "status": "done_verified",
+    "finished_at": "2026-11-22T16:59:36-07:00"
+  },
+  "kv_a2_refs_cow_c": {
+    "profile": "garlic-kv-a2-refs-cow-c",
+    "track": "Wave 3 Track 1 (PR-07a2 Step 1.3)",
+    "plan": "start",
+    "prompt_file": "build/hardware-s060/zcode-kv-a2-refs-cow-c.txt",
+    "log_file": "build/hardware-s060/zcode-kv-a2-refs-cow-c.log",
+    "launched_at": "2026-11-22T17:00:50-07:00",
+    "status": "done_verified",
+    "finished_at": "2026-11-22T17:04:42-07:00"
+  },
+  "kv_a2_lend_c": {
+    "profile": "garlic-kv-a2-lend-c",
+    "track": "Wave 3 Track 1 (PR-07a2 Step 1.4)",
+    "plan": "start",
+    "prompt_file": "build/hardware-s060/zcode-kv-a2-lend-c.txt",
+    "log_file": "build/hardware-s060/zcode-kv-a2-lend-c.log",
+    "launched_at": "2026-11-22T17:04:42-07:00",
+    "status": "done_verified",
+    "finished_at": "2026-11-22T17:08:54-07:00"
+  },
+  "kv_a2_tests_p1": {
+    "profile": "garlic-kv-a2-tests-p1",
+    "track": "Wave 3 Track 1 (PR-07a2 Step 1.5a)",
+    "plan": "start",
+    "prompt_file": "build/hardware-s060/zcode-kv-a2-tests-p1.txt",
+    "log_file": "build/hardware-s060/zcode-kv-a2-tests-p1.log",
+    "launched_at": "2026-11-22T17:08:54-07:00",
+    "status": "done_verified",
+    "finished_at": "2026-11-22T17:14:08-07:00"
+  },
+  "kv_a2_tests_p2": {
+    "profile": "garlic-kv-a2-tests-p2",
+    "track": "Wave 3 Track 1 (PR-07a2 Step 1.5b)",
+    "plan": "start",
+    "prompt_file": "build/hardware-s060/zcode-kv-a2-tests-p2.txt",
+    "log_file": "build/hardware-s060/zcode-kv-a2-tests-p2.log",
+    "launched_at": "2026-11-22T17:14:08-07:00",
+    "status": "done_verified",
+    "finished_at": "2026-11-22T17:18:32-07:00"
+  },
+  "p104_reg": {
+    "profile": "garlic-p104-reg",
+    "track": "Wave 3 Track 2 (PR-09 / P1-04 Step 2.3)",
+    "plan": "start",
+    "prompt_file": "build/hardware-s060/zcode-p104-reg.txt",
+    "log_file": "build/hardware-s060/zcode-p104-reg.log",
+    "launched_at": "2026-11-22T17:18:43-07:00",
+    "status": "done_verified",
+    "finished_at": "2026-11-22T17:19:26-07:00"
+  },
+  "wave_3_closed_at": "2026-11-22T17:22:39-07:00",
+  "wave_3_commits": [
+    "148313c",
+    "1f01df4"
+  ],
+  "p105_h": {
+    "profile": "garlic-p105-h",
+    "track": "Wave 4 Track 1 (PR-10 / P1-05 Step 1.1)",
+    "plan": "start",
+    "prompt_file": "build/hardware-s060/zcode-p105-h.txt",
+    "log_file": "build/hardware-s060/zcode-p105-h.log",
+    "launched_at": "2026-11-22T17:24:58-07:00",
+    "status": "done_verified",
+    "finished_at": "2026-11-22T17:26:45-07:00"
+  },
+  "p203_h": {
+    "profile": "garlic-p203-h",
+    "track": "Wave 4 Track 2 (PR-12 / P2-03 Step 2.1)",
+    "plan": "start",
+    "prompt_file": "build/hardware-s060/zcode-p203-h.txt",
+    "log_file": "build/hardware-s060/zcode-p203-h.log",
+    "launched_at": "2026-11-22T17:24:58-07:00",
+    "status": "done_verified",
+    "finished_at": "2026-11-22T17:26:45-07:00"
+  },
+  "p105_c": {
+    "profile": "garlic-p105-c",
+    "track": "Wave 4 Track 1 (PR-10 / P1-05 Step 1.2)",
+    "plan": "start",
+    "prompt_file": "build/hardware-s060/zcode-p105-c.txt",
+    "log_file": "build/hardware-s060/zcode-p105-c.log",
+    "launched_at": "2026-11-22T17:26:45-07:00",
+    "status": "done_verified",
+    "finished_at": "2026-11-22T17:29:30-07:00"
+  },
+  "p203_c": {
+    "profile": "garlic-p203-c",
+    "track": "Wave 4 Track 2 (PR-12 / P2-03 Step 2.2)",
+    "plan": "start",
+    "prompt_file": "build/hardware-s060/zcode-p203-c.txt",
+    "log_file": "build/hardware-s060/zcode-p203-c.log",
+    "launched_at": "2026-11-22T17:26:45-07:00",
+    "status": "done_verified",
+    "finished_at": "2026-11-22T17:29:30-07:00"
+  },
+  "p203_tests": {
+    "profile": "garlic-p203-tests",
+    "track": "Wave 4 Track 2 (PR-12 / P2-03 Step 2.3)",
+    "plan": "start",
+    "prompt_file": "build/hardware-s060/zcode-p203-tests.txt",
+    "log_file": "build/hardware-s060/zcode-p203-tests.log",
+    "launched_at": "2026-11-22T17:29:30-07:00",
+    "status": "done_verified",
+    "finished_at": "2026-11-22T17:39:15-07:00"
+  },
+  "p105_tick_fix": {
+    "profile": "garlic-p105-tick-fix",
+    "track": "Wave 4 Track 1 (PR-10 / P1-05 Step 1.2 fix)",
+    "plan": "start",
+    "prompt_file": "build/hardware-s060/zcode-p105-tick-fix.txt",
+    "log_file": "build/hardware-s060/zcode-p105-tick-fix.log",
+    "launched_at": "2026-11-22T17:29:30-07:00",
+    "status": "done_verified",
+    "finished_at": "2026-11-22T17:30:18-07:00"
+  },
+  "p105_tests": {
+    "profile": "garlic-p105-tests",
+    "track": "Wave 4 Track 1 (PR-10 / P1-05 Step 1.3)",
+    "plan": "start",
+    "prompt_file": "build/hardware-s060/zcode-p105-tests.txt",
+    "log_file": "build/hardware-s060/zcode-p105-tests.log",
+    "launched_at": "2026-11-22T17:30:18-07:00",
+    "status": "done_verified",
+    "finished_at": "2026-11-22T17:35:21-07:00"
+  },
+  "p203_reg": {
+    "profile": "garlic-p203-reg",
+    "track": "Wave 4 Track 2 (PR-12 / P2-03 Step 2.4)",
+    "plan": "start",
+    "prompt_file": "build/hardware-s060/zcode-p203-reg.txt",
+    "log_file": "build/hardware-s060/zcode-p203-reg.log",
+    "launched_at": "2026-11-22T17:39:15-07:00",
+    "status": "done_verified",
+    "finished_at": "2026-11-22T17:39:57-07:00"
+  },
+  "wave_4_closed_at": "2026-11-22T17:43:00-07:00",
+  "wave_4_commits": [
+    "37b96ce",
+    "e66e752"
+  ],
+  "p201_h": {
+    "profile": "garlic-p201-h",
+    "track": "Wave 5 Track 1 (PR-11 / P2-01+P2-02 Step 1.1)",
+    "plan": "start",
+    "prompt_file": "build/hardware-s060/zcode-p201-h.txt",
+    "log_file": "build/hardware-s060/zcode-p201-h.log",
+    "launched_at": "2026-11-22T17:43:00-07:00",
+    "status": "done_verified",
+    "finished_at": "2026-11-22T17:45:03-07:00"
+  },
+  "p207_h": {
+    "profile": "garlic-p207-h",
+    "track": "Wave 5 Track 2 (PR-15 / P2-07 Step 2.1)",
+    "plan": "start",
+    "prompt_file": "build/hardware-s060/zcode-p207-h.txt",
+    "log_file": "build/hardware-s060/zcode-p207-h.log",
+    "launched_at": "2026-11-22T17:43:00-07:00",
+    "status": "done_verified",
+    "finished_at": "2026-11-22T17:45:03-07:00"
+  },
+  "p201_core_c": {
+    "profile": "garlic-p201-core-c",
+    "track": "Wave 5 Track 1 (PR-11 / P2-01+P2-02 Step 1.2a)",
+    "plan": "start",
+    "prompt_file": "build/hardware-s060/zcode-p201-core-c.txt",
+    "log_file": "build/hardware-s060/zcode-p201-core-c.log",
+    "launched_at": "2026-11-22T17:45:03-07:00",
+    "status": "done_verified",
+    "finished_at": "2026-11-22T17:48:51-07:00"
+  },
+  "p207_c": {
+    "profile": "garlic-p207-c",
+    "track": "Wave 5 Track 2 (PR-15 / P2-07 Step 2.2)",
+    "plan": "start",
+    "prompt_file": "build/hardware-s060/zcode-p207-c.txt",
+    "log_file": "build/hardware-s060/zcode-p207-c.log",
+    "launched_at": "2026-11-22T17:45:03-07:00",
+    "status": "done_needs_fix",
+    "finished_at": "2026-11-22T17:47:03-07:00"
+  },
+  "p207_c_fix": {
+    "profile": "garlic-p207-c-fix",
+    "track": "Wave 5 Track 2 (PR-15 / P2-07 Step 2.2 fix)",
+    "plan": "start",
+    "prompt_file": "build/hardware-s060/zcode-p207-c-fix.txt",
+    "log_file": "build/hardware-s060/zcode-p207-c-fix.log",
+    "launched_at": "2026-11-22T17:47:03-07:00",
+    "status": "done_verified",
+    "finished_at": "2026-11-22T17:48:51-07:00"
+  },
+  "p201_search_c": {
+    "profile": "garlic-p201-search-c",
+    "track": "Wave 5 Track 1 (PR-11 / P2-01+P2-02 Step 1.2b)",
+    "plan": "start",
+    "prompt_file": "build/hardware-s060/zcode-p201-search-c.txt",
+    "log_file": "build/hardware-s060/zcode-p201-search-c.log",
+    "launched_at": "2026-11-22T17:48:51-07:00",
+    "status": "done_verified",
+    "finished_at": "2026-11-22T17:52:23-07:00"
+  },
+  "p207_tests": {
+    "profile": "garlic-p207-tests",
+    "track": "Wave 5 Track 2 (PR-15 / P2-07 Step 2.3)",
+    "plan": "start",
+    "prompt_file": "build/hardware-s060/zcode-p207-tests.txt",
+    "log_file": "build/hardware-s060/zcode-p207-tests.log",
+    "launched_at": "2026-11-22T17:48:51-07:00",
+    "status": "done_verified",
+    "finished_at": "2026-11-22T17:58:43-07:00"
+  },
+  "p201_codec_c": {
+    "profile": "garlic-p201-codec-c",
+    "track": "Wave 5 Track 1 (PR-11 / P2-01+P2-02 Step 1.2c)",
+    "plan": "start",
+    "prompt_file": "build/hardware-s060/zcode-p201-codec-c.txt",
+    "log_file": "build/hardware-s060/zcode-p201-codec-c.log",
+    "launched_at": "2026-11-22T17:52:23-07:00",
+    "status": "done_needs_fix",
+    "finished_at": "2026-11-22T17:58:08-07:00"
+  },
+  "p201_h_docfix": {
+    "profile": "garlic-p201-h-docfix",
+    "track": "Wave 5 Track 1 (PR-11 header doc alignment)",
+    "plan": "start",
+    "prompt_file": "build/hardware-s060/zcode-p201-h-docfix.txt",
+    "log_file": "build/hardware-s060/zcode-p201-h-docfix.log",
+    "launched_at": "2026-11-22T17:52:23-07:00",
+    "status": "done_verified",
+    "finished_at": "2026-11-22T17:53:12-07:00"
+  },
+  "p201_codec_fix": {
+    "profile": "garlic-p201-codec-fix",
+    "track": "Wave 5 Track 1 (PR-11 / P2-01+P2-02 Step 1.2c fix)",
+    "plan": "start",
+    "prompt_file": "build/hardware-s060/zcode-p201-codec-fix.txt",
+    "log_file": "build/hardware-s060/zcode-p201-codec-fix.log",
+    "launched_at": "2026-11-22T17:58:08-07:00",
+    "status": "done_verified",
+    "finished_at": "2026-11-22T17:59:16-07:00"
+  },
+  "p201_tests_p1": {
+    "profile": "garlic-p201-tests-p1",
+    "track": "Wave 5 Track 1 (PR-11 / P2-01+P2-02 Step 1.3a)",
+    "plan": "start",
+    "prompt_file": "build/hardware-s060/zcode-p201-tests-p1.txt",
+    "log_file": "build/hardware-s060/zcode-p201-tests-p1.log",
+    "launched_at": "2026-11-22T17:59:16-07:00",
+    "status": "stopped_quota_1005",
+    "finished_at": "2026-11-22T18:00:49-07:00",
+    "provider_code": 1005,
+    "provider_message": "exceed quota limit"
+  },
+  "quota_1005_at": "2026-11-22T18:00:49-07:00",
+  "quota_1005_profile": "garlic-p201-tests-p1",
+  "quota_1005_log": "build/hardware-s060/zcode-p201-tests-p1.log",
+  "wave_5_closed_at": "2026-11-23T06:53:18-07:00",
+  "wave_5_commits": [
+    "c59e0d6",
+    "3d487cf"
+  ],
+  "wave_6_closed_at": "2026-11-23T07:01:32-07:00",
+  "wave_6_commits": [
+    "0daff47",
+    "8b552ef",
+    "9415671"
+  ],
+  "implementer_backend": "autoclaw-openclaw-local",
+  "implementer_model": "custom__88b699ce-536e-40ae-83c9-ccd00f627bbf/glm-5.3-flash",
+  "ac_p204_h": {
+    "backend": "autoclaw",
+    "session_id": "ac-p204-h-01",
+    "track": "Wave 7 Step 1.1 (PR-13 / P2-04 Sidecar header)",
+    "prompt_file": "build/hardware-s060/autoclaw-p204-h.txt",
+    "log_file": "build/hardware-s060/autoclaw-p204-h.log",
+    "launched_at": "2026-11-23T07:36:53-07:00",
+    "status": "done_verified",
+    "finished_at": "2026-11-23T07:40:52-07:00"
+  },
+  "ac_p204_c": {
+    "backend": "autoclaw",
+    "session_id": "ac-p204-c-01",
+    "track": "Wave 7 Step 1.2 (PR-13 / P2-04 Sidecar C)",
+    "prompt_file": "build/hardware-s060/autoclaw-p204-c.txt",
+    "log_file": "build/hardware-s060/autoclaw-p204-c.log",
+    "launched_at": "2026-11-23T07:40:52-07:00",
+    "status": "done_verified",
+    "finished_at": "2026-11-23T07:49:07-07:00"
+  },
+  "ac_p204_c_test": {
+    "backend": "autoclaw",
+    "session_id": "ac-p204-c-test-01",
+    "track": "Wave 7 Step 1.3 (PR-13 / P2-04 Sidecar C tests + run.py)",
+    "prompt_file": "build/hardware-s060/autoclaw-p204-c-test.txt",
+    "log_file": "build/hardware-s060/autoclaw-p204-c-test.log",
+    "launched_at": "2026-11-23T07:49:07-07:00",
+    "status": "timeout_600s_split_into_p1_p2",
+    "finished_at": "2026-11-23T08:01:07-07:00"
+  },
+  "ac_p204_c_test_p1": {
+    "backend": "autoclaw",
+    "session_id": "ac-p204-c-test-p1-01",
+    "track": "Wave 7 Step 1.3a (PR-13 / P2-04 Sidecar C tests part 1)",
+    "prompt_file": "build/hardware-s060/autoclaw-p204-c-test-p1.txt",
+    "log_file": "build/hardware-s060/autoclaw-p204-c-test-p1.log",
+    "launched_at": "2026-11-23T08:01:07-07:00",
+    "status": "stop_length_32k_reasoningTokens_31998",
+    "finished_at": "2026-11-23T08:16:37-07:00"
+  },
+  "ac_zai_probe": {
+    "backend": "autoclaw",
+    "model": "zai/zai_glm-5.3-flash",
+    "agent": "auto-coder",
+    "session_id": "garlic-probe-zai-01",
+    "track": "Wave 7 diagnostic probe",
+    "status": "auth_401_invalid_token",
+    "finished_at": "2026-11-23T08:19:03-07:00"
+  },
+  "ac_p204_test_p1_02": {
+    "backend": "autoclaw",
+    "model": "custom__88b699ce-536e-40ae-83c9-ccd00f627bbf/glm-5.3-flash",
+    "agent": "main",
+    "session_id": "ac-p204-test-p1-02",
+    "track": "Wave 7 Step 1a (PR-13 / P2-04 Sidecar C tests Part 1, zero-read)",
+    "prompt_file": "build/hardware-s060/autoclaw-p204-test-p1.txt",
+    "log_file": "build/hardware-s060/autoclaw-p204-test-p1-02.out.log",
+    "status": "done_verified",
+    "checks": 81,
+    "failed": 0,
+    "finished_at": "2026-11-23T08:33:05-07:00"
+  },
+  "ac_p204_test_p2_01": {
+    "backend": "autoclaw",
+    "model": "custom__88b699ce-536e-40ae-83c9-ccd00f627bbf/glm-5.3-flash",
+    "agent": "main",
+    "session_id": "ac-p204-test-p2-01",
+    "track": "Wave 7 Step 1b (PR-13 / P2-04 Sidecar C tests Part 2 + run.py)",
+    "prompt_file": "build/hardware-s060/autoclaw-p204-test-p2.txt",
+    "log_file": "build/hardware-s060/autoclaw-p204-test-p2.out.log",
+    "status": "timeout_420s_provider_split_into_p2a_p2b",
+    "finished_at": "2026-11-23T08:41:23-07:00"
+  },
+  "ac_p204_test_p2a_01": {
+    "backend": "autoclaw",
+    "model": "custom__88b699ce-536e-40ae-83c9-ccd00f627bbf/glm-5.3-flash",
+    "agent": "main",
+    "session_id": "ac-p204-test-p2a-01",
+    "track": "Wave 7 Step 1b-part1 (PR-13 / mock_dispatch + test_quota_rate_and_clock)",
+    "prompt_file": "build/hardware-s060/autoclaw-p204-test-p2a.txt",
+    "log_file": "build/hardware-s060/autoclaw-p204-test-p2a.out.log",
+    "status": "stopped_http_401_key_blocked",
+    "partial_verified_on_disk": "tests/sidecar_test.c Part 1+2a applied in L08 before L10 401; zig cc -Werror 0 warnings, 97 checks 0 failed",
+    "http_status": 401,
+    "provider_message": "Authentication Error, Key is blocked. Update via `/key/unblock` if you're an admin.",
+    "finished_at": "2026-11-23T08:45:40-07:00"
+  },
+  "wave_7_closed_at": "2026-11-23T15:40:00-07:00",
+  "wave_7_commits": [
+    "1b67e05",
+    "eb84590",
+    "8865018"
+  ],
+  "wave_8_closed_at": "2026-11-23T15:54:00-07:00",
+  "wave_8_commits": [
+    "d391ace",
+    "8ba6819",
+    "75cb974",
+    "0f598a2",
+    "7837657",
+    "a5aa6ea"
+  ],
+  "reuse_100_v2_ps4": {
+    "type": "ps4_hardware_run",
+    "package_sha256": "306fd69451baafa2f885b36edd8cfd806f1f991816a883801b310619db812e20",
+    "version": "1.49",
+    "firmware": "13.508.001",
+    "ps4_pro_hw": 0,
+    "raw_report": "build/hardware-s060/reuse-100-149-v2.json",
+    "raw_report_sha256": "dfd29d7166e5ffdc8a83939a6f40f2b8b462cdd3dff45ecc7bf3d9c1b124ed17",
+    "postflight": "build/hardware-s060/reuse-100-149-v2-postflight.json",
+    "postflight_sha256": "7cd246e3bc5045a42a71cfb8c239a7c1ee709fb132e0d578960de582ef7debbb",
+    "complete": true,
+    "planned_cycles": 100,
+    "completed_cycles": 100,
+    "restoration": "verified",
+    "cleanup_pending": [],
+    "idle_wait_polls": 315,
+    "checkpoints_verified": 403,
+    "arena_high_water_constant_bytes": 13107456,
+    "status": "PASS_verified"
+  },
+  "phase0_gpu_obs_ps4": {
+    "type": "ps4_hardware_observation",
+    "report": "build/hardware-s060/phase0-gpu-obs-149.json",
+    "report_sha256": "f9177c7afd7c734fdcd464a8991468fea570ff462124b526caa4e0d1aec90499",
+    "boot_profile": "build/hardware-s060/ps4-boot-profile-149.json",
+    "boot_profile_sha256": "1dc2d8611497fdefada19b1c7a44b727adf3af13800509d6d5693095d1006c52",
+    "runs": 10,
+    "max_tokens": 128,
+    "code_tps_range": [
+      42.213,
+      45.913
+    ],
+    "prose_tps_range": [
+      35.603,
+      37.916
+    ],
+    "overall_median_tps": 37.695,
+    "flex_free_constant_bytes": 30408704,
+    "status": "PASS_observed"
+  },
+  "wave_9_10_commits": [
+    "e10158f",
+    "9ef0c21",
+    "c162d5e",
+    "da33f33"
+  ],
+  "gpu04_context_sweep_149": {
+    "raw_report": "build/hardware-s060/gpu04-context-sweep-149.json",
+    "raw_sha256": "96a29c315a89d82cbe9f611765be38fa334770a488b6bc762bf7240e3d79faa1",
+    "sanitized_receipt": "docs/validation/gpu04-context-sweep-149.json",
+    "runs": 15,
+    "prompt_token_range": [
+      45,
+      6384
+    ]
+  },
+  "gpu01_sustained_drift_149": {
+    "raw_report": "build/hardware-s060/gpu01-sustained-drift-149.json",
+    "raw_sha256": "6a8d899c7c4480ef4b4da18920cc2ed9b2541268fca4e4414e72550aa4858a5e",
+    "sanitized_receipt": "docs/validation/gpu01-sustained-drift-149.json",
+    "runs": 24,
+    "max_tokens": 192,
+    "q1_median_tok_s": 40.46,
+    "q4_median_tok_s": 40.401,
+    "drift_pct": -0.15,
+    "flex_free_drift_bytes": 0
+  },
+  "hf_peft_census_9b_4b_2026_11_23": {
+    "sanitized_receipt": "docs/validation/lora-census-9b-4b-2026-11-23.json",
+    "raw_sha256": "da04bc07302c16799c8513f66df832bbcb5fce1761756590dd93d2f45632be8a",
+    "9b_compatible_arena": [
+      "glitch401/qwen3.5-9B-terse"
+    ],
+    "4b_compatible_arena": [
+      "JeffGreen311/eve-qwen35-4b-solforg3",
+      "danterolle/vera-qwen35-4b-step400-adapter"
+    ]
+  },
+  "lora_quality_eval_chartqa_149": {
+    "raw_report": "build/hardware-s060/lora-quality-eval-chartqa-149.json",
+    "raw_sha256": "8465f92700bc9407255760210b4098d2b9b87485eeb26eba0ec8a7fbc3d2268a",
+    "sanitized_receipt": "docs/validation/lora-quality-eval-chartqa-149.json",
+    "base_correct": 7,
+    "adapter_correct": 7,
+    "base_restored": 10
+  },
+  "lora_hotswap_2spec_terse_149": {
+    "raw_report": "build/hardware-s060/lora-hotswap-2spec-terse-149.json",
+    "raw_sha256": "116d3b04c9f120590e8c39863618edf40b50585f777a1d4f7698969dffe28d18",
+    "sanitized_receipt": "docs/validation/lora-hotswap-2spec-terse-149.json",
+    "swap": "chart-qa-real -> qwen35-9b-terse",
+    "arena_high_water": 13271552,
+    "base_correct": 2,
+    "adapter_correct": 3,
+    "accuracy_delta": 0.1667,
+    "base_restored": 6
+  },
+  "release_150_local_build": {
+    "version_9b": "1.50",
+    "version_4b": "1.17",
+    "uploaded": false,
+    "includes_pr30_dual_ended_arena": true,
+    "packages": {
+      "IV0000-PSAI00001_00-PS4LOCALAICHAT01.pkg": {
+        "bytes": 41353216,
+        "sha256": "2431b140c601eeb507a42a09661a9274f8a377e497ba0b383e0e9b100c6ac448"
+      },
+      "IV0000-PSAI00002_00-PS4LOCALAICHAT02.pkg": {
+        "bytes": 41156608,
+        "sha256": "044ae0b9d23f621f9f8353034cdf63e122a4bac7fe55e3532eeacbb3d8fa4600"
+      }
+    }
+  },
+  "wave_11_closed_at": "2026-11-23T17:18:00-07:00",
+  "wave_11_commits": [
+    "97299fc",
+    "66d0cb3",
+    "cbdcc7c"
+  ],
+  "hf_peft_census_v2_2026_11_23": {
+    "sanitized_receipt": "docs/validation/lora-census-v2-2026-11-23.json",
+    "raw_sha256": "30d37dbb7da150f807f1a0656bb51d224316001b220e6c3316fb1d4ad6a03daf",
+    "limit": 60,
+    "9b_refused_targets": 0,
+    "9b_compatible_arena": 2,
+    "9b_over_arena_importable": 2,
+    "4b_compatible_arena": 13
+  },
+  "lora_quality_eval_chaincheck_149": {
+    "raw_report": "build/hardware-s060/lora-quality-eval-chaincheck-149.json",
+    "raw_sha256": "4a89711959290fbdd3f20693478e95893146fe3c9917235d50cf162c8e475ee6",
+    "sanitized_receipt": "docs/validation/lora-quality-eval-chaincheck-149.json",
+    "adapter": "chaincheck-judge",
+    "bin_bytes": 6553760,
+    "arena_bytes": 6553856,
+    "base_correct": 11,
+    "adapter_correct": 11,
+    "diverged": 2,
+    "base_restored": 12,
+    "adapter_median_tok_s": 15.752
+  },
+  "lora_hotswap_3spec_149": {
+    "raw_report": "build/hardware-s060/lora-hotswap-3spec-149.json",
+    "raw_sha256": "a5c87d01a7e54b1944dd2e772befc2e96e71178c395f556b1a8b7ebbe9caf712",
+    "sanitized_receipt": "docs/validation/lora-hotswap-3spec-149.json",
+    "unique_specialists": [
+      "chart-qa-real",
+      "qwen35-9b-terse",
+      "chaincheck-judge"
+    ],
+    "hops": 8,
+    "cycles": 2,
+    "defrag_fallback_count": 1,
+    "overflow_guard_passed": true,
+    "arena_high_water": 13271552,
+    "base_exact_restored": 3
+  },
+  "gpu02_power_transitions_149": {
+    "raw_report": "build/hardware-s060/gpu02-power-transitions-149.json",
+    "raw_sha256": "c3e7d914288cea58244b4069ac4ba12059d9a58118fcc62405827d9b59344f06",
+    "sanitized_receipt": "docs/validation/gpu02-power-transitions-149.json",
+    "runs": 14,
+    "warm_baseline_median_wall_ms": 2088.7,
+    "warm_baseline_median_tok_s": 46.477,
+    "cold_minus_warm_median_wall_ms": 15.55,
+    "flex_free_drift_bytes": 0,
+    "transition_penalty_detected": false
+  },
+  "expert_catalog_3spec_149": {
+    "raw_report": "build/hardware-s060/expert-catalog-3spec-149.json",
+    "raw_sha256": "6f64bc09b097451c27fdd704d7eb5c37b0e3b49cf6b18a1287fbb733bfdabbdc",
+    "sanitized_receipt": "docs/validation/expert-catalog-3spec-149.json",
+    "accepted": 3,
+    "rejected": 0
+  },
+  "wave_12_closed_at": "2026-11-23T22:31:00-07:00",
+  "wave_12_commits": {
+    "garlic_llm": [
+      "4346e6d",
+      "d911cf5"
+    ],
+    "usb_kbm_ps4": [
+      "330be46"
+    ]
+  },
+  "wave_12_usb_kbm_build": {
+    "tests": "109 tests, 702 checks, 0 failed + selftests/contracts PASS",
+    "usb_kbm_elf_bytes": 247328,
+    "garlic_ps_elf_bytes": 237536,
+    "hardware_status": "PENDING_HARDWARE (XCP_BTN_PS and elfldr unverified on physical console)"
+  },
+  "release_150_wave12_local_build": {
+    "version_9b": "1.50",
+    "version_4b": "1.17",
+    "uploaded": true,
+    "remote_path": "/data/pkg/Garlic-LLM.pkg",
+    "remote_size": 41353216,
+    "readback_sha256_match": true,
+    "remote_install_status": "INSTALLED_AND_VALIDATED_ON_PS4_WAVE_13",
+    "includes_pr31_ps_triggers_and_pr32_experts_http": true,
+    "run_py": "60/61 passed (40/41 C, 20/20 Python; only lock failure api_run_test.exe verified 1040/1040 standalone)",
+    "packages": {
+      "IV0000-PSAI00001_00-PS4LOCALAICHAT01.pkg": {
+        "bytes": 41353216,
+        "sha256": "cf8a9c87ca000c55836e7d3dccd81103926f0491873169f98216d23cdbc8c52e"
+      },
+      "IV0000-PSAI00002_00-PS4LOCALAICHAT02.pkg": {
+        "bytes": 41156608,
+        "sha256": "4a652fbd2c684b5f65fbae07ced4cb6f1986f5d15241efb84edebbd21ee7fc00"
+      }
+    }
+  },
+  "wave_13_closed_at": "2026-11-23T22:52:00-07:00",
+  "wave_13_commits": [
+    "d62d8d9",
+    "f2193a8"
+  ],
+  "ps4_150_live_validation": {
+    "sanitized_receipt": "docs/validation/validate-150-hardware-2026-11-23.json",
+    "cold_boot_flex_before_bytes": 33554432,
+    "steady_state_flex_bytes": 30408704,
+    "flex_steady_drift_bytes": 0,
+    "zero_wait_503_race_run1_80_posts": 0,
+    "zero_wait_503_race_run2_80_posts": 0,
+    "cpu_isolation_during_gpu_running": {
+      "experts_get_status": 200,
+      "experts_route_status": 404,
+      "sidecar_status": 403
+    }
+  },
+  "ps4_150_pr30_12hop_direct_swap": {
+    "sanitized_receipt": "docs/validation/lora-hotswap-3spec-150-pr30.json",
+    "cycles": 3,
+    "total_hops": 12,
+    "defrag_fallback_count": 0,
+    "all_hops_dispatched": true,
+    "all_reentries_repeatable": true,
+    "overflow_guard_passed": true,
+    "arena_high_water": 13271552,
+    "median_hop_decode_tok_s": 16.874,
+    "post_deactivate_used": 0
+  },
+  "phase3_q4_vs_q3i_host_eval": {
+    "receipt": "docs/validation/quant-q4-vs-q3i-host-eval.json",
+    "gaussian_deltanet_q4_snr_db": 21.35,
+    "gaussian_deltanet_q4_mse_snr_db": 21.663,
+    "gaussian_deltanet_q3i_snr_db": 15.713,
+    "heavy_tail_outliers_q3i_snr_db": 11.942,
+    "q3i_byte_reduction_pct": 22.22,
+    "gpu_gcn_throughput_status": "PENDING_HARDWARE"
+  },
+  "wave_13_host_regression": {
+    "run_py": "62/63 passed (40/41 C, 22/22 Python)",
+    "api_run_test_standalone": "1040 checks, 0 failed",
+    "package_api_audit_test": "8 tests OK",
+    "coding_battery_selftest": "PASS"
+  },
+  "wave_14_closed_at": "2026-11-23T23:25:00-07:00",
+  "wave_14_commits": {
+    "pr35_gpu04_bench": "d3d89eb",
+    "pr36_lora_mtp_and_experts_reload": "89a90e3"
+  },
+  "ps4_150_gpu04_lora_scaling": {
+    "sanitized_receipt": "docs/validation/lora-gpu04-scaling-150.json",
+    "prompt_tokens_actual": [
+      97,
+      674,
+      1359,
+      2727
+    ],
+    "max_tokens": 48,
+    "base_mtp_k2_median_decode_tok_s": 46.618,
+    "base_normal_k0_median_decode_tok_s": 25.482,
+    "qwen35_9b_terse_median_decode_tok_s": 18.072,
+    "chaincheck_judge_median_decode_tok_s": 15.965,
+    "chart_qa_real_median_decode_tok_s": 14.832,
+    "flex_avail_bytes": 30408704,
+    "flex_spread_bytes": 0,
+    "privacy_hits": 0
+  },
+  "release_151_pr36_local_build": {
+    "version_9b": "1.51",
+    "version_4b": "1.17",
+    "openapi_routes": 14,
+    "uploaded": true,
+    "remote_path": "/data/pkg/Garlic-LLM.pkg",
+    "remote_size": 41353216,
+    "readback_sha256": "c53ab74ea7a79798dad2f12df589641ee712259631d406791b3b0498c6ee3761",
+    "readback_sha256_match": true,
+    "remote_install_status": "INSTALLED_AND_VALIDATED_ON_PS4_WAVE_15",
+    "hardware_status": "VALIDATED_ON_PS4_WAVE_15",
+    "packages": {
+      "IV0000-PSAI00001_00-PS4LOCALAICHAT01.pkg": {
+        "bytes": 41353216,
+        "sha256": "c53ab74ea7a79798dad2f12df589641ee712259631d406791b3b0498c6ee3761"
+      },
+      "IV0000-PSAI00002_00-PS4LOCALAICHAT02.pkg": {
+        "bytes": 41156608,
+        "sha256": "4dd7d93b0be70f7446ad0e3549e9f85b5da61bf42fadcf68b3851e9895ac6346"
+      }
+    },
+    "host_regression": {
+      "run_py": "63/64 passed (40/41 C, 23/23 Python)",
+      "api_run_test_standalone": "1044 checks, 0 failed",
+      "package_api_audit_test": "8 tests OK",
+      "coding_battery_selftest": "PASS (warm zig cache; first cold compile timed assertion line 159)"
+    }
+  },
+  "wave_15_closed_at": "2026-11-24T07:35:00-07:00",
+  "wave_15_commits": {
+    "pr37_151_live_validation": "660257f",
+    "pr38_multi_cu_lora_ab_kernels": "9e9c442",
+    "fix_validate_151_default_out": "c73f6db"
+  },
+  "ps4_151_live_validation": {
+    "sanitized_receipt": "docs/validation/validate-151-hardware-2026-11-24.json",
+    "gpu04_spec_receipt": "docs/validation/lora-gpu04-spec-151.json",
+    "openapi_version": "1.51",
+    "openapi_routes": 14,
+    "experts_reload_concurrent_200_ms": 32.0,
+    "experts_reload_corrupt_400_preserved": 3,
+    "lora_spec_no_adapter_503": "lora_spec_requires_adapter",
+    "steady_flex_drift_bytes": 0,
+    "qwen35_9b_terse_spec_tok_s": 36.85,
+    "chaincheck_judge_spec_tok_s": 33.585,
+    "chart_qa_real_spec_tok_s": 31.651
+  },
+  "release_152_pr38_local_build": {
+    "version_9b": "1.52",
+    "version_4b": "1.18",
+    "kernels_9b": {
+      "count": 134,
+      "code_bytes": 415556
+    },
+    "kernels_4b": {
+      "count": 88,
+      "code_bytes": 296584
+    },
+    "uploaded": true,
+    "remote_path": "/data/pkg/Garlic-LLM.pkg",
+    "remote_size": 41353216,
+    "readback_sha256": "03c70ae598cdd8719d2b17cd22ee2f2d8dab23bb322e9cb0eacf79000e6fe61a",
+    "readback_sha256_match": true,
+    "remote_install_status": "INSTALLED_AND_VERIFIED_LIVE",
+    "hardware_status": "VERIFIED_LIVE_PR39",
+    "commit_pr39": "50e5933",
+    "validation_reports": {
+      "validate_152_hardware": "docs/validation/validate-152-hardware-2026-11-24.json",
+      "lora_gpu04_spec_152": "docs/validation/lora-gpu04-spec-152.json",
+      "lora_quality_math_terse_152": "docs/validation/lora-quality-math-terse-152.json"
+    },
+    "measured_highlights_152": {
+      "base_mtp_tok_s": 47.094,
+      "base_normal_k0_tok_s": 26.148,
+      "lora_k0_tok_s": [
+        26.017,
+        25.865,
+        25.67
+      ],
+      "lora_spec_fixed_tok_s": [
+        47.878,
+        47.036,
+        46.352
+      ],
+      "math_terse_accuracy": {
+        "base": "1/6 (0.1667)",
+        "adapter": "3/6 (0.5)",
+        "delta": "+33.33%",
+        "base_exact_restored": "6/6"
+      },
+      "math_terse_spec_152": {
+        "adapter_tok_s": 46.324,
+        "base_tok_s": 47.248,
+        "accept_rate": 0.838,
+        "base": "1/6 (0.1667)",
+        "adapter": "3/6 (0.5)",
+        "base_exact_restored": "6/6"
+      },
+      "chaincheck_spec_152": {
+        "base": "11/12 (0.9167)",
+        "adapter": "11/12 (0.9167)",
+        "adapter_tok_s": 17.977,
+        "base_tok_s": 18.317,
+        "base_exact_restored": "12/12"
+      },
+      "chartqa_spec_152": {
+        "base": "7/10 (0.7)",
+        "adapter": "7/10 (0.7)",
+        "adapter_tok_s": 18.265,
+        "base_tok_s": 18.437,
+        "base_exact_restored": "10/10"
+      },
+      "hotswap_12hop_spec_152": {
+        "total_hops": 12,
+        "defrag_fallback_count": 0,
+        "all_reentries_repeatable": true,
+        "overflow_guard_passed": true,
+        "terse_tok_s_range": [
+          47.503,
+          47.985
+        ]
+      },
+      "steady_flex_drift_bytes": 0,
+      "privacy_hits": 0
+    },
+    "packages": {
+      "IV0000-PSAI00001_00-PS4LOCALAICHAT01.pkg": {
+        "bytes": 41353216,
+        "sha256": "03c70ae598cdd8719d2b17cd22ee2f2d8dab23bb322e9cb0eacf79000e6fe61a"
+      },
+      "IV0000-PSAI00002_00-PS4LOCALAICHAT02.pkg": {
+        "bytes": 41156608,
+        "sha256": "519f5417f0f8e8c98d6378714231084b1441db1c4b275c1ae26c993c5f83926b"
+      }
+    }
+  },
+  "release_153_pr42_local_build": {
+    "commit_pr40": "7c72863",
+    "commit_pr41": "9053d01",
+    "commit_pr42": "c984a9f",
+    "commit_pr43": "8c9beb7",
+    "version_9b": "1.53",
+    "version_4b": "1.18",
+    "openapi": {
+      "version": "1.53",
+      "routes": 15,
+      "sidecar_reload_route": "/v1/sidecar/reload"
+    },
+    "features": [
+      "SPEC_BENCH_LORA_SPEC_FIXED default under #ifdef GARLIC_SPEC",
+      "/data/garlic_lora_spec.txt ('0'=off) kill-switch",
+      "CPU-only POST /v1/sidecar/reload with secret scrubbing & 503 !sidecar_ready guard",
+      "pc/validate_153_hardware.py + pc/sidecar_sdk.py PS4 wire alignment"
+    ],
+    "uploaded": false,
+    "hardware_status": "PENDING_HARDWARE (rebuilt locally after PR-42; NO --upload)",
+    "packages": {
+      "IV0000-PSAI00001_00-PS4LOCALAICHAT01.pkg": {
+        "bytes": 41353216,
+        "sha256": "d212b079bb7563c56bbb0f36fa84b6e14eec73e33960954f196777dfe95de802"
+      },
+      "IV0000-PSAI00002_00-PS4LOCALAICHAT02.pkg": {
+        "bytes": 41156608,
+        "sha256": "9013d8a3d4914924a6299e32198fd47145c0269a96d5304d6a5ecc6485d1d866"
+      }
+    },
+    "host_regression": {
+      "run_py_pr42": "65/66 passed (40/41 C, 25/25 Python including validate_153_hardware_test; build/api_run_test.exe pre-existing Windows lock)",
+      "api_run_test_standalone": "1047 checks, 0 failed (build/hardware-s060/api_run_test_verify_w17.exe)",
+      "package_api_audit_test": "8 tests OK",
+      "coding_battery_selftest": "PASS",
+      "sidecar_sdk_test_pr43": "Ran 5 tests in 2.760s OK"
+    }
+  },
+  "s061_upload_153": {
+    "utc": "2026-11-24T22:51:25.235412+00:00",
+    "version": "1.53",
+    "remote": "/data/pkg/Garlic-LLM.pkg",
+    "bytes": 41353216,
+    "sha256": "d212b079bb7563c56bbb0f36fa84b6e14eec73e33960954f196777dfe95de802",
+    "match": true,
+    "installation": "VERIFIED_OPENAPI_1.53"
+  },
+  "s061_validation_153": {
+    "warm_ok": true,
+    "cold_ok": false,
+    "steady_flex_drift_bytes": 0,
+    "postflight_clean": true,
+    "privacy_hits": 0
+  },
+  "continuation_s065": {
+    "latest_ledger": "build/hardware-s065/dispatch-ledger.json",
+    "completed_sprints": [
+      "PR-45",
+      "PR-46",
+      "PR-47",
+      "PR-48"
+    ],
+    "installed_verified": "1.53",
+    "local_candidates": [
+      "1.54",
+      "4B1.19"
+    ],
+    "hardware_gates_still_pending": true
+  },
+  "continuation_s066": {
+    "ledger": "build/hardware-s066/dispatch-ledger.json",
+    "installed_verified": "1.54",
+    "native_fs_syscalls_passed": true,
+    "full_kv_gate": "PENDING_HARDWARE"
+  },
+  "continuation_s067": {
+    "ledger": "build/hardware-s067/dispatch-ledger.json",
+    "pr": "PR-50",
+    "regression": "74/74",
+    "native_full_kv_gate": "PENDING_HARDWARE"
+  },
+  "continuation_s068": {
+    "ledger": "build/hardware-s068/dispatch-ledger.json",
+    "pr": "PR-51",
+    "regression": "74/74",
+    "installed_verified": "1.54",
+    "full_kv_gate": "PENDING_HARDWARE"
+  },
+  "continuation_s069": {
+    "ledger": "build/hardware-s069/dispatch-ledger.json",
+    "pr": "PR-52",
+    "regression": "75/75",
+    "new_priority": "programming, image/video creation, general knowledge"
+  },
+  "continuation_s070": {
+    "ledger": "build/hardware-s070/dispatch-ledger.json",
+    "pr": "PR-53",
+    "priority": "programming/image-video/general knowledge",
+    "physical_base_coding": "4/4,4832checks"
+  },
+  "continuation_s071": {
+    "ledger": "build/hardware-s071/dispatch-ledger.json",
+    "pr": "PR-54",
+    "regression": "76/76",
+    "broader_sources_checked": true,
+    "creator_content_watch": 5
+  },
+  "continuation_s072": {
+    "ledger": "build/hardware-s072/dispatch-ledger.json",
+    "pr": "PR-55",
+    "regression": "76/76",
+    "coding_4b_host_candidate": true,
+    "ps4_gate_pending": true
+  },
+  "continuation_s073": {
+    "ledger": "build/hardware-s073/dispatch-ledger.json",
+    "pr": "PR-56",
+    "regression": "77/77",
+    "backbone_pipeline": "live, not complete",
+    "watch_sources": 6
+  },
+  "continuation_s074": {
+    "ledger": "build/hardware-s074/dispatch-ledger.json",
+    "pr": "PR-57",
+    "regression": "78/78",
+    "real_coding_harness": "prepared and host-tested",
+    "physical_collection": "incomplete: connection refused,0responses"
+  },
+  "continuation_s075": {
+    "ledger": "build/hardware-s075/dispatch-ledger.json",
+    "pr": "PR-58",
+    "regression": "79/79",
+    "knowledge_pilot_prepared": 228,
+    "real_responses": 0
+  },
+  "continuation_s076": {
+    "ledger": "build/hardware-s076/dispatch-ledger.json",
+    "pr": "PR-59",
+    "source_watch": 10,
+    "first_4b_shard_verified": true,
+    "visual_native_feasibility_only": true
+  },
+  "continuation_s077": {
+    "ledger": "build/hardware-s077/dispatch-ledger.json",
+    "pr": "PR-60",
+    "4b_assets_staged_full_sha": true,
+    "native4b_gate": "manual install/start pending",
+    "direction": "return to backlog per owner",
+    "native9b_control": "coding1/3,knowledge163/228"
+  },
+  "continuation_s078": {
+    "ledger": "build/hardware-s078/dispatch-ledger.json",
+    "pr": "PR-61",
+    "regression": "80/80",
+    "4b_runtime_gate_passed": true,
+    "next": "FS atomicity/durability gates"
+  },
+  "continuation_s079": {
+    "ledger": "build/hardware-s079/dispatch-ledger.json",
+    "pr": "PR-62",
+    "regression": "82/82",
+    "native_fs_concurrent_observation_passed": true,
+    "durability_verified": false
+  },
+  "continuation_s080": {
+    "ledger": "build/hardware-s080/dispatch-ledger.json",
+    "pr": "PR-63",
+    "regression": "84/84",
+    "native_boundary4_app_relaunch_observed": true,
+    "durability_verified": false,
+    "experiment_retained": true
+  },
+  "continuation_s082": {
+    "pr": "PR-64",
+    "continuity": "todo+s082.md",
+    "report": "docs/validation/native9b-rag-s082.json",
+    "native_model": "Qwen3.5-9B",
+    "library_sources": 98,
+    "library_chunks": 158583,
+    "wikipedia_publisher_sha_verified": true,
+    "coding_base": 0,
+    "coding_rag": 1,
+    "unique_coding_tasks": 3,
+    "knowledge_questions": 8,
+    "general_rag_quality_improvement_verified": false,
+    "host_suite": "88/89 PermissionDenied link; independent1047/0",
+    "rag_cases_passed": 21,
+    "lora_and_advanced_persistence_paused": true
+  },
+  "continuation_s083": {
+    "pr": "PR-65",
+    "continuity": "todo+s083.md",
+    "report": "docs/validation/native9b-rag-s083.json",
+    "status": "MEASURED_IN_S084",
+    "host_suite": "91/91 fresh output directory",
+    "standalone_api": "1047/0",
+    "rag_cases_passed": 30,
+    "sources": 98,
+    "chunks": 195656,
+    "native_answers_collected": 16,
+    "native_answers_required": 16,
+    "quality_improvement_measured": null
+  },
+  "continuation_s084": {
+    "pr": "PR-66",
+    "continuity": "todo+s084.md",
+    "report": "docs/validation/native9b-rag-s084.json",
+    "native_responses": 16,
+    "unique_development_questions": 8,
+    "base_correct": 3,
+    "rag_correct": 4,
+    "general_quality_improvement_established": false,
+    "latency_ratio": 6.23,
+    "host_suite": "91/91",
+    "active_lora": null,
+    "lastbook_status": "selective candidate; pack verification blocked403",
+    "baremetal_status": "reference review only"
+  },
+  "continuation_s085": {
+    "pr": "PR-67",
+    "continuity": "todo+s085.md",
+    "report": "docs/validation/native9b-diagnosis-s085.json",
+    "ps4_gpu_requests": 76,
+    "new_corpus": false,
+    "base_normal_correct": 4,
+    "rag_normal_correct": 7,
+    "base_mtp_correct": 3,
+    "rag_mtp_correct": 4,
+    "unique_development_questions": 8,
+    "end_to_end_retrieval_repeated": false,
+    "independent_full_parity_established": false,
+    "mode_repeatability": "music/finance3permode identical",
+    "selector_restoration": "verified absent",
+    "host_suite": "92/92",
+    "next_gate": "instrument normal/MTP first divergent target state",
+    "commit": "8e9f75e"
+  },
+  "continuation_s086": {
+    "pr": "PR-68",
+    "continuity": "todo+s086.md",
+    "status": "CANDIDATE_TRANSFERRED_WAITING_MANUAL_INSTALL",
+    "report": "docs/validation/native9b-mtp-s086.json",
+    "candidate_version": "1.57",
+    "package_sha256": "98b3ddb21b7c819c4f6e849aff1ff7368cf94748500433042e3b8fa23541514e",
+    "baseline_ps4_gpu_requests": 6,
+    "candidate_gpu_validated": false,
+    "host_suite": "94/94",
+    "corpus_frozen": true,
+    "superseded_by": "s087"
+  },
+  "continuation_s087": {
+    "pr": "PR-69",
+    "continuity": "todo+s087.md",
+    "report": "docs/validation/native9b-mtp-s087.json",
+    "status": "VALIDATED_GREEDY_PARITY_1_58",
+    "gpu_api_requests": 122,
+    "full_greedy_pairs_equal": "16/16",
+    "repetitions_per_mode": 3,
+    "wall_ratio": 1.161047908988944,
+    "host_suite": "94/94",
+    "snapshot_sha256": "79bf80899e92a10c718e7eb492d3eed90650ab1bc05fa27e02eb27b7c2b5a087",
+    "selector_restored": true,
+    "commit": "46de9cd"
+  },
+  "continuation_s088": {
+    "pr": "PR-70",
+    "continuity": "todo+s088.md",
+    "report": "docs/validation/native9b-mtp-s088.json",
+    "status": "VALIDATED_SAME_LAUNCH_GREEDY_PARITY_AND_SPEED_1_59",
+    "gpu_api_requests": 70,
+    "full_greedy_pairs_equal": "16/16",
+    "repetitions_per_mode": 3,
+    "fixed_over_normal": 0.876622276712616,
+    "fixed_over_serial": 0.7508601511655222,
+    "host_suite": "94/94",
+    "snapshot_sha256": "79bf80899e92a10c718e7eb492d3eed90650ab1bc05fa27e02eb27b7c2b5a087",
+    "selector_restored": true,
+    "backlog_revision": "1.1",
+    "scope_cancelled": false,
+    "cross_launch_reproducibility": "NOT_VALIDATED",
+    "commit": "96e7dfe"
+  },
+  "continuation_s089": {
+    "pr": "PR-71",
+    "continuity": "todo+s089.md",
+    "report": "docs/validation/native9b-boot-s089.json",
+    "status": "VALIDATED_1_60_PROFILE_REPLAY_AND_TWO_APP_LAUNCHES",
+    "gpu_api_requests": 124,
+    "candidate_gpu_validated": true,
+    "host_suite": "95/95",
+    "package_sha256": "14aa1167058450cbf7a4b89439739712eeebbcf104332356e50b9215f4c7eeb6",
+    "corpus_frozen": true,
+    "selector_restored": true,
+    "candidate_first_launch_validated": true,
+    "replay_full_previous_equal": "16/16",
+    "cross_launch_validated": true,
+    "independent_app_launches": 2,
+    "full_entries_equal": "32/32",
+    "fixed_wall_seconds": [
+      217.452,
+      217.581
+    ],
+    "normal_wall_seconds": [
+      248.876,
+      249.279
+    ],
+    "snapshot_sha256": "79bf80899e92a10c718e7eb492d3eed90650ab1bc05fa27e02eb27b7c2b5a087",
+    "commit": "bc97e09"
+  },
+  "continuation_s090": {
+    "pr": "PR-72",
+    "continuity": "todo+s090.md",
+    "report": "docs/validation/native9b-holdout-s090.json",
+    "knowledge_report": "docs/knowledge/RAG-HOLDOUT-s090.md",
+    "status": "HOLDOUT_EVALUATION_COMPLETED",
+    "native_model": "Qwen3.5-9B",
+    "api_version": "1.60",
+    "active_lora": null,
+    "decoder": "fixed",
+    "boot_tsc": 132036160063717,
+    "gpu_api_requests": 110,
+    "answers_collected": 66,
+    "answerable_cases": 20,
+    "controls": 2,
+    "base_correct": 9,
+    "rag_correct": 15,
+    "rag_grounded_correct": 10,
+    "oracle_diagnostic_correct": 19,
+    "controls_correct": {
+      "base": 2,
+      "rag": 2,
+      "oracle": 2
+    },
+    "paired_improved": 7,
+    "paired_regressed": 1,
+    "fusion_pool_loss": 6,
+    "answer_generation_failure": 3,
+    "host_suite": "97/97",
+    "corpus_frozen": true,
+    "selector_restored": true,
+    "snapshot_sha256": "79bf80899e92a10c718e7eb492d3eed90650ab1bc05fa27e02eb27b7c2b5a087"
+  },
+  "continuation_s091": {
+    "pr": "PR-73",
+    "continuity": "todo+s091.md",
+    "report": "docs/validation/router-rules-s091.json",
+    "knowledge_report": "docs/knowledge/RAG-ROUTER-s091.md",
+    "status": "RULE_ROUTER_EVALUATED_ON_RESERVED_SET",
+    "dataset_sha256": "e6b5c869a0ca8331fba9fc2d0dec9ec3516831b1ab61b8ff9f2fd20b27c96534",
+    "reserved_cases": 48,
+    "reserved_passed": 47,
+    "accuracy": 0.9791666666666666,
+    "by_category": {
+      "domain_rag": "22/22",
+      "tool_advisory": "8/8",
+      "abstain_missing_data": "5/6",
+      "out_of_domain_fallback": "6/6",
+      "ambiguous_multi_domain": "6/6"
+    },
+    "permission_grants": 0,
+    "firewall_violations": 0,
+    "median_latency_us": 1882.0,
+    "tracemalloc_peak_bytes": 66128,
+    "post_hoc_s090_diagnostic": "22/22",
+    "host_suite": "98/98"
+  },
+  "continuation_s092": {
+    "pr": "PR-74",
+    "continuity": "todo+s092.md",
+    "report": "docs/validation/firewall-tools-s092.json",
+    "knowledge_report": "docs/knowledge/RAG-TOOLS-s092.md",
+    "status": "HOST_VALIDATED_LIVE_PS4_PENDING",
+    "tools_selftest": "pass (8/8 checks)",
+    "rrf_replay_s090_posthoc": "14/20 -> 16/20 (+counter-zero, +swot-boundaries, 0 regressions)",
+    "host_suite": "99/99",
+    "live_ps4_status": "WinError 10061 connection refused on 192.168.137.2:8080 (Pendiente)"
+  },
+  "continuation_s093": {
+    "pr": "PR-75",
+    "continuity": "todo+s093.md",
+    "report": "docs/validation/fusion-lexical-s093.json",
+    "knowledge_report": "docs/knowledge/RAG-FUSION-s093.md",
+    "status": "HOST_VALIDATED_ON_REPLAY_AND_NEW_HELDOUT",
+    "selftest": "pass",
+    "rrf_replay_s090_posthoc": "14/20 -> 16/20 -> 19/20 (0 regressions)",
+    "reserved_heldout_s093": "13/16 -> 15/16 (dedup & lexical, 16/16 raw, 1 miss elec-capacitor-phase)",
+    "host_suite": "99/99",
+    "live_ps4_status": "Pendiente (PS4 offline since s092)"
+  },
+  "continuation_s094": {
+    "pr": "PR-76",
+    "continuity": "todo+s094.md",
+    "report": "docs/validation/native9b-live-tools-fusion-s094.json",
+    "knowledge_report": "docs/knowledge/RAG-LIVE-s094.md",
+    "status": "LIVE_PS4_VALIDATED",
+    "native_model": "Qwen3.5-9B",
+    "api_version": "1.60",
+    "boot_tsc": 132036160063717,
+    "gpu_calls": 26,
+    "recovered_s090_in_live_provided": "5/5",
+    "calculator_allow_vs_deny": "allow=exact(4, 8/3) vs deny=default_deny+9b_arithmetic_hallucination(5.5, 3.67)",
+    "telemetry_schema_fixed_and_retested": true,
+    "selector_restored": true,
+    "corpus_frozen": true,
+    "host_suite": "99/99"
+  },
+  "continuation_s095": {
+    "pr": "PR-77",
+    "continuity": "todo+s095.md",
+    "report": "docs/validation/router-fusion-refinement-s095.json",
+    "knowledge_report": "docs/knowledge/RAG-REFINEMENT-s095.md",
+    "status": "HOST_VALIDATED_ON_NEW_DISJOINT_HELDOUT",
+    "reserved_s095_router": "21/24 (6/6 preterite, 0 permission grants, 0 false RAG)",
+    "reserved_s095_fusion": "12/12 (vs 11/12 baseline)",
+    "post_hoc_s091": "48/48",
+    "post_hoc_s093": "16/16",
+    "post_hoc_s090": "19/20",
+    "host_suite": "99/99"
+  },
+  "continuation_s096": {
+    "pr": "PR-78",
+    "continuity": "todo+s096.md",
+    "report": "docs/validation/sidecar-firewall-parity-s096.json",
+    "knowledge_report": "docs/knowledge/SIDECAR-PARITY-s096.md",
+    "status": "HOST_VALIDATED_C_PYTHON_PARITY",
+    "post_hoc_s091_router": "48/48",
+    "post_hoc_s095_router": "24/24",
+    "host_suite": "99/99",
+    "live_sidecar_ps4": "Pendiente"
+  },
+  "continuation_s097": {
+    "pr": "PR-79",
+    "continuity": "todo+s097.md",
+    "report": "docs/validation/sidecar-live-ps4-s097.json",
+    "knowledge_report": "docs/knowledge/SIDECAR-LIVE-s097.md",
+    "status": "LIVE_PS4_VALIDATED_AND_HOST_VERIFIED",
+    "live_ps4": {
+      "reload": "HTTP 200 (fw_rules: 1, clients: 1)",
+      "ping": "HTTP 200 (version 1)",
+      "capabilities": "HTTP 200 (ping, capabilities, memory-query; gpu_queue_isolated: true)",
+      "memory_query": "HTTP 200 (direct: 4831838208 B, flex: 30408704 B)",
+      "negative_controls": "HTTP 401 rogue_app/wrong_token; 403 denied principal",
+      "cleanup": "HTTP 200 (fw_rules: 0, clients: 0)"
+    },
+    "host_suite": "99/99",
+    "sidecar_selftest": "PASS (6 checks)"
+  },
+  "continuation_s098": {
+    "pr": "PR-80",
+    "continuity": "todo+s098.md",
+    "knowledge_report": "docs/knowledge/UPSTREAM-PR-REFERENCES-s098.md",
+    "status": "HOST_VALIDATED_UPSTREAM_PORTS_AND_AGENT_API",
+    "ported_upstream_commits": [
+      "24e0d53",
+      "6cfc1ad",
+      "1620b87"
+    ],
+    "agent_api_additions": [
+      "reasoning_content",
+      "stream_options.include_usage",
+      "tools_and_tool_choice_parse",
+      "qwen35_xml_json_tool_extractor",
+      "fw_filter_tool_calls",
+      "ApiPromptCache_2slot_lru"
+    ],
+    "host_suite": "99/99",
+    "tokenizer_checks": "39770/39770",
+    "community_fork_branch": "robcqm-bot/garlic-llm:community-contributions",
+    "upstream_issue": "leonardo-alegria/garlic-llm#28"
+  },
+  "continuation_s099": {
+    "pr": "PR-81",
+    "continuity": "todo+s099.md",
+    "status": "HOST_VALIDATED_PACKAGE_B_COMPLETE_AND_FORK_PORTS",
+    "wired_in_api_run": [
+      "append_only_keepctx_deltanet_safe",
+      "reasoning_content_stream_and_nonstream",
+      "stream_options_include_usage",
+      "firewall_gated_tool_calls"
+    ],
+    "community_fork_ports": [
+      "psychoastronaut:schema_types_array_and_anyOf",
+      "Luckydynasty:http_endpoint_alias_rejection",
+      "germanf:keyless_duckduckgo_web_search_behind_firewall"
+    ],
+    "host_suite": "99/99",
+    "api_run_checks": "1061/1061",
+    "api_proto_checks": "154/154"
+  },
+  "continuation_s100": {
+    "pr": "PR-82",
+    "continuity": "todo+s100.md",
+    "report": "docs/validation/live-ps4-1.61-s100.json",
+    "status": "LIVE_PS4_1_61_VALIDATED",
+    "pkg_version": "1.61",
+    "pkg_sha256": "ef8def224b785f27c49d8bba2275337716629845eb00fdb8634dad6ce6315112",
+    "results": {
+      "path_alias_rejection": "400 Bad Request (// and ..)",
+      "schema_anyof_validation": "400 bogus / 200 anyOf",
+      "bpe_long_700b": "200 OK (prompt_tokens=105)",
+      "stream_include_usage": "200 OK (choices=[] usage chunk before DONE)",
+      "keepctx_qwen35_live": "200 OK (GARLIC-99 recalled; cache_hits_delta=0 due to empty THINK block divergence in turn-2 assistant history)",
+      "firewall_tool_calls": "200 OK (finish_reason=tool_calls, calculator {\"expr\":\"2+2\"})"
+    }
+  },
+  "continuation_s101": {
+    "pr": "PR-83",
+    "continuity": "todo+s101.md",
+    "status": "HOST_AND_PKG_1_62_BUILT",
+    "pkg_version": "1.62",
+    "pkg_bytes": 41418752,
+    "pkg_sha256": "57027bb06aa2358ce0aac3b308c2fb7698941d534e40bbd6078d47a0e0a3fa62",
+    "keepctx_qwen35_aligned": true,
+    "p2_06_sofa_endpoints": [
+      "GET /v1/sofa",
+      "POST /v1/sofa"
+    ],
+    "host_suite": "99/99",
+    "api_run_checks": "1064/1064"
+  },
+  "continuation_s102": {
+    "pr": "PR-84",
+    "continuity": "todo+s102.md",
+    "report": "docs/validation/live-ps4-1.62-s102.json",
+    "status": "LIVE_PS4_1_62_VALIDATED",
+    "pkg_version": "1.62",
+    "pkg_sha256": "57027bb06aa2358ce0aac3b308c2fb7698941d534e40bbd6078d47a0e0a3fa62",
+    "keepctx_qwen35_live": {
+      "turn1_start": 0,
+      "turn2_start": 29,
+      "turn2_prompt_tokens": 55,
+      "cache_hits_delta": 1,
+      "recalled": "GARLIC-162"
+    },
+    "sofa_mode_live": {
+      "init": "pads=4, D5_private_audio=0",
+      "bind_focus_200": true,
+      "cross_pad_private_deny": 403,
+      "owner_pad_private_allow": 200,
+      "d5_private_audio_gate": 403,
+      "cleanup": "pads=[]"
+    }
+  },
+  "continuation_s103": {
+    "pr": "PR-85",
+    "continuity": "todo+s103.md",
+    "status": "HOST_AND_PKG_1_63_BUILT",
+    "pkg_version": "1.63",
+    "pkg_bytes": 41418752,
+    "pkg_sha256": "8c9573c526c09471e43dc7d644f53a09ab0db65984e1a77861b9338b302a90cc",
+    "p2_07_scheduler_endpoints": [
+      "GET /v1/scheduler",
+      "POST /v1/scheduler"
+    ],
+    "host_suite": "99/99",
+    "bg_sched_checks": "290/290"
+  },
+  "continuation_s104": {
+    "pr": "PR-86",
+    "continuity": "todo+s104.md",
+    "status": "PKG_1_63_UPLOADED_AND_1_64_BUILT",
+    "uploaded_pkg": "/data/pkg/Garlic-LLM-1.63.pkg",
+    "uploaded_pkg_bytes": 41418752,
+    "pkg_version": "1.64",
+    "pkg_bytes": 41418752,
+    "pkg_sha256": "dbdd47dff1da1e4d2586691e9865874fe1cf0e22b2d67972a431f136992669c6",
+    "backlog_llm_asm_note": "docs/design/2026-11-20-backlog-addendum.md",
+    "p2_09_auditor_endpoints": [
+      "GET /v1/auditor",
+      "POST /v1/auditor"
+    ],
+    "host_suite": "99/99",
+    "cpu_auditor_checks": "116/116"
+  }
+}
