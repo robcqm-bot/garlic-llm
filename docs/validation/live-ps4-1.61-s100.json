@@ -1,0 +1,297 @@
+{
+  "schema_version": 1,
+  "date_local": "2026-11-27",
+  "session": "s100",
+  "pr": "PR-82",
+  "pkg_version": "1.61",
+  "pkg_sha256": "ef8def224b785f27c49d8bba2275337716629845eb00fdb8634dad6ce6315112",
+  "health_initial": {
+    "status": "ok",
+    "api_job_state": "idle"
+  },
+  "models": {
+    "object": "list",
+    "data": [
+      {
+        "id": "Qwen3.5-9B",
+        "object": "model",
+        "created": 0,
+        "owned_by": "garlic-llm"
+      }
+    ]
+  },
+  "stats_before": {
+    "ts": 184.943,
+    "metrics": {
+      "lora_refused": {
+        "count": 1
+      }
+    },
+    "memory": {
+      "direct_pool_total": {
+        "source": "sceKernelGetDirectMemorySize",
+        "status": "ok",
+        "bytes": 4831838208,
+        "error_code": 0
+      },
+      "flexible_pool_available": {
+        "source": "sceKernelAvailableFlexibleMemorySize",
+        "status": "ok",
+        "bytes": 34603008,
+        "error_code": 0
+      }
+    }
+  },
+  "tests": {
+    "path_alias_rejection": {
+      "double_slash": "HTTP/1.1 400 Bad Request",
+      "dotdot": "HTTP/1.1 400 Bad Request"
+    },
+    "schema_validation": {
+      "bogus_status": 400,
+      "bogus_resp": {
+        "error": {
+          "message": "Unsupported tool parameter schema type.",
+          "type": "invalid_request_error",
+          "code": "invalid_body"
+        }
+      },
+      "anyof_status": 200,
+      "anyof_usage": {
+        "prompt_tokens": 15,
+        "completion_tokens": 1,
+        "total_tokens": 16
+      }
+    },
+    "bpe_long": {
+      "status": 200,
+      "usage": {
+        "prompt_tokens": 105,
+        "completion_tokens": 2,
+        "total_tokens": 107
+      },
+      "reply": "OK."
+    },
+    "stream_include_usage": {
+      "status": 200,
+      "event_count": 5,
+      "usage_chunk": {
+        "id": "chatcmpl-3",
+        "object": "chat.completion.chunk",
+        "created": 1795847573,
+        "model": "Qwen3.5-9B",
+        "choices": [],
+        "usage": {
+          "prompt_tokens": 18,
+          "completion_tokens": 2,
+          "total_tokens": 20
+        }
+      },
+      "saw_done": true
+    },
+    "keepctx": {
+      "turn1_status": 200,
+      "turn1_reply": "OK",
+      "turn2_status": 200,
+      "turn2_reply": "GARLIC-99",
+      "recalled_code_word": true,
+      "cache_hits_delta": 0,
+      "reused_tokens_delta": 0
+    },
+    "firewall_tool_calls": {
+      "reload_status": 200,
+      "reload_resp": {
+        "ok": true,
+        "fw_rules": 2,
+        "fw_redact": 1,
+        "clients": 0,
+        "rejected": 0
+      },
+      "completion_status": 200,
+      "choice": {
+        "index": 0,
+        "message": {
+          "role": "assistant",
+          "content": null,
+          "tool_calls": [
+            {
+              "id": "call_0",
+              "type": "function",
+              "function": {
+                "name": "calculator",
+                "arguments": "{\"expr\":\"2+2\"}"
+              }
+            }
+          ]
+        },
+        "finish_reason": "tool_calls"
+      },
+      "api_tool_calls_allowed": {
+        "count": 1
+      },
+      "api_tool_calls_denied": null
+    },
+    "cleanup_reload": {
+      "status": 200,
+      "resp": {
+        "ok": true,
+        "fw_rules": 0,
+        "fw_redact": 0,
+        "clients": 0,
+        "rejected": 0
+      }
+    }
+  },
+  "log_tail": [
+    "[garlic  186.555] api: prefill next_token=3793 (start=0), bench_mode=-1",
+    "[garlic  188.233] api: prefill next_token=3793 (start=0), bench_mode=-1",
+    "[garlic  188.841] api: prefill next_token=52502 (start=0), bench_mode=-1",
+    "[garlic  189.597] api: prefill next_token=3793 (start=0), bench_mode=-1",
+    "[garlic  190.544] api: prefill next_token=238180 (start=0), bench_mode=-1",
+    "[garlic  191.748] api: prefill next_token=27 (start=0), bench_mode=-1"
+  ],
+  "stats_final": {
+    "ts": 191.213,
+    "metrics": {
+      "api_completion_tokens": {
+        "count": 34
+      },
+      "api_decode_seconds": {
+        "count": 6,
+        "mean": 0.181736,
+        "min": 0.0557032,
+        "max": 0.574341,
+        "p50": 0.110614,
+        "p95": 0.574341
+      },
+      "api_finish_stop": {
+        "count": 6
+      },
+      "api_prefill_attempts": {
+        "count": 6
+      },
+      "api_prefill_seconds": {
+        "count": 6,
+        "mean": 0.624671,
+        "min": 0.226446,
+        "max": 1.40374,
+        "p50": 0.381832,
+        "p95": 1.40374
+      },
+      "api_prompt_tokens": {
+        "count": 273
+      },
+      "api_rejected": {
+        "count": 3
+      },
+      "api_spec_kept": {
+        "count": 15
+      },
+      "api_token_gap_seconds": {
+        "count": 28,
+        "mean": 0.0294707,
+        "min": 3.1379e-06,
+        "max": 0.0725728,
+        "p50": 2.12552e-05,
+        "p95": 0.0605204
+      },
+      "api_tokens_per_second": {
+        "count": 6,
+        "mean": 23.2555,
+        "min": 16.1877,
+        "max": 40.0459,
+        "p50": 17.9523,
+        "p95": 40.0459
+      },
+      "api_tool_calls_allowed": {
+        "count": 1
+      },
+      "lora_refused": {
+        "count": 1
+      },
+      "spec_acceptance_rate": {
+        "count": 6,
+        "mean": 0.163889,
+        "min": 0,
+        "max": 0.65,
+        "p50": 0,
+        "p95": 0.65
+      },
+      "spec_accepted_prefix": {
+        "count": 19,
+        "mean": 0.789474,
+        "min": 0,
+        "max": 2,
+        "p50": 0,
+        "p95": 2
+      },
+      "spec_cycles": {
+        "count": 19
+      },
+      "spec_draft_seconds": {
+        "count": 19,
+        "mean": 0.00523898,
+        "min": 0.00426699,
+        "max": 0.0167881,
+        "p50": 0.0045644,
+        "p95": 0.0167881
+      },
+      "spec_gpu_draft_ms": {
+        "count": 84
+      },
+      "spec_gpu_verify_ms": {
+        "count": 970
+      },
+      "spec_k_effective": {
+        "count": 19,
+        "mean": 2,
+        "min": 2,
+        "max": 2,
+        "p50": 2,
+        "p95": 2
+      },
+      "spec_k_requested": {
+        "count": 19,
+        "mean": 2,
+        "min": 2,
+        "max": 2,
+        "p50": 2,
+        "p95": 2
+      },
+      "spec_proposed": {
+        "count": 38
+      },
+      "spec_step_seconds": {
+        "count": 19,
+        "mean": 0.0571053,
+        "min": 0.05,
+        "max": 0.072,
+        "p50": 0.057,
+        "p95": 0.072
+      },
+      "spec_verify_seconds": {
+        "count": 19,
+        "mean": 0.0518682,
+        "min": 0.0503156,
+        "max": 0.0542565,
+        "p50": 0.051256,
+        "p95": 0.0542565
+      }
+    },
+    "memory": {
+      "direct_pool_total": {
+        "source": "sceKernelGetDirectMemorySize",
+        "status": "ok",
+        "bytes": 4831838208,
+        "error_code": 0
+      },
+      "flexible_pool_available": {
+        "source": "sceKernelAvailableFlexibleMemorySize",
+        "status": "ok",
+        "bytes": 31457280,
+        "error_code": 0
+      }
+    }
+  },
+  "status": "LIVE_PS4_VALIDATED"
+}
