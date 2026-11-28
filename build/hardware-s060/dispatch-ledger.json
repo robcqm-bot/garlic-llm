@@ -1922,5 +1922,24 @@
     "host_suite": "100/100",
     "worm_checks": "73/73",
     "thermal_gov_checks": "175/175"
+  },
+  "continuation_s108": {
+    "pr": "PR-90",
+    "continuity": "todo+s108.md",
+    "status": "HOST_AND_PKG_1_67_BUILT",
+    "p2_03_tools_endpoints": [
+      "GET /v1/tools",
+      "POST /v1/tools"
+    ],
+    "p1_05_ds4_endpoints": [
+      "GET /v1/ds4",
+      "POST /v1/ds4"
+    ],
+    "pkg_version": "1.67",
+    "pkg_bytes": 41484288,
+    "pkg_sha256": "dac1bd1ec535597a336d057e10a14e31c742426e2a1c4dc58858e7c598d6acd4",
+    "host_suite": "100/100",
+    "tool_runtime_checks": "325/325",
+    "ds4_feedback_checks": "173/173"
   }
 }

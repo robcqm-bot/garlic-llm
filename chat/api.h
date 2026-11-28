@@ -90,5 +90,11 @@ void api_worm_action(const char* body, size_t body_len, Sb* out, int* http_statu
 // GET/POST /v1/thermal: P1-04 hysteresis thermal governor (CPU-only).
 void api_thermal_status(Sb* out, int* http_status);
 void api_thermal_action(const char* body, size_t body_len, Sb* out, int* http_status);
+// GET/POST /v1/tools: P2-03 firewall-gated deterministic tool runtime (CPU-only).
+void api_tools_status(Sb* out, int* http_status);
+void api_tools_action(const char* body, size_t body_len, Sb* out, int* http_status);
+// GET/POST /v1/ds4: P1-05 DualShock 4 semantic feedback state machine (CPU-only, virtual sink pending Exp C).
+void api_ds4_status(Sb* out, int* http_status);
+void api_ds4_action(const char* body, size_t body_len, Sb* out, int* http_status);
 
 #endif
