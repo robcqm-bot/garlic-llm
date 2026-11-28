@@ -96,5 +96,11 @@ void api_tools_action(const char* body, size_t body_len, Sb* out, int* http_stat
 // GET/POST /v1/ds4: P1-05 DualShock 4 semantic feedback state machine (CPU-only, virtual sink pending Exp C).
 void api_ds4_status(Sb* out, int* http_status);
 void api_ds4_action(const char* body, size_t body_len, Sb* out, int* http_status);
+// GET/POST /v1/router: P2-05 adaptive capability & LoRA router (CPU-only).
+void api_router_status(Sb* out, int* http_status);
+void api_router_action(const char* body, size_t body_len, Sb* out, int* http_status);
+// GET/POST /v1/time-travel: P2-08 KV snapshot & rollback store over KvReg (CPU-only).
+void api_tt_status(Sb* out, int* http_status);
+void api_tt_action(const char* body, size_t body_len, Sb* out, int* http_status);
 
 #endif

@@ -1941,5 +1941,24 @@
     "host_suite": "100/100",
     "tool_runtime_checks": "325/325",
     "ds4_feedback_checks": "173/173"
+  },
+  "continuation_s109": {
+    "pr": "PR-91",
+    "continuity": "todo+s109.md",
+    "status": "HOST_AND_PKG_1_68_BUILT",
+    "p2_05_router_endpoints": [
+      "GET /v1/router",
+      "POST /v1/router"
+    ],
+    "p2_08_time_travel_endpoints": [
+      "GET /v1/time-travel",
+      "POST /v1/time-travel"
+    ],
+    "pkg_version": "1.68",
+    "pkg_bytes": 41484288,
+    "pkg_sha256": "3eb1af41535b5830795e4aa9c6caeb722090ac51c65ff8bea0cdb78a8974e5f8",
+    "host_suite": "100/100",
+    "capability_router_checks": "31/31",
+    "time_travel_checks": "57/57"
   }
 }
