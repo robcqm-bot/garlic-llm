@@ -2091,5 +2091,18 @@
       "bytes": 41746432,
       "sha256": "3d22e7a34ba55b695a9475a8ce2a984c885fa9e32926d3b5bc4896ebcdd224ec"
     }
+  },
+  "continuation_s117": {
+    "pr": "PR-99",
+    "continuity": "todo+s117.md",
+    "status": "SAFE_BIGAPP_EXIT_TO_HOME_174_UPLOADED",
+    "negative_finding": "sceSystemServiceNavigateToGoHome() froze and blue-screened APP_TYPE=1 BigApp at t=108.167s in /data/ps4ai_log.txt",
+    "fix": "0.6s hold triggers sceSystemServiceLoadExec('exit', NULL) when /data/garlic_ps.running is absent",
+    "host_suite": "105/105 tests passed",
+    "uploaded_pkg_174": {
+      "remote_path": "/data/pkg/Garlic-LLM-1.74.pkg",
+      "bytes": 41746432,
+      "sha256": "eabbcc82cf3f4451ed2ebe5658c764a6cb9709d101e3567baf50bca94f93c3f7"
+    }
   }
 }

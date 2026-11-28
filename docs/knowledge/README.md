@@ -293,3 +293,8 @@ Se clonó `asgeirtj/system_prompts_leaks` en `../references/system_prompts_leaks
 
 - **Experimento negativo registrado (`Medido` en hardware real)**: acotar `Qwen3.5-9B` a `2-4 crisp sentences` en [chat/main.c](../../chat/main.c) (`GARLIC_TV_PROMPT_RULES`) degradó la utilidad y profundidad de respuestas interactivas en TV; queda documentado como regla evitar límites artificiales de longitud en el chat interactivo (manteniendo brevedad solo en perfiles automáticos de worker/extractores).
 - **Corrección y subida `1.73` (`Medido`)**: actualizado `GARLIC_TV_PROMPT_RULES` y `PROMPT_PROFILES["chat_tv"]` para priorizar precisión y explicaciones completas; **`105/105 tests passed`** y `Garlic-LLM-1.73.pkg` (`41,746,432` B, `sha256: 3d22e7a34ba55b695a9475a8ce2a984c885fa9e32926d3b5bc4896ebcdd224ec`) subido por FTP a `/data/pkg/Garlic-LLM-1.73.pkg`. Detalle en [todo+s116.md](../../todo+s116.md).
+
+## Fix Salida Limpia a Home PS4 (`sceSystemServiceLoadExec("exit")`) `1.74` `s117`
+
+- **Hallazgo negativo (`Medido` en `/data/ps4ai_log.txt` `t=108.167s`)**: `sceSystemServiceNavigateToGoHome()` en `BigApp` (`APP_TYPE=1`) congeló la consola y disparó pantalla azul de error de aplicación antes de recuperarse (`t=191.030s`).
+- **Fix seguro y subida `1.74` (`Medido`)**: [chat/ps_client.c](../../chat/ps_client.c) reemplazó `NavigateToGoHome` por **`sceSystemServiceLoadExec("exit", NULL)`** tras pulsación sostenida de `0.6 s` (`Win` / `Pause` / `Clic central`); **`105/105 tests passed`** y `Garlic-LLM-1.74.pkg` (`41,746,432` B, `sha256: eabbcc82cf3f4451ed2ebe5658c764a6cb9709d101e3567baf50bca94f93c3f7`) subido por FTP a `/data/pkg/Garlic-LLM-1.74.pkg`. Detalle en [todo+s117.md](../../todo+s117.md).

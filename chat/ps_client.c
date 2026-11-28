@@ -10,13 +10,13 @@
 
 void say(const char* fmt, ...);
 
-// Sends PS-button state to /data/garlic_ps.running daemon when active; otherwise falls
-// back to sceSystemServiceNavigateToGoHome() on Win / Pause / middle-click rising edge.
+// Sends PS-button state to /data/garlic_ps.running daemon when active; otherwise triggers
+// clean BigApp exit to PS4 Home via sceSystemServiceLoadExec("exit", NULL) on 0.6s hold.
 void ps_client_poll(int held, double seconds) {
     static int fd=-1, previous=-1;
     static uint32_t session, sequence;
-    static double next_send, next_probe, next_home;
-    static int active, blocked, local_prev;
+    static double next_send, next_probe, hold_start;
+    static int active, blocked, exit_sent;
     static double last_poll;
     if(last_poll && seconds-last_poll>=.3) blocked=1;
     last_poll=seconds;
@@ -33,16 +33,19 @@ void ps_client_poll(int held, double seconds) {
     if(!active) {
         if(fd>=0) sceNetSocketClose(fd);
         fd=-1;previous=-1;
-        if(held && !local_prev && seconds>=next_home) {
-            next_home=seconds+1.5;
-            blocked=1;
-            say("ps_button: navigating to PS4 Home (keyboard/mouse fallback)");
-            sceSystemServiceNavigateToGoHome();
+        if(held && !exit_sent) {
+            if(hold_start==0.0) hold_start=seconds;
+            else if(seconds-hold_start>=0.6) {
+                exit_sent=1;
+                say("ps_button: clean exit to PS4 Home via sceSystemServiceLoadExec");
+                sceSystemServiceLoadExec("exit",NULL);
+            }
+        } else {
+            hold_start=0.0;
         }
-        local_prev=!!held;
         return;
     }
-    local_prev=0;
+    hold_start=0.0;
     if((fd<0 || held==previous) && seconds<next_send) return;
     next_send=seconds+.1;
     if(fd<0) {
