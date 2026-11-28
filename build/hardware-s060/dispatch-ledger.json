@@ -1997,5 +1997,25 @@
       "garlic_agent_tools",
       "garlic_worker_rag"
     ]
+  },
+  "continuation_s112": {
+    "pr": "PR-94",
+    "continuity": "todo+s112.md",
+    "status": "PROFILES_WIRED_169_UPLOADED_P3_12_P3_02_INTEGRATED_170_BUILT",
+    "uploaded_pkg_169": {
+      "remote_path": "/data/pkg/Garlic-LLM-1.69.pkg",
+      "bytes": 41484288,
+      "sha256": "aa3ab4cd46512f7ae93d03315761fd4704dd56927b57bcdf14cceba2d460bc8d"
+    },
+    "built_pkg_170": {
+      "local_path": "build/chat/IV0000-PSAI00001_00-PS4LOCALAICHAT01.pkg",
+      "bytes": 41484288,
+      "sha256": "de93cdb014c3f0d60968dc92279259864e27774e1e3d5c5be12b83d2d04b4018"
+    },
+    "host_suite": "100/100 tests passed",
+    "endpoints_wired": [
+      "/v1/game-gen",
+      "/v1/gameplay"
+    ]
   }
 }

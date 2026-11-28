@@ -111,5 +111,11 @@ void api_moe_action(const char* body, size_t body_len, Sb* out, int* http_status
 // GET/POST /v1/cluster: P3-07 heterogeneous PS4 LAN cluster planner (CPU-only).
 void api_cluster_status(Sb* out, int* http_status);
 void api_cluster_action(const char* body, size_t body_len, Sb* out, int* http_status);
+// GET/POST /v1/game-gen: P3-12 sandboxed real-time game content generator (CPU-only, audited + sidecar).
+void api_ggen_status(Sb* out, int* http_status);
+void api_ggen_action(const char* body, size_t body_len, Sb* out, int* http_status);
+// GET/POST /v1/gameplay: P3-02 gate-guarded gameplay index (CPU-only, Exp D capture gate).
+void api_gidx_status(Sb* out, int* http_status);
+void api_gidx_action(const char* body, size_t body_len, Sb* out, int* http_status);
 
 #endif

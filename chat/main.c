@@ -52,6 +52,8 @@
 #include "duplex_voice.h"
 #include "moe_cache.h"
 #include "cluster_coord.h"
+#include "game_gen.h"
+#include "gameplay_index.h"
 #include "lora.h"
 #include "lora_profile.h"
 #include "expert_catalog.h"
@@ -717,6 +719,10 @@ static uint32_t sys_ids[1024];
 static int sys_n, sys_pre;
 
 #define SYSTEM_PROMPT_TEXT tr(S_SYSTEM_PROMPT)
+#define GARLIC_TV_PROMPT_RULES                                                                                     \
+    "\nRules: default to 2-4 crisp sentences unless asked for depth. Tolerate speech/STT typos naturally without " \
+    "lecturing. Format numbers, units, and URLs cleanly for speech. Refuse unsupported asks in one plain "        \
+    "sentence. Never invent paths, metrics, or facts."
 #define PY_FIX_MSG_TEXT tr(S_PY_FIX_MSG)
 #define PY_FIX_ASK_TEXT tr(S_PY_FIX_ASK)
 
@@ -725,6 +731,7 @@ static int system_ids(uint32_t* ids, int max) {
     ids[n++] = IM_START;
     n = encode_into(ids, n, max, "system\n");
     n = encode_into(ids, n, max, SYSTEM_PROMPT_TEXT);
+    n = encode_into(ids, n, max, GARLIC_TV_PROMPT_RULES);
     ids[n++] = IM_END;
     n = encode_into(ids, n, max, "\n");
     return n;
@@ -4922,6 +4929,324 @@ void api_cluster_action(const char* body, size_t body_len, Sb* out, int* http_st
     api_json_error(out, cluster_status_str(rc), "invalid_request_error", "cluster_rejected");
 }
 
+// ---- Sandboxed Real-Time Game Content Generator (P3-12): CPU-only, under ggen_mu ----
+static OrbisPthreadMutex ggen_mu;
+static GameGen game_gen;
+static int ggen_ready;
+
+static void ggen_config(void) {
+    if (scePthreadMutexInit(&ggen_mu, NULL, "garlic_ggen")) return;
+    GameGenConfig cfg = {
+        .max_tokens_cap = 128u,
+        .max_latency_ms = 2500u,
+        .max_prompt_bytes = 384u,
+    };
+    if (ggen_init(&game_gen, &sidecar, &cpu_aud, &cfg) == GGEN_OK) {
+        ggen_ready = 1;
+        say("game_gen: initialized (cap=%u tok, max_lat=%u ms)",
+            (unsigned)cfg.max_tokens_cap, (unsigned)cfg.max_latency_ms);
+    }
+}
+
+void api_ggen_status(Sb* out, int* http_status) {
+    *http_status = 500;
+    if (!out) return;
+    if (!ggen_ready) {
+        *http_status = 503;
+        api_json_error(out, "GameGen subsystem unavailable.", "server_error", "ggen_unavailable");
+        return;
+    }
+    scePthreadMutexLock(&ggen_mu);
+    uint64_t ok = game_gen.total_ok, blk = game_gen.total_blocked;
+    uint64_t lat = game_gen.total_latency_abort, serr = game_gen.total_sidecar_err;
+    uint32_t mtok = game_gen.cfg.max_tokens_cap, mlat = game_gen.cfg.max_latency_ms;
+    scePthreadMutexUnlock(&ggen_mu);
+
+    sb_str(out, "{\"ok\":true,\"initialized\":true,\"total_ok\":");
+    sb_int(out, (long long)ok);
+    sb_str(out, ",\"total_blocked\":");
+    sb_int(out, (long long)blk);
+    sb_str(out, ",\"total_latency_abort\":");
+    sb_int(out, (long long)lat);
+    sb_str(out, ",\"total_sidecar_err\":");
+    sb_int(out, (long long)serr);
+    sb_str(out, ",\"max_tokens_cap\":");
+    sb_int(out, (long long)mtok);
+    sb_str(out, ",\"max_latency_ms\":");
+    sb_int(out, (long long)mlat);
+    sb_str(out, "}");
+    if (!out->oom) *http_status = 200;
+}
+
+void api_ggen_action(const char* body, size_t body_len, Sb* out, int* http_status) {
+    *http_status = 500;
+    if (!out) return;
+    if (!ggen_ready) {
+        *http_status = 503;
+        api_json_error(out, "GameGen subsystem unavailable.", "server_error", "ggen_unavailable");
+        return;
+    }
+    JNode* pool = malloc(sizeof(JNode) * API_MAX_NODES);
+    if (!pool) { out->oom = 1; return; }
+    int root = json_parse(body ? body : "", body_len, pool, API_MAX_NODES);
+    if (root < 0 || pool[root].type != J_OBJ) {
+        free(pool);
+        *http_status = 400;
+        api_json_error(out, "GameGen body must be a JSON object.", "invalid_request_error", "invalid_body");
+        return;
+    }
+    char action[24] = "generate", app_id[64] = "", token[64] = "", principal[64] = "api";
+    char kind_s[24] = "npc_dialog", ctx[AUD_MAX_TEXT] = "";
+    int n_act = json_get(pool, root, "action");
+    if (n_act >= 0) sofa_jstr(pool, n_act, action, sizeof(action));
+    sofa_jstr(pool, json_get(pool, root, "app_id"), app_id, sizeof(app_id));
+    sofa_jstr(pool, json_get(pool, root, "token"), token, sizeof(token));
+    int n_prin = json_get(pool, root, "principal");
+    if (n_prin >= 0) sofa_jstr(pool, n_prin, principal, sizeof(principal));
+    int n_kind = json_get(pool, root, "kind");
+    if (n_kind >= 0) sofa_jstr(pool, n_kind, kind_s, sizeof(kind_s));
+    sofa_jstr(pool, json_get(pool, root, "json_context"), ctx, sizeof(ctx));
+    int n_mtok = json_get(pool, root, "max_tokens");
+    int n_el = json_get(pool, root, "elapsed_after_ms");
+    uint32_t max_tok = (n_mtok >= 0 && pool[n_mtok].type == J_NUM && pool[n_mtok].num > 0) ? (uint32_t)pool[n_mtok].num : 64u;
+    uint64_t extra_ms = (n_el >= 0 && pool[n_el].type == J_NUM && pool[n_el].num >= 0) ? (uint64_t)pool[n_el].num : 10u;
+    free(pool);
+
+    if (strcmp(action, "generate") != 0) {
+        *http_status = 400;
+        api_json_error(out, "Unsupported game-gen action (expected 'generate').", "invalid_request_error", "invalid_body");
+        return;
+    }
+    GameGenKind kind = !strcmp(kind_s, "quest_hook") ? GGEN_QUEST_HOOK
+                     : !strcmp(kind_s, "lore_entry") ? GGEN_LORE_ENTRY
+                     : !strcmp(kind_s, "item_desc")  ? GGEN_ITEM_DESC
+                     : !strcmp(kind_s, "npc_dialog") ? GGEN_NPC_DIALOG : (GameGenKind)99;
+    if ((int)kind > (int)GGEN_ITEM_DESC) {
+        *http_status = 400;
+        api_json_error(out, "Unsupported GameGen kind.", "invalid_request_error", "invalid_body");
+        return;
+    }
+
+    GameGenResponse* resp = malloc(sizeof(GameGenResponse));
+    if (!resp) { out->oom = 1; return; }
+    memset(resp, 0, sizeof(*resp));
+    uint64_t ts = sofa_now_ms();
+    GameGenRequest req = {
+        .app_id = app_id,
+        .token = token,
+        .principal = principal,
+        .kind = kind,
+        .max_tokens = max_tok,
+        .json_context = ctx,
+        .context_len = strlen(ctx),
+    };
+    scePthreadMutexLock(&ggen_mu);
+    scePthreadMutexLock(&aud_mu);
+    scePthreadMutexLock(&sidecar_mu);
+    int rc = ggen_generate(&game_gen, &req, ts, ts + extra_ms, resp);
+    scePthreadMutexUnlock(&sidecar_mu);
+    scePthreadMutexUnlock(&aud_mu);
+    scePthreadMutexUnlock(&ggen_mu);
+
+    if (rc == GGEN_OK) {
+        *http_status = 200;
+        sb_str(out, "{\"ok\":true,\"kind\":");
+        sb_json_str(out, kind_s, strlen(kind_s));
+        sb_str(out, ",\"elapsed_ms\":");
+        sb_int(out, (long long)resp->elapsed_ms);
+        sb_str(out, ",\"body\":");
+        sb_json_str(out, resp->body, resp->body_len);
+        sb_str(out, "}");
+        free(resp);
+        return;
+    }
+    free(resp);
+    *http_status = (rc == GGEN_ERR_AUDIT_BLOCKED || rc == GGEN_ERR_SIDECAR) ? 403
+                 : (rc == GGEN_ERR_QUOTA || rc == GGEN_ERR_LATENCY) ? 409 : 400;
+    api_json_error(out, ggen_status_str(rc),
+                   *http_status == 403 ? "permission_error" : "invalid_request_error",
+                   "ggen_rejected");
+}
+
+// ---- Gate-Guarded Gameplay Index (P3-02): CPU-only, under gidx_mu, fail-closed Exp D ----
+static OrbisPthreadMutex gidx_mu;
+static GameplayIndex gidx_store;
+static int gidx_ready;
+
+static void gidx_config(void) {
+    if (scePthreadMutexInit(&gidx_mu, NULL, "garlic_gidx")) return;
+    if (gidx_init(&gidx_store, 0) == GIDX_OK) {
+        gidx_ready = 1;
+        say("gameplay_index: initialized (capacity=%u, ExpD_capture_gate=0)", (unsigned)GIDX_MAX_ENTRIES);
+    }
+}
+
+void api_gidx_status(Sb* out, int* http_status) {
+    *http_status = 500;
+    if (!out) return;
+    if (!gidx_ready) {
+        *http_status = 503;
+        api_json_error(out, "Gameplay index unavailable.", "server_error", "gidx_unavailable");
+        return;
+    }
+    scePthreadMutexLock(&gidx_mu);
+    uint32_t cnt = gidx_store.count;
+    int cap_ok = gidx_store.capture_route_verified;
+    uint64_t nid = gidx_store.next_id;
+    scePthreadMutexUnlock(&gidx_mu);
+
+    sb_str(out, "{\"ok\":true,\"initialized\":true,\"count\":");
+    sb_int(out, (long long)cnt);
+    sb_str(out, ",\"capacity\":");
+    sb_int(out, (long long)GIDX_MAX_ENTRIES);
+    sb_str(out, ",\"next_id\":");
+    sb_int(out, (long long)nid);
+    sb_str(out, ",\"capture_route_verified\":");
+    sb_str(out, cap_ok ? "true" : "false");
+    sb_str(out, "}");
+    if (!out->oom) *http_status = 200;
+}
+
+void api_gidx_action(const char* body, size_t body_len, Sb* out, int* http_status) {
+    *http_status = 500;
+    if (!out) return;
+    if (!gidx_ready) {
+        *http_status = 503;
+        api_json_error(out, "Gameplay index unavailable.", "server_error", "gidx_unavailable");
+        return;
+    }
+    JNode* pool = malloc(sizeof(JNode) * API_MAX_NODES);
+    if (!pool) { out->oom = 1; return; }
+    int root = json_parse(body ? body : "", body_len, pool, API_MAX_NODES);
+    if (root < 0 || pool[root].type != J_OBJ) {
+        free(pool);
+        *http_status = 400;
+        api_json_error(out, "Gameplay body must be a JSON object.", "invalid_request_error", "invalid_body");
+        return;
+    }
+    char action[24] = "", principal[GIDX_MAX_PRINCIPAL] = "api", title_id[GIDX_MAX_TITLE] = "PSAI00001";
+    char tag[GIDX_MAX_TAG] = "note", summary[GIDX_MAX_TEXT] = "";
+    sofa_jstr(pool, json_get(pool, root, "action"), action, sizeof(action));
+    int n_prin = json_get(pool, root, "principal");
+    if (n_prin >= 0) sofa_jstr(pool, n_prin, principal, sizeof(principal));
+    int n_tit = json_get(pool, root, "title_id");
+    if (n_tit >= 0) sofa_jstr(pool, n_tit, title_id, sizeof(title_id));
+    int n_tag = json_get(pool, root, "tag");
+    if (n_tag >= 0) sofa_jstr(pool, n_tag, tag, sizeof(tag));
+    sofa_jstr(pool, json_get(pool, root, "summary"), summary, sizeof(summary));
+    int n_priv = json_get(pool, root, "is_private");
+    int n_sh = json_get(pool, root, "include_shared");
+    int n_id = json_get(pool, root, "id");
+    int n_ver = json_get(pool, root, "verified");
+    int n_max = json_get(pool, root, "max_hits");
+    int is_private = (n_priv >= 0 && pool[n_priv].type == J_BOOL) ? pool[n_priv].b : 1;
+    int inc_shared = (n_sh >= 0 && pool[n_sh].type == J_BOOL) ? pool[n_sh].b : 0;
+    uint64_t id = (n_id >= 0 && pool[n_id].type == J_NUM && pool[n_id].num > 0) ? (uint64_t)pool[n_id].num : 0u;
+    int verified = (n_ver >= 0 && pool[n_ver].type == J_BOOL) ? pool[n_ver].b : 0;
+    size_t max_hits = (n_max >= 0 && pool[n_max].type == J_NUM && pool[n_max].num > 0) ? (size_t)pool[n_max].num : 16u;
+    if (max_hits > 16u) max_hits = 16u;
+    free(pool);
+
+    uint64_t ts = sofa_now_ms();
+    int rc = GIDX_ERR_ARG;
+
+    if (!strcmp(action, "record_offline") || !strcmp(action, "ingest_live")) {
+        uint64_t out_id = 0u;
+        scePthreadMutexLock(&gidx_mu);
+        rc = !strcmp(action, "record_offline")
+                 ? gidx_record_offline(&gidx_store, principal, title_id, tag, summary, ts, is_private, &out_id)
+                 : gidx_ingest_live_capture(&gidx_store, principal, title_id, tag, summary, ts, is_private, &out_id);
+        uint32_t cnt = gidx_store.count;
+        scePthreadMutexUnlock(&gidx_mu);
+        if (rc == GIDX_OK) {
+            *http_status = 200;
+            sb_str(out, "{\"ok\":true,\"action\":");
+            sb_json_str(out, action, strlen(action));
+            sb_str(out, ",\"id\":");
+            sb_int(out, (long long)out_id);
+            sb_str(out, ",\"count\":");
+            sb_int(out, (long long)cnt);
+            sb_str(out, "}");
+            return;
+        }
+    } else if (!strcmp(action, "query")) {
+        GidxEntry* hits = malloc(sizeof(GidxEntry) * 16u);
+        if (!hits) { out->oom = 1; return; }
+        GidxQuery q = {
+            .principal = principal,
+            .opt_title_id = (n_tit >= 0 && title_id[0]) ? title_id : NULL,
+            .opt_tag = (n_tag >= 0 && tag[0]) ? tag : NULL,
+            .opt_text = summary[0] ? summary : NULL,
+            .from_ms = 0u,
+            .to_ms = 0u,
+            .include_shared = inc_shared,
+            .max_hits = max_hits,
+        };
+        size_t n = 0u;
+        scePthreadMutexLock(&gidx_mu);
+        rc = gidx_query(&gidx_store, &q, hits, &n);
+        scePthreadMutexUnlock(&gidx_mu);
+        if (rc == GIDX_OK) {
+            *http_status = 200;
+            sb_str(out, "{\"ok\":true,\"action\":\"query\",\"count\":");
+            sb_int(out, (long long)n);
+            sb_str(out, ",\"hits\":[");
+            for (size_t i = 0u; i < n; i++) {
+                if (i > 0u) sb_str(out, ",");
+                sb_str(out, "{\"id\":");
+                sb_int(out, (long long)hits[i].id);
+                sb_str(out, ",\"title_id\":");
+                sb_json_str(out, hits[i].title_id, strlen(hits[i].title_id));
+                sb_str(out, ",\"tag\":");
+                sb_json_str(out, hits[i].tag, strlen(hits[i].tag));
+                sb_str(out, ",\"summary\":");
+                sb_json_str(out, hits[i].summary, strlen(hits[i].summary));
+                sb_str(out, "}");
+            }
+            sb_str(out, "]}");
+            free(hits);
+            return;
+        }
+        free(hits);
+    } else if (!strcmp(action, "delete")) {
+        scePthreadMutexLock(&gidx_mu);
+        rc = gidx_delete(&gidx_store, principal, id);
+        uint32_t cnt = gidx_store.count;
+        scePthreadMutexUnlock(&gidx_mu);
+        if (rc == GIDX_OK) {
+            *http_status = 200;
+            sb_str(out, "{\"ok\":true,\"action\":\"delete\",\"id\":");
+            sb_int(out, (long long)id);
+            sb_str(out, ",\"count\":");
+            sb_int(out, (long long)cnt);
+            sb_str(out, "}");
+            return;
+        }
+    } else if (!strcmp(action, "set_capture_verified")) {
+        scePthreadMutexLock(&gidx_mu);
+        rc = gidx_set_capture_verified(&gidx_store, verified);
+        scePthreadMutexUnlock(&gidx_mu);
+        if (rc == GIDX_OK) {
+            *http_status = 200;
+            sb_str(out, "{\"ok\":true,\"action\":\"set_capture_verified\",\"verified\":");
+            sb_str(out, verified ? "true" : "false");
+            sb_str(out, "}");
+            return;
+        }
+    } else {
+        *http_status = 400;
+        api_json_error(out, "Unsupported gameplay index action.", "invalid_request_error", "invalid_body");
+        return;
+    }
+
+    *http_status = (rc == GIDX_ERR_CAPTURE_GATE || rc == GIDX_ERR_AUTH) ? 403
+                 : (rc == GIDX_ERR_NOT_FOUND) ? 404
+                 : (rc == GIDX_ERR_FULL) ? 409 : 400;
+    api_json_error(out, gidx_status_str(rc),
+                   *http_status == 403 ? "permission_error" : "invalid_request_error",
+                   "gidx_rejected");
+}
+
 // the registry mutates only on the main loop; lora_mu keeps the server thread's GET /v1/lora out of the mutating
 // sections (api_run.inc below). The host test has no threads at all, so it gets no-ops.
 #define LORA_LOCK() scePthreadMutexLock(&lora_mu)
@@ -5287,6 +5612,8 @@ int main(void) {
     duplex_config();
     moe_config();
     cluster_config();
+    ggen_config();
+    gidx_config();
     sceSysmoduleLoadModule(ORBIS_SYSMODULE_IME_DIALOG);
     sceCommonDialogInitialize();
     int user_init_rc=sceUserServiceInitialize(NULL);

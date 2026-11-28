@@ -264,3 +264,10 @@ Se integraron **`P2-10` Duplex Voice** (`DuplexController` bajo `duplex_mu` con 
 ## Estrategia de System Prompts y Comparativa Anthropic `s111`
 
 Se clonó `asgeirtj/system_prompts_leaks` en `../references/system_prompts_leaks` y se midió la estructura de `799` archivos en `Anthropic/` frente a `Claude Fable 5.2` (`453,640 B`) para destilar reglas aptas al `Qwen3.5-9B` de PS4 (`16K` KV, `API_MAX_TEXT = 15,000 B`, `keepctx`): tres perfiles compactos (`garlic_chat_tv`, `garlic_agent_tools`, `garlic_worker_rag`) en [PROMPT-ENGINEERING-STRATEGY-s111.md](PROMPT-ENGINEERING-STRATEGY-s111.md) y [todo+s111.md](../../todo+s111.md).
+
+## Perfiles de prompt, subida 1.69 e integración P3-12 GameGen + P3-02 GameplayIndex `s112`
+
+- **Subida PS4 (`Medido`)**: respaldo `build/chat/Garlic-LLM-1.69.pkg` y transferencia FTP completa a `/data/pkg/Garlic-LLM-1.69.pkg` (`41,484,288` B, `sha256: aa3ab4cd46512f7ae93d03315761fd4704dd56927b57bcdf14cceba2d460bc8d`).
+- **Perfiles `s111` cableados**: `pc/garlic_worker.py` expone `PROMPT_PROFILES`, `resolve_system_prompt()` y `--profile` (`auto`, `worker_rag`, `agent_tools`, `chat_tv`), verificados con `--selftest`; `chat/main.c` (`system_ids()`) añade `GARLIC_TV_PROMPT_RULES`.
+- **Integración HTTP P3-12 + P3-02**: cableados `GET/POST /v1/game-gen` (`game_gen.h`) y `GET/POST /v1/gameplay` (`gameplay_index.h`, `ExpD_capture_gate=0` fail-closed) en `chat/api.h`, `chat/api.c`, `chat/main.c` y `tests/api_server_test.c`.
+- **Validación host y PKG `1.70` (`Medido`)**: `python tests/run.py --build-dir build/hardware-s112/host-suite` aprobó **`100/100 tests passed`** (`game_gen_test.c` `44`, `gameplay_index_test.c` `26`, `api_server_test.c` `563`, `pc/garlic_worker.py` `SELFTEST PASS`); `python build_chat.py` generó `1.70` (`41,484,288` B, `sha256: de93cdb014c3f0d60968dc92279259864e27774e1e3d5c5be12b83d2d04b4018`). Detalle en [todo+s112.md](../../todo+s112.md).
