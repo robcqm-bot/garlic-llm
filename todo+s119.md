@@ -58,10 +58,51 @@ Commit base: `b397dab` (`main`; sin cambios de código en garlic-llm esta sesió
 
 ## Pendiente (en orden)
 
-1. **Usuario**: prueba diferencial del mouse (cuando el worker termine) → diagnóstico
-   final según log.
-2. **Al terminar el worker**: leer `garlic-report.md` nuevo y `status.json finished=true`;
-   consolidar hallazgos de los 206 tasks nuevos (H 44/183, J 0/53 y pool crecido).
-3. **Usuario**: sideload APK garlic-chat (release `s002` firmado preferible — permite
-   updates futuros sin reinstalar) y pruebas contra 1.75.
-4. v2 garlic-chat: Perfil Proxy TLS con cert pinning.
+1. **Usuario**: prueba diferencial del mouse (consola idle desde el cierre del worker) →
+   diagnóstico final según log.
+2. **Usuario**: sideload APK garlic-chat (release `s006`, misma firma que s002-s005) y
+   pruebas contra 1.75: chat (markdown, razonamiento, stop, tokens, 503), panel Expertos
+   (ahora con banco poblado), RAG (buscar y adjuntar), Proxy TLS (opcional).
+
+## Cierre del worker nocturno (`Medido`, 2026-11-29 23:26 UTC)
+
+- **619/619 tareas, 0 pendientes, finished=true** (pool creció 604→618→619 con docs
+  nuevos; `total_cloud_tokens_offloaded` 1,187,717 en la sesión; ~62 s/tarea promedio).
+- **5 fallos transitorios de red, todos reintentados con éxito**: `hdridx-lora` y
+  `harden-pyrun` (10054 conexión cerrada), `harden-quant_budget` (10060 timeout),
+  `harden-ru_stress` y `harden-sha256` (10061 rechazada). Patrón cerrada→timeout→
+  rechazada→recuperada **sin reinicio de la app** (uptime del proceso 118+ min en
+  /v1/stats al revisar): capricho del enlace ICS/PC↔PS4, no crash. El reintento final
+  (relanzar `run_overnight.py`) cerró el pool completo.
+- Informe por bloques en `build/overnight-s107/reports/*.md` + índice
+  `garlic-report.md` (A contratos HTTP, B drafts de tests, C riesgos, D drafts
+  P2/P3, E índice de headers, F auditoría de pc/, G cobertura de tests, H KB de
+  docs, I deep-dives P3, J endurecimiento de chat/*.c).
+
+## Banco de expertos repoblado en consola (`Medido` E2E)
+
+- Catálogo vacío detectado por el panel (s004) → repoblado con el banco validado
+  del PR-30: **3 especialistas hw_validated** (`qwen35-9b-terse` 0.16 MiB
+  +16.67% qbps, `chaincheck-judge` 6.25 MiB, `chart-qa-real` 12.5 MiB; arena 16 MiB).
+  Pares desde `build/hardware-s060/candidates/pair/` (sha256 de bins **idénticos**
+  a los del catálogo `expert-catalog-3spec-149.json` reutilizado sin regenerar).
+- Vía FTP: 6 archivos de par **planos en `/data/`** (`/data/<nombre>.lora.{json,bin}`,
+  como la API key) + catálogo renombrado a **`/data/garlic_experts.json`**
+  (trampa: el FTP sube con el nombre que le des; el rename crudo
+  `RNFR/RNTO` con paths absolutos funciona — el delete da 550).
+- `POST /v1/experts/reload` → `loaded: 3, rejected: 0` (el reload solo reconstruye
+  metadatos y sincroniza flags; **ni staging ni activación** — verificado en
+  `api_experts_reload`).
+- **Activación E2E verificada**: `POST /v1/lora/activate {name:"qwen35-9b-terse"}`
+  → `{"ok":true,"active":"qwen35-9b-terse"}`, staging bajo demanda (registry
+  `active`, arena used 0.16 MiB, high water 0.16 MiB) — **sin reinicio de app**.
+  Desactivado limpio (`active: null`) y consola `idle` para la prueba del mouse.
+
+## garlic-chat s002-s006 (commits `d5c4c59`, `4566f7a`, `97d66c5`, `7154f60`, `bf2b2de`)
+
+- s002 release firmado (keystore fuera del repo), s003 Perfil Proxy TLS con cert
+  pinning (E2E TLSv1.3 contra la PS4), s004 panel expertos/LoRA con simulador de
+  routing (`explicitNulls=false`: el server da 400 con null), s005 markdown propio
+  (34/34 tests), s006 RAG BM25 con adjuntar-al-mensaje (**38/38 tests**). APKs con
+  la misma firma → sideload acumulativo sin desinstalar. Detalles en
+  `garlic-chat/todo+s00{2..6}.md`.
