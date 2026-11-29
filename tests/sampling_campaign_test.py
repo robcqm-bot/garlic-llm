@@ -335,8 +335,10 @@ class CampaignCliTest(OfflineTestCase):
         cls.script = str(Path(campaign.__file__).resolve())
 
     def run_cli(self, *arguments):
+        # 120 s headroom: the full selftest needs ~76 s on a quiet machine, and a
+        # loaded host (gradle/overnight worker) pushed 60 s over the line.
         return subprocess.run([sys.executable, self.script, *arguments],
-                              capture_output=True, text=True, timeout=60)
+                              capture_output=True, text=True, timeout=120)
 
     def test_preparation_lands_valid_manifest(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -688,8 +690,9 @@ class CampaignValidationCliTest(OfflineTestCase):
         cls.module_source = Path(campaign.__file__).resolve()
 
     def run_cli(self, *arguments):
+        # Same headroom rationale as CampaignCliTest.run_cli: full selftest ~76 s.
         return subprocess.run([sys.executable, self.script, *arguments],
-                              capture_output=True, text=True, timeout=60)
+                              capture_output=True, text=True, timeout=120)
 
     def write_manifest_file(self, root):
         path = root / "manifest.json"

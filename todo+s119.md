@@ -42,6 +42,9 @@ Commit base: `b397dab` (`main`; sin cambios de código en garlic-llm esta sesió
   - `tests/sampling_campaign_test.py`: selftest `timeout=60` reventó bajo carga
     concurrente (gradle R8 + worker). Aislado: **47 tests OK** (76 s — rozando los
     timeouts; no es un fallo de código, pero margen estrecho si la máquina está ocupada).
+    **Fix aplicado (autorizado por el usuario)**: `timeout=60 → 120` en los dos
+    `run_cli` de [tests/sampling_campaign_test.py](tests/sampling_campaign_test.py);
+    reverificado 47 OK en 78.7 s.
 
 ## garlic-chat s002 (commit `d5c4c59`, repo hermano)
 
