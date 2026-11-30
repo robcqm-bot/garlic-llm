@@ -21,11 +21,12 @@ hasta cerrar F0–F5.
 1. `git apply --include=.github/* ..\s120-auditoria.patch`; `python tests/run.py` → todo PASS en Windows.
 2. Commit (lista exacta en `todo+s120.md` §Commit) y push si el remoto es del propietario.
 3. `python build_chat.py --upload` → PKG 1.76; verificar `remote_bytes` y sha256.
-4. Instalar `garlic-chat-release-s006.apk` en el Pixel por adb inalámbrico; Probar conexión (perfil Proxy TLS).
+4. Instalar `garlic-chat-release-s006.apk` en el Pixel por adb inalámbrico ✅ (actualización in-place sobre
+   s002, misma firma, `lastUpdateTime` Medido). Probar conexión (perfil Proxy TLS): pendiente.
 
 **Aceptación**: commit en `main` ✅; CI de GitHub verde ✅ (run `46377916157`, success, ~2.5 min); PKG 1.76 en
-`/data/pkg/` ✅ (sha256 verificado por FTP); instalación en consola y prueba de conexión del Pixel: pendientes
-del propietario (ver `todo+s120.md` §Cierre).
+`/data/pkg/` ✅ (sha256 verificado por FTP); garlic-chat s006 en el Pixel ✅; instalación del PKG en la consola
+y prueba de conexión del Pixel contra 1.76: pendientes del propietario (ver `todo+s120.md` §Cierre).
 
 ## F1 — Recorte estructural
 

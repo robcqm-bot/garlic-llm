@@ -98,12 +98,15 @@ el CI corra por primera vez — debe salir verde (Calculado: réplica local del 
 - **Primer CI de GitHub: verde.** "Host tests #1" en `robcqm-bot/garlic-llm`, commit `7eeb329`, trigger push →
   `completed` / `conclusion: success` (Medido, run_id `46377916157`, 07:59:12→08:01:40 UTC, ~2.5 min).
   https://github.com/robcqm-bot/garlic-llm/actions/runs/46377916157
+- **garlic-chat s006 instalado en el Pixel** (Medido): emparejamiento de Depuración inalámbrica hecho por el
+  propietario, `adb connect` + `adb install -r` desde esta sesión. Actualización in-place sobre s002 (misma
+  firma), `lastUpdateTime` 2026-11-30 01:06:32. `versionName` queda fijo en `0.1.0`/código 1 a propósito: el
+  proyecto traza por sufijo `sNNN` del archivo + sha256, no por versionCode de Android.
 
 ## Pendiente (en orden)
 
 1. Propietario: instalar PKG 1.76 desde la consola (ya subido y verificado); riesgos 1-3 de la sección anterior.
-2. Propietario: sideload garlic-chat s006 en el Pixel por adb inalámbrico (pendiente, requiere emparejar
-   Depuración inalámbrica).
+2. Propietario: probar conexión del Pixel contra 1.76 (perfil Proxy TLS) — el APK ya está instalado.
 3. Los pendientes de s119 siguen vigentes (prueba diferencial del mouse).
 4. Siguiente auditoría útil: fuzz de `drag_open` (packs RAG desde `/data`), `api_transport_read` con E/S simulada
    y `sidecar_handle`; correr `tests/fuzz` en CI nocturno con `-max_total_time=600`.
