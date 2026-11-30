@@ -32,7 +32,8 @@ SUITES = {"api_server_test.c", "api_proto_test.c", "api_transport_test.c",
           "tokenizer_test.c", "lora_files_test.c"}
 EXCLUDED = ["models/", "toolchain/", "build/ (original artifacts)", ".git/", "private continuity",
             "credentials/key files", "original logs/dumps", "deploy tools", "SDK binaries/headers",
-            "full main.c (only named integration excerpts exported)"]
+            "full chat/main_api.inc and chat/expert_library_api.inc (only named integration excerpts "
+            "exported; chat/main.c itself now holds neither and is just a stack of #include lines)"]
 
 
 def sha(data):
@@ -113,15 +114,19 @@ def runner(text):
     return result
 
 
-def main_excerpt(text):
-    start = text.index("static OrbisPthreadMutex tel_mu;")
-    end = text.index("// ---- the LoRA adapters", start)
-    claim = text.index("        ApiJob* api_job_now =")
-    claim_end = text.index("        uint32_t buttons =", claim)
+def main_excerpt(main_api_text, expert_lib_text):
+    # Since the F1 main.c module split, the telemetry state lives in main_api.inc (included where
+    # the OpenAI-compatible API section used to be) and the main-loop claim/run/done call site
+    # ended up in expert_library_api.inc (the last section before it in the original file).
+    # chat/main.c itself is now just a stack of #include lines and holds neither marker.
+    start = main_api_text.index("static OrbisPthreadMutex tel_mu;")
+    claim = expert_lib_text.index("        ApiJob* api_job_now =")
+    claim_end = expert_lib_text.index("        uint32_t buttons =", claim)
     return ("// REVIEW EXCERPTS ONLY: not a replacement main.c and not compiled by host tests.\n"
-            "// Source: chat/main.c; omitted UI, hardware initialization and unrelated features.\n\n"
-            + text[start:end] + "\n// Main-loop claim/run/done call site (surrounding loop omitted):\n"
-            + text[claim:claim_end])
+            "// Source: chat/main_api.inc + chat/expert_library_api.inc (chat/main.c only includes them).\n"
+            "// Omitted: UI, hardware initialization and unrelated features.\n\n"
+            + main_api_text[start:] + "\n// Main-loop claim/run/done call site (surrounding loop omitted):\n"
+            + expert_lib_text[claim:claim_end])
 
 
 VERIFY = '''#!/usr/bin/env python3
@@ -212,7 +217,7 @@ def export(out):
     if not out.is_relative_to((ROOT / "build").resolve()):
         raise ValueError("output must stay under local build/")
     out.mkdir(parents=True, exist_ok=True)
-    sources = FILES + ["chat/main.c", "build_chat.py"]
+    sources = FILES + ["chat/main.c", "chat/main_api.inc", "chat/expert_library_api.inc", "build_chat.py"]
     before = {name: (ROOT / name).read_bytes() for name in sources}
     build = build_metadata(before["build_chat.py"])
     head = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
@@ -232,10 +237,13 @@ def export(out):
         exported[name] = cleaned.encode("utf-8")
         manifest["files"].append(dict(path=name, original_sha256=sha(before[name]),
                                       exported_sha256=sha(exported[name]), transformations=transformations))
-    excerpt = sanitized(main_excerpt(before["chat/main.c"].decode("utf-8"))).encode("utf-8")
+    excerpt = sanitized(main_excerpt(before["chat/main_api.inc"].decode("utf-8"),
+                                      before["chat/expert_library_api.inc"].decode("utf-8"))).encode("utf-8")
     exported["review/main_api_excerpt.c"] = excerpt
-    manifest["files"].append(dict(path="review/main_api_excerpt.c", source="chat/main.c",
-                                  original_sha256=sha(before["chat/main.c"]), exported_sha256=sha(excerpt),
+    excerpt_sources = ["chat/main_api.inc", "chat/expert_library_api.inc"]
+    manifest["files"].append(dict(path="review/main_api_excerpt.c", source=excerpt_sources,
+                                  original_sha256=[sha(before[n]) for n in excerpt_sources],
+                                  exported_sha256=sha(excerpt),
                                   transformations=["named telemetry/SDK/claim excerpts only; rest omitted"]))
     exported["README_AUDITOR.md"] = (README.replace("@BUILD_VERSION@", build["version"])
                                     .replace("@BUILD_TITLE@", build["title"])

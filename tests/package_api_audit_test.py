@@ -43,7 +43,7 @@ class PackageTests(unittest.TestCase):
     def test_bundle_version_hashes_verifier_and_source_freeze(self):
         with tempfile.TemporaryDirectory(prefix="audit-export-test-") as directory:
             root = Path(directory)
-            for name in package.FILES + ["chat/main.c"]:
+            for name in package.FILES + ["chat/main.c", "chat/main_api.inc", "chat/expert_library_api.inc"]:
                 path = root / name
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_bytes((package.ROOT / name).read_bytes())
@@ -65,8 +65,14 @@ class PackageTests(unittest.TestCase):
                     for entry in manifest["files"]:
                         self.assertEqual(package.sha(archive.read(entry["path"])), entry["exported_sha256"])
                         if "original_sha256" in entry:
-                            source = root / entry.get("source", entry["path"])
-                            self.assertEqual(package.sha(source.read_bytes()), entry["original_sha256"])
+                            # Most entries have one source/hash; the carved excerpt has two (one per
+                            # file its markers are found in) -- check each pair, in both shapes.
+                            sources = entry.get("source", entry["path"])
+                            hashes = entry["original_sha256"]
+                            if not isinstance(sources, list):
+                                sources, hashes = [sources], [hashes]
+                            for name, digest in zip(sources, hashes):
+                                self.assertEqual(package.sha((root / name).read_bytes()), digest)
                     readme = archive.read("README_AUDITOR.md").decode("utf-8")
                     self.assertIn("Snapshot de producto: 9.87;", readme)
                     self.assertIn(f"selecciona {len(package.SUITES)} suites C", readme)
@@ -82,9 +88,9 @@ class PackageTests(unittest.TestCase):
                 self.assertNotEqual(verified.returncode, 0)
                 self.assertIn("snapshot mismatch", verified.stderr)
                 original_excerpt = package.main_excerpt
-                def change_build(text):
+                def change_build(main_api_text, expert_lib_text):
                     build.write_text(BUILD_FIXTURE.replace("9.87", "9.88"), encoding="utf-8")
-                    return original_excerpt(text)
+                    return original_excerpt(main_api_text, expert_lib_text)
                 with mock.patch.object(package, "main_excerpt", side_effect=change_build), self.assertRaisesRegex(ValueError, "source changed"):
                     package.export(destination.parent)
                 self.assertEqual(destination.read_bytes(), original_zip)
@@ -120,7 +126,7 @@ class PackageTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             package.export(package.ROOT.parent / "not-an-export")
         with self.assertRaises(ValueError):
-            package.main_excerpt("missing integration markers")
+            package.main_excerpt("missing integration markers", "missing integration markers")
 
 
 if __name__ == "__main__":
