@@ -23,8 +23,9 @@ hasta cerrar F0–F5.
 3. `python build_chat.py --upload` → PKG 1.76; verificar `remote_bytes` y sha256.
 4. Instalar `garlic-chat-release-s006.apk` en el Pixel por adb inalámbrico; Probar conexión (perfil Proxy TLS).
 
-**Aceptación**: commit en `main`; CI de GitHub verde (si hubo push); PKG 1.76 en `/data/pkg/`; resultado de la
-prueba de conexión del Pixel registrado (Medido).
+**Aceptación**: commit en `main` ✅; CI de GitHub verde ✅ (run `46377916157`, success, ~2.5 min); PKG 1.76 en
+`/data/pkg/` ✅ (sha256 verificado por FTP); instalación en consola y prueba de conexión del Pixel: pendientes
+del propietario (ver `todo+s120.md` §Cierre).
 
 ## F1 — Recorte estructural
 

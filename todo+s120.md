@@ -82,10 +82,30 @@ el CI corra por primera vez — debe salir verde (Calculado: réplica local del 
 | `build-tmp-s119\` | borrar (temporales de sesión) |
 | `CONTINUA_AQUI.md` | **desactualizado** (dice s003 / PR-04 pendiente): la próxima instancia que lo lea arranca con contexto falso. Reescribir apuntando a `todo+s120.md` o archivarlo |
 
+## Cierre (2026-11-30, Medido)
+
+- Commit aplicado: `9a1cdef` (fixes S120-01..05 + CI + fuzz harness + docs de auditoría), `56cb89e` (versión
+  1.76), `7eeb329` (plan s121 ajustado a plan Pro). Suite host Windows: **105/105 PASS** tras matar 6 procesos
+  `api_run_test`/`lora_test_w15*`/`run_test_snap` zombis (de sesiones 2026-11-21/24) que tenían
+  `build\api_run_test.exe` bloqueado — causa real del único FAIL ambiental documentado desde s060.
+- `python build_chat.py --upload` → PKG **1.76** (41 746 432 B) subido a `/data/pkg/Garlic-LLM-1.76.pkg`.
+  Verificado leyendo de vuelta por FTP: bytes y sha256 idénticos al local
+  (`41693299c801b0844f5b7ba660496fc875e706190740db05eaf59d03eb12347d`) → **MATCH**.
+- Push: `fork` (robcqm-bot) tenía 51 commits propios (releases públicos 1.20/1.21 vía `origin`,
+  leonardo-alegria) que no eran fast-forward con los 240 de esta línea. Decisión del propietario: "lo local
+  manda" → `git push --force fork main`. Verificado `fork/main` == `main` local (0/0 adelante/atrás). Nada se
+  pierde: esos 51 commits siguen en `origin/main`.
+- **Primer CI de GitHub: verde.** "Host tests #1" en `robcqm-bot/garlic-llm`, commit `7eeb329`, trigger push →
+  `completed` / `conclusion: success` (Medido, run_id `46377916157`, 07:59:12→08:01:40 UTC, ~2.5 min).
+  https://github.com/robcqm-bot/garlic-llm/actions/runs/46377916157
+
 ## Pendiente (en orden)
 
-1. Propietario: correr la suite, commitear (§Commit), push → primer CI verde.
-2. Propietario: riesgos 1-3.
-3. Los pendientes de s119 siguen vigentes (prueba diferencial del mouse; sideload garlic-chat s006).
+1. Propietario: instalar PKG 1.76 desde la consola (ya subido y verificado); riesgos 1-3 de la sección anterior.
+2. Propietario: sideload garlic-chat s006 en el Pixel por adb inalámbrico (pendiente, requiere emparejar
+   Depuración inalámbrica).
+3. Los pendientes de s119 siguen vigentes (prueba diferencial del mouse).
 4. Siguiente auditoría útil: fuzz de `drag_open` (packs RAG desde `/data`), `api_transport_read` con E/S simulada
    y `sidecar_handle`; correr `tests/fuzz` en CI nocturno con `-max_total_time=600`.
+5. Continúa en `docs/design/plan-s121-salud.md` F1 (recorte estructural de `chat/main.c`) — plan Pro: tandas por
+   ventana de 5h, Sonnet por defecto.
