@@ -38,6 +38,11 @@ IP_PORT_RE = re.compile(
     r":\d{2,5}\b"
 )
 
+# The PS4's and this PC's own addresses: part of the documented system architecture, repeated
+# on purpose across ~120 session docs (audited 2026-11-30, all clean of personal fingerprints
+# except the single incident this tool was born from). Not a personal device - never flag it.
+KNOWN_SYSTEM_IP_PORTS = {"192.168.137.2:8080", "192.168.137.2:2121", "192.168.137.1:8443"}
+
 # Internal Android device codenames seen in this project's sessions; not secret on their own,
 # but paired with the IP:port above they fingerprint a specific personal device. Add new ones
 # here as they come up rather than ad hoc.
@@ -64,7 +69,10 @@ def scan(paths: list[str]) -> list[tuple[str, int, str]]:
         except OSError:
             continue
         for i, line in enumerate(text.splitlines(), 1):
-            if IP_PORT_RE.search(line) or CODENAME_RE.search(line):
+            ip_hit = IP_PORT_RE.search(line)
+            if ip_hit and ip_hit.group(0) in KNOWN_SYSTEM_IP_PORTS:
+                ip_hit = None
+            if ip_hit or CODENAME_RE.search(line):
                 hits.append((rel, i, line.strip()))
     return hits
 
