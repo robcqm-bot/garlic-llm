@@ -110,3 +110,8 @@ servida de caché (lectura $0.20 Opus, $0.10 Sonnet, $0.01 Haiku); volúmenes so
 
 Con suscripción (Pro/Max) no se paga por token: el mismo volumen consume límites de uso. Garlic worker reduce la
 entrada en las fases con muchos logs (F2, F4) — registrar `total_cloud_tokens_offloaded`.
+
+Plan vigente: Pro. No se paga por token; el volumen consume límite de 5 h y semanal. Ejecutar con Sonnet por
+defecto, Opus solo en revisión/diseño; F1 en 2–3 ventanas. Bare metal (P1-07): evaluar subir a Max un mes al
+iniciarlo (Fable incluido hasta 50 % del límite semanal); primero A0+A1 (~5 % del costo total) y decidir con la
+medición de VRAM.
