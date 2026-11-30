@@ -9,3 +9,10 @@ toolchain/
 models/
 third_party/
 pc/fonts_libres/
+
+# session continuity / working notes: stay local (or on the private `usb` remote), never pushed
+# to the public fork. Design specs that describe the software itself (docs/design/*, excluding
+# the session-planning doc below) are NOT in this list on purpose - those are fine to share.
+todo+s*.md
+tasks/lessons.md
+docs/design/plan-s121-salud.md
