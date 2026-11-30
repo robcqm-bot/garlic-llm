@@ -1,4 +1,4 @@
-/* Build: gcc -std=c99 -Wall -Wextra -Werror -Ichat tests/jaguar_microbench_test.c chat/tokenizer.c chat/cpu_auditor.c chat/firewall.c chat/api_proto.c -o build/jaguar_microbench_test */
+/* Build: gcc -std=c11 -Wall -Wextra -Werror -Ichat tests/jaguar_microbench_test.c chat/tokenizer.c chat/cpu_auditor.c chat/firewall.c chat/api_proto.c -o build/jaguar_microbench_test */
 #include "tokenizer.h"
 #include "cpu_auditor.h"
 
@@ -25,26 +25,38 @@ static uint64_t bench_clock_us(void* ctx) {
     return (uint64_t)ts.tv_sec * 1000000u + (uint64_t)(ts.tv_nsec / 1000u);
 }
 
-static void build_synthetic_tok(Tokenizer* tok) {
+/* Returns the serialized buffer: tok_load keeps pointers into it, so it must outlive the tokenizer (tokenizer.h). */
+static uint8_t* build_synthetic_tok(Tokenizer* tok) {
     /* Synthetic PTOK v1 with 260 vocab tokens and 4 deterministic merges:
        'a'+'a'->257, 't'+'h'->258, 'th'+'e'->259, 257+257->260 */
     const uint32_t nv = 260u, nm = 4u;
-    size_t sz = 1036u + nv * 4u + nm * 12u;
+    /* merged tokens carry the bytes of their halves (tok_load checks it; the old fixture gave them 'x') */
+    static const char* merged_raw[4] = {"aa", "th", "the", "aaaa"};
+    size_t vocab_bytes = 0;
+    for (uint32_t i = 0; i < nv; i++) vocab_bytes += 3u + (i < 256u ? 1u : strlen(merged_raw[i - 256u]));
+    size_t sz = 1036u + vocab_bytes + nm * 12u;
     uint8_t* p = calloc(1u, sz);
     if (!p) abort();
     memcpy(p, "PTOK", 4);
-    p[4] = (uint8_t)nv;
-    p[8] = (uint8_t)nm;
+    /* (audit 2026-11-29: nv = 260 does not fit one byte; the old (uint8_t) store wrote 4, so this fallback never
+       loaded -- it only ran where chat/assets/tokenizer.bin is absent, and then crashed on the unloaded tokenizer) */
+    for (int k = 0; k < 4; k++) {
+        p[4 + k] = (uint8_t)(nv >> (8 * k));
+        p[8 + k] = (uint8_t)(nm >> (8 * k));
+    }
     for (uint32_t i = 0; i < 256u; i++) {
         size_t o = 12u + i * 4u;
         p[o] = (uint8_t)i;
     }
     size_t off = 1036u;
     for (uint32_t i = 0; i < nv; i++) {
+        const char* raw = i < 256u ? NULL : merged_raw[i - 256u];
+        size_t len = raw ? strlen(raw) : 1u;
         p[off++] = 0u;
-        p[off++] = 1u;
+        p[off++] = (uint8_t)len;
         p[off++] = 0u;
-        p[off++] = (uint8_t)(i < 256u ? i : 'x');
+        if (raw) { memcpy(p + off, raw, len); off += len; }
+        else p[off++] = (uint8_t)i;
     }
     const uint32_t merges[4][3] = {
         {'a', 'a', 256u},
@@ -62,12 +74,14 @@ static void build_synthetic_tok(Tokenizer* tok) {
         }
     }
     CHECK(tok_load(tok, p, sz) == 0);
-    free(p);
+    return p;   /* (audit 2026-11-29: freeing it here left tok.raw dangling -- a use-after-free ASan reports) */
 }
 
 static void test_tokenizer_parity_and_bench(void) {
     Tokenizer tok;
+    memset(&tok, 0, sizeof(tok));
     int using_real = 0;
+    uint8_t* tok_data = NULL;   /* owned by this test until tok_free: the tokenizer points into it */
     FILE* f = fopen("chat/assets/tokenizer.bin", "rb");
     if (f) {
         fseek(f, 0, SEEK_END);
@@ -77,13 +91,16 @@ static void test_tokenizer_parity_and_bench(void) {
             uint8_t* data = malloc((size_t)sz);
             if (data && fread(data, 1u, (size_t)sz, f) == (size_t)sz && tok_load(&tok, data, (size_t)sz) == 0) {
                 using_real = 1;
+                tok_data = data;
+            } else {
+                free(data);
             }
-            free(data);
         }
         fclose(f);
     }
     if (!using_real) {
-        build_synthetic_tok(&tok);
+        tok_data = build_synthetic_tok(&tok);
+        if (!tok.raw) { free(tok_data); return; }   /* (a failed load is already counted; encoding it would crash) */
     }
 
     /* 1. Short pre-tokens + English contractions (pretoken + cached pair_rank bpe) */
@@ -127,6 +144,7 @@ static void test_tokenizer_parity_and_bench(void) {
     printf("tok_bench(%s): %.2f us/call (%.2f MB/s)",
            using_real ? "real" : "synth", us_per_call, mb_per_s);
     tok_free(&tok);
+    free(tok_data);
 }
 
 static void test_auditor_prefilter_and_bench(void) {

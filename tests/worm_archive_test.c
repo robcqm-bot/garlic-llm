@@ -1,5 +1,6 @@
 /* tests/worm_archive_test.c - Host tests for P3-03 WORM archive + RFC 4231 HMAC-SHA256. */
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "worm_archive.h"
@@ -99,10 +100,39 @@ static void test_append_seal_and_tamper(void)
     CHECK(worm_append(&g_w, 2000u, "bob", "ev", "y", 1u, key_ok, sizeof(key_ok)) == WORM_ERR_FULL);
 }
 
+/* Audit 2026-11-29 (fuzz, libFuzzer+ASan): a record whose principal/kind length byte claims more bytes than the
+   blob holds must be refused before the identifier is read. The blob is an exact-size heap copy so ASan sees any
+   byte read past its end (the pre-fix code validated the identifier first and read up to 47 (principal) or 31 (kind) bytes beyond). */
+static void test_truncated_identifier(void)
+{
+    static const uint8_t key_ok[32] = {1};
+    for (int which = 0; which < 2; which++) {
+        size_t len = WORM_HEADER_SIZE + 13u + (which ? 1u + 1u : 0u) + 3u;
+        uint8_t* b = calloc(1, len);
+        CHECK(b != NULL);
+        if (!b) return;
+        b[0] = (uint8_t)(WORM_MAGIC & 0xFFu); b[1] = (uint8_t)((WORM_MAGIC >> 8) & 0xFFu);
+        b[2] = (uint8_t)((WORM_MAGIC >> 16) & 0xFFu); b[3] = (uint8_t)(WORM_MAGIC >> 24);
+        b[4] = (uint8_t)WORM_VERSION; b[8] = 1u;              /* version, count = 1, unsealed */
+        size_t off = WORM_HEADER_SIZE + 12u;                  /* seq + ts are zero */
+        if (!which) {
+            b[off] = 40u;                                     /* principal claims 40 bytes (< max), 3 remain */
+            memset(b + off + 1u, 'a', len - off - 1u);
+        } else {
+            b[off] = 1u; b[off + 1u] = 'a';                   /* a 1-byte principal */
+            b[off + 2u] = 30u;                                /* kind claims 30 bytes (< max), 3 remain */
+            memset(b + off + 3u, 'b', len - off - 3u);
+        }
+        CHECK(worm_deserialize(&g_w2, b, len, key_ok, sizeof(key_ok)) == WORM_ERR_CORRUPT);
+        free(b);
+    }
+}
+
 int main(void)
 {
     test_hmac_rfc4231_vectors();
     test_append_seal_and_tamper();
+    test_truncated_identifier();
     printf("worm_archive_test: %d checks, %d failed\n", g_checks, g_failed);
     return (g_failed == 0) ? 0 : 1;
 }

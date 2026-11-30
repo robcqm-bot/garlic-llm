@@ -1,0 +1,30 @@
+diff --git a/chat/main.c b/chat/main.c
+index 6cfe4e7..c7ffffc 100644
+--- a/chat/main.c
++++ b/chat/main.c
+@@ -2273,14 +2273,17 @@ static void lora_run_job(ApiJob* job) {
+     sb_str(&head, "\r\nContent-Type: application/json\r\nContent-Length: ");
+     sb_int(&head, (long long)body.n);
+     sb_str(&head, "\r\nAccess-Control-Allow-Origin: *\r\nConnection: close\r\n\r\n");
+-    if (!head.p || head.oom) {   // (the header sb failed: a fixed one, with the OOM body's length of 36 bytes)
+-        sb_free(&head);
+-        sb_init(&head);
+-        sb_str(&head, ok ? "HTTP/1.1 200 OK" : "HTTP/1.1 409 Conflict");
+-        sb_str(&head, "\r\nContent-Type: application/json\r\nContent-Length: 36\r\n"
+-                      "Access-Control-Allow-Origin: *\r\nConnection: close\r\n\r\n");
+-    }
+-    if (head.p && body.p && api_send(job->fd, head.p, head.n) == 0) api_send(job->fd, body.p, body.n);
++    if (head.p && !head.oom && body.p) {
++        if (api_send(job->fd, head.p, head.n) == 0) api_send(job->fd, body.p, body.n);
++    } else if (body.p) {   // (the header sb failed: the same header on the stack, with the body's REAL length)
++        char fixed[192];
++        int hn = snprintf(fixed, sizeof(fixed),
++                          "%s\r\nContent-Type: application/json\r\nContent-Length: %zu\r\n"
++                          "Access-Control-Allow-Origin: *\r\nConnection: close\r\n\r\n",
++                          ok ? "HTTP/1.1 200 OK" : "HTTP/1.1 409 Conflict", body.n);
++        if (hn > 0 && (size_t)hn < sizeof(fixed) && api_send(job->fd, fixed, (size_t)hn) == 0)
++            api_send(job->fd, body.p, body.n);
++    }
+     sb_free(&body);
+     sb_free(&head);
+ }

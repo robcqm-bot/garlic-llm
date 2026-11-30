@@ -1,0 +1,16 @@
+diff --git a/chat/main.c b/chat/main.c
+index 6cfe4e7..8c64f47 100644
+--- a/chat/main.c
++++ b/chat/main.c
+@@ -2123,6 +2123,11 @@ static void lora_view_build(void) {
+ // refusal -- nothing becomes resident.
+ static const LoraEntry* lora_stage_pair(const char* name) {
+     char json_path[300], bin_path[300];
++    if (!lora_name_ok(name)) {   // (the name is a file name: refuse traversal before touching the filesystem)
++        snprintf(lora_reg.error, sizeof(lora_reg.error), "%s",
++                 "the adapter's name has characters outside [A-Za-z0-9._-] (or a traversal)");
++        return NULL;
++    }
+     snprintf(json_path, sizeof(json_path), "/data/%s.lora.json", name);
+     snprintf(bin_path, sizeof(bin_path), "/data/%s.lora.bin", name);
+     struct stat js, bs;

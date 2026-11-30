@@ -417,8 +417,9 @@ int worm_deserialize(WormArchive* w, const uint8_t* buf, size_t buf_len,
         e->ts_ms = get_u64_le(buf + off);
         off += 8u;
         p_len = buf[off++];
-        if (!valid_ident_buf((const char*)(buf + off), p_len, WORM_MAX_PRINCIPAL) ||
-            off + p_len + 1u > buf_len) {
+        // (bounds before content: the identifier check reads p_len bytes, so the length must fit first)
+        if (off + p_len + 1u > buf_len ||
+            !valid_ident_buf((const char*)(buf + off), p_len, WORM_MAX_PRINCIPAL)) {
             return WORM_ERR_CORRUPT;
         }
         memcpy(e->principal, buf + off, p_len);
@@ -426,8 +427,8 @@ int worm_deserialize(WormArchive* w, const uint8_t* buf, size_t buf_len,
         off += p_len;
 
         k_len = buf[off++];
-        if (!valid_ident_buf((const char*)(buf + off), k_len, WORM_MAX_KIND) ||
-            off + k_len + 2u > buf_len) {
+        if (off + k_len + 2u > buf_len ||
+            !valid_ident_buf((const char*)(buf + off), k_len, WORM_MAX_KIND)) {
             return WORM_ERR_CORRUPT;
         }
         memcpy(e->kind, buf + off, k_len);

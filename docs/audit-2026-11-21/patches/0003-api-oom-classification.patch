@@ -1,0 +1,30 @@
+diff --git a/chat/api.c b/chat/api.c
+index 353855e..28ef01f 100644
+--- a/chat/api.c
++++ b/chat/api.c
+@@ -185,8 +185,14 @@ static void serve_chat(int fd, HttpRequest* req) {
+     ChatRequest cr;
+     const char* err = NULL;
+     if (!pool || api_chat_parse(req->body, req->body_len, pool, API_MAX_NODES, &cr, &err)) {
++        int oom = !err;   // (api_chat_parse reports an allocation failure with no error string)
+         free(pool);
+-        reply_json_error(fd, 400, "Bad Request", err ? err : "Out of memory.", "invalid_request_error", "invalid_body");
++        if (oom) {
++            api_note_reject();
++            reply_oom(fd, 500, "Internal Server Error");
++        } else {
++            reply_json_error(fd, 400, "Bad Request", err, "invalid_request_error", "invalid_body");
++        }
+         return;
+     }
+     free(pool);
+@@ -239,7 +245,8 @@ static void serve_lora(int fd, HttpRequest* req, int kind) {
+     if (kind == 1) {
+         JNode* pool = malloc(sizeof(JNode) * API_MAX_NODES);
+         if (!pool) {
+-            reply_json_error(fd, 500, "Internal Server Error", "Out of memory.", "server_error", NULL);
++            api_note_reject();
++            reply_oom(fd, 500, "Internal Server Error");
+             return;
+         }
+         int root = json_parse(req->body, req->body_len, pool, API_MAX_NODES);

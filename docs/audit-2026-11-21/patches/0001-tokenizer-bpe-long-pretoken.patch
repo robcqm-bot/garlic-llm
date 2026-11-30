@@ -1,0 +1,27 @@
+diff --git a/chat/tokenizer.c b/chat/tokenizer.c
+index 9ee441f..c9b622b 100644
+--- a/chat/tokenizer.c
++++ b/chat/tokenizer.c
+@@ -172,8 +172,12 @@ static int pretoken(const uint8_t* s, int n, int i) {
+ }
+ 
+ static int bpe(const Tokenizer* t, const uint8_t* s, int n, uint32_t* out, int max) {
+-    uint32_t buf[512];
+-    if (n > 512) n = 512;
++    uint32_t stack[512];
++    uint32_t* buf = stack;
++    if (n > 512) {   // a long pre-token must not lose its tail: grow beyond the stack buffer
++        buf = malloc(sizeof(uint32_t) * (size_t)n);
++        if (!buf) { buf = stack; n = 512; }   // (no memory: the stack buffer still encodes a prefix)
++    }
+     for (int i = 0; i < n; i++) buf[i] = t->byte_id[s[i]];
+     int len = n;
+     for (;;) {
+@@ -194,6 +198,7 @@ static int bpe(const Tokenizer* t, const uint8_t* s, int n, uint32_t* out, int m
+     }
+     if (len > max) len = max;
+     memcpy(out, buf, len * sizeof(uint32_t));
++    if (buf != stack) free(buf);
+     return len;
+ }
+ 

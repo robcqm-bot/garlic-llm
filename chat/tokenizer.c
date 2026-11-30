@@ -75,6 +75,19 @@ int tok_load(Tokenizer* t, const uint8_t* data, size_t size) {
             return -2;
         }
     }
+    // A merge must produce exactly the concatenation of its halves (byte-level BPE). bpe_long re-windows by the
+    // tokens' byte lengths, so a merge whose result has another length breaks its arithmetic and it never ends
+    // (audit 2026-11-29: found as a hang with an inconsistent fixture). One pass over the merges, at load only.
+    size_t o = off;
+    for (uint32_t r = 0; r < nm; r++, o += 12) {
+        uint32_t a = rd32(data + o), b = rd32(data + o + 4), m = rd32(data + o + 8);
+        size_t la = tmp.raw_len[a], lb = tmp.raw_len[b];
+        if (tmp.raw_len[m] != la + lb || memcmp(tmp.raw[m], tmp.raw[a], la) ||
+            memcmp(tmp.raw[m] + la, tmp.raw[b], lb)) {
+            tok_free(&tmp);
+            return -2;
+        }
+    }
     for (uint32_t r = 0; r < nm; r++, off += 12) {
         uint64_t key = ((uint64_t)rd32(data + off) << 32 | rd32(data + off + 4)) + 1;
         uint32_t h = (uint32_t)(key * UINT64_C(0x9E3779B97F4A7C15) >> 40) & tmp.mask;

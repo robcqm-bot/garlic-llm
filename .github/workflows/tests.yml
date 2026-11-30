@@ -1,6 +1,7 @@
 # The host tests (tests/run.py) on every push to main and every pull request: gcc is preinstalled on the runner,
 # and run.py picks it up and compiles with -fsanitize=address,undefined (it skips those on Windows, where zig cc
-# has none).
+# has none). numpy and PyMuPDF are what the Python checks import; the two checks that need the Windows Zig
+# toolchain are reported as SKIP by run.py (never as PASS).
 name: Host tests
 
 on:
@@ -11,7 +12,11 @@ on:
 jobs:
   tests:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install numpy pymupdf
       - run: python tests/run.py
