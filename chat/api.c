@@ -456,6 +456,7 @@ static void handle(int fd, const ApiPeer* peer, WorkerContext* context) {
             reply_oom(fd, 500, "Internal Server Error");
         }
         sb_free(&s);
+#ifdef GARLIC_EXPERIMENTAL_SOFA
     } else if (!strcmp(req.method, "GET") && !strcmp(req.path, "/v1/sofa")) {
         Sb s;
         sb_init(&s);
@@ -481,6 +482,7 @@ static void handle(int fd, const ApiPeer* peer, WorkerContext* context) {
         if (s.p && !s.oom) reply(fd, http_status, reason, "application/json", s.p, s.n);
         else { if (http_status == 200) api_note_reject(); reply_oom(fd, 500, "Internal Server Error"); }
         sb_free(&s);
+#endif  // GARLIC_EXPERIMENTAL_SOFA
     } else if (!strcmp(req.method, "GET") && !strcmp(req.path, "/v1/scheduler")) {
         Sb s;
         sb_init(&s);
@@ -557,6 +559,7 @@ static void handle(int fd, const ApiPeer* peer, WorkerContext* context) {
         if (s.p && !s.oom) reply(fd, http_status, reason, "application/json", s.p, s.n);
         else { if (http_status == 200) api_note_reject(); reply_oom(fd, 500, "Internal Server Error"); }
         sb_free(&s);
+#ifdef GARLIC_EXPERIMENTAL_WORM
     } else if (!strcmp(req.method, "GET") && !strcmp(req.path, "/v1/audit/worm")) {
         Sb s;
         sb_init(&s);
@@ -583,6 +586,7 @@ static void handle(int fd, const ApiPeer* peer, WorkerContext* context) {
         if (s.p && !s.oom) reply(fd, http_status, reason, "application/json", s.p, s.n);
         else { if (http_status == 200) api_note_reject(); reply_oom(fd, 500, "Internal Server Error"); }
         sb_free(&s);
+#endif  // GARLIC_EXPERIMENTAL_WORM
     } else if (!strcmp(req.method, "GET") && !strcmp(req.path, "/v1/thermal")) {
         Sb s;
         sb_init(&s);
@@ -681,6 +685,7 @@ static void handle(int fd, const ApiPeer* peer, WorkerContext* context) {
         if (s.p && !s.oom) reply(fd, http_status, reason, "application/json", s.p, s.n);
         else { if (http_status == 200) api_note_reject(); reply_oom(fd, 500, "Internal Server Error"); }
         sb_free(&s);
+#ifdef GARLIC_EXPERIMENTAL_TIME_TRAVEL
     } else if (!strcmp(req.method, "GET") && !strcmp(req.path, "/v1/time-travel")) {
         Sb s;
         sb_init(&s);
@@ -707,6 +712,8 @@ static void handle(int fd, const ApiPeer* peer, WorkerContext* context) {
         if (s.p && !s.oom) reply(fd, http_status, reason, "application/json", s.p, s.n);
         else { if (http_status == 200) api_note_reject(); reply_oom(fd, 500, "Internal Server Error"); }
         sb_free(&s);
+#endif  // GARLIC_EXPERIMENTAL_TIME_TRAVEL
+#ifdef GARLIC_EXPERIMENTAL_DUPLEX
     } else if (!strcmp(req.method, "GET") && !strcmp(req.path, "/v1/voice/duplex")) {
         Sb s;
         sb_init(&s);
@@ -732,6 +739,8 @@ static void handle(int fd, const ApiPeer* peer, WorkerContext* context) {
         if (s.p && !s.oom) reply(fd, http_status, reason, "application/json", s.p, s.n);
         else { if (http_status == 200) api_note_reject(); reply_oom(fd, 500, "Internal Server Error"); }
         sb_free(&s);
+#endif  // GARLIC_EXPERIMENTAL_DUPLEX
+#ifdef GARLIC_EXPERIMENTAL_MOE
     } else if (!strcmp(req.method, "GET") && !strcmp(req.path, "/v1/moe")) {
         Sb s;
         sb_init(&s);
@@ -757,6 +766,8 @@ static void handle(int fd, const ApiPeer* peer, WorkerContext* context) {
         if (s.p && !s.oom) reply(fd, http_status, reason, "application/json", s.p, s.n);
         else { if (http_status == 200) api_note_reject(); reply_oom(fd, 500, "Internal Server Error"); }
         sb_free(&s);
+#endif  // GARLIC_EXPERIMENTAL_MOE
+#ifdef GARLIC_EXPERIMENTAL_CLUSTER
     } else if (!strcmp(req.method, "GET") && !strcmp(req.path, "/v1/cluster")) {
         Sb s;
         sb_init(&s);
@@ -782,6 +793,8 @@ static void handle(int fd, const ApiPeer* peer, WorkerContext* context) {
         if (s.p && !s.oom) reply(fd, http_status, reason, "application/json", s.p, s.n);
         else { if (http_status == 200) api_note_reject(); reply_oom(fd, 500, "Internal Server Error"); }
         sb_free(&s);
+#endif  // GARLIC_EXPERIMENTAL_CLUSTER
+#ifdef GARLIC_EXPERIMENTAL_GAME_GEN
     } else if (!strcmp(req.method, "GET") && !strcmp(req.path, "/v1/game-gen")) {
         Sb s;
         sb_init(&s);
@@ -807,6 +820,8 @@ static void handle(int fd, const ApiPeer* peer, WorkerContext* context) {
         if (s.p && !s.oom) reply(fd, http_status, reason, "application/json", s.p, s.n);
         else { if (http_status == 200) api_note_reject(); reply_oom(fd, 500, "Internal Server Error"); }
         sb_free(&s);
+#endif  // GARLIC_EXPERIMENTAL_GAME_GEN
+#ifdef GARLIC_EXPERIMENTAL_GAMEPLAY
     } else if (!strcmp(req.method, "GET") && !strcmp(req.path, "/v1/gameplay")) {
         Sb s;
         sb_init(&s);
@@ -833,6 +848,7 @@ static void handle(int fd, const ApiPeer* peer, WorkerContext* context) {
         if (s.p && !s.oom) reply(fd, http_status, reason, "application/json", s.p, s.n);
         else { if (http_status == 200) api_note_reject(); reply_oom(fd, 500, "Internal Server Error"); }
         sb_free(&s);
+#endif  // GARLIC_EXPERIMENTAL_GAMEPLAY
     } else if (!strcmp(req.method, "GET") && !strcmp(req.path, "/v1/rag")) {
         Sb s;
         sb_init(&s);

@@ -1,5 +1,6 @@
 // ---- Time Travel KV Snapshots & Rollback (P2-08): CPU-only, under tt_mu ----
 // Included in main.c (same translation unit: shares its globals, mutexes and helpers).
+#ifdef GARLIC_EXPERIMENTAL_TIME_TRAVEL
 static OrbisPthreadMutex tt_mu;
 static KvReg tt_kv_reg;
 static TtStore tt_store;
@@ -234,3 +235,4 @@ void api_tt_action(const char* body, size_t body_len, Sb* out, int* http_status)
                    "tt_rejected");
 }
 
+#endif  // GARLIC_EXPERIMENTAL_TIME_TRAVEL

@@ -1,5 +1,6 @@
 // ---- Gate-Guarded Gameplay Index (P3-02): CPU-only, under gidx_mu, fail-closed Exp D ----
 // Included in main.c (same translation unit: shares its globals, mutexes and helpers).
+#ifdef GARLIC_EXPERIMENTAL_GAMEPLAY
 static OrbisPthreadMutex gidx_mu;
 static GameplayIndex gidx_store;
 static int gidx_ready;
@@ -178,3 +179,4 @@ void api_gidx_action(const char* body, size_t body_len, Sb* out, int* http_statu
                    "gidx_rejected");
 }
 
+#endif  // GARLIC_EXPERIMENTAL_GAMEPLAY

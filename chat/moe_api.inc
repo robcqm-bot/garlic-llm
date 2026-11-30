@@ -1,5 +1,6 @@
 // ---- MoE Streaming Expert Cache & Lookahead Prefetch (P3-01): CPU-only, under moe_mu ----
 // Included in main.c (same translation unit: shares its globals, mutexes and helpers).
+#ifdef GARLIC_EXPERIMENTAL_MOE
 static OrbisPthreadMutex moe_mu;
 static MoeCache moe_cache;
 static int moe_ready;
@@ -149,3 +150,4 @@ void api_moe_action(const char* body, size_t body_len, Sb* out, int* http_status
     api_json_error(out, moe_status_str(rc), "invalid_request_error", "moe_rejected");
 }
 
+#endif  // GARLIC_EXPERIMENTAL_MOE

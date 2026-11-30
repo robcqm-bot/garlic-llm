@@ -1,5 +1,6 @@
 // ---- WORM Hash-Chained Audit Archive (P3-03): CPU-only, under worm_mu ----
 // Included in main.c (same translation unit: shares its globals, mutexes and helpers).
+#ifdef GARLIC_EXPERIMENTAL_WORM
 #define WORM_ARCHIVE_FILE "/data/garlic_worm.gwrm"
 static OrbisPthreadMutex worm_mu;
 static WormArchive worm_arch;
@@ -213,3 +214,4 @@ void api_worm_action(const char* body, size_t body_len, Sb* out, int* http_statu
                    "worm_rejected");
 }
 
+#endif  // GARLIC_EXPERIMENTAL_WORM

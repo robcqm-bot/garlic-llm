@@ -1,5 +1,6 @@
 // ---- Heterogeneous PS4 LAN Cluster Planner (P3-07): CPU-only, under cluster_mu ----
 // Included in main.c (same translation unit: shares its globals, mutexes and helpers).
+#ifdef GARLIC_EXPERIMENTAL_CLUSTER
 static OrbisPthreadMutex cluster_mu;
 static ClusterCoord cluster_coord;
 static int cluster_ready;
@@ -157,3 +158,4 @@ void api_cluster_action(const char* body, size_t body_len, Sb* out, int* http_st
     api_json_error(out, cluster_status_str(rc), "invalid_request_error", "cluster_rejected");
 }
 
+#endif  // GARLIC_EXPERIMENTAL_CLUSTER

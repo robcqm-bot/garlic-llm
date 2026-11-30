@@ -1,5 +1,6 @@
 // ---- Duplex Voice Controller (P2-10): CPU-only, under duplex_mu, fail-closed D5 gate ----
 // Included in main.c (same translation unit: shares its globals, mutexes and helpers).
+#ifdef GARLIC_EXPERIMENTAL_DUPLEX
 static OrbisPthreadMutex duplex_mu;
 static DuplexController duplex_ctl;
 static int duplex_ready;
@@ -129,3 +130,4 @@ void api_duplex_action(const char* body, size_t body_len, Sb* out, int* http_sta
                    "duplex_rejected");
 }
 
+#endif  // GARLIC_EXPERIMENTAL_DUPLEX

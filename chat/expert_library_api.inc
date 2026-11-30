@@ -346,21 +346,37 @@ int main(void) {
     telemetry_set_lock(&api_tel, tel_lock, tel_unlock, NULL);
     fw_config();
     sidecar_config();
+#ifdef GARLIC_EXPERIMENTAL_SOFA
     sofa_config();
+#endif
     sched_config();
     aud_config();
     mem_config();
+#ifdef GARLIC_EXPERIMENTAL_WORM
     worm_config();
+#endif
     thermal_config();
     tool_config();
     ds4_config();
     router_config();
+#ifdef GARLIC_EXPERIMENTAL_TIME_TRAVEL
     tt_config();
+#endif
+#ifdef GARLIC_EXPERIMENTAL_DUPLEX
     duplex_config();
+#endif
+#ifdef GARLIC_EXPERIMENTAL_MOE
     moe_config();
+#endif
+#ifdef GARLIC_EXPERIMENTAL_CLUSTER
     cluster_config();
+#endif
+#ifdef GARLIC_EXPERIMENTAL_GAME_GEN
     ggen_config();
+#endif
+#ifdef GARLIC_EXPERIMENTAL_GAMEPLAY
     gidx_config();
+#endif
     drag_config();
     sceSysmoduleLoadModule(ORBIS_SYSMODULE_IME_DIALOG);
     sceCommonDialogInitialize();

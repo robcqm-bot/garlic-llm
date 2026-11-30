@@ -1,12 +1,12 @@
 // ---- Multi-user Sofa Mode (P2-06): pad identity & session isolation under sofa_mu ----
 // Included in main.c (same translation unit: shares its globals, mutexes and helpers).
+#ifdef GARLIC_EXPERIMENTAL_SOFA
 static OrbisPthreadMutex sofa_mu;
 static SofaContext sofa_ctx;
 static int sofa_ready;
 
-static uint64_t sofa_now_ms(void) {
-    return (uint64_t)(now() * 1000.0);
-}
+// sofa_now_ms/sofa_jstr moved to main_api.inc (F1.2): despite the name, every P2/P3 section's
+// API glue uses them, including ones this build never gates off -- they are not sofa-specific.
 
 static void sofa_config(void) {
     if (scePthreadMutexInit(&sofa_mu, NULL, "garlic_sofa")) return;
@@ -65,21 +65,6 @@ void api_sofa_status(Sb* out, int* http_status) {
     sb_str(out, "]}");
     scePthreadMutexUnlock(&sofa_mu);
     if (!out->oom) *http_status = 200;
-}
-
-static void sofa_jstr(const JNode* pool, int node, char* dst, size_t cap) {
-    if (!dst || !cap) return;
-    dst[0] = 0;
-    if (node < 0 || pool[node].type != J_STR) return;
-    Sb s;
-    sb_init(&s);
-    json_str_sb(pool, node, &s);
-    if (!s.oom && s.p && s.n > 0) {
-        size_t k = s.n < cap - 1 ? s.n : cap - 1;
-        memcpy(dst, s.p, k);
-        dst[k] = 0;
-    }
-    sb_free(&s);
 }
 
 void api_sofa_action(const char* body, size_t body_len, Sb* out, int* http_status) {
@@ -173,3 +158,4 @@ void api_sofa_action(const char* body, size_t body_len, Sb* out, int* http_statu
                    "sofa_rejected");
 }
 
+#endif  // GARLIC_EXPERIMENTAL_SOFA

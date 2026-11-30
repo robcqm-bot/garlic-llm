@@ -1,5 +1,6 @@
 // ---- Sandboxed Real-Time Game Content Generator (P3-12): CPU-only, under ggen_mu ----
 // Included in main.c (same translation unit: shares its globals, mutexes and helpers).
+#ifdef GARLIC_EXPERIMENTAL_GAME_GEN
 static OrbisPthreadMutex ggen_mu;
 static GameGen game_gen;
 static int ggen_ready;
@@ -138,3 +139,4 @@ void api_ggen_action(const char* body, size_t body_len, Sb* out, int* http_statu
                    "ggen_rejected");
 }
 
+#endif  // GARLIC_EXPERIMENTAL_GAME_GEN

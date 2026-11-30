@@ -6,6 +6,29 @@
 
 #define API_FILE "/data/garlic_api.txt"   // "1": the API is on when the app starts
 
+// Shared by the API glue of every P2/P3 section below (core and experimental alike) -- named
+// after Sofa Mode, the first section to need them, not because they are sofa-specific. Kept
+// here (core, never gated by GARLIC_EXPERIMENTAL_*) so disabling any one experimental section
+// never breaks another section's build.
+static uint64_t sofa_now_ms(void) {
+    return (uint64_t)(now() * 1000.0);
+}
+
+static void sofa_jstr(const JNode* pool, int node, char* dst, size_t cap) {
+    if (!dst || !cap) return;
+    dst[0] = 0;
+    if (node < 0 || pool[node].type != J_STR) return;
+    Sb s;
+    sb_init(&s);
+    json_str_sb(pool, node, &s);
+    if (!s.oom && s.p && s.n > 0) {
+        size_t k = s.n < cap - 1 ? s.n : cap - 1;
+        memcpy(dst, s.p, k);
+        dst[k] = 0;
+    }
+    sb_free(&s);
+}
+
 // Only the model-owning thread reads this fixture, before taking the screen or acquiring a generation ref.
 // Read one byte beyond the limit to reject oversized files without trusting a separate stat.
 static int api_bench_read(const char* path, char* text, size_t cap, size_t* n) {
