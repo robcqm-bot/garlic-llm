@@ -1,0 +1,32 @@
+# Ruta del modelo 9B (Qwen3.5-9B) — pasos, entradas/salidas y huecos conocidos
+
+Rutas relativas a `garlic-llm/`. Hashes: `pc/model_manifest.json` (`python pc/model_pipeline.py record|verify`) y
+`models/SHA256SUMS`. Estado de F3: **parcial** — ver "Huecos".
+
+## Pasos (en orden)
+| # | Paso | Comando | Salida |
+|---|---|---|---|
+| 0 | Fuente HF `Qwen/Qwen3.5-9B` | (la descargan los pasos 1 y 2) | — |
+| 1 | Mezcla en Modal (nube de pago) | `cd pc; python -m modal run modal_qwen35_9b.py::convert` | volumen `garlic-hf-cache`: `qwen3.5-9b-mix.bin/.json`; copiar a `models/` |
+| 2 | Cuantización q4s | `cd pc; python convert_9b_q4s.py` (opcional antes `--fetch`; luego `--check`) | `models/qwen3.5-9b-q4s.bin`, `models/qwen3.5-9b-q4s.json`, `chat/assets_9b/model.idx` |
+| 2b | MTP | `python convert_9b_q4s.py --mtp` | `models/qwen3.5-9b-mtp.bin`, `chat/assets_9b/mtp.idx` |
+| 3 | Kernels | `cd pc; python export_kernels_9b.py` | `chat/assets_9b/kernels.bin` (desde `shaders/chat_lab.cl`) |
+| 4 | Voz/ASR (no cambian con el 9B) | `convert_chatterbox_t3.py --assets`, `export_s3g_assets.py`, `export_ru_voice.py`, `convert_parakeet.py` | `t3.idx`, `tts_tok.bin`, `s3g*.idx/bin`, `asr.idx`, `asr_vocab.bin` en `chat/assets/` |
+| 5 | Paridad/error | `pc/mtp_parity_eval.py` (evalúa sondas capturadas en la PS4, no pesos); `pc/quant_error_eval.py` (sintético, offline) | JSON de veredicto |
+| 6 | Paquete | `python build_chat.py [--full] [--upload]` | PKG; copia `chat/assets` y encima `chat/assets_9b` |
+
+`--full` incrusta `qwen3.5-9b-q4s.bin`, `-mtp.bin`, `parakeet-v3-q4i.bin`, `chatterbox-t3.bin`, `chatterbox-s3gen-mf.bin`;
+sin él, los pesos quedan en `/data` de la PS4 y `model.idx` los referencia.
+
+## Qué está pinneado hoy (Medido)
+- 5 pesos en `models/SHA256SUMS` (recuperados del paquete 1.19 el 2026-11-17) y 24 assets de `chat/assets*` en
+  `pc/model_manifest.json`. `verify` pasa con el árbol actual.
+
+## Huecos (sin cerrar; no asumir)
+1. Ningún script fija la **revisión** de HF (usan `main`); los safetensors no están en `models/` ni tienen hash.
+2. El paso 1 depende de Modal (de pago); no hay `mix.bin/json` local ni hash.
+3. `pc/vocab_order.npy` (usado por `convert_9b_q4s.py --keep`) no tiene script generador.
+4. `tokenizer.bin` de `chat/assets` no tiene comando para el 9B (`export_chat.py` requiere `models/Qwen3.5-9B`); no se sabe
+   si coincide con el del 4B.
+5. No hay orquestador: el orden sale de los docstrings. La aceptación "reconstruir desde cero con sha256 idénticos" **no se
+   ha podido demostrar**; requiere descargar ~18 GB de HF y ejecutar Modal.
