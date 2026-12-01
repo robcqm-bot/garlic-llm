@@ -41,6 +41,31 @@ LIBS = ["-lc", "-lm", "-lkernel", "-lSceGnmDriver", "-lSceVideoOut", "-lScePad",
         "-lSceImeDialog", "-lSceCommonDialog", "-lSceAudioIn", "-lSceAudioOut", "-lSceSystemService", "-lSceNet"]
 
 
+def experimental_routes(api_c_text):
+    """{GARLIC_EXPERIMENTAL_X: {paths}} from chat/api.c's #ifdef blocks: the dispatcher is the single source of
+    which routes each build flag compiles in (an unflagged route answers 404 like any unknown path)."""
+    routes, flag = {}, None
+    for line in api_c_text.splitlines():
+        s = line.strip()
+        if s.startswith("#ifdef GARLIC_EXPERIMENTAL_"):
+            flag = s.split()[1]
+            routes.setdefault(flag, set())
+        elif flag and s.startswith("#endif"):
+            flag = None
+        elif flag:
+            routes[flag].update(p for p in s.split('"')[1::2] if p.startswith("/v1/"))
+    return routes
+
+
+def prune_openapi(schema, api_c_text, cflags):
+    """Drop the paths of the experimental subsystems this build leaves out, so the served spec matches the binary.
+    chat/assets/openapi.json keeps documenting the whole surface (tests/openapi_contract_test.py)."""
+    enabled = {f[2:] for f in cflags if str(f).startswith("-DGARLIC_EXPERIMENTAL_")}
+    removed = sorted(p for flag, paths in experimental_routes(api_c_text).items() if flag not in enabled
+                     for p in paths if schema["paths"].pop(p, None) is not None)
+    return removed
+
+
 def compile_all():
     """Every C file, in parallel; MicroPython's objects are kept between builds while unchanged."""
     objdir = OUT / "obj"
@@ -99,6 +124,8 @@ def main():
     schema_path=PKGDIR / "assets" / "openapi.json"
     schema=json.loads(schema_path.read_text(encoding="utf-8"))
     schema["info"]["version"]=VERSION
+    removed=prune_openapi(schema, (ROOT / "chat" / "api.c").read_text(encoding="utf-8"), b.CFLAGS)
+    print(f"openapi.json: {len(removed)} experimental paths left out of this build: {', '.join(removed) or '-'}")
     schema_path.write_text(json.dumps(schema,indent=2)+"\n",encoding="utf-8")
     if FULL:
         (PKGDIR / "models").mkdir()

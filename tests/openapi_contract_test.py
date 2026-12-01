@@ -25,6 +25,46 @@ def parse_api_c_routes(text: str) -> dict[str, set[str]]:
     return routes
 
 
+class ExperimentalRoutesInPackagedSpecTests(unittest.TestCase):
+    """F1.3: the packaged spec leaves out the routes of experimental subsystems the build does not compile."""
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        import sys
+        sys.path.insert(0, str(ROOT))
+        import build_chat
+        cls.bc = build_chat
+        cls.api_c = API_C.read_text(encoding="utf-8")
+        cls.routes = build_chat.experimental_routes(cls.api_c)
+
+    def test_every_experimental_flag_gates_at_least_one_documented_route(self) -> None:
+        spec = json.loads(OPENAPI.read_text(encoding="utf-8"))
+        self.assertEqual(len(self.routes), 8, sorted(self.routes))
+        for flag, paths in self.routes.items():
+            self.assertTrue(paths, f"{flag} gates no /v1/ route")
+            for p in paths:
+                self.assertIn(p, spec["paths"], f"{flag} route {p} missing from the source spec")
+
+    def test_default_build_prunes_exactly_the_experimental_routes(self) -> None:
+        spec = json.loads(OPENAPI.read_text(encoding="utf-8"))
+        before = set(spec["paths"])
+        removed = set(self.bc.prune_openapi(spec, self.api_c, ["-O2"]))
+        gated = set().union(*self.routes.values())
+        self.assertEqual(removed, gated)
+        self.assertEqual(set(spec["paths"]), before - gated)
+        for core in ("/v1/chat/completions", "/health", "/v1/lora/activate", "/v1/rag", "/v1/router"):
+            self.assertIn(core, spec["paths"])
+
+    def test_enabled_flag_keeps_its_routes(self) -> None:
+        spec = json.loads(OPENAPI.read_text(encoding="utf-8"))
+        flag = "GARLIC_EXPERIMENTAL_MOE"
+        removed = set(self.bc.prune_openapi(spec, self.api_c, [f"-D{flag}"]))
+        self.assertTrue(self.routes[flag])
+        self.assertFalse(removed & self.routes[flag])
+        for p in self.routes[flag]:
+            self.assertIn(p, spec["paths"])
+
+
 class OpenApiContractTests(unittest.TestCase):
     def test_every_api_c_route_and_method_is_documented(self) -> None:
         api_routes = parse_api_c_routes(API_C.read_text(encoding="utf-8"))
