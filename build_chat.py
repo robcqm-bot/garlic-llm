@@ -14,6 +14,7 @@ import os
 import json
 import shutil
 import subprocess
+import re
 import sys
 
 import build as b
@@ -112,6 +113,22 @@ def fix_gp4_dirs():
     gp4.write_text(text, encoding="utf-8")
 
 
+def keep_previous(ftp):
+    """Rollback (plan s121 F4.2): after a successful upload, older packages of this app move to /data/pkg/previous/
+    (they stay installable from there); the one just uploaded stays in /data/pkg/."""
+    base = REMOTE.rsplit("/", 1)[0]
+    prefix = REMOTE.rsplit("/", 1)[1].rsplit("-", 1)[0] + "-"   # e.g. Garlic-LLM- (4B: Garlic-LLM-4B-)
+    try:
+        ftp.mkd(base + "/previous")
+    except Exception:
+        pass   # already there
+    for name in ftp.nlst(base):
+        name = name.rsplit("/", 1)[-1]
+        if re.fullmatch(re.escape(prefix) + r"\d+\.\d+\.pkg", name) and name != REMOTE.rsplit("/", 1)[1]:
+            ftp.rename(f"{base}/{name}", f"{base}/previous/{name}")
+            print(f"moved {name} -> {base}/previous/")
+
+
 def main():
     b.PKGDIR = PKGDIR            # build.pkgtool() runs in this folder
     shutil.rmtree(PKGDIR, ignore_errors=True)
@@ -167,6 +184,7 @@ def main():
         with open(pkg, "rb") as f:
             ftp.storbinary(f"STOR {REMOTE}", f, blocksize=1 << 20)
         print(f"uploaded to {REMOTE}")
+        keep_previous(ftp)
         ftp.quit()
 
 
