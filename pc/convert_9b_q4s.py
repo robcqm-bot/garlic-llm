@@ -39,7 +39,7 @@ NAME = "qwen3.5-9b-q4s"
 OUT = ROOT / "models" / f"{NAME}.bin"
 CACHE = ROOT / "models" / "q4s_cache"     # gate/up in q4s per layer (re-runs do not fetch them again)
 IDX_OUT = ROOT / "chat" / "assets_9b"
-HF = "https://huggingface.co/Qwen/Qwen3.5-9B/resolve/main/"
+HF = "https://huggingface.co/Qwen/Qwen3.5-9B/resolve/c202236235762e1c871ad0ccb60c8ee5ba337b9a/"   # pinned revision: pc/hf_pin_qwen35_9b.json
 HF_INDEX = json.loads((ROOT / "models" / "Qwen3.5-9B" / "model.safetensors.index.json").read_text())["weight_map"]
 FMT = {"q4": 2, "q8": 1, "q4i": 3, "q4row": 4, "q3i": 5, "q4s": 6, "ids": 7, "q3s": 8}
 

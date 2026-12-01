@@ -23,7 +23,9 @@ sin él, los pesos quedan en `/data` de la PS4 y `model.idx` los referencia.
   `pc/model_manifest.json`. `verify` pasa con el árbol actual.
 
 ## Huecos (sin cerrar; no asumir)
-1. Ningún script fija la **revisión** de HF (usan `main`); los safetensors no están en `models/` ni tienen hash.
+1. ~~Revisión de HF sin fijar~~ **Cerrado 2026-12-01**: `c202236235762e1c871ad0ccb60c8ee5ba337b9a` (modificada 2026-03-02) fijada en
+   `pc/modal_qwen35_9b.py` y `pc/convert_9b_q4s.py`; `pc/hf_pin_qwen35_9b.json` guarda tamaño y sha256 de cada archivo (15, 19 GB).
+   Supuesto: es la misma revisión que se usó en noviembre (no consta; HF no la había cambiado desde marzo). Los safetensors siguen sin estar en `models/`.
 2. El paso 1 depende de Modal (de pago); no hay `mix.bin/json` local ni hash.
 3. `pc/vocab_order.npy` (usado por `convert_9b_q4s.py --keep`) no tiene script generador.
 4. `tokenizer.bin` de `chat/assets` no tiene comando para el 9B (`export_chat.py` requiere `models/Qwen3.5-9B`); no se sabe

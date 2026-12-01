@@ -21,6 +21,7 @@ import modal
 
 HERE = Path(__file__).resolve().parent
 REPO = "Qwen/Qwen3.5-9B"
+REVISION = "c202236235762e1c871ad0ccb60c8ee5ba337b9a"   # pinned; see pc/hf_pin_qwen35_9b.json (sha256 of every file)
 NAME = "qwen3.5-9b-mix"
 image = (modal.Image.debian_slim(python_version="3.11")
          .pip_install("torch==2.6.0", "transformers==5.20.1", "safetensors", "numpy>=2", "huggingface_hub",
@@ -43,7 +44,7 @@ def convert_remote():
     from q3 import interleave_q3, quantize_q3
     from q4 import interleave_q4, quantize_q4
 
-    d = Path(snapshot_download(REPO, allow_patterns=["*.json", "*.safetensors", "*.jinja", "merges.txt"]))
+    d = Path(snapshot_download(REPO, revision=REVISION, allow_patterns=["*.json", "*.safetensors", "*.jinja", "merges.txt"]))
     cfg = json.loads((d / "config.json").read_text())["text_config"]
     wmap = json.loads((d / "model.safetensors.index.json").read_text())["weight_map"]
     files = {}
