@@ -10,6 +10,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 MANIFEST = ROOT / "pc" / "model_manifest.json"
 ASSET_DIRS = ("chat/assets", "chat/assets_9b")
+EXTRA_INPUTS = ("pc/vocab_order.npy", "pc/hf_pin_qwen35_9b.json")   # versioned inputs of the 9B route
 SKIP = ("chat/assets/py/", "chat/assets/rag/")   # py stdlib subset and RAG pack are versioned in git/other flow
 
 
@@ -22,6 +23,8 @@ def sha(p):
 
 
 def asset_files():
+    for x in EXTRA_INPUTS:
+        yield x, ROOT / x
     for d in ASSET_DIRS:
         for p in sorted((ROOT / d).glob("*")):
             if p.is_file():

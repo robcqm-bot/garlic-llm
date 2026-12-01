@@ -95,6 +95,14 @@
   "chat/assets_9b/mtp.idx": {
    "bytes": 588,
    "sha256": "b1cba005b3ddb585c4044efdc11a2614010407bd9f59c67814db5562e6ae5e44"
+  },
+  "pc/hf_pin_qwen35_9b.json": {
+   "bytes": 1655,
+   "sha256": "958545049526ee336236653b04a008f74e343b47ef438e19dea6d0d54fa0a9a6"
+  },
+  "pc/vocab_order.npy": {
+   "bytes": 1984688,
+   "sha256": "d3e1b032ad1ecb1611e90eda82dd02fbe175a67d487a95f997228c8dc95f80b9"
   }
  },
  "weights_sha256sums": {

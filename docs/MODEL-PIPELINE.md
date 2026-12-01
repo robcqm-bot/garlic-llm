@@ -27,8 +27,11 @@ sin él, los pesos quedan en `/data` de la PS4 y `model.idx` los referencia.
    `pc/modal_qwen35_9b.py` y `pc/convert_9b_q4s.py`; `pc/hf_pin_qwen35_9b.json` guarda tamaño y sha256 de cada archivo (15, 19 GB).
    Supuesto: es la misma revisión que se usó en noviembre (no consta; HF no la había cambiado desde marzo). Los safetensors siguen sin estar en `models/`.
 2. El paso 1 depende de Modal (de pago); no hay `mix.bin/json` local ni hash.
-3. `pc/vocab_order.npy` (usado por `convert_9b_q4s.py --keep`) no tiene script generador.
-4. `tokenizer.bin` de `chat/assets` no tiene comando para el 9B (`export_chat.py` requiere `models/Qwen3.5-9B`); no se sabe
-   si coincide con el del 4B.
+3. `pc/vocab_order.npy` (usado por `convert_9b_q4s.py --keep`, 248 086 ids "más frecuente primero") no tiene script generador ni
+   corpus conocido: se trata como **entrada versionada** (hash en `pc/model_manifest.json`), no regenerable hoy.
+4. ~~tokenizer.bin sin comando~~ **Cerrado 2026-12-01 (Medido)**: `export_chat.export_tokenizer()` sobre el `tokenizer.json` de la revisión
+   fijada (sha256 `5f9e4d49…81cb42`, el mismo que publica HF y está en el pin) reproduce `chat/assets/tokenizer.bin` byte a byte
+   (5 559 675 B, 248 070 tokens, 247 587 merges). Comando: descargar ese `tokenizer.json` a una carpeta `D` y correr
+   `export_chat.OUT = D; export_chat.export_tokenizer(D)` (importando `pc/export_chat.py`).
 5. No hay orquestador: el orden sale de los docstrings. La aceptación "reconstruir desde cero con sha256 idénticos" **no se
    ha podido demostrar**; requiere descargar ~18 GB de HF y ejecutar Modal.
