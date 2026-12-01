@@ -10,8 +10,8 @@ Scans staged files (or given paths) for:
   - known Android device codenames this project has used (extend CODENAMES as new phones
     show up)
 
-Exits 1 and prints file:line for anything suspicious; 0 if clean. This is advisory, not a git
-hook: run it yourself before `git push` on todo+sNNN.md / docs/* / plan-*.md. Stdlib only.
+Exits 1 and prints file:line for anything suspicious; 0 if clean. Stdlib only. .githooks/pre-push
+runs it on every file a push adds or modifies (enable once per clone: git config core.hooksPath .githooks).
 
 Usage:
   python pc/scrub_check.py                  # scan files staged in git (git diff --cached)
