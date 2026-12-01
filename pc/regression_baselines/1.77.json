@@ -1,0 +1,8 @@
+{
+ "version": "1.77",
+ "recorded": "2026-12-01 00:16:58",
+ "runs": 30,
+ "decode_tokens_per_second": 44.78,
+ "prefill_ttft_seconds": 16.434,
+ "evidence": "Medido (cliente)"
+}
