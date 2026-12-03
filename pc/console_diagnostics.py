@@ -19,7 +19,12 @@ def capture_ftp(host, name, limit=LIMIT):
         if len(block)>left: raise LimitReached()
     try:
         ftp.connect(host,2121,timeout=5); ftp.login()
-        try: ftp.retrbinary('RETR '+name,receive)
+        # Logs grow past the limit; the newest lines are the ones a diagnosis needs, so keep the tail.
+        rest=None
+        try: size=ftp.size(name)
+        except ftplib.Error: size=None
+        if isinstance(size,int) and size>limit: rest=size-limit; entry['tail_from']=rest
+        try: ftp.retrbinary('RETR '+name,receive,rest=rest)
         except LimitReached: entry['truncated']=True
     except (OSError,ftplib.Error) as exc: entry['error']=str(exc)[:160]
     finally:

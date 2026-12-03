@@ -15,14 +15,23 @@ import upload_model
 
 class HostToolTests(unittest.TestCase):
     def test_truncated_ftp_closes_without_quit(self):
-        ftp=mock.Mock()
-        def transfer(command,callback): callback(b'abcdefgh')
+        ftp=mock.Mock(); ftp.size.side_effect=ftplib.error_perm('550 SIZE not supported')
+        def transfer(command,callback,rest=None): callback(b'abcdefgh')
         ftp.retrbinary.side_effect=transfer
         ftp.quit.side_effect=ftplib.error_proto('pending transfer')
         with mock.patch.object(diagnostics.ftplib,'FTP',return_value=ftp):
             data,entry=diagnostics.capture_ftp('fixture','/log',4)
         self.assertEqual(data,b'abcd'); self.assertTrue(entry['truncated']); self.assertNotIn('error',entry)
         ftp.quit.assert_not_called(); ftp.close.assert_called_once()
+
+    def test_large_ftp_file_keeps_tail(self):
+        ftp=mock.Mock(); ftp.size.return_value=10
+        def transfer(command,callback,rest=None): callback(b'0123456789'[rest or 0:])
+        ftp.retrbinary.side_effect=transfer
+        with mock.patch.object(diagnostics.ftplib,'FTP',return_value=ftp):
+            data,entry=diagnostics.capture_ftp('fixture','/log',4)
+        self.assertEqual(data,b'6789'); self.assertEqual(entry['tail_from'],6); self.assertNotIn('truncated',entry)
+        ftp.quit.assert_called_once()
 
     def test_http_auth_and_no_credential_in_report(self):
         with tempfile.TemporaryDirectory() as directory:
