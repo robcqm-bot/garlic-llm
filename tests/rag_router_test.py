@@ -137,6 +137,43 @@ class RouterTests(unittest.TestCase):
                 if proc.returncode != 0:
                     raise FileExistsError(proc.stderr)
 
+    def test_s126_router_fixes_and_zero_regressions_on_s091_s095(self):
+        ham = router.route_query(
+            'En la Babilonia del Código de Hammurabi, ¿cuáles eran las tres clases sociales reconocidas?'
+        )
+        self.assertEqual(ham['route'], 'hybrid_rag')
+        self.assertEqual(ham['domain'], 'history')
+        self.assertTrue(ham['needs_memory_rag'])
+
+        mol = router.route_query(
+            'Explica cómo se determina la fórmula molecular a partir de la fórmula empírica y la masa molecular.'
+        )
+        self.assertEqual(mol['route'], 'hybrid_rag')
+        self.assertEqual(mol['domain'], 'science')
+        self.assertTrue(mol['needs_memory_rag'])
+
+        data_dir = Path(__file__).resolve().parent / 'data'
+        s091_raw = (data_dir / 'router-heldout-s091.json').read_bytes()
+        s091_rep = router_eval.evaluate_dataset(json.loads(s091_raw.decode('utf-8')), s091_raw)
+        self.assertEqual(s091_rep['summary']['total_passed'], 48)
+
+        s095_ds = json.loads((data_dir / 'router-fusion-heldout-s095.json').read_text(encoding='utf-8'))
+        s095_norm = {'schema_version': 1, 'cases': s095_ds['router_cases']}
+        s095_rep = router_eval.evaluate_dataset(
+            s095_norm,
+            json.dumps(s095_norm, ensure_ascii=False).encode('utf-8'),
+        )
+        self.assertEqual(s095_rep['summary']['total_passed'], 24)
+
+        s126_ds = json.loads((data_dir / 'rag-heldout-s126.json').read_text(encoding='utf-8'))
+        for case in s126_ds['cases']:
+            res = router.route_query(case['question'])
+            if case['answerable']:
+                self.assertTrue(res['needs_memory_rag'], f"expected RAG for {case['id']}: {res}")
+                self.assertEqual(res['domain'], case['domain'], f"domain mismatch for {case['id']}: {res}")
+            else:
+                self.assertFalse(res['needs_memory_rag'], f"expected no RAG for control {case['id']}: {res}")
+
 
 if __name__ == '__main__':
     unittest.main()

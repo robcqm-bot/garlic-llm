@@ -34,8 +34,9 @@ ANSWER_SYSTEM=('Responde en español de forma directa y completa, cubriendo toda
                'atribuye cada dato únicamente a su propia fila y encabezado, sin mezclar fechas ni cifras de filas vecinas. '
                'Si hay documentos pertinentes, úsalos y distingue lo que no permiten '
                'afirmar. Si no hay documentos, responde con tu conocimiento e indica incertidumbre cuando corresponda. '
-               'Cita los fragmentos utilizados con su identificador exacto [S1], [S2], etc.; sin documentos no uses estas citas. No inventes citas, '
-               'ediciones ni resultados de herramientas. Si no hay evidencia suficiente, indícalo. '
+               'Cita los fragmentos utilizados con su identificador exacto [S1], [S2], etc.; sin documentos no uses estas citas. '
+               'Cita únicamente el identificador [S*] del fragmento que realmente respalda cada afirmación; nunca cites un fragmento irrelevante. '
+               'No inventes citas, ediciones ni resultados de herramientas. Si no hay evidencia suficiente, indícalo. '
                'Solo si una fuente está marcada histórica, aclara que describe su época. '
                'No atribuyas carácter histórico a documentos que no tienen esa marca.')
 

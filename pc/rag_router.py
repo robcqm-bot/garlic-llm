@@ -170,6 +170,8 @@ DOMAIN_RULES: dict[str, tuple[tuple[re.Pattern[str], int, str], ...]] = {
         ('revolucion francesa', 4), ('guerra mundial', 4), ('tratado de versalles', 4),
         ('siglo', 2), ('monarquia', 3), ('vasallos', 3), ('feudalismo', 4),
         ('independencia', 2), ('antigua grecia', 4), ('mesopotamia', 4),
+        ('babilonia', 4), ('hammurabi', 5), ('codigo de hammurabi', 6),
+        ('plebeyos', 3), ('antiguo egipto', 4), ('imperio azteca', 4), ('sumeria', 4),
     )),
     'medicine': _word_rules('medicine', (
         ('medicina', 4), ('glucosa', 4), ('glucemia', 4), ('hemoglobina glicosilada', 5),
@@ -205,7 +207,8 @@ DOMAIN_RULES: dict[str, tuple[tuple[re.Pattern[str], int, str], ...]] = {
         ('null', 3), ('c99', 4), ('javascript', 4), ('rust', 3), ('algoritmo', 3),
         ('estructura de datos', 4), ('diccionario', 3), ('bucle', 3), ('funcion', 2),
         ('recursividad', 4), ('compilador', 3), ('api rest', 3), ('json', 2),
-        ('base de datos', 3), ('consulta sql', 4), ('select', 2), ('codigo', 2),
+        ('base de datos', 3), ('consulta sql', 4), ('select', 2), ('codigo fuente', 4),
+        ('codigo python', 4), ('codigo c', 4), ('bloque de codigo', 4),
         ('programacion', 4), ('variable', 1), ('lista', 1),
     )),
     'science': _word_rules('science', (
@@ -215,6 +218,9 @@ DOMAIN_RULES: dict[str, tuple[tuple[re.Pattern[str], int, str], ...]] = {
         ('gravedad', 3), ('velocidad de la luz', 4), ('atomo', 3), ('molecula', 3),
         ('reaccion quimica', 4), ('termodinamica', 2), ('hipotesis cientifica', 4),
         ('media aritmetica', 3), ('distribucion normal', 4),
+        ('formula molecular', 4), ('formula empirica', 4), ('masa molecular', 4),
+        ('masa molar', 4), ('estequiometria', 4), ('enlace covalente', 4),
+        ('enlace ionico', 4),
     )),
     'survival': _word_rules('survival', (
         ('supervivencia', 4), ('national park service', 5), ('diez elementos esenciales', 5),
