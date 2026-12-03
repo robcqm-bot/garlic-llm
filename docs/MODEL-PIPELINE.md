@@ -4,6 +4,8 @@ Rutas relativas a `garlic-llm/`. Hashes: `pc/model_manifest.json` (`python pc/mo
 `models/SHA256SUMS`. Estado de F3: **parcial** — ver "Huecos".
 
 ## Pasos (en orden)
+Estado en vivo de cada paso (READY/BLOCKED/CLOUD/DOWNLOAD): `python pc/model_pipeline.py steps`.
+
 | # | Paso | Comando | Salida |
 |---|---|---|---|
 | 0 | Fuente HF `Qwen/Qwen3.5-9B` | (la descargan los pasos 1 y 2) | — |
@@ -33,5 +35,9 @@ sin él, los pesos quedan en `/data` de la PS4 y `model.idx` los referencia.
    fijada (sha256 `5f9e4d49…81cb42`, el mismo que publica HF y está en el pin) reproduce `chat/assets/tokenizer.bin` byte a byte
    (5 559 675 B, 248 070 tokens, 247 587 merges). Comando: descargar ese `tokenizer.json` a una carpeta `D` y correr
    `export_chat.OUT = D; export_chat.export_tokenizer(D)` (importando `pc/export_chat.py`).
-5. No hay orquestador: el orden sale de los docstrings. La aceptación "reconstruir desde cero con sha256 idénticos" **no se
-   ha podido demostrar**; requiere descargar ~18 GB de HF y ejecutar Modal.
+5. ~~No hay orquestador~~ **Cerrado 2026-12-02**: `python pc/model_pipeline.py steps [--hf-dir D]` lista cada paso con su estado
+   (READY / BLOCKED: falta X / CLOUD de pago / DOWNLOAD de red) y `repro <id|all-local> [--hf-dir D]` regenera en un directorio
+   temporal (nunca en `chat/assets*`) los pasos con función de repro y compara sha256 con `pc/model_manifest.json`.
+   Medido (`repro all-local`): `chat/assets_9b/kernels.bin` SAME y `chat/assets/kernels.bin` SAME; `tokenizer` omitido
+   (falta `models/Qwen3.5-9B/tokenizer.json`). Los pasos nube/descarga/manuales solo se listan, no se ejecutan.
+   La aceptación "reconstruir desde cero con sha256 idénticos" **sigue sin demostrarse**; requiere descargar ~19 GB de HF y ejecutar Modal.
