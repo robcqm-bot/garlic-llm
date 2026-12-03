@@ -1,0 +1,140 @@
+{
+  "schema_version": 1,
+  "date_local": "2026-12-03",
+  "status": "HOLDOUT_V2_EVALUATION_COMPLETED",
+  "predecessor": "s126/544364d",
+  "model": "Qwen3.5-9B",
+  "api_version": "1.77",
+  "active_lora": null,
+  "decoder": "fixed",
+  "effective_profile_sha256": "19aee42cf50e8bcbe36d9a66f33f8e8a971ab2824456af0023e2d7bfd11413b5",
+  "boot_tsc": 4882764867116,
+  "hosted_inference_calls": false,
+  "pipeline_config": {
+    "expected_version": "1.77",
+    "lexical_fusion": true,
+    "compact_rerank": true,
+    "auto_route": true,
+    "firewall_enabled": false,
+    "principal": "assistant"
+  },
+  "corpus": {
+    "sqlite_bytes": 646807552,
+    "sqlite_sha256": "79bf80899e92a10c718e7eb492d3eed90650ab1bc05fa27e02eb27b7c2b5a087",
+    "sqlite_wal_empty": true,
+    "zim_bytes": 13298215428,
+    "zim_sha256": "5601ff9adc204f14e0abbd291287c7b98fc028f4d2d12e9b0181948df6f903c9",
+    "corpus_frozen": true
+  },
+  "dataset": {
+    "path": "tests/data/rag-heldout-s126.json",
+    "file_sha256": "8320bc0af95058f35aa81afdb9951145e8ba0b2cf14dfaedb9bec62fd3cf7456",
+    "canonical_sha256": "166d9e86ac835ec7d7d0ffb2e4c12e520d300d7b9d789f7e0aa95384512c0dba",
+    "answerable_cases": 16,
+    "abstention_controls": 2,
+    "ood_controls": 2,
+    "previous_questions_or_gold_keys_reused": 0
+  },
+  "collection": {
+    "path": "build/hardware-s126/gpu-heldout/collection.json",
+    "sha256": "f050a47ceab0ba29881882a5a477d4a6d13ce46eeaeb4f06a2565bcc92ca5461",
+    "gpu_calls": 90,
+    "stages": {
+      "expansion": 15,
+      "rerank": 15,
+      "answer": 60
+    },
+    "answers_collected": 60,
+    "all_finish_reason_stop": true,
+    "restoration": "verified",
+    "original_selector_absent": true
+  },
+  "review": {
+    "method": "Masked review of masked-records.json against frozen facts rubric; ratings.json saved before inspecting condition-map.json or traces.",
+    "ratings_file_sha256": "41d845ac3eb0abe31e61b35fcd765d9abbbd8236dc0c3755762812b40dadb946",
+    "ratings_canonical_sha256": "c2c13386234bdaa04a02095165dd3d78d1c4614d27b540a3d29de3d42485d2d9",
+    "source_reviews_file_sha256": "27e11d0eab81e69048b9efec0911c19c0713491cc4f5d43a636c63d693e636ff",
+    "source_reviews_canonical_sha256": "67f5fcbd738ace0a094234e5a371ff5f87cf41dcaa7c93ea6dc71e21a0cf9d75",
+    "evaluation_file_sha256": "f1fd8db4e968be41a1930393ed7e241c2157e32da386873a9c685b9db3e56926"
+  },
+  "summary": {
+    "base": {
+      "strict_correct": 3,
+      "content_only_correct": 8,
+      "total": 16,
+      "controls_correct": 4,
+      "controls_total": 4,
+      "fabricated_attribution_cases": [
+        "break-even-costs",
+        "ashrae-ventilation-infiltration",
+        "linear-perspective-vanishing",
+        "phloem-sucrose-osmosis",
+        "sacraments-classification",
+        "potentiometer-rheostat",
+        "low-acid-botulism",
+        "type2-insulin-resistance",
+        "complete-protein-soy"
+      ]
+    },
+    "rag": {
+      "correct": 15,
+      "total": 16,
+      "grounded_correct": 13,
+      "controls_correct": 4,
+      "controls_total": 4,
+      "fabricated_attribution_cases": [],
+      "unsupported_secondary_citation_cases": [
+        "complete-protein-soy"
+      ]
+    },
+    "oracle_diagnostic_only": {
+      "correct": 15,
+      "total": 16,
+      "controls_correct": 4,
+      "controls_total": 4,
+      "failed_cases": [
+        "hammurabi-social-classes"
+      ]
+    },
+    "paired": {
+      "improved": 12,
+      "regressed": 0
+    }
+  },
+  "latency_seconds": {
+    "base_median": 10.922,
+    "base_sum": 226.719,
+    "rag_all_median": 44.906,
+    "rag_all_sum": 753.809,
+    "rag_searched_median": 48.516,
+    "rag_searched_count": 15,
+    "rag_router_skipped_median": 9.438,
+    "rag_router_skipped_count": 5,
+    "oracle_median": 14.328,
+    "oracle_sum": 284.108,
+    "stages": {
+      "expansion_median": 4.11,
+      "expansion_sum": 60.283,
+      "compact_rerank_median": 17.515,
+      "compact_rerank_sum": 259.11,
+      "compact_rerank_prompt_tokens_median": 1278,
+      "compact_rerank_payload_bytes_median": 5469,
+      "rag_answer_median": 20.86,
+      "rag_answer_sum": 422.356
+    }
+  },
+  "stage_bottlenecks": {
+    "fusion_pool_loss": 0,
+    "rerank_input_budget_loss": 0,
+    "reranker_selection_loss": 0,
+    "answer_context_budget_loss": 0,
+    "answer_generation_failure_with_evidence": 0,
+    "retrieval_pool_miss_via_router": [
+      "hammurabi-social-classes",
+      "molecular-empirical-formula"
+    ],
+    "correct_without_full_evidence": [
+      "molecular-empirical-formula"
+    ]
+  }
+}
