@@ -116,5 +116,55 @@ class Tests(unittest.TestCase):
                     recorder.post_json('/v1/chat/completions', {'messages': [{'role': 'system', 'content': a.ANSWER_SYSTEM}]})
             self.assertTrue((Path(temporary)/'0001.json').exists())
 
+    def test_v2_pipeline_options_and_custom_version(self):
+        class Client177(Client):
+            def get_json(self, path):
+                if path == '/openapi.json':
+                    return {'info': {'version': '1.77'}}
+                return super().get_json(path)
+
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary); index = root/'index.sqlite'; zim = root/'fixture.zim'; zim.write_bytes(b'frozen archive')
+            c = sqlite3.connect(index)
+            c.executescript('CREATE TABLE sources(id TEXT,metadata TEXT); CREATE TABLE chunks(key TEXT,source TEXT,locator TEXT,url TEXT,text TEXT,structure TEXT);')
+            c.execute('INSERT INTO sources VALUES(?,?)', ('book', json.dumps({'title': 'SQLite ref'})))
+            c.execute('INSERT INTO chunks VALUES(?,?,?,?,?,?)', ('K1', 'book', 'p:1', 'https://example.org', 'sum returns NULL and total returns 0.0 when empty.', '{}'))
+            c.commit(); c.close()
+            case = {'id': 'sql-check', 'domain': 'science', 'question': 'En SQLite, ¿qué devuelve sum(x) si todo es NULL?',
+                    'answerable': True, 'gold': {'K1': hashlib.sha256(b'sum returns NULL and total returns 0.0 when empty.').hexdigest()},
+                    'facts': {'f': 'sum returns NULL'}}
+            dataset = {'schema_version': 1, 'cases': [case], 'index_sha256': h.digest_file(index),
+                       'zim_sha256': h.digest_file(zim), 'limits': []}
+            hit = h.gold_hits(index, case)[0]
+            policy = {'policy': 0, 'profile_revision': 1, 'boot_tsc': 100,
+                      'shapes': [{'fmt': 6, 'rows': 128, 'cols': 4096, 'effective': [1]*4, 'profiled': True}]}
+            expected = hashlib.sha256(json.dumps(policy_signature(policy)).encode()).hexdigest()
+            state = {'selector': b'previous-mode\r\n'}; client = Client177()
+            fused_calls = []
+            def fetch(ftp, path): return json.dumps(policy).encode() if path.endswith('garlic_swar_policy.json') else state['selector']
+            def assign(ftp, path, data): state['selector'] = data
+            def fused(index, queries, domain, k, historical, kiwix=None, trace=None, **kwargs):
+                fused_calls.append({'domain': domain, 'kwargs': kwargs})
+                if trace is not None: trace.append({'query': queries[0], 'backend': 'fixture', 'hits': [hit]})
+                return [hit]
+            with patch.object(h, 'fetch', side_effect=fetch), patch.object(h, 'write', side_effect=assign), patch.object(h, 'restore', side_effect=assign), patch.object(a, 'fused', side_effect=fused):
+                h.collect(client, None, index, zim, dataset, Reader(), expected, root/'out',
+                          expected_version='1.77', lexical_fusion=True, compact_rerank=True, auto_route=True)
+            self.assertEqual(len(fused_calls), 1)
+            self.assertEqual(fused_calls[0]['domain'], 'programming')
+            self.assertEqual(fused_calls[0]['kwargs'], {'dedup_batches': True, 'lexical_rerank': True})
+            report = h.read(root/'out/collection.json')
+            self.assertEqual(report['pipeline_config'], {
+                'expected_version': '1.77', 'lexical_fusion': True, 'compact_rerank': True,
+                'auto_route': True, 'firewall_enabled': False, 'principal': 'assistant',
+            })
+            for mod in ('rag_fusion_diag.py', 'rag_router.py', 'rag_tools.py'):
+                self.assertIn(mod, report['software_sha256'])
+            rag = h.read(root/'out/sql-check-rag.json')
+            base = h.read(root/'out/sql-check-base.json')
+            self.assertTrue(rag['gpu_reranking']['compact'])
+            self.assertEqual(rag['routing']['domain'], 'programming')
+            self.assertNotIn('routing', base)
+
 
 if __name__ == '__main__': unittest.main()

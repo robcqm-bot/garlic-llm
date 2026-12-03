@@ -71,6 +71,144 @@ def norm_tokens(text: str) -> set[str]:
     return out
 
 
+def extract_rerank_snippet(text: str, queries: list[str], max_chars: int = 520) -> str:
+    """Select the query-focused window of text up to max_chars for compact GPU reranking."""
+    if max_chars < 40:
+        raise ValueError("max_chars must be at least 40")
+    txt = " ".join(text.split())
+    if len(txt) <= max_chars:
+        return txt
+    q_terms: set[str] = set()
+    for q in queries:
+        q_terms.update(norm_tokens(q))
+    if not q_terms:
+        end = txt.rfind(" ", 0, max_chars)
+        cut = end if end > max_chars // 2 else max_chars
+        return txt[:cut] + "..."
+    best_score = -1
+    best_start = 0
+    step = max(20, max_chars // 6)
+    for start in range(0, max(1, len(txt) - max_chars + 1), step):
+        win = txt[start : start + max_chars]
+        score = len(q_terms & norm_tokens(win))
+        if score > best_score:
+            best_score = score
+            best_start = start
+    tail_start = max(0, len(txt) - max_chars)
+    tail_score = len(q_terms & norm_tokens(txt[tail_start:]))
+    if tail_score > best_score:
+        best_start = tail_start
+    s = best_start
+    if s > 0:
+        sp = txt.find(" ", s)
+        if 0 < sp - s < 25:
+            s = sp + 1
+    e = min(len(txt), s + max_chars)
+    if e < len(txt):
+        sp = txt.rfind(" ", s, e)
+        if sp > s + max_chars // 2:
+            e = sp
+    prefix = "..." if s > 0 else ""
+    suffix = "..." if e < len(txt) else ""
+    return prefix + txt[s:e] + suffix
+
+
+def benchmark_compact_rerank(
+    heldout_dir: Path | str, dataset_path: Path | str, max_chars: int = 520
+) -> dict[str, Any]:
+    """Measure rerank payload byte reduction and gold query-term retention on frozen s090 traces."""
+    try:
+        from pc.rag_assistant import RERANK_SYSTEM
+    except ModuleNotFoundError:
+        from rag_assistant import RERANK_SYSTEM  # type: ignore
+
+    dataset = json.loads(Path(dataset_path).read_text(encoding="utf-8"))
+    gold_map = {c["id"]: set(c["gold"].keys()) for c in dataset["cases"] if c.get("answerable")}
+    orig_bytes: list[int] = []
+    comp_bytes: list[int] = []
+    gold_terms_full = 0
+    gold_terms_retained = 0
+
+    for item_path in sorted(Path(heldout_dir).glob("*-rag.json")):
+        rec = json.loads(item_path.read_text(encoding="utf-8"))
+        qid = rec["case_id"]
+        trace = rec.get("retrieval_trace", {})
+        batches = trace.get("batches", [])
+        queries = trace.get("queries", [rec["question"]])
+        hits = fuse_recorded_batches(batches, k=8, dedup_batches=True, lexical_rerank=True, queries=queries)
+
+        full_cands = [
+            {"number": i, "title": h["metadata"]["title"], "section": h.get("structure", {}), "text": h["text"]}
+            for i, h in enumerate(hits, 1)
+        ]
+        while (
+            full_cands
+            and len((RERANK_SYSTEM + json.dumps({"question": rec["question"], "passages": full_cands}, ensure_ascii=False)).encode("utf-8"))
+            > 14500
+        ):
+            full_cands.pop()
+        ob = len((RERANK_SYSTEM + json.dumps({"question": rec["question"], "passages": full_cands}, ensure_ascii=False)).encode("utf-8"))
+
+        comp_cands: list[dict[str, Any]] = []
+        for i, h in enumerate(hits, 1):
+            cand: dict[str, Any] = {
+                "number": i,
+                "title": h["metadata"]["title"],
+                "text": extract_rerank_snippet(h["text"], queries, max_chars=max_chars),
+            }
+            hd = h.get("structure", {}).get("heading", "")
+            if hd:
+                cand["heading"] = hd[:120]
+            comp_cands.append(cand)
+        while (
+            comp_cands
+            and len((RERANK_SYSTEM + json.dumps({"question": rec["question"], "passages": comp_cands}, ensure_ascii=False)).encode("utf-8"))
+            > 14500
+        ):
+            comp_cands.pop()
+        cb = len((RERANK_SYSTEM + json.dumps({"question": rec["question"], "passages": comp_cands}, ensure_ascii=False)).encode("utf-8"))
+
+        orig_bytes.append(ob)
+        comp_bytes.append(cb)
+        if qid in gold_map:
+            q_terms: set[str] = set()
+            for q in queries:
+                q_terms.update(norm_tokens(q))
+            for h in hits:
+                if h["key"] in gold_map[qid]:
+                    gold_terms_full += len(q_terms & norm_tokens(h["text"]))
+                    gold_terms_retained += len(
+                        q_terms & norm_tokens(extract_rerank_snippet(h["text"], queries, max_chars=max_chars))
+                    )
+
+    def _median(vals: list[int]) -> float:
+        if not vals:
+            return 0.0
+        s = sorted(vals)
+        n = len(s)
+        return float(s[n // 2]) if n % 2 else 0.5 * (s[n // 2 - 1] + s[n // 2])
+
+    orig_med = _median(orig_bytes)
+    comp_med = _median(comp_bytes)
+    orig_sum = sum(orig_bytes)
+    comp_sum = sum(comp_bytes)
+    return {
+        "schema_version": 1,
+        "kind": "compact_rerank_benchmark",
+        "max_chars": max_chars,
+        "cases": len(orig_bytes),
+        "original_bytes_median": orig_med,
+        "original_bytes_sum": orig_sum,
+        "compact_bytes_median": comp_med,
+        "compact_bytes_sum": comp_sum,
+        "byte_reduction_pct": round((1.0 - comp_sum / orig_sum) * 100.0, 2) if orig_sum else 0.0,
+        "median_ratio": round(comp_med / orig_med, 4) if orig_med else 0.0,
+        "gold_terms_retained": gold_terms_retained,
+        "gold_terms_full": gold_terms_full,
+        "gold_term_retention_pct": round((gold_terms_retained / gold_terms_full) * 100.0, 2) if gold_terms_full else 0.0,
+    }
+
+
 def structural_penalty(hit: dict[str, Any]) -> float:
     """Penalize table-of-contents, learning objectives, index pages, and URL dumps."""
     txt = repair_kerning(hit.get("text", ""))
@@ -427,6 +565,18 @@ def selftest() -> dict[str, Any]:
 
     toc_hit = _hit("TOC", "By the end of this section, you will be able to list topics", kind="contents")
     assert structural_penalty(toc_hit) > 0.5
+
+    short_txt = "Short text about Counter."
+    assert extract_rerank_snippet(short_txt, ["counter"], max_chars=520) == short_txt
+    filler = "Introductory background sentence without keywords. " * 25
+    target = "The quick method boils dried beans for 10 minutes then drains water."
+    long_txt = filler + target + " " + filler
+    snip = extract_rerank_snippet(long_txt, ["H ow to Cook D ried Beans in w ater and m inutes"], max_chars=240)
+    assert len(snip) <= 246
+    assert "dried beans" in snip and "10 minutes" in snip, f"unexpected snippet: {snip}"
+    kern_txt = filler + "H ow to Cook D ried Beans in w ater for 10 m inutes cleanly."
+    ksnip = extract_rerank_snippet(kern_txt, ["dried beans water minutes"], max_chars=200)
+    assert "D ried Beans" in ksnip, f"expected kerning match in snippet: {ksnip}"
     return {"selftest": "pass", "orig_top4": orig_ids, "dedup_top4": dedup_ids, "lex_top4": lex_ids}
 
 
@@ -437,6 +587,9 @@ def main() -> int:
     parser.add_argument("--reviews", type=Path)
     parser.add_argument("--index", type=Path)
     parser.add_argument("--eval-dataset", type=Path)
+    parser.add_argument("--compact-rerank-bench", action="store_true")
+    parser.add_argument("--dataset", type=Path)
+    parser.add_argument("--max-chars", type=int, default=520)
     parser.add_argument("--out", type=Path)
     args = parser.parse_args()
 
@@ -445,6 +598,8 @@ def main() -> int:
         out["selftest"] = selftest()
     if args.heldout_dir and args.reviews:
         out["replay"] = replay_s090_fusion(args.heldout_dir, args.reviews)
+    if args.compact_rerank_bench and args.heldout_dir and args.dataset:
+        out["compact_rerank_bench"] = benchmark_compact_rerank(args.heldout_dir, args.dataset, max_chars=args.max_chars)
     if args.index and args.eval_dataset:
         out["heldout_eval"] = evaluate_heldout_fusion(args.index, args.eval_dataset)
     if not out:

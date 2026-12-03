@@ -67,13 +67,13 @@ def validate_dataset(dataset, index):
     return dataset
 
 
-def identity(client):
+def identity(client, expected_version='1.60'):
     client.wait_idle()
     state = {'openapi_version': client.get_json('/openapi.json')['info']['version'],
              'health': client.get_json('/health'), 'models': client.get_json('/v1/models'),
              'lora': client.get_json('/v1/lora')}
-    if state['openapi_version'] != '1.60' or state['health'].get('api_job_state') != 'idle' or state['lora'].get('active', 'missing') is not None or [r['id'] for r in state['models'].get('data', [])] != ['Qwen3.5-9B']:
-        raise ValueError('idle unchanged native 1.60/9B without LoRA required')
+    if state['openapi_version'] != expected_version or state['health'].get('api_job_state') != 'idle' or state['lora'].get('active', 'missing') is not None or [r['id'] for r in state['models'].get('data', [])] != ['Qwen3.5-9B']:
+        raise ValueError(f'idle unchanged native {expected_version}/9B without LoRA required')
     return state
 
 
@@ -108,11 +108,11 @@ class Recorder:
         return reply
 
 
-def oracle(client, question, hits):
-    identity(client); messages, provided = assistant.pack_context(question, hits)
+def oracle(client, question, hits, expected_version='1.60'):
+    identity(client, expected_version); messages, provided = assistant.pack_context(question, hits)
     started = time.monotonic()
     reply = client.post_json('/v1/chat/completions', {'messages': messages, 'temperature': 0, 'seed': 17, 'max_tokens': 512, 'stream': False})
-    identity(client); choice = reply['choices'][0]
+    identity(client, expected_version); choice = reply['choices'][0]
     sources = [{**hit, 'id': alias, 'title': hit['metadata']['title']} for alias, hit in provided]
     return {'question': question, 'answer': choice['message']['content'], 'finish_reason': choice.get('finish_reason'),
             'answer_complete': choice.get('finish_reason') == 'stop', 'sources': sources, 'messages': messages,
@@ -120,13 +120,15 @@ def oracle(client, question, hits):
             'wall_seconds': time.monotonic()-started, 'diagnostic_only': True}
 
 
-def collect(client, ftp, index, zim, dataset, reader, expected_profile, out):
+def collect(client, ftp, index, zim, dataset, reader, expected_profile, out,
+            expected_version='1.60', lexical_fusion=False, compact_rerank=False,
+            auto_route=False, tool_runtime=None, principal='assistant'):
     validate_dataset(dataset, index)
     if digest_file(index) != dataset['index_sha256'] or digest_file(zim) != dataset['zim_sha256']:
         raise ValueError('frozen corpus changed')
     wal = Path(str(index)+'-wal')
     if wal.exists() and wal.stat().st_size: raise ValueError('pending SQLite WAL changes')
-    preflight = identity(client); reader.verify()
+    preflight = identity(client, expected_version); reader.verify()
     original = fetch(ftp, MODE)
     out = Path(out); out.mkdir(parents=True, exist_ok=False); (out/'calls').mkdir()
     native = Recorder(client, ftp, out/'calls', expected_profile)
@@ -134,7 +136,11 @@ def collect(client, ftp, index, zim, dataset, reader, expected_profile, out):
               'preflight': preflight, 'sampling': {'temperature': 0, 'seed': 17, 'max_tokens': 512},
               'decoder': 'fixed', 'original_selector_hex': None if original is None else original.hex(),
               'restoration': 'pending', 'items': [], 'software_sha256': {n: digest_file(Path(__file__).with_name(n)) for n in
-                  ('rag_holdout.py', 'rag_holdout_eval.py', 'rag_assistant.py', 'rag_library.py', 'rag_structure.py', 'rag_kiwix.py')},
+                  ('rag_holdout.py', 'rag_holdout_eval.py', 'rag_assistant.py', 'rag_library.py', 'rag_structure.py', 'rag_kiwix.py',
+                   'rag_fusion_diag.py', 'rag_router.py', 'rag_tools.py')},
+              'pipeline_config': {'expected_version': expected_version, 'lexical_fusion': bool(lexical_fusion),
+                                  'compact_rerank': bool(compact_rerank), 'auto_route': bool(auto_route),
+                                  'firewall_enabled': tool_runtime is not None, 'principal': principal},
               'answer_system': assistant.ANSWER_SYSTEM, 'expand_system': assistant.EXPAND_SYSTEM,
               'rerank_system': assistant.RERANK_SYSTEM, 'reader_config': reader.config,
               'limits': dataset['limits']}
@@ -151,18 +157,30 @@ def collect(client, ftp, index, zim, dataset, reader, expected_profile, out):
             for condition in arms[i % 3:] + arms[:i % 3]:
                 native.case_id, native.condition = case['id'], condition; start = len(native.calls)
                 if condition == 'oracle':
-                    result = oracle(native, case['question'], gold_hits(index, case))
+                    result = oracle(native, case['question'], gold_hits(index, case), expected_version=expected_version)
+                elif condition == 'rag':
+                    rag_domain = None if auto_route else case['domain']
+                    ask_kwargs = {}
+                    if lexical_fusion: ask_kwargs['lexical_rerank'] = True
+                    if compact_rerank: ask_kwargs['compact_rerank'] = True
+                    if auto_route: ask_kwargs['auto_route'] = True
+                    if tool_runtime is not None:
+                        ask_kwargs['tool_runtime'] = tool_runtime
+                        ask_kwargs['principal'] = principal
+                    result = assistant.ask(native, index, case['question'], rag_domain, k=4,
+                        rewrite=True, historical=False, max_tokens=512, kiwix=reader, rag=True,
+                        rerank=True, verify_numbers=False, trace=True, **ask_kwargs)
                 else:
                     result = assistant.ask(native, index, case['question'], case['domain'], k=4,
-                        rewrite=True, historical=False, max_tokens=512, kiwix=reader, rag=condition == 'rag',
-                        rerank=condition == 'rag', verify_numbers=False, trace=True)
+                        rewrite=True, historical=False, max_tokens=512, kiwix=reader, rag=False,
+                        rerank=False, verify_numbers=False, trace=True)
                 result.update(case_id=case['id'], condition=condition, call_files=native.calls[start:])
                 name = case['id']+'-'+condition+'.json'; path = out/name
                 path.write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding='utf-8')
                 report['items'].append({'case_id': case['id'], 'condition': condition, 'file': name,
                                         'sha256': digest_file(path), 'finish_reason': result['finish_reason']})
                 save(); print(case['id'], condition, result['finish_reason'], flush=True)
-        report['postflight'] = identity(client)
+        report['postflight'] = identity(client, expected_version)
         report['index_sha256_after'] = digest_file(index); report['zim_sha256_after'] = digest_file(zim)
         if report['index_sha256_after'] != dataset['index_sha256'] or report['zim_sha256_after'] != dataset['zim_sha256']:
             raise ValueError('corpus changed during campaign')
@@ -182,8 +200,23 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ('index', 'zim', 'dataset', 'kiwix-config', 'native-receipt', 'key-file', 'out'):
         parser.add_argument('--'+name, type=Path, required=True)
+    parser.add_argument('--expected-version', default='1.60')
+    parser.add_argument('--lexical-fusion', action='store_true')
+    parser.add_argument('--compact-rerank', action='store_true')
+    parser.add_argument('--auto-route', action='store_true')
+    parser.add_argument('--firewall-policy', type=Path)
+    parser.add_argument('--principal', default='assistant')
     args = parser.parse_args()
+    tool_runtime = None
+    if args.firewall_policy:
+        from pc.rag_tools import FirewallPolicy, FirewallToolRuntime
+        tool_runtime = FirewallToolRuntime(FirewallPolicy.from_file(args.firewall_policy))
     client = ProfilerClient('http://192.168.137.2:8080', load_key(args.key_file), timeout=180)
     ftp = ftplib.FTP(); ftp.connect('192.168.137.2', 2121, timeout=20); ftp.login()
-    try: collect(client, ftp, args.index, args.zim, read(args.dataset), load(args.kiwix_config), read(args.native_receipt)['effective_profile_sha256'], args.out)
+    try:
+        collect(client, ftp, args.index, args.zim, read(args.dataset), load(args.kiwix_config),
+                read(args.native_receipt)['effective_profile_sha256'], args.out,
+                expected_version=args.expected_version, lexical_fusion=args.lexical_fusion,
+                compact_rerank=args.compact_rerank, auto_route=args.auto_route,
+                tool_runtime=tool_runtime, principal=args.principal)
     finally: ftp.quit()

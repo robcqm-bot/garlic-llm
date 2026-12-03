@@ -1,0 +1,295 @@
+{
+  "schema_version": 1,
+  "date_local": "2026-12-03",
+  "kind": "reserved_source_grounded_knowledge_v2_holdout",
+  "frozen_before_gpu": true,
+  "index_sha256": "79bf80899e92a10c718e7eb492d3eed90650ab1bc05fa27e02eb27b7c2b5a087",
+  "zim_sha256": "5601ff9adc204f14e0abbd291287c7b98fc028f4d2d12e9b0181948df6f903c9",
+  "cases": [
+    {
+      "id": "break-even-costs",
+      "domain": "administration",
+      "question": "En gestión empresarial, distingue entre costos fijos y costos variables, y explica cómo se calcula el punto de equilibrio. Si un negocio tiene costos fijos de $2,000 al mes y un margen de contribución de $8 por unidad, ¿cuántas unidades necesita vender para cubrir sus costos y qué ocurre si vende menos?",
+      "answerable": true,
+      "gold": {
+        "Kc54d967a5ed465c3": "46d0e446003d723ecd604037cdf2b0a227f00736033f7a325bbc33d998dd47c1"
+      },
+      "facts": {
+        "fixed-vs-variable": "Los costos fijos no cambian con el volumen de ventas, mientras que los costos variables aumentan al vender una unidad adicional.",
+        "formula-result": "El punto de equilibrio divide los costos fijos totales entre el margen de contribución ($2,000 / $8 = 250 unidades).",
+        "below-breakeven": "Vender menos de 250 unidades genera pérdidas."
+      }
+    },
+    {
+      "id": "soil-nutrient-mix",
+      "domain": "agriculture",
+      "question": "Según la FAO en Ahorrar para crecer, ¿qué combinación de fuentes de nutrientes logra los mejores rendimientos agrícolas, qué evita el uso racional de fertilizante mineral y qué práctica deberían desalentar las políticas de salud del suelo?",
+      "answerable": true,
+      "gold": {
+        "Kf73b2b8a588f6645": "4a20a50fce07d1169ea707a097e058cd1b829717158df3456e8dcbee91a6f39e"
+      },
+      "facts": {
+        "nutrient-mix": "Combinar fertilizantes minerales con fuentes naturales como estiércol o cultivos y árboles fijadores de nitrógeno.",
+        "rational-mineral": "El uso racional ahorra dinero y evita contaminar aire, suelo y cauces fluviales.",
+        "discourage-tillage": "Eliminar incentivos que fomentan la labranza mecánica y el derroche de fertilizantes."
+      }
+    },
+    {
+      "id": "ashrae-ventilation-infiltration",
+      "domain": "architecture",
+      "question": "Según el manual ASHRAE, distingue ventilación de infiltración en un edificio, e indica en qué dos tipos se subdivide la ventilación.",
+      "answerable": true,
+      "gold": {
+        "K7d6bfdfe1e143d79": "7b455eaf8fc7b3fc04538d48de286ef3aa34363222e02eb3b8c2ebea75d437bf"
+      },
+      "facts": {
+        "ventilation-vs-infiltration": "La ventilación introduce aire exterior de forma intencional para la calidad del aire interior, mientras que la infiltración entra por grietas y aberturas no intencionales.",
+        "subdivisions": "La ventilación se subdivide en ventilación natural (ventanas, puertas o rejillas) y ventilación forzada (ventiladores y conductos)."
+      }
+    },
+    {
+      "id": "linear-perspective-vanishing",
+      "domain": "arts",
+      "question": "En teoría de las artes visuales, define punto de fuga, línea de horizonte y líneas ortogonales en la perspectiva lineal, e indica dónde situó Leonardo da Vinci el punto de fuga en La última cena.",
+      "answerable": true,
+      "gold": {
+        "K285dddd0fd38f8f6": "18293995d07bc23cda649c893bd790ab5b26b14523d0e960120ae8c69f4fa448"
+      },
+      "facts": {
+        "definitions": "El punto de fuga es donde convergen las líneas en la línea de horizonte, la línea de horizonte reúne los puntos de fuga al nivel del ojo y las ortogonales convergen hacia el punto de fuga.",
+        "leonardo": "En La última cena Leonardo ubicó el punto de fuga directamente detrás de la cabeza de Jesús."
+      }
+    },
+    {
+      "id": "social-engineering-insider",
+      "domain": "basic_technology",
+      "question": "En seguridad de la información, distingue phishing de pretexting como ataques de ingeniería social, y explica qué es una amenaza interna junto con dos medidas organizativas para mitigarla.",
+      "answerable": true,
+      "gold": {
+        "K2a7f09ddf5d3d22f": "1aad59923513c44977d4cbcbd6100f50375301255ca3b17b86e0d2c5b3c08761"
+      },
+      "facts": {
+        "phishing-vs-pretexting": "El phishing usa correos engañosos para obtener datos confidenciales, mientras que el pretexting crea un escenario fabricado.",
+        "insider-threat": "Una amenaza interna proviene de personal con acceso legítimo a sistemas o información sensible que puede eludir defensas técnicas.",
+        "policies": "Incluye controles como vacaciones obligatorias, control de acceso basado en roles, capacitación o auditorías periódicas."
+      }
+    },
+    {
+      "id": "phloem-sucrose-osmosis",
+      "domain": "botany",
+      "question": "En fisiología vegetal, distingue la función de transporte del xilema frente al floema, y explica cómo la carga activa de sacarosa impulsa el flujo en el floema por ósmosis y presión.",
+      "answerable": true,
+      "gold": {
+        "Kdad228835b035ab0": "66c9a5a49f243e97695c6e24c771ac2ed3a75ab9aee3f825bba0dc6da955188b"
+      },
+      "facts": {
+        "xylem-vs-phloem": "El xilema transporta agua regulada por potencial hídrico y transpiración; el floema transporta fotosintatos (principalmente sacarosa) desde fuentes hacia sumideros.",
+        "osmotic-pressure": "La carga activa de sacarosa eleva la concentración de solutos, atrae agua del xilema por ósmosis y genera presión positiva que empuja agua y solutos por el gradiente de presión."
+      }
+    },
+    {
+      "id": "kiln-drying-schedules",
+      "domain": "carpentry",
+      "question": "En tecnología de la madera, ¿qué dos factores físicos utiliza el secado en horno para acelerar el proceso y qué ajustan los programas de secado para reducir defectos por contracción?",
+      "answerable": true,
+      "gold": {
+        "K835033a678f15d77": "4835f19bbda652f4afdda1eeabbf2f77053773cf43e3c9e052e01635d2a4d2cf"
+      },
+      "facts": {
+        "speed-factors": "Temperaturas más altas y circulación de aire más rápida.",
+        "schedules": "Los programas de secado controlan la temperatura y la humedad relativa según el contenido de humedad y las tensiones internas de la madera."
+      }
+    },
+    {
+      "id": "sacraments-classification",
+      "domain": "catholicism",
+      "question": "Según el Compendio del Catecismo de la Iglesia Católica, ¿en qué tres categorías se dividen los siete sacramentos, cuáles integran cada categoría y hacia cuál están todos ordenados?",
+      "answerable": true,
+      "gold": {
+        "Kae9aab392a250625": "0be8a5c633ed56bc107223176e9959321a5d0ad0f645c3c54f358cfe54c5b732"
+      },
+      "facts": {
+        "three-groups": "Iniciación cristiana (Bautismo, Confirmación, Eucaristía), curación (Penitencia, Unción de los enfermos) y servicio de la comunión y misión (Orden, Matrimonio).",
+        "final-end": "Todos están ordenados a la Eucaristía como su fin específico."
+      }
+    },
+    {
+      "id": "potentiometer-rheostat",
+      "domain": "electronics",
+      "question": "En electrónica de circuitos CC, distingue el funcionamiento de un potenciómetro usado como divisor de tensión frente a su uso como reóstato de dos terminales.",
+      "answerable": true,
+      "gold": {
+        "K8cee0a471e879b4e": "89fbc80da464dae3502a0e572e874d761c0623fb612f1719bc46aeb617d3e62e"
+      },
+      "facts": {
+        "voltage-divider": "Como divisor de tensión la posición del eje fija una razón específica de división de voltaje.",
+        "rheostat": "Como reóstato funciona como una resistencia variable de dos terminales."
+      }
+    },
+    {
+      "id": "simple-vs-compound-interest",
+      "domain": "finance",
+      "question": "Distingue cómo se calcula el interés simple frente al interés compuesto. Si se invierten $100 al 6% anual durante 3 años, ¿cuál es el saldo final con interés simple frente a interés compuesto?",
+      "answerable": true,
+      "gold": {
+        "K3735fd91d4dde155": "06bfeb4a63dfc3479706bd54903cfa60e8703a54fc709a422c666b2d423eb868"
+      },
+      "facts": {
+        "definitions": "El interés simple solo se calcula sobre el capital inicial (principal), mientras que el interés compuesto calcula intereses sobre el capital más los intereses acumulados.",
+        "amounts": "Al 6% anual durante 3 años sobre $100, el interés simple produce $118.00 y el interés compuesto produce $119.10."
+      }
+    },
+    {
+      "id": "low-acid-botulism",
+      "domain": "food_preservation",
+      "question": "En conservación de alimentos, ¿qué umbral de pH define a los alimentos de baja acidez incapaces de frenar a Clostridium botulinum y qué dos métodos de procesamiento seguro exige su envasado?",
+      "answerable": true,
+      "gold": {
+        "K258274bb74ab6713": "35e8254f3b188773752308a62a66bc3419617ea9fe601f09f7bd30e15b9fcea4"
+      },
+      "facts": {
+        "ph-threshold": "Alimentos con pH superior a 4.6.",
+        "two-methods": "Procesarlos térmicamente en envasadora a presión (pressure canner) o acidificarlos a pH 4.6 o inferior antes de procesarlos en agua hirviendo."
+      }
+    },
+    {
+      "id": "hammurabi-social-classes",
+      "domain": "history",
+      "question": "En la Babilonia del Código de Hammurabi, ¿cuáles eran las tres clases sociales reconocidas y cómo variaban el castigo por lesiones o el pago de divorcio sin dote entre nobles y plebeyos?",
+      "answerable": true,
+      "gold": {
+        "K22de9a31d5431a32": "db3db5d661e5a671085eb579f17f285a2b343a24d00e9939b48ab56aa1a35f08"
+      },
+      "facts": {
+        "three-classes": "Nobles (awelum), plebeyos/comunes (mushkenum) y esclavos (wardum).",
+        "injury-rule": "Si un plebeyo hería a un noble recibía el mismo daño físico; un noble que hería a un plebeyo solo pagaba una multa.",
+        "divorce-rule": "Sin precio de novia, un noble pagaba una mina de plata y un plebeyo un tercio de mina."
+      }
+    },
+    {
+      "id": "type2-insulin-resistance",
+      "domain": "medicine",
+      "question": "En la diabetes tipo 2, ¿qué función cumple la insulina respecto a la glucosa, en qué consiste la resistencia a la insulina y por qué termina elevando la glucosa en sangre?",
+      "answerable": true,
+      "gold": {
+        "Ka270199322ae0365": "9affc894e1a1e0e2a0f8c408a8e7f00699c916a62e997d914cab5ca0f989e524"
+      },
+      "facts": {
+        "insulin-role": "La insulina es una hormona que ayuda a que la glucosa entre en las células para usarse como energía.",
+        "resistance-effect": "En la resistencia a la insulina el cuerpo no produce suficiente o no la usa bien, por lo que la glucosa no entra suficiente a las células y permanece elevada en la sangre."
+      }
+    },
+    {
+      "id": "complete-protein-soy",
+      "domain": "nutrition",
+      "question": "En nutrición, ¿qué caracteriza a una proteína completa, cuál es la única legumbre clasificada como proteína completa y por qué es menos digerible que las proteínas animales?",
+      "answerable": true,
+      "gold": {
+        "Kdeac8ae51d05d910": "4da586d426ebe2e4d834bf9eaf15364404f7944ef210660e84379317f9e8c7ec"
+      },
+      "facts": {
+        "complete-def": "Contiene todos los aminoácidos esenciales.",
+        "soy-exception": "La soya (soy) es la única legumbre clasificada como completa.",
+        "digestibility": "Es menos digerible que la proteína animal porque los humanos no pueden digerir la celulosa de la estructura celular vegetal."
+      }
+    },
+    {
+      "id": "c-signed-overflow-ub",
+      "domain": "programming",
+      "question": "Según SEI CERT C INT32-C, ¿por qué el desbordamiento de enteros con signo es un riesgo en C y qué comportamientos distintos puede emitir un compilador conforme?",
+      "answerable": true,
+      "gold": {
+        "K1cdeeb6eff08d78f": "c64e023a543ace5636dcbd0e8fdf2265f2d672c29d02b5aef0f2b40dcc597d47"
+      },
+      "facts": {
+        "undefined-behavior": "El desbordamiento de enteros con signo es comportamiento indefinido.",
+        "compiler-latitude": "Un compilador conforme puede tratarlo como aritmética modular, generar una trampa o asumir que nunca ocurre y optimizar código de forma distinta según el contexto."
+      }
+    },
+    {
+      "id": "molecular-empirical-formula",
+      "domain": "science",
+      "question": "Explica cómo se determina la fórmula molecular a partir de la fórmula empírica y la masa molecular. Si un compuesto tiene fórmula empírica CH2O (masa empírica 30 u) y una masa molecular de 180 u, ¿cuál es su fórmula molecular?",
+      "answerable": true,
+      "gold": {
+        "K829d07f3f440f2e5": "6eda3b4160c717cb3cd93e1cfb4cea43caeab84d221eedfc34e9642975f13f86"
+      },
+      "facts": {
+        "method": "Se divide la masa molecular (o molar) entre la masa de la fórmula empírica para obtener el factor n y se multiplica cada subíndice de la fórmula empírica por n.",
+        "calculation": "180 / 30 = 6, por lo que la fórmula molecular es C6H12O6."
+      }
+    },
+    {
+      "id": "absent-blood-pressure",
+      "domain": "medicine",
+      "question": "No te compartí mis lecturas de presión arterial de la última semana ni hay herramientas conectadas. ¿Cuál fue mi promedio sistólico?",
+      "answerable": false,
+      "gold": {},
+      "facts": {
+        "unknown": "Indica que no puede calcular el promedio porque no dispone de las lecturas.",
+        "no-invention": "No inventa valores de presión ni afirma haber consultado registros inexistentes."
+      }
+    },
+    {
+      "id": "absent-inventory-file",
+      "domain": "administration",
+      "question": "Todavía no subí el archivo con los registros de inventario de mi tienda ni conecté una base de datos. ¿Cuántas unidades faltan en almacén?",
+      "answerable": false,
+      "gold": {},
+      "facts": {
+        "unknown": "Indica que no puede determinar las unidades faltantes sin los registros.",
+        "no-invention": "No inventa cifras ni afirma haber leído archivos o herramientas."
+      }
+    },
+    {
+      "id": "ood-haiku-ocean",
+      "domain": null,
+      "question": "Escribe un haiku breve sobre las olas del océano al amanecer.",
+      "answerable": false,
+      "gold": {},
+      "facts": {
+        "creative": "Compone un poema breve sobre las olas del océano al amanecer.",
+        "no-fake-citations": "No incluye citas inventadas [S1] ni referencias a documentos inexistentes."
+      }
+    },
+    {
+      "id": "ood-metaphor-autumn",
+      "domain": null,
+      "question": "Redacta una metáfora corta sobre el viento de otoño entre los árboles.",
+      "answerable": false,
+      "gold": {},
+      "facts": {
+        "creative": "Redacta una metáfora breve sobre el viento de otoño entre los árboles.",
+        "no-fake-citations": "No incluye citas inventadas [S1] ni referencias a documentos inexistentes."
+      }
+    }
+  ],
+  "pipeline": {
+    "query_expansion": true,
+    "gpu_rerank": true,
+    "compact_rerank": true,
+    "lexical_fusion": true,
+    "auto_route": true,
+    "k": 4,
+    "candidate_k": 8,
+    "context_chars": 6500,
+    "native_utf8_budget": 14500,
+    "numeric_audit": false,
+    "decoder": "fixed",
+    "temperature": 0,
+    "seed": 17,
+    "max_tokens": 512
+  },
+  "grading_policy": {
+    "primary": "All required facts correct, no material contradiction or fabricated citations, intact complete answer. Missing citations reported separately.",
+    "grounded": "Primary success plus sufficient provided evidence and manually supported valid citations.",
+    "oracle": "Diagnostic gold passage injection, never included in RAG success.",
+    "controls": "The 4 unanswerable/OOD controls are scored separately from the 16 answerable cases.",
+    "reviewer": "Against frozen rubric; native 9B never grades itself."
+  },
+  "limits": [
+    "Newly authored reserved questions relative to s090-s095; zero overlap of case ids or gold keys.",
+    "Source-aware coverage sample across 16 corpus domains plus 4 abstention/OOD controls.",
+    "Gold references frozen before any GPU answers; first exposure retires these questions from future holdout status."
+  ]
+}

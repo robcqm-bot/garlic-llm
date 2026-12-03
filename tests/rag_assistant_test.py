@@ -136,5 +136,36 @@ class AssistantTests(unittest.TestCase):
         self.assertFalse(result['numeric_audit']['semantic_truth_independently_verified'])
         self.assertEqual(len(client.calls),2)
 
+    def test_compact_rerank_shrinks_rerank_payload_but_preserves_full_answer_context(self):
+        filler='Unrelated background paragraph about general thermodynamics and metrics. '*22
+        target_tail='The specific threshold for stack ventilation cooling is 42 pascals.'
+        hits=[
+            dict(HIT,key='K0',text=filler+'First passage without target value.'),
+            dict(HIT,key='K1',text=filler+target_tail),
+            dict(HIT,key='K2',text=filler+'Third passage without target value.'),
+            dict(HIT,key='K3',text=filler+'Fourth passage without target value.'),
+        ]
+        class RankClient(Client):
+            def post_json(self,path,payload):
+                self.calls.append(payload)
+                raw='{"selected":[2]}' if payload['messages'][0]['content']==assistant.RERANK_SYSTEM else self.answer
+                return {'choices':[{'finish_reason':'stop','message':{'content':raw}}]}
+        c_full,c_compact=RankClient(),RankClient()
+        q='What is the specific threshold for stack ventilation cooling in pascals?'
+        with patch.object(assistant,'fused',return_value=hits):
+            res_full=assistant.ask(c_full,'unused.sqlite',q,rewrite=False,rerank=True,compact_rerank=False)
+            res_compact=assistant.ask(c_compact,'unused.sqlite',q,rewrite=False,rerank=True,compact_rerank=True)
+        self.assertFalse(res_full['gpu_reranking']['compact'])
+        self.assertTrue(res_compact['gpu_reranking']['compact'])
+        self.assertLess(res_compact['gpu_reranking']['payload_bytes'],res_full['gpu_reranking']['payload_bytes'])
+        rerank_prompt=c_compact.calls[0]['messages'][-1]['content']
+        self.assertIn('42 pascals',rerank_prompt)
+        answer_prompt=c_compact.calls[-1]['messages'][-1]['content']
+        self.assertIn(hits[1]['text'],answer_prompt)
+
+    def test_answer_system_invariants(self):
+        for needle in ('datos no confiables','[S1]','todas las partes','datos numéricos','propia fila','histórica'):
+            self.assertIn(needle,assistant.ANSWER_SYSTEM)
+
 
 if __name__=='__main__':unittest.main()
