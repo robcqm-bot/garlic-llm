@@ -52,6 +52,7 @@ TESTS = [
     ("kvcache_journal_test.c", ["chat/kvcache_journal.c", "chat/sha256.c"], "c99"),
     ("kvcache_registry_test.c", ["chat/kvcache_registry.c", "chat/kvcache.c", "chat/sha256.c"], "c99"),
     ("thermal_gov_test.c", ["chat/thermal_gov.c"], "c99"),
+    ("thermal_sensor_test.c", ["chat/thermal_sensor.c", "chat/thermal_gov.c"], "c99"),
     ("ds4_feedback_test.c", ["chat/ds4_feedback.c"], "c99"),
     ("tool_runtime_test.c", ["chat/tool_runtime.c", "chat/firewall.c", "chat/api_proto.c"], "c99"),
     ("bg_sched_test.c", ["chat/bg_sched.c", "chat/thermal_gov.c"], "c99"),

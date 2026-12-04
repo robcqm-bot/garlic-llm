@@ -42,6 +42,7 @@
 #include "sidecar.h"
 #include "sofa_mode.h"
 #include "bg_sched.h"
+#include "thermal_sensor.h"
 #include "cpu_auditor.h"
 #include "memory_rag.h"
 #include "worm_archive.h"

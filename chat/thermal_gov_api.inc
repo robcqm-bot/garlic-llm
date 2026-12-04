@@ -4,6 +4,42 @@ static OrbisPthreadMutex thermal_mu;
 static ThermalGov thermal_gov;
 static int thermal_ready;
 
+// Observation phase (Experiment B): the console sensor feeds the governor, but nothing consumes its state yet.
+// Prototypes as the homebrew uses them (the toolchain headers do not declare them); the unit (assumed whole
+// Celsius) and the sensor index are validated on the console, see thermal_sensor.h.
+int sceKernelGetCpuTemperature(int* celsius);
+int sceKernelGetSocSensorTemperature(int sensor, int* celsius);
+static ThermalSensorStats thermal_sensor;   // under thermal_mu
+
+static void* thermal_sensor_main(void* arg) {
+    (void)arg;
+    for (;;) {
+        int c = 0, soc = 0;
+        int rc = sceKernelGetCpuTemperature(&c);
+        int soc_rc = sceKernelGetSocSensorTemperature(0, &soc);
+        ThermalSample s;
+        thermal_sensor_to_sample(rc, c, sofa_now_ms(), &s);
+        scePthreadMutexLock(&thermal_mu);
+        ThermalState before = thermal_gov.state;
+        if (thermal_sensor_should_feed(&thermal_sensor, &s)) {
+            ThermalDecision dec;
+            memset(&dec, 0, sizeof(dec));
+            thermal_gov_update(&thermal_gov, &s, &dec);
+        }
+        thermal_sensor_record(&thermal_sensor, rc, c, &s, soc_rc, soc);
+        ThermalState after = thermal_gov.state;
+        int do_log = thermal_sensor_should_log(&thermal_sensor, after != before);
+        uint64_t n = thermal_sensor.samples, errs = thermal_sensor.errors;
+        uint32_t gerr = thermal_gov.consecutive_sensor_errors;
+        scePthreadMutexUnlock(&thermal_mu);
+        if (do_log)
+            say("thermal: state=%s cpu_rc=%d cpu=%d soc_rc=%d soc=%d samples=%llu errors=%llu gov_errs=%u",
+                thermal_state_str(after), rc, c, soc_rc, soc, (unsigned long long)n, (unsigned long long)errs, (unsigned)gerr);
+        sceKernelUsleep(THERMAL_SENSOR_PERIOD_MS * 1000);
+    }
+    return NULL;
+}
+
 static void thermal_config(void) {
     if (scePthreadMutexInit(&thermal_mu, NULL, "garlic_therm")) return;
     ThermalGovConfig cfg = {
@@ -20,6 +56,13 @@ static void thermal_config(void) {
         say("thermal_gov: initialized (prev=%d mC, prot=%d mC)",
             (int)cfg.temp_preventive_mc, (int)cfg.temp_protect_mc);
     }
+    if (!thermal_ready) return;
+    OrbisPthreadAttr attr;
+    OrbisPthread th;
+    scePthreadAttrInit(&attr);
+    scePthreadAttrSetstacksize(&attr, 64 << 10);
+    if (scePthreadCreate(&th, &attr, thermal_sensor_main, NULL, "garlic_therm_s"))
+        say("thermal: no sensor thread (POST /v1/thermal still works)");
 }
 
 void api_thermal_status(Sb* out, int* http_status) {
@@ -36,10 +79,13 @@ void api_thermal_status(Sb* out, int* http_status) {
     uint32_t trans = thermal_gov.transitions;
     uint32_t errs = thermal_gov.consecutive_sensor_errors;
     ThermalGovConfig cfg = thermal_gov.cfg;
+    ThermalSensorStats ss = thermal_sensor;
     scePthreadMutexUnlock(&thermal_mu);
 
     const char* sname = thermal_state_str(st);
-    sb_str(out, "{\"ok\":true,\"initialized\":true,\"state\":");
+    sb_str(out, "{\"ok\":true,\"initialized\":true,\"mode\":\"observe\",\"source\":");
+    sb_str(out, ss.has_ok ? "\"sensor\"" : "\"manual\"");
+    sb_str(out, ",\"state\":");
     sb_json_str(out, sname, strlen(sname));
     sb_str(out, ",\"has_sample\":");
     sb_str(out, has_s ? "true" : "false");
@@ -55,6 +101,29 @@ void api_thermal_status(Sb* out, int* http_status) {
     sb_int(out, (long long)cfg.hysteresis_mc);
     sb_str(out, ",\"min_hold_ms\":");
     sb_int(out, (long long)cfg.min_hold_ms);
+    // Sensor block: counters always; temperatures are 0 until a valid reading exists (soc_temp_mc 0 = SoC not valid).
+    sb_str(out, "},\"sensor\":{\"samples\":");
+    sb_int(out, (long long)ss.samples);
+    sb_str(out, ",\"errors\":");
+    sb_int(out, (long long)ss.errors);
+    sb_str(out, ",\"last_rc\":");
+    sb_int(out, (long long)ss.last_rc);
+    sb_str(out, ",\"last_raw\":");   // the API's raw value, kept even when rejected: shows the real unit
+    sb_int(out, (long long)ss.last_c);
+    sb_str(out, ",\"last_temp_mc\":");
+    sb_int(out, (long long)ss.last_mc);
+    sb_str(out, ",\"min_temp_mc\":");
+    sb_int(out, (long long)ss.min_mc);
+    sb_str(out, ",\"max_temp_mc\":");
+    sb_int(out, (long long)ss.max_mc);
+    sb_str(out, ",\"soc_ok\":");
+    sb_str(out, ss.soc_ok ? "true" : "false");
+    sb_str(out, ",\"soc_temp_mc\":");
+    sb_int(out, (long long)ss.soc_c * 1000);
+    sb_str(out, ",\"last_sample_ms\":");
+    sb_int(out, (long long)ss.last_ms);
+    sb_str(out, ",\"period_ms\":");
+    sb_int(out, THERMAL_SENSOR_PERIOD_MS);
     sb_str(out, "}}");
     if (!out->oom) *http_status = 200;
 }
@@ -65,6 +134,14 @@ void api_thermal_action(const char* body, size_t body_len, Sb* out, int* http_st
     if (!thermal_ready) {
         *http_status = 503;
         api_json_error(out, "Thermal governor unavailable.", "server_error", "thermal_unavailable");
+        return;
+    }
+    scePthreadMutexLock(&thermal_mu);
+    int sensor_active = thermal_sensor.has_ok;
+    scePthreadMutexUnlock(&thermal_mu);
+    if (sensor_active) {
+        *http_status = 409;
+        api_json_error(out, "Thermal samples come from the console sensor.", "invalid_request_error", "thermal_sensor_active");
         return;
     }
     JNode* pool = malloc(sizeof(JNode) * API_MAX_NODES);
