@@ -17,6 +17,7 @@
 #include "ui.h"
 #endif
 
+#include "api_audit.h"
 #include "api_proto.h"
 #include "api_transport.h"
 
@@ -66,6 +67,7 @@ static int ready, net_ready, mutex_ready, have_thread, worker_count;
 static int on;                 // published atomically for the main-thread status label
 static OrbisNetId listen_fd = -1;   // the listening socket (changes under api_mu)
 static ApiPeers peers;
+static ApiAudit api_audit;     // who asked (api_audit.h); guarded by api_mu
 static uint64_t listener_retry_us;
 static char address[32];        // api_address()
 
@@ -336,6 +338,18 @@ static int io_cancelled(void* user) {
     scePthreadMutexUnlock(&api_mu);
     return cancelled;
 }
+// One audit entry per request, under api_mu. status 0 = authorized and dispatched: the route's own status is not
+// captured (the routes reply from their own branches). Only refusals and failed reads also go to the log.
+static void audit_note(const ApiPeer* peer, int status, const char* method, const char* path, const char* ua) {
+    scePthreadMutexLock(&api_mu);
+    api_audit_add(&api_audit, io_now(NULL), peer->ip, status, method, path, ua);
+    scePthreadMutexUnlock(&api_mu);
+    if (status == 401 || status == 400 || status == 408) {
+        unsigned char a[4];
+        memcpy(a, &peer->ip, 4);
+        say("api: %s %s from %u.%u.%u.%u ua=\"%s\" -> %d", method, path, a[0], a[1], a[2], a[3], ua, status);
+    }
+}
 static void handle(int fd, const ApiPeer* peer, WorkerContext* context) {
     char* buf = NULL;
     size_t len = 0;
@@ -346,10 +360,12 @@ static void handle(int fd, const ApiPeer* peer, WorkerContext* context) {
     if(r==API_READ_CANCELLED) return;
     if(r==API_READ_TIMEOUT) {
         say("api: receive deadline expired");
+        audit_note(peer, 408, "", "", "");
         reply_json_error(fd,408,"Request Timeout","The request exceeded its receive deadline.","invalid_request_error","request_timeout");
         return;
     }
     if (r != API_READ_OK) {   // malformed, too big, or cut off before the end
+        audit_note(peer, 400, "", "", "");
         reply_json_error(fd, 400, "Bad Request", "Malformed or incomplete request.", "invalid_request_error", NULL);
         return;
     }
@@ -357,6 +373,8 @@ static void handle(int fd, const ApiPeer* peer, WorkerContext* context) {
     int serving=api_peer_serving(&peers,context->slot,context->ticket);
     scePthreadMutexUnlock(&api_mu);
     if(!serving) { free(buf); return; }
+    audit_note(peer, !strcmp(req.method, "OPTIONS") ? 204 : !api_auth_ok(&req, key) ? 401 : 0,
+               req.method, req.path, req.user_agent);
     if (!strcmp(req.method, "OPTIONS")) {
         const char* h = "HTTP/1.1 204 No Content\r\nAccess-Control-Allow-Origin: *\r\n"
                         "Access-Control-Allow-Headers: Authorization, Content-Type\r\n"
@@ -386,6 +404,14 @@ static void handle(int fd, const ApiPeer* peer, WorkerContext* context) {
         Sb s;
         sb_init(&s);
         api_stats_json(&s);
+        if (s.p && !s.oom && s.n) {   // api_stats_json closes its object: extend it with the audit figures
+            s.p[--s.n] = 0;
+            sb_str(&s, ",");
+            scePthreadMutexLock(&api_mu);
+            api_audit_json(&api_audit, &s);
+            scePthreadMutexUnlock(&api_mu);
+            sb_str(&s, "}");
+        }
         if (s.p && !s.oom) reply(fd, 200, "OK", "application/json", s.p, s.n);
         else { api_note_reject(); reply_oom(fd, 500, "Internal Server Error"); }
         sb_free(&s);
@@ -913,7 +939,7 @@ static void* api_main(void* arg) {
                 if(fd>=0) {
                     // Accepted sockets need their own checked mode; inheritance varies between stacks.
                     if(nonblocking(fd,client_failure) ||
-                       api_peer_assign(&peers,fd,io_now(NULL))<0) {
+                       api_peer_assign(&peers,fd,io_now(NULL),peer.addr)<0) {
                         sceNetSocketClose(fd);
                         client_failed=1;
                     }

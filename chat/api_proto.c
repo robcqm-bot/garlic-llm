@@ -128,7 +128,7 @@ int api_http_parse(const char* buf, size_t len, HttpRequest* req) {
     // headers
     p = eol + 1;
     long first_cl = -1;
-    int seen_auth = 0;
+    int seen_auth = 0, seen_ua = 0;
     while (p < end) {
         eol = memchr(p, '\n', end - p);
         if (!eol) break;
@@ -164,6 +164,15 @@ int api_http_parse(const char* buf, size_t len, HttpRequest* req) {
                 req->content_length = cl;
             } else if (ci_eq(p, colon - p, "transfer-encoding")) {
                 return -1;   // (chunked is not implemented: refusing it beats misreading its framing)
+            } else if (ci_eq(p, colon - p, "user-agent")) {
+                // attribution only: a repeated header keeps the first and is not an error; bytes outside
+                // printable ASCII become '?' so the value can go into a log line or a JSON string as it is
+                if (!seen_ua++) {
+                    size_t k = vlen < sizeof(req->user_agent) - 1 ? vlen : sizeof(req->user_agent) - 1;
+                    for (size_t q = 0; q < k; q++)
+                        req->user_agent[q] = (v[q] >= 0x20 && v[q] <= 0x7e) ? v[q] : '?';
+                    req->user_agent[k] = 0;
+                }
             } else if (ci_eq(p, colon - p, "authorization")) {
                 // two Authorization headers are refused outright: which credential applies would depend on the
                 // reader, and this API authenticates with exactly one

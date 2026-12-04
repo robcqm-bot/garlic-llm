@@ -105,18 +105,19 @@ static void transport(void) {
 static void ownership(void) {
     ApiPeers p; ApiPeer old, pending;
     api_peers_init(&p);
-    CHECK(api_peer_assign(&p,-1,0)==-1);
-    CHECK(api_peer_assign(&p,9,100)==0 && api_peer_take(&p,0,&old));
+    CHECK(api_peer_assign(&p,-1,0,0)==-1);
+    CHECK(api_peer_assign(&p,9,100,0x0100007fu)==0 && api_peer_take(&p,0,&old));
+    CHECK(old.ip==0x0100007fu); // the accepted address travels with the peer, for the audit
     CHECK(api_peer_serving(&p,0,old.ticket)); // model job owns fd9 across disable/re-enable
-    CHECK(api_peer_assign(&p,10,200)==1 && api_peer_take(&p,1,&pending));
-    CHECK(api_peer_assign(&p,11,300)==2); // health has an independent worker
-    CHECK(api_peer_assign(&p,12,400)==-1); // bounded, never unbounded threads/sockets
+    CHECK(api_peer_assign(&p,10,200,2)==1 && api_peer_take(&p,1,&pending));
+    CHECK(api_peer_assign(&p,11,300,3)==2); // health has an independent worker
+    CHECK(api_peer_assign(&p,12,400,4)==-1); // bounded, never unbounded threads/sockets
     CHECK(api_peers_stop(&p)==2);
     CHECK(!api_peer_cancelled(&p,0,old.ticket));
     CHECK(api_peer_cancelled(&p,1,pending.ticket));
     CHECK(!api_peer_serving(&p,1,pending.ticket));
     CHECK(api_peer_finish(&p,1,pending.ticket)==10);
-    CHECK(api_peer_assign(&p,10,500)==1); // same FD number, different ticket
+    CHECK(api_peer_assign(&p,10,500,5)==1); // same FD number, different ticket
     CHECK(api_peer_finish(&p,1,pending.ticket)==-1); // stale owner cannot close replacement
     CHECK(p.peer[1].fd==10 && p.peer[1].phase==API_PEER_PENDING);
     CHECK(api_peer_finish(&p,0,old.ticket)==9);

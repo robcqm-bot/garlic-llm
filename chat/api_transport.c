@@ -12,13 +12,13 @@ void api_peers_init(ApiPeers* peers) {
     memset(peers, 0, sizeof(*peers));
     for (unsigned i=0; i<API_WORKERS; i++) peers->peer[i].fd=-1;
 }
-int api_peer_assign(ApiPeers* peers, int fd, uint64_t now_us) {
+int api_peer_assign(ApiPeers* peers, int fd, uint64_t now_us, uint32_t ip) {
     if(fd<0) return -1;
     for(unsigned i=0; i<API_WORKERS; i++) if(peers->peer[i].phase==API_PEER_FREE) {
         ApiPeer* p=&peers->peer[i];
         // Tickets are not reused, even if the kernel reuses a descriptor number.
         if(peers->next_ticket==UINT64_MAX) return -1;
-        p->fd=fd; p->ticket=++peers->next_ticket; p->accepted_us=now_us;
+        p->fd=fd; p->ticket=++peers->next_ticket; p->accepted_us=now_us; p->ip=ip;
         p->cancelled=0; p->phase=API_PEER_PENDING;
         return (int)i;
     }

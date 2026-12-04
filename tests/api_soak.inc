@@ -48,7 +48,7 @@ static int soak_validate(char* wire,int expected,int stats,int healthy) {
     body+=4; char* end;
     unsigned long n=strtoul(length+16,&end,10);
     if(strncmp(end,"\r\n",2) || n!=strlen(body)) return 0;
-    JNode p[128]; int root=json_parse(body,n,p,128); if(root<0 || p[root].type!=J_OBJ) return 0;
+    JNode p[640]; int root=json_parse(body,n,p,640);   // 640: /v1/stats also lists the audit ring (64 requests x 7 nodes) if(root<0 || p[root].type!=J_OBJ) return 0;
     if(!stats) {
         int item=json_get(p,root,expected==200 ? "simulated" : "error");
         return item>=0 && (expected==200 ? p[item].type==J_BOOL && p[item].b : p[item].type==J_OBJ);
@@ -89,7 +89,7 @@ static int soak_request(int id,int sequence) {
                                   "GET /v1/stats HTTP/1.1\r\nAuthorization: Bearer unit-key\r\n\r\n";
     uint64_t start=sceKernelGetProcessTime();
     int sent=send(c,request,(int)strlen(request),0);
-    char wire[4096]; response(c,wire,sizeof(wire)); close_socket(c);
+    char wire[16384]; response(c,wire,sizeof(wire)); close_socket(c);   // stats also lists the audit ring
     __atomic_sub_fetch(&soak.clients,1,__ATOMIC_SEQ_CST);
     uint64_t elapsed=sceKernelGetProcessTime()-start;
     uint64_t previous=__atomic_load_n(&soak.max_response_us,__ATOMIC_SEQ_CST);

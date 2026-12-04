@@ -348,7 +348,31 @@ static void test_agent_api_and_cache(void) {
     CHECK(api_http_parse(alias3, strlen(alias3), &alias_req) == -1);
 }
 
+static void test_user_agent(void) {
+    HttpRequest r;
+    const char* a = "GET /v1/stats HTTP/1.1\r\nuser-AGENT: curl/8.5.0\r\nHost: x\r\n\r\n";
+    CHECK(api_http_parse(a, strlen(a), &r) == 1 && !strcmp(r.user_agent, "curl/8.5.0"));
+    const char* none = "GET /health HTTP/1.1\r\nHost: x\r\n\r\n";
+    CHECK(api_http_parse(none, strlen(none), &r) == 1 && r.user_agent[0] == 0);
+    // a repeated User-Agent is not malformed: the first one stays
+    const char* dup = "GET /health HTTP/1.1\r\nUser-Agent: first\r\nUser-Agent: second\r\n\r\n";
+    CHECK(api_http_parse(dup, strlen(dup), &r) == 1 && !strcmp(r.user_agent, "first"));
+    // too long: cut to fit with the NUL, and the headers after it still parse
+    char big[400];
+    strcpy(big, "GET /health HTTP/1.1\r\nUser-Agent: ");
+    size_t n = strlen(big);
+    memset(big + n, 'u', 200);
+    strcpy(big + n + 200, "\r\nAuthorization: Bearer k\r\n\r\n");
+    CHECK(api_http_parse(big, strlen(big), &r) == 1);
+    CHECK(strlen(r.user_agent) == sizeof(r.user_agent) - 1 && r.user_agent[0] == 'u');
+    CHECK(!strcmp(r.auth, "Bearer k"));
+    // anything outside 0x20..0x7e (tab inside, UTF-8, DEL) becomes '?'
+    const char* odd = "GET /health HTTP/1.1\r\nUser-Agent: a\tb\xc3\xa9\x7f\"c\r\n\r\n";
+    CHECK(api_http_parse(odd, strlen(odd), &r) == 1 && !strcmp(r.user_agent, "a?b???\"c"));
+}
+
 int main(void) {
+    test_user_agent();
     test_audit_numbers_headers();
     test_http();
     test_hardening();

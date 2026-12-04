@@ -27,6 +27,8 @@ typedef struct {
     char path[256];
     char auth[256];             // the Authorization header's value ("" if none)
     size_t auth_len;            // its length in bytes (a NUL inside does not cut the value short)
+    char user_agent[64];        // the User-Agent header's value, printable ASCII only, cut to fit ("" if none);
+                                // for attribution in the audit, never trusted for anything
     int auth_overlong;          // the header did not fit whole: refused by api_auth_ok (a truncated key must
                                 // never match the real one)
     long content_length;        // 0 if none

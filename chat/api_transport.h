@@ -10,12 +10,13 @@
 typedef enum { API_PEER_FREE, API_PEER_PENDING, API_PEER_READING, API_PEER_SERVING } ApiPeerPhase;
 typedef struct {
     int fd, cancelled;
+    uint32_t ip;                // the client's IPv4 address, network byte order as accepted (audit only)
     uint64_t ticket, accepted_us;
     ApiPeerPhase phase;
 } ApiPeer;
 typedef struct { ApiPeer peer[API_WORKERS]; uint64_t next_ticket; } ApiPeers;
 void api_peers_init(ApiPeers* peers);
-int api_peer_assign(ApiPeers* peers, int fd, uint64_t now_us);
+int api_peer_assign(ApiPeers* peers, int fd, uint64_t now_us, uint32_t ip);
 int api_peer_take(ApiPeers* peers, unsigned slot, ApiPeer* out);
 int api_peer_cancelled(const ApiPeers* peers, unsigned slot, uint64_t ticket);
 int api_peer_serving(ApiPeers* peers, unsigned slot, uint64_t ticket);
