@@ -189,4 +189,6 @@ def main():
 
 
 if __name__ == "__main__":
+    if any(a not in ("--4b", "--full", "--upload") for a in sys.argv[1:]):   # --help or a typo must not start a build
+        sys.exit(__doc__)
     main()
