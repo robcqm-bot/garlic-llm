@@ -29,9 +29,10 @@ from pc.sidecar_sdk import SidecarClient
 client = SidecarClient("http://192.168.137.2:8080", "mod_a", token)
 print(client.ping())
 caps = client.capabilities()
-reply = client.completion("Genera una pista breve.", max_tokens=64)
+mem = client.memory_query("estado")   # la consola despacha ping, capabilities y memory-query
 ```
 
 - **Seguridad por defecto**: solo permite direcciones loopback/LAN (`allow_remote=False`), nunca expone el token en `__repr__`, `__str__` ni excepciones (`<redacted>`).
+- **Operaciones que despacha la consola hoy**: `ping`, `capabilities` y `memory-query` (`chat/sidecar_api.inc`, `sidecar_dispatch`; `capabilities` las lista en `ops`). `completion` y `event_emit` existen en el SDK y en el protocolo, pero la consola las rechaza con `403` (`SidecarDeniedError`) aunque el cliente tenga el permiso: no tienen despachador.
 - **Reintentos seguros**: únicamente en operaciones idempotentes (`ping`, `capabilities`); nunca reintenta `completion`, `memory_query` ni `event_emit`.
 - **Excepciones tipadas**: `SidecarAuthError` (`401`), `SidecarDeniedError` (`403`), `SidecarQuotaError` (`402`/`413`), `SidecarRateError` (`429`), `SidecarVersionError` (`426`), `SidecarError`.
