@@ -36,7 +36,7 @@ Estado de las 37 líneas del backlog (31 de la v1.1 más 6 de la adenda v1.2) co
 | P1-10 | P1 | Continuidad canónica del proyecto | PARCIAL | `STATE.md` en la raíz del workspace (fuera de este repo) | Reubicar las notas de continuidad: no se ejecuta, decisión del propietario |
 | P2-01 | P2 | RAG híbrido local | HECHO | `3d487cf`, `0cfa6f0`; `chat/disk_rag.c`, `chat/memory_rag.c`, `pc/rag_library.py` (BM25), `pc/rag_router.py` (router por reglas); `/v1/rag`; `tests/disk_rag_test.c`, `rag_router_test.py` | Recuperación híbrida, MLP o reranking solo tras evaluar precisión, fidelidad, abstención, latencia y memoria (v1.1) |
 | P2-02 | P2 | Memoria persistente | HECHO | `3d487cf`, `7f578c8`; `chat/memory_rag.c`, `/v1/memory`; `tests/memory_rag_test.c` (aislamiento por usuario) | Expansión después de tareas y RAG evaluados (v1.1) |
-| P2-03 | P2 | Hardware API / Function Calling | HECHO | `e66e752`, `86b0fc5`; `chat/tool_runtime.c`, `/v1/tools`; `tests/tool_runtime_test.c` | Mantener |
+| P2-03 | P2 | Hardware API / Function Calling | PARCIAL | `e66e752`, `86b0fc5`; `chat/tool_runtime.c`, `/v1/tools`; `tests/tool_runtime_test.c`. `tools` se parsea pero no entra en el prompt (`chat/api_run.inc`); solo `echo` y `console_info` (`chat/tool_runtime_api.inc`) | Inyectar el esquema de `tools` en el prompt y añadir herramientas reales |
 | P2-04 | P2 | Sidecar Modding API | HECHO | `1b67e05`; `chat/sidecar.c`, `/v1/sidecar`, `/v1/sidecar/reload`; `tests/sidecar_test.c`; validación en consola `06d7f38` | Mantener |
 | P2-05 | P2 | SDK para desarrolladores | HECHO | `1b67e05`; `pc/sidecar_sdk.py`, `tests/sidecar_sdk_test.py`, `docs/SIDECAR-SDK.md` | Ampliar ejemplos si el contrato cambia |
 | P2-06 | P2 | Modo Sofá Multiusuario | DETRÁS DE FLAG (apagado) | `GARLIC_EXPERIMENTAL_SOFA`; `0daff47`, `b7fda11`; `chat/sofa_mode.c`, `/v1/sofa`; `tests/sofa_mode_test.c`; validación en consola `b1f43a7` | Encender el flag tras decisión del propietario; audio condicionado a pruebas (v1.1) |
@@ -61,8 +61,8 @@ Estado de las 37 líneas del backlog (31 de la v1.1 más 6 de la adenda v1.2) co
 
 | Estado | Ítems |
 |---|---|
-| HECHO | 13: P0-01, P0-02, P0-03, P0-04, P0-05, P1-01, P2-01, P2-02, P2-03, P2-04, P2-05, P2-07, P2-09 |
-| PARCIAL | 8: P1-02, P1-03, P1-04, P1-05, P1-08, P1-09, P1-10, P3-08 |
+| HECHO | 12: P0-01, P0-02, P0-03, P0-04, P0-05, P1-01, P2-01, P2-02, P2-04, P2-05, P2-07, P2-09 |
+| PARCIAL | 9: P1-02, P1-03, P1-04, P1-05, P1-08, P1-09, P1-10, P2-03, P3-08 |
 | DETRÁS DE FLAG (apagado) | 8: P2-06, P2-08, P2-10, P3-01, P3-02, P3-03, P3-07, P3-12 |
 | SIN CÓDIGO | 5: P3-04, P3-05, P3-06, P3-10, P3-11 |
 | APLAZADO | 1: P1-06 |
