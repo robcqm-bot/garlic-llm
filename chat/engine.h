@@ -244,6 +244,7 @@ typedef struct {
     Asr asr;
     T3 t3;
     S3G s3;
+    uint32_t epoch;               // bumped by every call that changes the model state, so a caller that cached a prefix can tell whether someone else used the engine since
 } Engine;
 
 // Direct memory engine_init leaves to the system (MiB; main.c sets it before engine_init).

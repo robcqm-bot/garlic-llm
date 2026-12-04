@@ -278,6 +278,7 @@ uint64_t engine_state_size(const Engine* e) {
 }
 
 int engine_state_copy(Engine* e, uint64_t buf, int save) {
+    if (!save) e->epoch++;
     if (e->gpu_pending) {   // (a submission is unresolved: the GPU may still be reading the command buffer begin()
         fail(e, "GPU submission unresolved; refusing to copy state");   //  would rewrite -- no new work until it is observed)
         return -1;
@@ -303,6 +304,7 @@ int engine_state_copy(Engine* e, uint64_t buf, int save) {
 }
 
 int engine_run(Engine* e, const uint32_t* tokens, int n, int pos0, float temperature, uint32_t seed, uint32_t* next) {
+    e->epoch++;
     if (e->gpu_pending) {   // (a submission is unresolved: the GPU may still be reading the buffers this would
         fail(e, "GPU submission unresolved; refusing to run");   //  rewrite -- no new work until it is observed)
         return -1;

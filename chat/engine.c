@@ -615,6 +615,7 @@ static int fetch_row(Engine* e, uint32_t tok, float* dst) {
 }
 
 uint64_t engine_kv_lend(Engine* e, uint64_t* size) {
+    e->epoch++;
     if (!e->kv_hi) return *size = 0, 0;
     e->ctx_limit = e->lend_ctx;
     *size = e->kv_split;
@@ -624,6 +625,7 @@ uint64_t engine_kv_lend(Engine* e, uint64_t* size) {
 void engine_kv_return(Engine* e) { e->ctx_limit = e->max_seq; }
 
 void engine_reset(Engine* e) {
+    e->epoch++;
     if (e->gpu_pending) {   // (an unresolved submission may still be running: clearing the states would rewrite
         fail(e, "reset refused: a GPU submission is unresolved");   //  memory it may be reading)
         return;

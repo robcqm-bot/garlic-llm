@@ -27,6 +27,7 @@ static uint32_t api_ids[API_MAX_IDS];   // the prompt of a job (byte-level token
 static uint32_t api_live_ids[API_MAX_IDS];
 static int api_live_len;
 static const void* api_live_lora;
+static uint32_t api_live_epoch;   // eng.epoch right after this module's last engine call: any other use of eng since makes the cached ids stale
 static ApiPromptCache api_prompt_cache;
 static int api_prompt_cache_ready;
 
@@ -262,6 +263,10 @@ static void api_job(ApiJob* job) {
     int prefill_start = 0;
     int reuse_hit = (api_live_len > 0 && api_live_len < n && api_live_lora == eng.lora &&
                      memcmp(api_ids, api_live_ids, (size_t)api_live_len * sizeof(uint32_t)) == 0);
+    if (reuse_hit && api_live_epoch != eng.epoch) {   // the console UI or voice used the engine since: its state is not ours
+        telemetry_add(&api_tel, "api_prompt_cache_stale", 1);
+        reuse_hit = 0;
+    }
     if (reuse_hit) {
         prefill_start = api_live_len;
         telemetry_add(&api_tel, "api_prompt_cache_hits", 1);
@@ -432,6 +437,7 @@ static void api_job(ApiJob* job) {
     if (!error && !oom && !client_gone && !stopped && !eng.gpu_pending && live_n > 0) {
         api_live_len = live_n;
         api_live_lora = eng.lora;
+        api_live_epoch = eng.epoch;
         api_prompt_cache_store(&api_prompt_cache, api_ids, n);
     } else {
         api_live_invalidate();

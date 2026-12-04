@@ -29,8 +29,9 @@ typedef struct {
     char error[160];
     const void* lora;   // (the real Engine carries the active adapter's plan; the mock never sets it)
     int gpu_pending;    // (as the real Engine: a submission whose outcome is unknown; the job must halt on it)
+    uint32_t epoch;     // (as the real Engine: bumped by every call that changes the model state)
 } MockEngine;
-static MockEngine eng = {1, 4096, 1005, EOS2, "", NULL, 0};
+static MockEngine eng = {1, 4096, 1005, EOS2, "", NULL, 0, 0};
 typedef struct {
     int dummy;
 } Tokenizer;
@@ -146,7 +147,7 @@ static int tok_encode(const Tokenizer* t, const char* s, uint32_t* out, int max)
 // as main.c
 static int encode_into(uint32_t* ids, int n, int max, const char* text) { return n + tok_encode(&tok, text, ids + n, max - n); }
 static int resets;   // how many times the job reset the engine (the halt must prevent any after the fault)
-static void engine_reset(MockEngine* e) { (void)e; resets++; }
+static void engine_reset(MockEngine* e) { e->epoch++; resets++; }
 
 // one byte per token (id = byte + 1), so prompts are easy to count
 static int tok_encode(const Tokenizer* t, const char* s, uint32_t* out, int max) {
@@ -180,6 +181,7 @@ static int engine_run(MockEngine* e, const uint32_t* tokens, int n, int pos0, fl
                       uint32_t* next) {
     (void)temperature;
     (void)sd;
+    e->epoch++;
     engine_calls++;
     if(e->lora) { if(n>1) lora_prefill_count++; else lora_decode_count++; }
     if (n > 1) now_t += mock_prefill_seconds;
@@ -214,6 +216,7 @@ static int engine_spec_step(MockEngine* e, uint32_t tk, int pos0, float temperat
     (void)tk;
     (void)temperature;
     (void)sd;
+    e->epoch++;
     engine_calls++;
     if (engine_calls == fail_engine_at) {
         snprintf(e->error, sizeof(e->error), "mock GPU fault");
@@ -1217,6 +1220,27 @@ static void test_agent_api_run_features(void) {
         CHECK(strstr(logged_stats, "\"api_prompt_cache_hits\":{\"count\":1}") != NULL);
     }
     eng.qwen35 = 0;
+
+    // 1b. an outside user of the engine (console UI / voice) between two requests: no reuse; without it, reuse holds
+    for (int outside = 0; outside <= 1; outside++) {
+        const char* first = "{\"messages\":[{\"role\":\"user\",\"content\":\"hi\"}]}";
+        const char* second = "{\"messages\":[{\"role\":\"user\",\"content\":\"hi\"},{\"role\":\"assistant\",\"content\":\"ok\"},{\"role\":\"user\",\"content\":\"2\"}]}";
+        int r0 = resets;
+        run_job_ex(first, ok1, 2, 0);
+        if (outside) { uint32_t nx; uint32_t tkn = 1; engine_run(&eng, &tkn, 1, 0, 0.0f, 0, &nx); }
+        run_job_ex(second, ok1, 2, 1);
+        if (outside) {
+            CHECK(resets == r0 + 2);
+            CHECK(last_prefill_pos0 == 0);
+            CHECK(strstr(logged_stats, "\"api_prompt_cache_stale\":{\"count\":1}") != NULL);
+            CHECK(strstr(logged_stats, "\"api_prompt_cache_hits\"") == NULL);
+        } else {
+            CHECK(resets == r0 + 1);
+            CHECK(last_prefill_pos0 > 0);
+            CHECK(strstr(logged_stats, "\"api_prompt_cache_stale\"") == NULL);
+            CHECK(strstr(logged_stats, "\"api_prompt_cache_hits\":{\"count\":1}") != NULL);
+        }
+    }
 
     // 2. stream_options.include_usage + THINK/THINK_END reasoning_content split
     const uint32_t stream_think[] = {THINK, 'w' + 1, 'h' + 1, 'y' + 1, THINK_END, 'o' + 1, 'k' + 1};
