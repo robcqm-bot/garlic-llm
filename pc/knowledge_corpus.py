@@ -26,7 +26,7 @@ def container_check(path,fmt):
     if fmt=='pdf':
         with Path(path).open('rb') as f:header=f.read(1024)
         if b'%PDF-' not in header:raise ValueError('publisher returned non-PDF content; artifact not published')
-    if fmt in ('zip_text','zip_xml') and not zipfile.is_zipfile(path):
+    if fmt in ('zip_text','zip_xml','zip_html') and not zipfile.is_zipfile(path):
         raise ValueError('publisher returned an invalid ZIP; artifact not published')
 
 
@@ -37,16 +37,17 @@ def save(path,value):
 
 def validate(source):
     if not re.fullmatch('[a-z0-9][a-z0-9_-]{0,95}',source['id']):raise ValueError('unsafe source ID')
-    if source['format'] not in ('pdf','zip_text','zip_xml','html','text','zim'):raise ValueError('unsupported artifact format')
+    if source['format'] not in ('pdf','zip_text','zip_xml','zip_html','html','text','zim'):raise ValueError('unsupported artifact format')
     if not source['url'].startswith('https://') or not source.get('license') or not source.get('landing_url'):
         raise ValueError('source requires HTTPS, provenance and reuse terms')
-    if type(source['max_bytes']) is not int or not 0<source['max_bytes']<=32<<30:raise ValueError('invalid download bound')
+    max_limit=64<<30 if source['format']=='zim' else 32<<30
+    if type(source['max_bytes']) is not int or not 0<source['max_bytes']<=max_limit:raise ValueError('invalid download bound')
     if source.get('expected_sha256') and not re.fullmatch('[0-9a-f]{64}',source['expected_sha256']):raise ValueError('invalid upstream digest')
 
 
 def fetch(source,root,attempts=3):
     validate(source);directory=Path(root)/'sources'/source['id'];directory.mkdir(parents=True,exist_ok=True)
-    target=directory/('artifact.'+{'zip_text':'zip','zip_xml':'zip'}.get(source['format'],source['format']))
+    target=directory/('artifact.'+{'zip_text':'zip','zip_xml':'zip','zip_html':'zip'}.get(source['format'],source['format']))
     receipt=directory/'receipt.json';part=target.with_suffix(target.suffix+'.part');meta=part.with_suffix(part.suffix+'.json')
     if target.exists():
         if not receipt.exists():raise FileExistsError('existing artifact lacks provenance; preserve it')

@@ -133,5 +133,19 @@ class KnowledgeTests(unittest.TestCase):
             with zipfile.ZipFile(p,'w',compression=zipfile.ZIP_DEFLATED) as z:z.writestr('large.txt',b'x'*((32<<20)+1))
             with self.assertRaises(ValueError):list(rag.units(p,s))
 
+    def test_zip_html_and_zim_64gb_bounds(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root=Path(temp);p=root/'sqlite-docs.zip'
+            with zipfile.ZipFile(p,'w') as z:
+                z.writestr('doc/select.html','<html><nav>Skip</nav><h1>SELECT</h1><p>SQLite SELECT returns rows from tables. '*4+'</p></html>')
+                z.writestr('doc/ignore.txt','Ignored plain text')
+            s=source('sqlite-docs','programming');s['format']='zip_html'
+            units=list(rag.units(p,s));self.assertEqual(len(units),1)
+            self.assertIn('SQLite SELECT',units[0][1]);self.assertNotIn('Skip',units[0][1])
+            zsrc=source('big-zim','general_archive');zsrc['format']='zim';zsrc['max_bytes']=54<<30
+            acquisition.validate(zsrc)
+            zsrc['max_bytes']=65<<30
+            with self.assertRaises(ValueError):acquisition.validate(zsrc)
+
 
 if __name__=='__main__':unittest.main()

@@ -73,16 +73,19 @@ def units(path,source):
     elif fmt=='html':
         raw=path.read_text(encoding='utf-8',errors='replace');revision=re.search(r'(?:revision/|oldid=)(\d+)',raw)
         yield 'revision:'+revision[1] if revision else 'document',html_text(raw),source['landing_url']
-    elif fmt in ('zip_text','zip_xml'):
+    elif fmt in ('zip_text','zip_xml','zip_html'):
         with zipfile.ZipFile(path) as archive:
             total=0
+            exts=('.txt','.md','.rst') if fmt=='zip_text' else (('.html','.htm') if fmt=='zip_html' else ('.xml',))
             for member in archive.infolist():
-                if member.is_dir() or not member.filename.endswith(('.txt','.md','.rst') if fmt=='zip_text' else '.xml'):continue
+                if member.is_dir() or not member.filename.lower().endswith(exts):continue
                 total+=member.file_size
                 if member.file_size>32<<20 or total>512<<20:raise ValueError('archive extraction exceeds bound')
                 raw=archive.read(member)
                 if fmt=='zip_text':
                     yield member.filename,clean(raw.decode('utf-8',errors='replace')),source['landing_url']
+                elif fmt=='zip_html':
+                    yield member.filename,html_text(raw.decode('utf-8',errors='replace')),source['landing_url']
                 else:
                     if b'<!ENTITY' in raw:raise ValueError('entity declarations refused')
                     tree=ET.fromstring(raw)
@@ -151,7 +154,7 @@ def ingest(root,index,source_ids=None):
             if existing:
                 if existing[0]!=receipt['sha256']:raise ValueError('source revision changed; build a new versioned index')
                 continue
-            artifact=receipt_path.parent/('artifact.'+{'zip_text':'zip','zip_xml':'zip'}.get(source['format'],source['format']))
+            artifact=receipt_path.parent/('artifact.'+{'zip_text':'zip','zip_xml':'zip','zip_html':'zip'}.get(source['format'],source['format']))
             if artifact is None or artifact.stat().st_size!=receipt['bytes'] or digest_file(artifact)!=receipt['sha256']:
                 raise ValueError('artifact missing or failed hash verification')
             count=0;sparse=0;replaced=0

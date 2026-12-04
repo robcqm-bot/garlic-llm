@@ -90,6 +90,7 @@ PYTHON_TESTS = ["pc/spec_sampling_oracle.py", "pc/sampling_protocol.py", "tests/
                 "tests/rag_router_test.py",
                 "tests/rag_tools_test.py",
                 "tests/rag_kiwix_test.py",
+                "pc/kiwix_library_tool.py",
                 "tests/rag_structure_test.py",
                 "tests/rag_numbers_test.py",
                 "tests/knowledge_campaign_test.py",
