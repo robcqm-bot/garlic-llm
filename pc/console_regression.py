@@ -347,7 +347,8 @@ def run(a, key, out_root=None, log=print):
         try:
             status, detail, metrics = fn(api, a)
         except (OSError, urllib.error.URLError) as e:
-            status, detail, metrics = "FAIL", f"network error: {type(e).__name__}", {}
+            code = f" {e.code}" if isinstance(e, urllib.error.HTTPError) else ""   # 503 busy vs 401/429: different causes
+            status, detail, metrics = "FAIL", f"network error: {type(e).__name__}{code}", {}
         except Exception as e:   # a harness bug must not hide the remaining checks
             status, detail, metrics = "FAIL", f"harness error: {type(e).__name__}: {e}", {}
         detail = bench_scrub(detail, key)
