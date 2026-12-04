@@ -52,7 +52,7 @@ Estado de las 37 líneas del backlog (31 de la v1.1 más 6 de la adenda v1.2) co
 | P3-06 | P3 | Interacción Gestual por Cámara | SIN CÓDIGO | Búsqueda sin coincidencias en `chat/`, `pc/`, `tests/` | Gate: captura de cámara y presupuesto de cómputo |
 | P3-07 | P3 | Clúster PS4 + PS4 Pro | DETRÁS DE FLAG (apagado) | `GARLIC_EXPERIMENTAL_CLUSTER`; `0f598a2`, `c80226b`; `chat/cluster_coord.c`, `/v1/cluster`; `tests/cluster_coord_test.c`; `pc/moe_cluster_sim.py` | Requiere dos consolas y red medida |
 | P3-08 | P3 | Neural Desktop | PARCIAL | `75cb974`, `6507594`; `pc/neural_desktop.py`, `tests/neural_desktop_test.py` (cliente de PC sobre Sidecar, RAG y memoria) | Entorno nativo en consola: sin código |
-| P3-09 | P3 | Standby Agent | SIN CÓDIGO | `chat/bg_sched.h` líneas 3-5: no asume ni implementa ejecución en standby; `chat/bg_sched.c` pausa en standby (`BG_DECISION_PAUSED_STANDBY`) | Ver "Propuesta: cerrar P3-09" al final |
+| P3-09 | P3 | Standby Agent | CERRADO | `chat/bg_sched.h` líneas 3-5: no asume ni implementa ejecución en standby; `chat/bg_sched.c` pausa en standby (`BG_DECISION_PAUSED_STANDBY`) | Cerrado 2026-12-04 (gate no cumplido); ver "Cierre de P3-09" al final |
 | P3-10 | P3 | Copiloto de Pantalla | SIN CÓDIGO | Búsqueda sin coincidencias en `chat/`, `pc/`, `tests/` | Gate: acceso a framebuffer/captura |
 | P3-11 | P3 | Context-Aware Kernel Fusion | SIN CÓDIGO | Búsqueda sin coincidencias; `chat/lora_profile.c` perfila la arena LoRA, no accesos a memoria para fusión | Primero perfil de accesos a memoria y costo de compilación (v1.1) |
 | P3-12 | P3 | Generación de contenido para juegos en tiempo real | DETRÁS DE FLAG (apagado) | `GARLIC_EXPERIMENTAL_GAME_GEN`; `75cb974`, `99c5d4a`; `chat/game_gen.c`, `/v1/game-gen`; `tests/game_gen_test.c` | Condicionada a Sidecar/API y sandbox seguro (v1.1) |
@@ -64,14 +64,15 @@ Estado de las 37 líneas del backlog (31 de la v1.1 más 6 de la adenda v1.2) co
 | HECHO | 13: P0-01, P0-02, P0-03, P0-04, P0-05, P1-01, P2-01, P2-02, P2-03, P2-04, P2-05, P2-07, P2-09 |
 | PARCIAL | 8: P1-02, P1-03, P1-04, P1-05, P1-08, P1-09, P1-10, P3-08 |
 | DETRÁS DE FLAG (apagado) | 8: P2-06, P2-08, P2-10, P3-01, P3-02, P3-03, P3-07, P3-12 |
-| SIN CÓDIGO | 6: P3-04, P3-05, P3-06, P3-09, P3-10, P3-11 |
+| SIN CÓDIGO | 5: P3-04, P3-05, P3-06, P3-10, P3-11 |
 | APLAZADO | 1: P1-06 |
 | CONGELADO | 1: P1-07 |
+| CERRADO | 1: P3-09 |
 | SIN EVIDENCIA | 0 |
 
-## Propuesta: cerrar P3-09 (Standby Agent)
+## Cierre de P3-09 (Standby Agent)
 
-Estado de esta propuesta: **pendiente de aprobación del propietario**. Hasta entonces la línea sigue abierta en la tabla.
+Estado: **aprobado por el propietario el 2026-12-04**. P3-09 queda CERRADO en la tabla.
 
 **Qué dice la v1.1.** Alcance de P3-09: "Solo continúa si se demuestra ejecución propia en standby; si no, cerrar." Origen: la división del Agente de Reposo en P2-07 (consola encendida) y P3-09 (investigación con gate de ejecución demostrable).
 
