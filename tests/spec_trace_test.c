@@ -41,10 +41,12 @@ int main(void) {
     CHECK(trace.decisions[0].reason==SC_TRIAL_UP && trace.decisions[0].candidate==0);
     CHECK(trace.decisions[1].reason==SC_REVERT && trace.decisions[1].candidate==1);
     CHECK(fabs(trace.decisions[1].reference-4.0/3)<1e-12);
+    // a revert starts a cooldown of dwell<<1 observations (P1-02 v2): the controller holds k until it ends, then tries up again
+    CHECK(block(&control,2,1,3)==2);
     CHECK(block(&control,2,1,3)==3);
     CHECK(block(&control,3,1,3)==3);
     sc_trace_copy(&control,&trace);
-    CHECK(trace.decisions[3].reason==SC_TRIAL_ACCEPT);
+    CHECK(trace.decisions[4].reason==SC_TRIAL_ACCEPT);
     // a bounded ring retains chronology and explicitly reports overwritten decisions
     config.k_min=config.k_start=config.k_max=2;
     CHECK(!sc_init(&control,&config));

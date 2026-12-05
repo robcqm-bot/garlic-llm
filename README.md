@@ -6,7 +6,7 @@
 
 Garlic LLM is a homebrew app for the PlayStation 4. It runs [Qwen3.5-9B](https://huggingface.co/Qwen) on the console's own GPU, with no PC and no internet while it runs. It also listens, talks, and runs the Python it writes.
 
-> **This is a fork.** The original project is [leonardo-alegria/garlic-llm](https://github.com/leonardo-alegria/garlic-llm) by Leonardo Alegría, and the website, the downloads and the guide are his. This fork keeps the app and builds a local AI server on top of it: an authenticated API with LoRA adapters, retrieval (RAG), persistent memory, a firewall and a plugin channel, plus the PC tools to test, measure, back up and rebuild it. The fork has its own version line (currently **1.78**) and its packages are built from source. Its additions are listed under [What this fork adds](#what-this-fork-adds).
+> **This is a fork.** The original project is [leonardo-alegria/garlic-llm](https://github.com/leonardo-alegria/garlic-llm) by Leonardo Alegría, and the website, the downloads and the guide are his. This fork keeps the app and builds a local AI server on top of it: an authenticated API with LoRA adapters, retrieval (RAG), persistent memory, a firewall and a plugin channel, plus the PC tools to test, measure, back up and rebuild it. The fork has its own version line (currently **1.79**) and its packages are built from source. Its additions are listed under [What this fork adds](#what-this-fork-adds).
 
 [Original website](https://garlicllm.dev) · [Download (original)](#install) · [Demo video](https://garlicllm.dev/#demo) · [Support the original author](#support)
 
@@ -27,7 +27,7 @@ Everything runs on the console. Nothing is sent anywhere.
 
 Speeds were measured on a base/Slim PS4. On a PS4 Pro, chat runs at up to 45 tokens/s, and a native PS4 Pro mode reaches up to 56 tokens/s; that mode is not in the download yet. In voice mode the chat model runs at about 22 tokens/s, because the voice model takes the memory that speculative decoding uses.
 
-The fork's own reference for version 1.78 (measured from a PC over the API, 30 requests, base/Slim PS4): **44.8 tokens/s** decoding and **16.4 s** to the first token on a long-context prompt. Prompt reading (prefill) costs about 13–15 ms per token.
+The fork's own reference for version 1.78 (measured from a PC over the API, 30 requests, base/Slim PS4): **44.8 tokens/s** decoding and **16.4 s** to the first token on a long-context prompt. Prompt reading (prefill) costs about 13–15 ms per token. Version 1.79 measured the same on the real console with `pc/console_regression.py`: 44.6 tokens/s decoding and 16.4 s to the first token.
 
 ## Garlic Studio
 
@@ -61,9 +61,9 @@ Status words: **Done** = built in by default and covered by tests; **Partial** =
 | Expert library and router | Done | A catalog of adapters ("experts") with a VRAM budget; a router picks one for a prompt and plans the swaps (`/v1/experts`, `/v1/router`). |
 | Prompt-prefix reuse | Done | A request that continues the previous conversation only reads the new part of the prompt. *(The next version also discards that cache whenever the console chat or voice used the engine in between.)* |
 | Adaptive speculative decoding | Partial | The MTP draft head runs with a fixed draft length; an adaptive controller exists in the source but has not beaten the fixed setting in measurements yet. |
-| Unified KV cache | Partial | Journaled, persistent KV-cache modules with host tests; not yet wired into the engine. |
-| Thermal governor | Partial | A hysteresis governor with thermal credits (`/v1/thermal`). It observes only. The console's temperature call returns an error on the firmware tested, so it has no real reading yet. |
-| DualShock 4 feedback | Partial | Light-bar and vibration cues for the model's state (`/v1/ds4`); not yet validated on a real controller. |
+| Unified KV cache | Partial | Journaled, persistent KV-cache modules with host tests. Since 1.79 they are wired into the app: `/v1/kvcache` can probe, capture, list and evict layer snapshots (measured on the console, SHA-256 verified). Using them to replace prompt reading is still pending evaluation. |
+| Thermal governor | Partial | A hysteresis governor with thermal credits (`/v1/thermal`). It observes only. The console's temperature call fails on the firmware tested (12 of 12 attempts on 1.79), so the sampling thread stops after those failures and the governor works from values posted by hand; it has no real reading yet. |
+| DualShock 4 feedback | Partial | Light-bar and vibration cues for the model's state (`/v1/ds4`). Since 1.79 it drives the console's pad (light bar and rumble calls accepted on the console); a direct look at the controller's light and vibration is still pending. |
 
 ### Knowledge and memory
 
@@ -91,7 +91,7 @@ Status words: **Done** = built in by default and covered by tests; **Partial** =
 | Sidecar plugin API | Done | Firewall-gated IPC for CPU-side plugins with per-client permissions, quotas and rate limits (`/v1/sidecar`). Today the console answers `ping`, `capabilities` and `memory-query`. |
 | Python SDK | Done | `pc/sidecar_sdk.py`: typed client for the sidecar API ([`docs/SIDECAR-SDK.md`](docs/SIDECAR-SDK.md)). |
 | Background scheduler | Done | Queue background jobs that run only within a thermal-credit budget (`/v1/scheduler`). |
-| Tool runtime | Partial | Firewall-gated deterministic tools with confirmation and call limits (`/v1/tools`). Only two tools exist (`echo`, `console_info`), and `tools` in a chat request is not yet shown to the model. |
+| Tool runtime | Done | Firewall-gated deterministic tools with confirmation and call limits (`/v1/tools`). Six tools exist (`echo`, `console_info`, `lora_status`, `thermal_status`, `rag_query`, `memory_query`), and since 1.79 `tools` in a chat request is shown to the model. Running a tool through `/v1/tools` is denied until `/data/garlic_firewall.txt` allows it (example: `docs/garlic_firewall.example.txt`). |
 
 ### Operations (PC side)
 
