@@ -78,6 +78,7 @@ def scan(paths: list[str]) -> list[tuple[str, int, str]]:
 
 
 def main() -> int:
+    sys.stdout.reconfigure(errors="replace")   # a flagged line may hold characters the console code page lacks
     if "--selftest" in sys.argv:
         import tempfile
         with tempfile.TemporaryDirectory() as td:
