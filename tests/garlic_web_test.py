@@ -102,6 +102,10 @@ def _make_mock_ps4():
                 })
             elif self.path == "/v1/rag":
                 self._send(200, {"ok": True, "initialized": True, "doc_count": 219, "total_bytes": 65536, "path": "/data/rag.grag"})
+            elif self.path == "/v1/kvcache":
+                self._send(200, {"ok": True, "initialized": True, "block_count": 0, "n_layers": 32, "ctx_limit": 16384, "live_prefix_len": 0})
+            elif self.path == "/v1/tools":
+                self._send(200, {"ok": True, "initialized": True, "tools": [{"name": "echo"}, {"name": "lora_status"}]})
             elif self.path == "/openapi.json":
                 self._send(200, {"info": {"version": "1.78"}})
             elif self.path == "/v1/stats":
@@ -157,6 +161,8 @@ def _make_mock_ps4():
                         "text": "Hervir el agua durante al menos un minuto para desinfectarla.",
                     }],
                 })
+            elif self.path == "/v1/kvcache":
+                self._send(200, {"ok": True, "action": "probe", "valid_len": 1, "full_layers": 8, "recurrent_layers": 24, "total_expected_bytes": 65536})
             elif self.path == "/v1/chat/completions":
                 state["chat_bodies"].append(body)
                 self.send_response(200)
@@ -340,6 +346,12 @@ class GarlicWebTests(unittest.TestCase):
 
         _, stats = self._get_json("/api/stats")
         self.assertEqual(len(stats["tok_s_history"]), 1)
+        self.assertEqual(stats["kvcache"]["n_layers"], 32)
+        self.assertEqual(len(stats["tools"]["tools"]), 2)
+
+        st_kv, kv_raw = self._post_json("/api/kvcache/probe", {"valid_len": 1})
+        self.assertEqual(st_kv, 200)
+        self.assertEqual(json.loads(kv_raw)["full_layers"], 8)
 
 
 def main() -> int:

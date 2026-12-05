@@ -502,6 +502,8 @@ class WebAppState:
         lora: dict[str, Any] | None = None
         thermal: dict[str, Any] | None = None
         rag_disk: dict[str, Any] | None = None
+        kvcache: dict[str, Any] | None = None
+        tools_info: dict[str, Any] | None = None
         openapi_ver = ""
         stats: dict[str, Any] | None = None
 
@@ -518,6 +520,12 @@ class WebAppState:
             r_code, r_data, _ = self.ps4_request("GET", "/v1/rag", timeout=2.0)
             if r_code == 200 and isinstance(r_data, dict):
                 rag_disk = r_data
+            k_code, k_data, _ = self.ps4_request("GET", "/v1/kvcache", timeout=2.0)
+            if k_code == 200 and isinstance(k_data, dict):
+                kvcache = k_data
+            tl_code, tl_data, _ = self.ps4_request("GET", "/v1/tools", timeout=2.0)
+            if tl_code == 200 and isinstance(tl_data, dict):
+                tools_info = tl_data
             o_code, o_data, _ = self.ps4_request("GET", "/openapi.json", timeout=2.0)
             if o_code == 200 and isinstance(o_data, dict):
                 openapi_ver = str((o_data.get("info") or {}).get("version", ""))
@@ -538,6 +546,8 @@ class WebAppState:
                 "lora": lora,
                 "thermal": thermal,
                 "rag": rag_disk,
+                "kvcache": kvcache,
+                "tools": tools_info,
                 "stats": stats,
             },
             "sqlite": self.sqlite_summary(),
@@ -555,6 +565,8 @@ class WebAppState:
         h_code, h_data, h_err = self.ps4_request("GET", "/health", timeout=2.5)
         s_code, s_data, s_err = self.ps4_request("GET", "/v1/stats", timeout=2.5)
         t_code, t_data, _ = self.ps4_request("GET", "/v1/thermal", timeout=2.5)
+        k_code, k_data, _ = self.ps4_request("GET", "/v1/kvcache", timeout=2.5)
+        tl_code, tl_data, _ = self.ps4_request("GET", "/v1/tools", timeout=2.5)
         with self._lock:
             history = list(self._tok_s_history)
             ps4_url = self.ps4_url
@@ -565,6 +577,8 @@ class WebAppState:
             "health": h_data if h_code == 200 else None,
             "stats": s_data if s_code == 200 else None,
             "thermal": t_data if t_code == 200 else None,
+            "kvcache": k_data if k_code == 200 else None,
+            "tools": tl_data if tl_code == 200 else None,
             "error": s_err or h_err if s_code != 200 else None,
             "tok_s_history": history,
         }
@@ -1091,6 +1105,25 @@ def _make_handler(state: WebAppState, server_port: int):
                 if isinstance(body.get("max_arena_bytes"), int) and body["max_arena_bytes"] > 0:
                     route_req["max_arena_bytes"] = body["max_arena_bytes"]
                 code, data, err = state.ps4_request("POST", "/v1/experts/route", route_req, timeout=4.0)
+                if code == 0:
+                    self._send_json(HTTPStatus.BAD_GATEWAY, {"ok": False, "error": err or "PS4 inaccesible"})
+                    return
+                self._send_json(code, data if data is not None else {"ok": False, "error": err or "Error"})
+                return
+
+            if path == "/api/kvcache/probe":
+                valid_len = int(body.get("valid_len") or 1)
+                if valid_len < 0:
+                    valid_len = 1
+                code, data, err = state.ps4_request("POST", "/v1/kvcache", {"action": "probe", "valid_len": valid_len}, timeout=4.0)
+                if code == 0:
+                    self._send_json(HTTPStatus.BAD_GATEWAY, {"ok": False, "error": err or "PS4 inaccesible"})
+                    return
+                self._send_json(code, data if data is not None else {"ok": False, "error": err or "Error"})
+                return
+
+            if path == "/api/tools/invoke":
+                code, data, err = state.ps4_request("POST", "/v1/tools", body, timeout=4.0)
                 if code == 0:
                     self._send_json(HTTPStatus.BAD_GATEWAY, {"ok": False, "error": err or "PS4 inaccesible"})
                     return

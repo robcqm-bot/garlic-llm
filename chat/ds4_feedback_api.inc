@@ -1,19 +1,30 @@
-// ---- DualShock 4 Semantic Feedback (P1-05): CPU-only, virtual sink pending Exp C ----
-// Included in main.c (same translation unit: shares its globals, mutexes and helpers).
+// ---- DualShock 4 Semantic Feedback (P1-05): Orbis pad sink with virtual fallback ----
+// Included in main.c (same translation unit: shares g_pad, globals, mutexes and helpers).
 static OrbisPthreadMutex ds4_mu;
 static Ds4Feedback ds4_fb;
 static int ds4_ready;
 
-static int ds4_noop_rumble(void* ctx, uint8_t s, uint8_t l) { (void)ctx; (void)s; (void)l; return 0; }
-static int ds4_noop_lightbar(void* ctx, uint8_t r, uint8_t g, uint8_t b) { (void)ctx; (void)r; (void)g; (void)b; return 0; }
+static int ds4_orbis_rumble(void* ctx, uint8_t s, uint8_t l) {
+    (void)ctx;
+    if (g_pad < 0) return 0;
+    OrbisPadVibeParam v = { .lgMotor = l, .smMotor = s };
+    return scePadSetVibration(g_pad, &v) == 0 ? 0 : -1;
+}
+
+static int ds4_orbis_lightbar(void* ctx, uint8_t r, uint8_t g, uint8_t b) {
+    (void)ctx;
+    if (g_pad < 0) return 0;
+    OrbisPadColor c = { .r = r, .g = g, .b = b, .a = 255u };
+    return scePadSetLightBar(g_pad, &c) == 0 ? 0 : -1;
+}
 
 static void ds4_config(void) {
     if (scePthreadMutexInit(&ds4_mu, NULL, "garlic_ds4")) return;
-    Ds4DeviceOps dev = { .ctx = NULL, .set_rumble = ds4_noop_rumble, .set_lightbar = ds4_noop_lightbar };
+    Ds4DeviceOps dev = { .ctx = NULL, .set_rumble = ds4_orbis_rumble, .set_lightbar = ds4_orbis_lightbar };
     Ds4FeedbackConfig cfg = { .rumble_enabled = 1, .lightbar_enabled = 1, .max_motor = 128u, .pulse_ms = 250u };
     if (ds4_fb_init(&ds4_fb, &dev, &cfg, 0) == DS4_OK) {
         ds4_ready = 1;
-        say("ds4_feedback: initialized (virtual sink pending Exp C)");
+        say("ds4_feedback: initialized (Orbis pad sink with virtual fallback)");
     }
 }
 
@@ -22,7 +33,10 @@ static void ds4_append_state_locked(Sb* out) {
     const char* lstate = ds4_light_state_str(ds4_fb.light_state);
     const char* lev = ds4_event_str(ds4_fb.last_event);
     const char* act = (ds4_fb.activity >= 0 && ds4_fb.activity <= 3) ? act_names[ds4_fb.activity] : "unknown";
-    sb_str(out, "{\"ok\":true,\"initialized\":true,\"hardware_driver\":\"virtual_pending_exp_c\",\"light_state\":");
+    sb_str(out, "{\"ok\":true,\"initialized\":true,\"hardware_driver\":");
+    sb_json_str(out, g_pad >= 0 ? "orbis_pad" : "virtual_no_pad",
+                (size_t)(g_pad >= 0 ? 9 : 14));
+    sb_str(out, ",\"light_state\":");
     sb_json_str(out, lstate, strlen(lstate));
     sb_str(out, ",\"rgb\":{\"r\":");
     sb_int(out, ds4_fb.current_rgb.r);

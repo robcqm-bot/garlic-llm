@@ -1128,9 +1128,10 @@ function renderConsoleView() {
   $("thermalStateBadge").textContent = th.state || "—";
   $("thermalStateBadge").className = `badge ${th.state === "NORMAL" ? "is-green" : th.state ? "is-amber" : ""}`;
   const cfg = th.cfg || {};
+  const thSrc = th.sensor?.stopped ? `${th.source || "manual"} (sensor off)` : th.source || "—";
   $("thermalGrid").innerHTML = [
     ["Modo", th.mode || "—"],
-    ["Origen", th.source || "—"],
+    ["Origen", thSrc],
     ["Umbral preventivo", cfg.temp_preventive_mc ? `${(cfg.temp_preventive_mc / 1000).toFixed(0)} °C` : "—"],
     ["Transiciones", th.transitions != null ? String(th.transitions) : "—"],
   ]
@@ -1145,6 +1146,21 @@ function renderConsoleView() {
     ["Flexible disponible", flex ? fmtBytes(flex) : "—"],
     ["Uptime contadores", st.ts != null ? `${st.ts.toFixed(0)} s` : "—"],
     ["API rechazadas", String(metrics.api_rejected?.count ?? 0)],
+  ]
+    .map(([k, v]) => `<div class="kv-item"><div class="kv-k">${esc(k)}</div><div class="kv-v">${esc(v)}</div></div>`)
+    .join("");
+
+  // KV Cache & Tools (1.79)
+  const kv = s.kvcache || state.overview?.ps4?.kvcache || null;
+  const tl = s.tools || state.overview?.ps4?.tools || null;
+  const toolNames = (tl?.tools || []).map((t) => t.name).join(", ");
+  $("kvBadge").textContent = kv?.initialized ? "Activo" : state.overview?.ps4?.auth_ok ? "1.79+" : "Offline";
+  $("kvBadge").className = `badge ${kv?.initialized ? "is-green" : ""}`;
+  $("kvToolsGrid").innerHTML = [
+    ["Bloques KV", kv ? `${kv.block_count ?? 0} (${kv.n_layers ?? 0} capas)` : "Requiere 1.79"],
+    ["Prefijo vivo", kv ? `${kv.live_prefix_len ?? 0} tok` : "—"],
+    ["Tools activas", tl ? `${(tl.tools || []).length} registradas` : "—"],
+    ["Catálogo", toolNames || "—"],
   ]
     .map(([k, v]) => `<div class="kv-item"><div class="kv-k">${esc(k)}</div><div class="kv-v">${esc(v)}</div></div>`)
     .join("");
@@ -1300,6 +1316,15 @@ function bindEvents() {
   $("btnRefreshNow").addEventListener("click", async () => {
     await Promise.all([refreshOverview(), refreshStats()]);
     toast("Telemetría actualizada");
+  });
+  $("btnKvProbe").addEventListener("click", async () => {
+    try {
+      const res = await apiJson("/api/kvcache/probe", { method: "POST", body: JSON.stringify({ valid_len: 1 }) });
+      toast(`KV probe OK: ${res.full_layers} full + ${res.recurrent_layers} recurrent (${fmtBytes(res.total_expected_bytes)})`);
+      await refreshStats();
+    } catch (err) {
+      toast(err.message, true);
+    }
   });
 }
 
