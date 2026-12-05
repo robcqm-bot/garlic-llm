@@ -141,6 +141,10 @@ typedef struct {
 // Validates a JSON Schema node's type field (supports string, array of types, and anyOf).
 int api_tool_type_supported(const JNode* pool, int schema_node);
 
+// Appends the Qwen3.5 <tools> system prompt block for cr->tools (unless tool_choice == none).
+// Returns 0 on success (including when no tools apply) or -1 on out->oom.
+int api_tools_prompt_sb(const JNode* pool, const ChatRequest* cr, Sb* out);
+
 // Extracts Qwen3.5 XML (<tool_call><function=NAME><parameter=K>V</parameter></function></tool_call>) or JSON
 // (<tool_call>{"name":"...","arguments":{...}}</tool_call>) calls from model output.
 // Returns number of calls extracted; *clean_len receives the prefix length before the first <tool_call> tag.

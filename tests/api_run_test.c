@@ -1267,6 +1267,33 @@ static void test_agent_api_run_features(void) {
     CHECK(strstr(logged_stats, "\"api_tool_calls_allowed\":{\"count\":1}") != NULL);
     CHECK(strstr(logged_stats, "\"api_tool_calls_denied\":{\"count\":1}") != NULL);
 
+    // 4. P2-03: tools schema injected into prompt (leading synthetic system + tool_response turn)
+    eng.qwen35 = 1;
+    uint32_t captured_ids[1024];
+    int cap_n = 0;
+    {
+        JNode tpool[API_MAX_NODES];
+        ChatRequest tcr;
+        const char* terr = NULL;
+        const char* tbody =
+            "{\"messages\":[{\"role\":\"user\",\"content\":\"status?\"},"
+            "{\"role\":\"tool\",\"content\":\"{\\\"active\\\":null}\"}],"
+            "\"tools\":[{\"type\":\"function\",\"function\":{\"name\":\"lora_status\"}}]}";
+        CHECK(api_chat_parse(tbody, strlen(tbody), tpool, API_MAX_NODES, &tcr, &terr) == 0);
+        cap_n = api_prompt(tpool, &tcr);
+        CHECK(cap_n > 0 && cap_n < 1024);
+        char decoded[1024];
+        int dn = 0;
+        for (int i = 0; i < cap_n && dn < (int)sizeof(decoded) - 1; i++) {
+            if (api_ids[i] < 1000 && api_ids[i] > 0) decoded[dn++] = (char)(api_ids[i] - 1);
+        }
+        decoded[dn] = 0;
+        CHECK(strstr(decoded, "system\n# Tools") != NULL);
+        CHECK(strstr(decoded, "\"lora_status\"") != NULL);
+        CHECK(strstr(decoded, "<tool_response>") != NULL);
+        (void)captured_ids;
+    }
+
     eng.qwen35 = qwen;
 }
 

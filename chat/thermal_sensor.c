@@ -75,3 +75,11 @@ int thermal_sensor_should_log(const ThermalSensorStats* st, int transitioned)
     }
     return st->consec_errors == 1u && st->has_ok != 0;
 }
+
+int thermal_sensor_should_stop(const ThermalSensorStats* st)
+{
+    if (st == NULL) {
+        return 0;
+    }
+    return st->has_ok == 0 && st->consec_errors >= THERMAL_SENSOR_MAX_INIT_ERRORS;
+}

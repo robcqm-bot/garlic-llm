@@ -185,6 +185,24 @@ static void test_governor_integration(void)
     CHECK(gov.consecutive_sensor_errors == 3u);
     CHECK(gov.state != THERMAL_STATE_NORMAL);
     CHECK(gov.state == THERMAL_STATE_PREVENTIVE);
+
+    /* Never-valid sensor stops polling after THERMAL_SENSOR_MAX_INIT_ERRORS;
+     * a sensor that succeeded once stays active across transient errors. */
+    memset(&st, 0, sizeof(st));
+    for (i = 0; i < (int)THERMAL_SENSOR_MAX_INIT_ERRORS - 1; i++) {
+        (void)tick(&st, &gov, -1, 0, t += 5000u, -1, 0);
+        CHECK(thermal_sensor_should_stop(&st) == 0);
+    }
+    (void)tick(&st, &gov, -1, 0, t += 5000u, -1, 0);
+    CHECK(thermal_sensor_should_stop(&st) == 1);
+
+    memset(&st, 0, sizeof(st));
+    (void)tick(&st, &gov, 0, 55, t += 5000u, 0, 45);
+    for (i = 0; i < 15; i++) {
+        (void)tick(&st, &gov, -1, 0, t += 5000u, -1, 0);
+        CHECK(thermal_sensor_should_stop(&st) == 0);
+    }
+    CHECK(thermal_sensor_should_stop(NULL) == 0);
 }
 
 int main(void)

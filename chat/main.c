@@ -63,6 +63,8 @@
 #include "kv_fs_posix.h"
 #include "kv_fs_observer.h"
 #include "kv_fs_recovery.h"
+#include "engine_kv_transfer.h"
+#include "kvcache_registry.h"
 #include "telemetry.h"
 #include "tokenizer.h"
 #include "pyrun.h"
@@ -155,8 +157,6 @@ static double now(void) { return (double)sceKernelReadTsc() / sceKernelGetTscFre
 #include "worm_api.inc"
 // ---- Hysteresis Thermal Governor (P1-04): CPU-only, under thermal_mu ----
 #include "thermal_gov_api.inc"
-// ---- Firewall-Gated Tool Runtime (P2-03): CPU-only, under tool_mu ----
-#include "tool_runtime_api.inc"
 // ---- DualShock 4 Semantic Feedback (P1-05): CPU-only, virtual sink pending Exp C ----
 #include "ds4_feedback_api.inc"
 // ---- Adaptive Capability & LoRA Router (P2-05): CPU-only, under router_mu ----
@@ -175,5 +175,9 @@ static double now(void) { return (double)sceKernelReadTsc() / sceKernelGetTscFre
 #include "gameplay_api.inc"
 // ---- Native PS4 Disk-Backed Verified BM25 RAG (lastbook.grag): pure CPU, under drag_mu ----
 #include "disk_rag_api.inc"
+// ---- Unified Hierarchical KV Cache (P1-03): CPU-only under kv_mu ----
+#include "kvcache_api.inc"
+// ---- Firewall-Gated Tool Runtime (P2-03): CPU-only, under tool_mu ----
+#include "tool_runtime_api.inc"
 // ---- Garlic Expert Library & Quantization Budget IPC (Phase 3/4, PR-32): pure CPU, never blocks GPU ----
 #include "expert_library_api.inc"

@@ -845,6 +845,83 @@ static size_t trim_span(const char* s, size_t n, const char** out_p) {
     return n;
 }
 
+static int json_emit_node(const JNode* pool, int node, Sb* out, int depth) {
+    if (!out || node < 0 || depth > 16) return -1;
+    const JNode* n = &pool[node];
+    switch (n->type) {
+    case J_NULL: sb_str(out, "null"); break;
+    case J_BOOL: sb_str(out, n->b ? "true" : "false"); break;
+    case J_NUM:
+        if (n->s && n->slen > 0) sb_add(out, n->s, n->slen);
+        else {
+            char nb[48];
+            int k = snprintf(nb, sizeof(nb), "%.15g", n->num);
+            if (k > 0) sb_add(out, nb, (size_t)k);
+        }
+        break;
+    case J_STR: {
+        Sb tmp;
+        sb_init(&tmp);
+        json_str_sb(pool, node, &tmp);
+        if (tmp.oom) { sb_free(&tmp); out->oom = 1; return -1; }
+        sb_json_str(out, tmp.p ? tmp.p : "", tmp.n);
+        sb_free(&tmp);
+        break;
+    }
+    case J_ARR:
+        sb_str(out, "[");
+        for (int c = n->first, idx = 0; c >= 0; c = pool[c].next, idx++) {
+            if (idx > 0) sb_str(out, ",");
+            if (json_emit_node(pool, c, out, depth + 1)) return -1;
+        }
+        sb_str(out, "]");
+        break;
+    case J_OBJ:
+        sb_str(out, "{");
+        for (int c = n->first, idx = 0; c >= 0; c = pool[c].next, idx++) {
+            if (idx > 0) sb_str(out, ",");
+            if (pool[c].key) sb_json_str(out, pool[c].key, pool[c].klen);
+            else sb_str(out, "\"\"");
+            sb_str(out, ":");
+            if (json_emit_node(pool, c, out, depth + 1)) return -1;
+        }
+        sb_str(out, "}");
+        break;
+    default:
+        return -1;
+    }
+    return out->oom ? -1 : 0;
+}
+
+int api_tools_prompt_sb(const JNode* pool, const ChatRequest* cr, Sb* out) {
+    if (!pool || !cr || !out || cr->tools < 0 || cr->n_tools <= 0 || cr->tool_choice == API_TOOL_CHOICE_NONE)
+        return 0;
+    sb_str(out,
+           "# Tools\n\n"
+           "You may call one or more functions to assist with the user query.\n\n"
+           "You are provided with function signatures within <tools></tools> XML tags:\n"
+           "<tools>");
+    for (int c = pool[cr->tools].first; c >= 0; c = pool[c].next) {
+        sb_str(out, "\n");
+        if (json_emit_node(pool, c, out, 0)) return -1;
+    }
+    sb_str(out,
+           "\n</tools>\n\n"
+           "For each function call, return a json object with function name and arguments within "
+           "<tool_call></tool_call> XML tags:\n"
+           "<tool_call>\n"
+           "{\"name\": <function-name>, \"arguments\": <args-json-object>}\n"
+           "</tool_call>");
+    if (cr->tool_choice == API_TOOL_CHOICE_REQUIRED) {
+        sb_str(out, "\nYou MUST call at least one tool from <tools>.");
+    } else if (cr->tool_choice == API_TOOL_CHOICE_NAMED && cr->tool_choice_name[0]) {
+        sb_str(out, "\nYou MUST call the function ");
+        sb_json_str(out, cr->tool_choice_name, strlen(cr->tool_choice_name));
+        sb_str(out, ".");
+    }
+    return out->oom ? -1 : 0;
+}
+
 int api_extract_tool_calls(const char* text, size_t len, ApiToolCall* out, int max_calls, size_t* clean_len) {
     if (clean_len) *clean_len = len;
     if (!text || !len || !out || max_calls <= 0) return 0;

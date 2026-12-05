@@ -378,6 +378,7 @@ int main(void) {
     gidx_config();
 #endif
     drag_config();
+    kv_config();
     sceSysmoduleLoadModule(ORBIS_SYSMODULE_IME_DIALOG);
     sceCommonDialogInitialize();
     int user_init_rc=sceUserServiceInitialize(NULL);

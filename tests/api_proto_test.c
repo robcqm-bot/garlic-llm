@@ -339,6 +339,37 @@ static void test_agent_api_and_cache(void) {
     CHECK(strstr(s.p, "\"tool_calls\":[{\"id\":\"call_0\"") != NULL);
     sb_free(&s);
 
+    // P2-03: api_tools_prompt_sb across auto / required / named / none
+    const char* tp_req =
+        "{\"messages\":[{\"role\":\"user\",\"content\":\"hi\"}],"
+        "\"tools\":[{\"type\":\"function\",\"function\":{\"name\":\"lora_status\",\"parameters\":{\"type\":\"object\"}}}],"
+        "\"tool_choice\":\"required\"}";
+    CHECK(api_chat_parse(tp_req, strlen(tp_req), pool, API_MAX_NODES, &req, &err) == 0);
+    sb_init(&s);
+    CHECK(api_tools_prompt_sb(pool, &req, &s) == 0);
+    CHECK(strstr(s.p, "<tools>") != NULL && strstr(s.p, "\"lora_status\"") != NULL);
+    CHECK(strstr(s.p, "You MUST call at least one tool from <tools>.") != NULL);
+    sb_free(&s);
+
+    const char* tp_named =
+        "{\"messages\":[{\"role\":\"user\",\"content\":\"hi\"}],"
+        "\"tools\":[{\"type\":\"function\",\"function\":{\"name\":\"lora_status\"}}],"
+        "\"tool_choice\":{\"type\":\"function\",\"function\":{\"name\":\"lora_status\"}}}";
+    CHECK(api_chat_parse(tp_named, strlen(tp_named), pool, API_MAX_NODES, &req, &err) == 0);
+    sb_init(&s);
+    CHECK(api_tools_prompt_sb(pool, &req, &s) == 0);
+    CHECK(strstr(s.p, "You MUST call the function \"lora_status\".") != NULL);
+    sb_free(&s);
+
+    const char* tp_none =
+        "{\"messages\":[{\"role\":\"user\",\"content\":\"hi\"}],"
+        "\"tools\":[{\"type\":\"function\",\"function\":{\"name\":\"lora_status\"}}],"
+        "\"tool_choice\":\"none\"}";
+    CHECK(api_chat_parse(tp_none, strlen(tp_none), pool, API_MAX_NODES, &req, &err) == 0);
+    sb_init(&s);
+    CHECK(api_tools_prompt_sb(pool, &req, &s) == 0 && s.n == 0);
+    sb_free(&s);
+
     HttpRequest alias_req;
     const char* alias1 = "GET /v1/../v1/models HTTP/1.1\r\nHost: x\r\n\r\n";
     const char* alias2 = "GET //v1/models HTTP/1.1\r\nHost: x\r\n\r\n";

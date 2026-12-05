@@ -73,6 +73,19 @@ static int api_ids_text(int* n, const char* text) {
 static int api_prompt(const JNode* pool, const ChatRequest* cr) {
     int n = 0;
     size_t total = 0;
+    Sb tools_sb;
+    sb_init(&tools_sb);
+    if (api_tools_prompt_sb(pool, cr, &tools_sb) || tools_sb.oom) {
+        sb_free(&tools_sb);
+        return -2;
+    }
+    total += tools_sb.n;
+    if (total > API_MAX_TEXT) {
+        sb_free(&tools_sb);
+        return -1;
+    }
+    int tools_pending = (tools_sb.p && tools_sb.n > 0);
+    int first_msg = 1;
     for (int m = pool[cr->messages].first; m >= 0; m = pool[m].next) {
         Sb content;
         sb_init(&content);
@@ -81,25 +94,47 @@ static int api_prompt(const JNode* pool, const ChatRequest* cr) {
         if (ok) total += content.n;
         if (content.oom) {   // (a failed growth leaves a partial text: never build a prompt with it)
             sb_free(&content);
+            sb_free(&tools_sb);
             return -2;
         }
         if (!ok || total > API_MAX_TEXT) {
             sb_free(&content);
+            sb_free(&tools_sb);
             return -1;
         }
         if (strcmp(role, "system") && strcmp(role, "assistant") && strcmp(role, "user") && strcmp(role, "tool"))
             strcpy(role, "user");
-        int add_empty_think = (eng.qwen35 && !strcmp(role, "assistant") &&
+        int is_tool_msg = !strcmp(role, "tool");
+        if (tools_pending && first_msg && strcmp(role, "system") != 0) {
+            if (api_ids_put(&n, IM_START) || api_ids_text(&n, "system\n") || api_ids_text(&n, tools_sb.p) ||
+                api_ids_put(&n, IM_END) || api_ids_text(&n, "\n")) {
+                sb_free(&content);
+                sb_free(&tools_sb);
+                return -1;
+            }
+            tools_pending = 0;
+        }
+        int merge_tools = (tools_pending && first_msg && !strcmp(role, "system"));
+        if (merge_tools) tools_pending = 0;
+        first_msg = 0;
+        const char* wire_role = (eng.qwen35 && is_tool_msg) ? "user" : role;
+        int add_empty_think = (eng.qwen35 && !strcmp(wire_role, "assistant") &&
                                (!content.p || content.n < 7 || memcmp(content.p, "<think>", 7) != 0));
-        if (api_ids_put(&n, IM_START) || api_ids_text(&n, role) || api_ids_text(&n, "\n") ||
+        if (api_ids_put(&n, IM_START) || api_ids_text(&n, wire_role) || api_ids_text(&n, "\n") ||
             (add_empty_think && (api_ids_put(&n, THINK) || api_ids_text(&n, "\n\n") ||
                                  api_ids_put(&n, THINK_END) || api_ids_text(&n, "\n\n"))) ||
-            (content.p && api_ids_text(&n, content.p)) || api_ids_put(&n, IM_END) || api_ids_text(&n, "\n")) {
+            (is_tool_msg && eng.qwen35 && api_ids_text(&n, "<tool_response>\n")) ||
+            (content.p && api_ids_text(&n, content.p)) ||
+            (is_tool_msg && eng.qwen35 && api_ids_text(&n, "\n</tool_response>")) ||
+            (merge_tools && ((content.p && content.n ? api_ids_text(&n, "\n\n") : 0) || api_ids_text(&n, tools_sb.p))) ||
+            api_ids_put(&n, IM_END) || api_ids_text(&n, "\n")) {
             sb_free(&content);
+            sb_free(&tools_sb);
             return -1;
         }
         sb_free(&content);
     }
+    sb_free(&tools_sb);
     if (api_ids_put(&n, IM_START) || api_ids_text(&n, "assistant\n")) return -1;
     if (eng.qwen35) {
         if (api_ids_put(&n, THINK) || api_ids_text(&n, "\n\n") || api_ids_put(&n, THINK_END) ||

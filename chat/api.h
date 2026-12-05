@@ -120,5 +120,8 @@ void api_gidx_action(const char* body, size_t body_len, Sb* out, int* http_statu
 // GET/POST /v1/rag: Native PS4 disk-backed verified BM25 RAG pack (/data/rag or /app0/assets/rag).
 void api_rag_status(Sb* out, int* http_status);
 void api_rag_action(const char* body, size_t body_len, Sb* out, int* http_status);
+// GET/POST /v1/kvcache: P1-03 hierarchical KV cache registry & transfer geometry probe (CPU-only).
+void api_kvcache_status(Sb* out, int* http_status);
+void api_kvcache_action(const char* body, size_t body_len, Sb* out, int* http_status);
 
 #endif

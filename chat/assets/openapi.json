@@ -2,7 +2,7 @@
  "openapi": "3.1.0",
  "info": {
   "title": "Garlic LLM API",
-    "version": "1.78",
+    "version": "1.79",
   "summary": "OpenAI-compatible chat API for Garlic LLM, running on a PlayStation 4.",
   "description": "Garlic LLM runs Qwen3.5 on the PS4's own GPU. This API speaks the OpenAI Chat Completions protocol, so existing OpenAI client libraries work by changing the base URL to http://<console-address>:8080/v1.\n\nThe API is off until it is turned on with L3 on the console's chat screen, which then shows the address.\n\nOne request runs at a time; a request sent meanwhile waits for it. While the model answers, the console's screen says so and the conversation that was on it is cleared. Circle on the controller stops the reply: the client gets what was written so far, with finish_reason \"length\".\n\nReasoning is always off. Parameters the console does not implement (for example tools, logprobs, presence_penalty) are ignored. Only n = 1 is supported.",
   "license": {
@@ -802,6 +802,20 @@
     "operationId": "postDiskRagAction",
     "summary": "Query verified on-disk .grag pack (query, topic, max_hits) or reload from allowed paths",
     "responses": {"200": {"description": "Ranked BM25 hits or reloaded pack info."}, "403": {"$ref": "#/components/responses/Error"}}
+   }
+  },
+  "/v1/kvcache": {
+   "get": {
+    "tags": ["Subsystems"],
+    "operationId": "getKvCacheStatus",
+    "summary": "Get P1-03 hierarchical KV cache registry & engine layout status (since 1.79)",
+    "responses": {"200": {"description": "KV registry counters, geometry flags, and live prefix length."}}
+   },
+   "post": {
+    "tags": ["Subsystems"],
+    "operationId": "postKvCacheAction",
+    "summary": "Probe engine KV transfer geometry across layers or evict unpinned KV blocks",
+    "responses": {"200": {"description": "Verified layer geometry summary or eviction count."}, "409": {"$ref": "#/components/responses/Error"}}
    }
   }
  },

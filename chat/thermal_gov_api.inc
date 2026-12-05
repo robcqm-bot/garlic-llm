@@ -28,10 +28,17 @@ static void* thermal_sensor_main(void* arg) {
         }
         thermal_sensor_record(&thermal_sensor, rc, c, &s, soc_rc, soc);
         ThermalState after = thermal_gov.state;
+        int stop_now = thermal_sensor_should_stop(&thermal_sensor);
+        if (stop_now) thermal_sensor.stopped = 1;
         int do_log = thermal_sensor_should_log(&thermal_sensor, after != before);
         uint64_t n = thermal_sensor.samples, errs = thermal_sensor.errors;
         uint32_t gerr = thermal_gov.consecutive_sensor_errors;
         scePthreadMutexUnlock(&thermal_mu);
+        if (stop_now) {
+            say("thermal: sensor unavailable from sandbox after %llu samples (last_rc=0x%x); stopping poll thread, manual POST /v1/thermal stays active",
+                (unsigned long long)n, (unsigned)rc);
+            break;
+        }
         if (do_log)
             say("thermal: state=%s cpu_rc=%d cpu=%d soc_rc=%d soc=%d samples=%llu errors=%llu gov_errs=%u",
                 thermal_state_str(after), rc, c, soc_rc, soc, (unsigned long long)n, (unsigned long long)errs, (unsigned)gerr);
@@ -124,6 +131,8 @@ void api_thermal_status(Sb* out, int* http_status) {
     sb_int(out, (long long)ss.last_ms);
     sb_str(out, ",\"period_ms\":");
     sb_int(out, THERMAL_SENSOR_PERIOD_MS);
+    sb_str(out, ",\"stopped\":");
+    sb_str(out, ss.stopped ? "true" : "false");
     sb_str(out, "}}");
     if (!out->oom) *http_status = 200;
 }

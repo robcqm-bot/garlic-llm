@@ -29,11 +29,13 @@
 #define THERMAL_SENSOR_LOG_EVERY 60   /* samples: 5 min at 5 s */
 #define THERMAL_SENSOR_MIN_C 1
 #define THERMAL_SENSOR_MAX_C 125
+#define THERMAL_SENSOR_MAX_INIT_ERRORS 12u   /* stop polling after 1 min if no reading ever succeeded */
 
 typedef struct ThermalSensorStats {
     uint64_t samples;       /* ticks recorded */
     uint64_t errors;        /* ticks with an invalid CPU reading */
     int has_ok;             /* at least one valid reading so far */
+    int stopped;            /* 1 once init-only error threshold stops the poll thread */
     int last_rc;            /* rc of the last CPU read */
     int last_c;             /* raw value of the last CPU read */
     int32_t last_mc;        /* last VALID temperature (mC), 0 if none yet */
@@ -62,5 +64,9 @@ int thermal_sensor_should_feed(const ThermalSensorStats* st, const ThermalSample
  * transition, and on the first error after a run of valid samples.
  * Call AFTER record. */
 int thermal_sensor_should_log(const ThermalSensorStats* st, int transitioned);
+
+/* 1 when no valid reading was ever observed and consecutive errors reached
+ * THERMAL_SENSOR_MAX_INIT_ERRORS; the console thread then exits cleanly. */
+int thermal_sensor_should_stop(const ThermalSensorStats* st);
 
 #endif /* CHAT_THERMAL_SENSOR_H */
