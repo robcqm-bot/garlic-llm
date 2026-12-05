@@ -31,7 +31,7 @@ int api_enable(int on);
 // Main thread only. Shared network initialization for the optional local PS service client.
 int api_network_init(void);
 int api_enabled(void);
-// Where the API listens while it is on: "192.168.1.5:8080", or ":8080" if the console's address is not known.
+// Where the API listens while it is on: "<console-ip>:8080", or ":8080" if the console's address is not known.
 const char* api_address(void);
 // Main thread: claim the waiting job, or NULL (including a queued chat cancelled
 // on a connection error). Once taken, release busy ownership before writing final
