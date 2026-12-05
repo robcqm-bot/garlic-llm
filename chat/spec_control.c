@@ -6,7 +6,8 @@
 int sc_valid(const SpecConfig* c) {
     return c && c->k_min >= 1 && c->k_min <= c->k_start && c->k_start <= c->k_max &&
         c->k_max <= SC_KMAX && c->window >= 2 && c->window <= SC_WINDOW &&
-        c->dwell >= c->window && c->dwell <= 1000000 && c->warmup >= 2 && c->warmup <= SC_WINDOW &&
+        c->dwell >= c->window && c->dwell <= 1000000 &&
+        (c->warmup == 0 || (c->warmup >= 2 && c->warmup <= SC_WINDOW)) &&
         isfinite(c->low) && isfinite(c->high) && c->low >= 0 && c->low < c->high && c->high <= 1 &&
         isfinite(c->improve) && c->improve > 0 && c->improve < 1 &&
         isfinite(c->worsen) && c->worsen > 0 && c->worsen < 1 &&
@@ -119,6 +120,7 @@ int sc_observe(SpecControl* s, const SpecObservation* o) {
     s->at = (s->at + 1) % s->cfg.window;
     if (s->n < s->cfg.window) s->n++;
     if (s->age < s->cfg.dwell) s->age++;
+    if (s->cooldown > 0) s->cooldown--;
     if (s->n < s->cfg.window || s->age < s->cfg.dwell) return s->k;
     double draft = 0, verify = 0;
     uint32_t tokens = 0, proposed = 0, accepted = 0;
@@ -147,20 +149,26 @@ int sc_observe(SpecControl* s, const SpecObservation* o) {
     if (s->candidate) {
         s->candidate = 0;
         if (per_token > s->reference * (1 - s->cfg.improve)) {
+            if (s->revert_streak < 3) s->revert_streak++;
+            s->cooldown = s->cfg.dwell << s->revert_streak;
             s->k--; s->revert++; window_clear(s); return decision(s, &d, SC_REVERT);
         }
+        s->revert_streak = 0;
+        s->cooldown = 0;
         s->reference = per_token;
         window_clear(s); return decision(s, &d, SC_TRIAL_ACCEPT);
     }
     if (a < s->cfg.low || (s->reference > 0 && per_token > s->reference * (1 + s->cfg.worsen))) {
         if (s->k > s->cfg.k_min) { s->k--; s->down++; }
+        s->revert_streak = 0;
+        s->cooldown = 0;
         SpecReason reason = a < s->cfg.low ?
             (s->k < d.k_before ? SC_ACCEPT_DOWN : SC_ACCEPT_FLOOR) :
             (s->k < d.k_before ? SC_COST_DOWN : SC_COST_FLOOR);
         s->reference = 0; window_clear(s); return decision(s, &d, reason);
     }
     s->reference = per_token;
-    if (a > s->cfg.high && s->k < s->cfg.k_max && draft <= verify * s->cfg.draft_ratio) {
+    if (s->cooldown == 0 && a > s->cfg.high && s->k < s->cfg.k_max && draft <= verify * s->cfg.draft_ratio) {
         s->k++; s->up++; s->candidate = 1;
     }
     window_clear(s);

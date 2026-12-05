@@ -112,6 +112,26 @@ int main(void) {
         snprintf(crlf, sizeof(crlf), "k_min=%s%s", invalid_values[i], rest);
         CHECK(sc_parse(&c, crlf, strlen(crlf)) < 0);
     }
+    // P1-02 v2: zero-warmup mode (warmup=0) allowed; warmup=1 stays invalid
+    c = saved; c.warmup = 0; CHECK(sc_valid(&c));
+    c = saved; c.warmup = 1; CHECK(!sc_valid(&c));
+    const char* zero_warm_cfg = "k_min=1\nk_start=2\nk_max=3\nwindow=2\ndwell=2\nwarmup=0\nlow=0.3\nhigh=0.8\nimprove=0.05\nworsen=0.1\ndraft_ratio=1";
+    CHECK(!sc_parse(&c, zero_warm_cfg, strlen(zero_warm_cfg)) && c.warmup == 0);
+    // P1-02 v2: exponential cooldown after SC_REVERT prevents immediate K+1 thrashing
+    CHECK(!sc_init(&s, &c));
+    CHECK(observe(&s, 2, 1, 3) == 2);
+    CHECK(observe(&s, 2, 1, 3) == 3 && s.candidate && s.up == 1);
+    CHECK(observe(&s, 3, 2, 6) == 3);
+    CHECK(observe(&s, 3, 2, 6) == 2 && s.revert == 1 && s.revert_streak == 1 && s.cooldown == 4);
+    // during cooldown (4 blocks), high acceptance holds K=2 instead of re-probing K=3
+    CHECK(observe(&s, 2, 1, 3) == 2 && s.cooldown == 3);
+    CHECK(observe(&s, 2, 1, 3) == 2 && s.up == 1 && s.cooldown == 2);
+    CHECK(observe(&s, 2, 1, 3) == 2 && s.cooldown == 1);
+    // once cooldown reaches 0 on the 4th block, trial up is allowed again
+    CHECK(observe(&s, 2, 1, 3) == 3 && s.candidate && s.up == 2 && s.cooldown == 0);
+    // successful trial accept resets revert_streak and cooldown
+    CHECK(observe(&s, 3, 0.5, 1.5) == 3);
+    CHECK(observe(&s, 3, 0.5, 1.5) == 3 && !s.candidate && s.revert_streak == 0 && s.cooldown == 0);
     printf("%d checks, %d failed\n", checks, fails);
     return fails != 0;
 }

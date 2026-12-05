@@ -1,0 +1,19 @@
+# Política de ejemplo para /data/garlic_firewall.txt (P0-03 / P2-03)
+# Primera regla que coincida gana; lo no permitido queda denegado (fail-closed).
+# Sintaxis:
+#   allow <usuario|*> <capacidad> <patrón> [cuota/día]
+#   deny  <usuario|*> <capacidad> <patrón>
+#   redact <patrón literal>
+
+# Bloqueo explícito de tráfico saliente a Internet
+deny  *   egress-wan          *
+
+# Herramientas locales de solo lectura / consulta para el cliente API
+allow api tool:echo           local 100
+allow api tool:thermal_status local 100
+allow api tool:lora_status    local 100
+allow api tool:rag_query      local 100
+allow api tool:memory_query   local 100
+
+# console_info requiere además confirm_granted: true en POST /v1/tools
+allow api tool:console_info   local 20

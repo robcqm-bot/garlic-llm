@@ -42,6 +42,7 @@ typedef struct {
     SpecConfig cfg;
     SpecSample samples[SC_WINDOW];
     int k, n, at, age, candidate;
+    int revert_streak, cooldown;           // P1-02 v2: exponential backoff after SC_REVERT
     double reference, normal, warm_cost;
     int warm_n;
     uint64_t up, down, revert, fallback;
