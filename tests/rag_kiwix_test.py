@@ -35,7 +35,7 @@ class ReaderTests(unittest.TestCase):
             self.assertEqual(read.call_count,3)
 
     def test_foreign_links_wrong_archive_and_remote_reader_refused(self):
-        for url in ['http://192.168.137.2:18080','http://localhost:18080','https://127.0.0.1','http://127.0.0.1@evil.test']:
+        for url in ['http://192.0.2.10:18080','http://localhost:18080','https://127.0.0.1','http://127.0.0.1@evil.test']:
             with self.assertRaises(ValueError):Kiwix(CONFIG,url)
         reader=Kiwix(CONFIG)
         with patch.object(reader,'read',return_value=CATALOG.replace(b'approved',b'other')):
