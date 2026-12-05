@@ -19,7 +19,8 @@ build/regression-<version>/report.json with a PASS/FAIL verdict:
   soak        short chats for --soak-seconds: no errors, health stays ok, tokens/s does not sag
 
 Performance figures are client-side measurements (Medido, cliente), via bench.run_once. Baselines live in
-pc/regression_baselines/<version>.json and are written only by --record-baseline after an all-PASS run;
+pc/regression_baselines/<version>.json and are written only by --record-baseline after an all-PASS run
+(or later, from that run's report, with --record-baseline-from build/regression-<v>/report.json);
 without a baseline the decode/prefill comparison is SKIP (the numbers are still recorded).
 
 Exit code: 0 PASS, 1 FAIL, 2 console unreachable. The API key is read from --key-file and never printed or
@@ -27,6 +28,7 @@ written to the report.
 
 Run: python pc/console_regression.py [--base-url http://HOST:8080] [--key-file F] [--expect-version 1.76]
      [--runs 30] [--soak-seconds 600] [--lora-name NAME] [--record-baseline] [--selftest]
+     python pc/console_regression.py --record-baseline-from build/regression-1.79/report.json   (no console needed)
 """
 
 import argparse
@@ -433,6 +435,10 @@ def selftest():
         bdir = os.path.join(tmp, "baselines")
         path = record_baseline(r, args(), bdir)
         ok &= _expect("baseline recorded", path is not None and path.is_file(), r)
+        saved = json.loads(open(r["path"], encoding="utf-8").read())   # --record-baseline-from path
+        again = record_baseline(saved, argparse.Namespace(runs=saved["meta"]["runs"]), os.path.join(tmp, "b2"))
+        ok &= _expect("baseline from saved report matches", again is not None
+                      and again.read_text(encoding="utf-8") == path.read_text(encoding="utf-8"), r)
 
         r = run(args(baseline_file=str(path)), stub.key, tmp, quiet)
         ok &= _expect("same speed vs baseline -> PASS", r["verdict"] == "PASS"
@@ -488,11 +494,17 @@ def main(argv=None):
     ap.add_argument("--cancel-timeout", type=float, default=60, help="max seconds to idle after a cancel")
     ap.add_argument("--baseline-file", help="compare with this baseline (default: newest in pc/regression_baselines)")
     ap.add_argument("--record-baseline", action="store_true", help="save this run's medians as the baseline")
+    ap.add_argument("--record-baseline-from", metavar="REPORT",
+                    help="save the baseline from a saved all-PASS report.json (no console needed)")
     ap.add_argument("--only", help="comma-separated subset of: " + ",".join(n for n, _ in CHECKS))
     ap.add_argument("--selftest", action="store_true", help="run against a local stub of the API")
     a = ap.parse_args(argv)
     if a.selftest:
         return selftest()
+    if a.record_baseline_from:
+        report = json.loads(Path(a.record_baseline_from).read_text(encoding="utf-8"))
+        a.runs = report["meta"]["runs"]
+        return 0 if record_baseline(report, a) else 1
     if a.runs < 1:
         ap.error("--runs must be >= 1")
     a.only = set(a.only.split(",")) if a.only else None
