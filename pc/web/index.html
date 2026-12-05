@@ -1,0 +1,431 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Garlic Studio — PS4 Local AI &amp; Knowledge</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='24' fill='%230A1833'/%3E%3Cpath d='M50,15 C51,23 56,29 66,35 C80,43 88,55 88,67 C88,81 74,90 50,90 C26,90 12,81 12,67 C12,55 20,43 34,35 C44,29 49,23 50,15 Z' fill='%23E6DAC4'/%3E%3Cpath d='M50,21 C40,38 35,70 43,89.6 C47.67,90.13 52.33,90.13 57,89.6 C65,70 60,38 50,21 Z' fill='%23F6F0E4'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <!-- Canonical Garlic LLM bulb mark (exact Bezier coordinates from pc/make_brand.py) -->
+  <svg class="svg-defs" aria-hidden="true" width="0" height="0">
+    <defs>
+      <symbol id="garlic-mark" viewBox="0 0 100 100">
+        <path d="M50,15 C51,23 56,29 66,35 C80,43 88,55 88,67 C88,81 74,90 50,90 C26,90 12,81 12,67 C12,55 20,43 34,35 C44,29 49,23 50,15 Z" fill="#E6DAC4"/>
+        <path d="M50,21 C40,38 35,70 43,89.6 C47.67,90.13 52.33,90.13 57,89.6 C65,70 60,38 50,21 Z" fill="#F6F0E4"/>
+        <path d="M44,31 C27,44 22,68 31,87" fill="none" stroke="#C9B89C" stroke-width="2.1" stroke-linecap="round"/>
+        <path d="M56,31 C73,44 78,68 69,87" fill="none" stroke="#C9B89C" stroke-width="2.1" stroke-linecap="round"/>
+      </symbol>
+    </defs>
+  </svg>
+
+  <div class="ambient-bg" aria-hidden="true">
+    <div class="glow glow-top"></div>
+    <div class="glow glow-side"></div>
+    <div class="grain"></div>
+  </div>
+
+  <div class="app-shell" id="appShell">
+    <!-- Left Sidebar -->
+    <aside class="sidebar glass-panel" id="sidebar">
+      <div class="brand-row">
+        <div class="brand-emblem">
+          <svg class="garlic-svg" viewBox="0 0 100 100" aria-hidden="true"><use href="#garlic-mark"/></svg>
+        </div>
+        <div class="brand-text">
+          <div class="brand-title">Garlic <span class="accent">Studio</span></div>
+          <div class="brand-sub" id="brandSub">Orbis PS4 · Local AI</div>
+        </div>
+        <button class="icon-btn mobile-only" id="btnCloseSidebar" title="Cerrar menú" aria-label="Cerrar menú">✕</button>
+      </div>
+
+      <button class="btn-primary new-chat-btn" id="btnNewChat">
+        <span class="btn-icon">＋</span>
+        <span>Nueva conversación</span>
+      </button>
+
+      <nav class="nav-list" aria-label="Vistas principales">
+        <button class="nav-item is-active" data-view="chat">
+          <span class="nav-glyph">◈</span>
+          <span>Chat &amp; RAG</span>
+        </button>
+        <button class="nav-item" data-view="knowledge">
+          <span class="nav-glyph">◫</span>
+          <span>Conocimiento</span>
+          <span class="nav-badge" id="navKnowledgeBadge">—</span>
+        </button>
+        <button class="nav-item" data-view="experts">
+          <span class="nav-glyph">❖</span>
+          <span>Expertos LoRA</span>
+          <span class="nav-badge" id="navLoraBadge">Base</span>
+        </button>
+        <button class="nav-item" data-view="console">
+          <span class="nav-glyph">◉</span>
+          <span>Consola</span>
+        </button>
+      </nav>
+
+      <div class="convo-section">
+        <div class="section-label-row">
+          <span class="section-label">Conversaciones</span>
+          <button class="text-btn" id="btnExportChat" title="Exportar conversación actual como Markdown">Exportar .md</button>
+        </div>
+        <input type="search" class="convo-search" id="convoSearch" placeholder="Filtrar historial…" aria-label="Filtrar conversaciones">
+        <div class="convo-list" id="convoList"></div>
+      </div>
+
+      <div class="infra-dock">
+        <div class="infra-row">
+          <span class="dot" id="dockPs4Dot"></span>
+          <span class="infra-name">Consola PS4</span>
+          <span class="infra-val" id="dockPs4Val">Comprobando…</span>
+        </div>
+        <div class="infra-row">
+          <span class="dot" id="dockSqliteDot"></span>
+          <span class="infra-name">SQLite RAG</span>
+          <span class="infra-val" id="dockSqliteVal">—</span>
+        </div>
+        <div class="infra-row">
+          <span class="dot" id="dockKiwixDot"></span>
+          <span class="infra-name">Kiwix ZIMs</span>
+          <span class="infra-val" id="dockKiwixVal">—</span>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Column -->
+    <div class="main-col">
+      <header class="top-bar glass-panel">
+        <div class="top-left">
+          <button class="icon-btn mobile-only" id="btnOpenSidebar" title="Abrir menú" aria-label="Abrir menú">☰</button>
+          <div>
+            <h1 class="view-title" id="viewTitle">Chat &amp; RAG</h1>
+            <p class="view-subtitle" id="viewSubtitle">Inferencia local en GPU GCN con citas verificables</p>
+          </div>
+        </div>
+        <div class="telemetry-strip" id="telemetryStrip">
+          <div class="chip" id="chipPs4" title="Estado de la PS4">
+            <span class="dot" id="chipPs4Dot"></span>
+            <span id="chipPs4Text">PS4 · —</span>
+          </div>
+          <div class="chip" id="chipModel" title="Modelo activo">
+            <span id="chipModelText">Qwen3.5</span>
+          </div>
+          <div class="chip" id="chipLora" title="Adaptador LoRA activo">
+            <span id="chipLoraText">Base</span>
+          </div>
+          <div class="chip chip-metric" id="chipLiveSpeed" hidden>
+            <span class="dot is-pulse is-blue"></span>
+            <span id="chipLiveSpeedText">0.0 tok/s</span>
+          </div>
+          <button class="chip chip-action" id="btnToggleSources" title="Mostrar u ocultar panel de fuentes">
+            <span>Fuentes</span>
+            <span class="chip-count" id="sourcesCountBadge">0</span>
+          </button>
+        </div>
+      </header>
+
+      <div class="workspace-body">
+        <main class="stage" id="stage">
+          <!-- VIEW 1: CHAT -->
+          <section class="view is-active" id="view-chat" aria-label="Chat y RAG">
+            <div class="chat-scroll" id="chatScroll">
+              <div class="chat-column" id="chatColumn">
+                <!-- Welcome hero or messages rendered by JS -->
+              </div>
+            </div>
+
+            <div class="composer-wrap">
+              <div class="composer-card glass-panel">
+                <div class="attached-row" id="attachedRow" hidden></div>
+
+                <textarea id="chatInput" rows="1" placeholder="Pregunta a Garlic LLM en tu PS4… (Enter para enviar, Shift+Enter nueva línea)"></textarea>
+
+                <div class="composer-toolbar">
+                  <div class="toolbar-controls">
+                    <label class="pill-select" title="Motor de recuperación RAG">
+                      <span class="pill-tag">RAG</span>
+                      <select id="ragModeSelect">
+                        <option value="auto">Auto (SQLite + Kiwix)</option>
+                        <option value="sqlite">Solo SQLite v4</option>
+                        <option value="console">PS4 .grag</option>
+                        <option value="off">Apagado</option>
+                      </select>
+                    </label>
+
+                    <label class="pill-select" title="Dominio de conocimiento">
+                      <span class="pill-tag">Dominio</span>
+                      <select id="ragDomainSelect">
+                        <option value="auto">Auto (router)</option>
+                        <option value="">Todos los dominios</option>
+                      </select>
+                    </label>
+
+                    <button type="button" class="pill-toggle is-on" id="btnToggleKiwixInChat" title="Incluir biblioteca Kiwix en modo Auto">
+                      Kiwix
+                    </button>
+
+                    <button type="button" class="pill-toggle" id="btnAdvancedToggle" title="Parámetros de generación y RAG">
+                      ⚙ Ajustes
+                    </button>
+                  </div>
+
+                  <div class="toolbar-actions">
+                    <button type="button" class="btn-danger" id="btnStop" hidden>■ Detener</button>
+                    <button type="button" class="btn-primary" id="btnSend">Enviar ↑</button>
+                  </div>
+                </div>
+
+                <div class="advanced-popover glass-panel" id="advancedPopover" hidden>
+                  <div class="adv-grid">
+                    <label class="adv-field">
+                      <span>Temperatura (<strong id="valTemp">0.70</strong>)</span>
+                      <input type="range" id="inpTemp" min="0" max="1.5" step="0.05" value="0.7">
+                    </label>
+                    <label class="adv-field">
+                      <span>Max tokens (<strong id="valMaxTok">768</strong>)</span>
+                      <input type="range" id="inpMaxTok" min="64" max="2048" step="64" value="768">
+                    </label>
+                    <label class="adv-field">
+                      <span>Pasajes Top-K (<strong id="valTopK">4</strong>)</span>
+                      <input type="range" id="inpTopK" min="1" max="8" step="1" value="4">
+                    </label>
+                    <label class="adv-check">
+                      <input type="checkbox" id="chkLexicalFusion" checked>
+                      <span>Fusión léxica IDF (RRF)</span>
+                    </label>
+                    <label class="adv-check">
+                      <input type="checkbox" id="chkHistorical">
+                      <span>Incluir fuentes históricas</span>
+                    </label>
+                    <label class="adv-field adv-wide">
+                      <span>System prompt personalizado (opcional)</span>
+                      <input type="text" id="inpSystemPrompt" placeholder="Instrucción adicional del sistema…">
+                    </label>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- VIEW 2: KNOWLEDGE -->
+          <section class="view" id="view-knowledge" aria-label="Explorador de conocimiento">
+            <div class="view-pad">
+              <div class="cards-3" id="knowledgeEnginesGrid">
+                <article class="glass-card engine-card" id="cardSqlite">
+                  <div class="card-head">
+                    <span class="card-title">SQLite FTS5</span>
+                    <span class="badge" id="kbSqliteBadge">—</span>
+                  </div>
+                  <div class="card-big" id="kbSqliteChunks">—</div>
+                  <div class="card-meta" id="kbSqliteMeta">Esperando índice…</div>
+                </article>
+
+                <article class="glass-card engine-card" id="cardKiwix">
+                  <div class="card-head">
+                    <span class="card-title">Kiwix Multi-ZIM</span>
+                    <span class="badge" id="kbKiwixBadge">—</span>
+                  </div>
+                  <div class="card-big" id="kbKiwixBooks">—</div>
+                  <div class="card-meta" id="kbKiwixMeta">Loopback reader</div>
+                  <div class="card-actions">
+                    <button type="button" class="btn-secondary btn-sm" id="btnKiwixToggle">Iniciar Kiwix</button>
+                  </div>
+                </article>
+
+                <article class="glass-card engine-card" id="cardConsoleRag">
+                  <div class="card-head">
+                    <span class="card-title">PS4 .grag (Disco)</span>
+                    <span class="badge" id="kbGragBadge">—</span>
+                  </div>
+                  <div class="card-big" id="kbGragDocs">—</div>
+                  <div class="card-meta" id="kbGragMeta">Pack nativo en /data</div>
+                </article>
+              </div>
+
+              <div class="glass-card search-panel">
+                <form class="search-bar" id="kbSearchForm">
+                  <input type="search" id="kbQueryInput" placeholder="Buscar en todo tu conocimiento offline (SQLite v4, 29 ZIMs Kiwix, PS4 .grag)…">
+                  <select id="kbDomainSelect">
+                    <option value="auto">Auto (router)</option>
+                    <option value="">Todos los dominios</option>
+                  </select>
+                  <button type="submit" class="btn-primary" id="kbSearchBtn">Buscar</button>
+                </form>
+                <div class="source-checks">
+                  <label><input type="checkbox" id="kbSrcSqlite" checked> SQLite v4</label>
+                  <label><input type="checkbox" id="kbSrcKiwix" checked> Kiwix ZIMs</label>
+                  <label><input type="checkbox" id="kbSrcConsole" checked> PS4 .grag</label>
+                  <label><input type="checkbox" id="kbHistorical"> Históricas</label>
+                  <span class="router-pill" id="kbRouterInfo" hidden></span>
+                </div>
+              </div>
+
+              <div id="kbResultsWrap" class="kb-results-wrap"></div>
+
+              <div class="split-2">
+                <section class="glass-card">
+                  <div class="card-head">
+                    <h2 class="card-title">Distribución por dominio (SQLite)</h2>
+                    <span class="muted-text" id="kbDomainTotal">—</span>
+                  </div>
+                  <div class="domain-bars" id="kbDomainBars"></div>
+                </section>
+
+                <section class="glass-card">
+                  <div class="card-head">
+                    <h2 class="card-title">Biblioteca Kiwix</h2>
+                    <input type="search" class="inline-filter" id="kiwixFilterInput" placeholder="Filtrar libros…">
+                  </div>
+                  <div class="kiwix-books-list" id="kiwixBooksList"></div>
+                </section>
+              </div>
+            </div>
+          </section>
+
+          <!-- VIEW 3: EXPERTS / LORA -->
+          <section class="view" id="view-experts" aria-label="Expertos y adaptadores LoRA">
+            <div class="view-pad">
+              <div class="split-2">
+                <article class="glass-card">
+                  <div class="card-head">
+                    <h2 class="card-title">Arena LoRA en PS4</h2>
+                    <span class="badge" id="loraActiveBadge">Base</span>
+                  </div>
+                  <div class="gauge-wrap">
+                    <div class="gauge-bar">
+                      <div class="gauge-fill" id="loraGaugeFill" style="width: 0%"></div>
+                      <div class="gauge-hwm" id="loraGaugeHwm" title="Pico de sesión" style="left: 0%"></div>
+                    </div>
+                    <div class="gauge-labels">
+                      <span id="loraArenaLabel">0.0 / 0.0 MiB</span>
+                      <span id="loraHwmLabel">Pico: 0.0 MiB</span>
+                    </div>
+                  </div>
+                  <div class="card-actions">
+                    <button type="button" class="btn-secondary btn-sm" id="btnLoraDeactivate">Desactivar (Modelo Base)</button>
+                    <button type="button" class="btn-secondary btn-sm" id="btnExpertsReload">Recargar catálogo</button>
+                  </div>
+                </article>
+
+                <article class="glass-card">
+                  <div class="card-head">
+                    <h2 class="card-title">Presupuesto VRAM (Quant Budget)</h2>
+                    <span class="badge" id="quantStatusBadge">—</span>
+                  </div>
+                  <div class="kv-grid" id="quantBudgetGrid"></div>
+                </article>
+              </div>
+
+              <section class="glass-card">
+                <div class="card-head">
+                  <h2 class="card-title">Simulador de enrutamiento (LRU Plan)</h2>
+                  <span class="muted-text">POST /v1/experts/route</span>
+                </div>
+                <form class="route-form" id="routeForm">
+                  <select id="routeDomainSelect">
+                    <option value="">Cualquier dominio</option>
+                  </select>
+                  <label class="adv-check">
+                    <input type="checkbox" id="routeHwOnly">
+                    <span>Solo validados en HW</span>
+                  </label>
+                  <button type="submit" class="btn-primary btn-sm">Simular ruta</button>
+                </form>
+                <div class="route-result" id="routeResult" hidden></div>
+              </section>
+
+              <section class="glass-card">
+                <div class="card-head">
+                  <h2 class="card-title">Catálogo de expertos</h2>
+                  <span class="muted-text" id="expertsCountLabel">0 expertos</span>
+                </div>
+                <div class="experts-grid" id="expertsGrid"></div>
+              </section>
+            </div>
+          </section>
+
+          <!-- VIEW 4: CONSOLE & TELEMETRY -->
+          <section class="view" id="view-console" aria-label="Consola y telemetría">
+            <div class="view-pad">
+              <div class="cards-4" id="consoleKpis"></div>
+
+              <div class="split-2">
+                <article class="glass-card">
+                  <div class="card-head">
+                    <h2 class="card-title">Rendimiento de sesión (tok/s)</h2>
+                    <span class="muted-text" id="sparkSummary">Sin muestras todavía</span>
+                  </div>
+                  <div class="sparkline-box" id="sparklineBox"></div>
+                </article>
+
+                <article class="glass-card">
+                  <div class="card-head">
+                    <h2 class="card-title">Gobernador térmico (P1-04)</h2>
+                    <span class="badge" id="thermalStateBadge">—</span>
+                  </div>
+                  <div class="kv-grid" id="thermalGrid"></div>
+                </article>
+              </div>
+
+              <div class="split-2">
+                <article class="glass-card">
+                  <div class="card-head">
+                    <h2 class="card-title">Memoria Orbis</h2>
+                    <span class="muted-text">Direct + Flexible Pool</span>
+                  </div>
+                  <div class="kv-grid" id="memoryGrid"></div>
+                </article>
+
+                <article class="glass-card">
+                  <div class="card-head">
+                    <h2 class="card-title">Conexión &amp; rutas locales</h2>
+                    <span class="badge" id="secKeyBadge">API Key</span>
+                  </div>
+                  <form class="config-form" id="configForm">
+                    <label>
+                      <span>URL de la PS4</span>
+                      <input type="url" id="cfgPs4Url" placeholder="http://192.168.137.2:8080">
+                    </label>
+                    <label>
+                      <span>Índice SQLite</span>
+                      <input type="text" id="cfgSqlitePath" placeholder="E:\GarlicKnowledge\experiments\s128-knowledge-v4.sqlite">
+                    </label>
+                    <label>
+                      <span>Kiwix Loopback URL</span>
+                      <input type="url" id="cfgKiwixUrl" placeholder="http://127.0.0.1:18080">
+                    </label>
+                    <div class="card-actions">
+                      <button type="submit" class="btn-primary btn-sm">Guardar y reconectar</button>
+                      <button type="button" class="btn-secondary btn-sm" id="btnRefreshNow">Refrescar ahora</button>
+                    </div>
+                  </form>
+                </article>
+              </div>
+            </div>
+          </section>
+        </main>
+
+        <!-- Collapsible Right Sources Drawer -->
+        <aside class="sources-drawer glass-panel" id="sourcesDrawer" hidden>
+          <div class="drawer-head">
+            <div>
+              <h2 class="drawer-title">Fuentes de la respuesta</h2>
+              <p class="drawer-sub" id="drawerSub">Citas verificables [S*]</p>
+            </div>
+            <button class="icon-btn" id="btnCloseSources" aria-label="Cerrar panel de fuentes">✕</button>
+          </div>
+          <div class="drawer-body" id="sourcesList">
+            <div class="empty-drawer">Haz una pregunta con RAG activado para inspeccionar los pasajes exactos y sus citas [S1], [S2]…</div>
+          </div>
+        </aside>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast-stack" id="toastStack" aria-live="polite"></div>
+
+  <script type="module" src="/app.js"></script>
+</body>
+</html>
