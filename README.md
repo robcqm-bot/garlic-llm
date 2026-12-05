@@ -39,6 +39,14 @@ Garlic Studio is the fork's front end on the PC: a web app served on loopback th
 | **LoRA experts** | **Console & telemetry** |
 | ![LoRA arena, VRAM budget, routing simulator and expert catalogue](docs/brand/studio-experts.png) | ![Decode/prefill speed, MTP acceptance, thermal governor and memory](docs/brand/studio-console.png) |
 
+Run it with Python 3 (standard library only) and open `http://127.0.0.1:8787`:
+
+```
+python pc/garlic_web.py --ps4-url http://<console-ip>:8080 --key-file <api-key.txt> --open
+```
+
+`--sqlite-index` points it at a knowledge corpus and `--kiwix-*` at a Kiwix library; `--allow-lan-bind` is needed to listen outside loopback. Code: `pc/garlic_web.py` and `pc/web/`; tests: `tests/garlic_web_test.py`.
+
 Screenshots taken with a console on version 1.78; addresses and local paths are placeholders.
 
 ## What this fork adds
