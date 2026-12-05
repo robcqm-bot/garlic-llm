@@ -1123,7 +1123,9 @@ def _make_handler(state: WebAppState, server_port: int):
                 return
 
             if path == "/api/tools/invoke":
-                code, data, err = state.ps4_request("POST", "/v1/tools", body, timeout=4.0)
+                payload = dict(body) if isinstance(body, dict) else {}
+                payload.setdefault("target", "local")
+                code, data, err = state.ps4_request("POST", "/v1/tools", payload, timeout=4.0)
                 if code == 0:
                     self._send_json(HTTPStatus.BAD_GATEWAY, {"ok": False, "error": err or "PS4 inaccesible"})
                     return

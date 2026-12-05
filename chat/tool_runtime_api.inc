@@ -266,7 +266,7 @@ void api_tools_action(const char* body, size_t body_len, Sb* out, int* http_stat
         api_json_error(out, "Tools body must be a JSON object.", "invalid_request_error", "invalid_body");
         return;
     }
-    char principal[FW_MAX_TEXT] = "api", tname[TOOL_MAX_NAME] = "", target[TOOL_MAX_TARGET] = "*";
+    char principal[FW_MAX_TEXT] = "api", tname[TOOL_MAX_NAME] = "", target[TOOL_MAX_TARGET] = "local";
     char* args_buf = malloc(TOOL_MAX_ARGS + 16u);
     char* out_buf = malloc(TOOL_MAX_OUTPUT);
     if (!args_buf || !out_buf) {
