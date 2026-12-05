@@ -10,7 +10,7 @@ Garlic LLM is a homebrew app for the PlayStation 4. It runs [Qwen3.5-9B](https:/
 
 [Original website](https://garlicllm.dev) · [Download (original)](#install) · [Demo video](https://garlicllm.dev/#demo) · [Support the original author](#support)
 
-![Garlic LLM answering a question on a PS4](docs/chat.png)
+![Garlic Studio, the fork's PC front end, connected to Garlic LLM on a PS4](docs/brand/studio-chat.png)
 
 ## What it does
 
@@ -28,6 +28,18 @@ Everything runs on the console. Nothing is sent anywhere.
 Speeds were measured on a base/Slim PS4. On a PS4 Pro, chat runs at up to 45 tokens/s, and a native PS4 Pro mode reaches up to 56 tokens/s; that mode is not in the download yet. In voice mode the chat model runs at about 22 tokens/s, because the voice model takes the memory that speculative decoding uses.
 
 The fork's own reference for version 1.78 (measured from a PC over the API, 30 requests, base/Slim PS4): **44.8 tokens/s** decoding and **16.4 s** to the first token on a long-context prompt. Prompt reading (prefill) costs about 13–15 ms per token.
+
+## Garlic Studio
+
+Garlic Studio is the fork's front end on the PC: a web app served on loopback that talks to the console's API and to the offline knowledge on the PC (SQLite FTS5 corpus, Kiwix ZIM library, on-console `.grag` packs). The API key stays in its memory and is never sent to the browser.
+
+| Chat & RAG | Offline knowledge |
+|---|---|
+| ![Chat with retrieval and verifiable citations](docs/brand/studio-chat.png) | ![SQLite FTS5, Kiwix multi-ZIM and on-console .grag sources](docs/brand/studio-knowledge.png) |
+| **LoRA experts** | **Console & telemetry** |
+| ![LoRA arena, VRAM budget, routing simulator and expert catalogue](docs/brand/studio-experts.png) | ![Decode/prefill speed, MTP acceptance, thermal governor and memory](docs/brand/studio-console.png) |
+
+Screenshots taken with a console on version 1.78; addresses and local paths are placeholders.
 
 ## What this fork adds
 
