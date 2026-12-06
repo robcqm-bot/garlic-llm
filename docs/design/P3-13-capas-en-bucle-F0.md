@@ -88,3 +88,30 @@ La mezcla quita el daño de la repetición cruda (T=2: 72 → 91–93), pero nin
 significativa y todas cuestan +36–88 % de latencia. **Puerta F0b → F1: no superada.** Lo único con señal es α=0.25,
 T=2 (+3, p=0.38); confirmarlo exigiría ~1000 preguntas para detectar +3 puntos, y aun así no compensaría la latencia
 sin entrenamiento. P3-13 queda cerrada en F0b salvo que se decida entrenar conectores (F1).
+
+## Qué dice la literatura (revisado 2026-12-06; preprints y fichas autoinformadas, sin replicar)
+- **Con entrenamiento** (adaptadores tipo Looped-Qwen3.8-27B): bucle de 16 capas centrales (24..39 de 64) con
+  ~63 M parámetros entrenados (puerta inicializada a cero, mezclador que ancla cada pasada a la entrada del bloque),
+  SFT + RL. Ganancias grandes solo en código (LiveCodeBench +6); en otros benchmarks, mixtas (GPQA y AIME25 bajan). No
+  hay ablación de bucle crudo. Es la técnica que vimos en la ficha de Qwen4: el bloque ancho funciona **porque está
+  entrenado**.
+- **Sin entrenar** (*Training-Free Looped Transformers*, arXiv 2605.23872; Qwen3 0.6B–30B-A3B, Llama, DeepSeek):
+  1. **Ventana estrecha**: ~4 capas centradas en ~0.5 de la profundidad; con más de ~4 capas empeora (n=6 ya es
+     negativa). La nuestra tenía 12: eso explica F0.
+  2. **Euler amortiguado, con profundidad total constante**: `x_{k+1} = x_k + (1/K)·(g(x_k) − x_k)` en *todas* las K
+     pasadas, incluida la primera, anclando cada una a su propia entrada. La suma de pasos es 1, como el modelo
+     original. F0b hace la primera pasada completa y amortigua solo las extras (profundidad total 1 + α(T−1)), así
+     que sigue sobrepasando.
+  3. **Caché**: las pasadas del bucle no escriben KV; una pasada extra («stash») la escribe con el estado final
+     (caché del mismo tamaño que el base). Sin esa pasada, el resultado es catastrófico.
+  4. **Resultado**: +1 a +2.6 pp en tests de conocimiento (MMLU-Pro, GPQA, ARC), el 87 % de las celdas sin pérdida,
+     configuración elegida por modelo sobre la misma batería (sesgo de selección). No publican la precisión en
+     GSM8K/MATH. Con decodificación completa en bucle, +22 % de tiempo.
+- **Por entrada** (*PoLar*, arXiv 2606.06574): saltar o repetir segmentos contiguos elegidos por un predictor de
+  ~2 M parámetros. El oráculo muestra mucho margen; el predictor da +4 pp pass@1 en DART-Math (Llama-3B). Un bucle
+  fijo para todas las entradas no se evalúa.
+
+Conclusión: con nuestros 100 ítems de GSM8K, un efecto de +1–2 pp no se distingue del ruido (IC ±6 pp). La variante
+fiel sin entrenar (F0c) sería: ventana de 4 capas (p. ej. 14..17 = 3 DeltaNet + 1 atención), Euler amortiguado
+K=2 desde la primera pasada, y medirla con N ≥ 500 en GSM8K más un test de conocimiento. Coste en el motor: una
+instantánea por pasada (no solo en las extras) y α = 1/K en todas; latencia esperada en torno a +12 % con K=2.
