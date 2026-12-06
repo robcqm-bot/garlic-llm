@@ -230,7 +230,7 @@ static void api_job(ApiJob* job) {
         api_error(job->fd, "HTTP/1.1 400 Bad Request",
                   "'loop' must be {\"start\", \"end\", \"passes\"}: whole numbers, passes 1 to 3, start <= end < the number "
                   "of layers; with passes > 1 the block begins at layer 0 or right after a full-attention layer and "
-                  "ends on one; the optional \"alpha\" is a number, 0 < alpha <= 1.", "invalid_request_error", "invalid_loop");
+                  "ends on one; the optional \"alpha\" is a number, 0 < alpha <= 1; the optional \"euler\" is a boolean.","invalid_request_error", "invalid_loop");
         return;
     }
 #endif
@@ -296,7 +296,8 @@ static void api_job(ApiJob* job) {
 #endif
 #ifdef GARLIC_EXPERIMENTAL_LOOP
     if (loop_req) {   // (a refusal leaves the engine as it was; success is undone at done: engine_loop_end)
-        int lrc = engine_loop_begin(&eng, loop_cfg.start, loop_cfg.end, loop_cfg.passes, (float)cr.loop_alpha);
+        int lrc = engine_loop_begin(&eng, loop_cfg.start, loop_cfg.end, loop_cfg.passes, (float)cr.loop_alpha,
+                                    cr.loop_euler);
         if (lrc) {
             if (!eng.gpu_pending) api_release_busy(job);
             if (lrc == ENGINE_LOOP_INVALID)
@@ -308,8 +309,8 @@ static void api_job(ApiJob* job) {
                           "loop_memory_unavailable");
             return;
         }
-        say("api: layer loop %u..%u, %u passes, alpha %g (experimental), context %u", loop_cfg.start, loop_cfg.end,
-            loop_cfg.passes, cr.loop_alpha, eng.ctx_limit);
+        say("api: layer loop %u..%u, %u passes, alpha %g%s (experimental), context %u", loop_cfg.start, loop_cfg.end,
+            loop_cfg.passes, cr.loop_alpha, cr.loop_euler ? " euler" : "", eng.ctx_limit);
     }
 #endif
     // the model answers this request: the conversation on screen starts again from nothing (a request refused

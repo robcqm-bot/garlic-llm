@@ -84,6 +84,11 @@ class ExperimentalRoutesInPackagedSpecTests(unittest.TestCase):
                          ("number", 0, 1, 1))
         self.assertNotIn("alpha", source["loop"]["required"])
         self.assertIn("alpha", props(["-O2", "-DGARLIC_EXPERIMENTAL_LOOP"])["loop"]["properties"])
+        # F0c: "euler" too, an optional boolean
+        euler = source["loop"]["properties"]["euler"]
+        self.assertEqual((euler["type"], euler["default"]), ("boolean", False))
+        self.assertNotIn("euler", source["loop"]["required"])
+        self.assertIn("euler", props(["-O2", "-DGARLIC_EXPERIMENTAL_LOOP"])["loop"]["properties"])
 
     def test_experimental_flag_in_build_chat_is_named_and_separate(self) -> None:
         import importlib.util

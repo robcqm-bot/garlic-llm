@@ -258,6 +258,7 @@ typedef struct {
     // where that snapshot lives (PF_ROWS * hidden floats in kv_hi, right after the extra passes' state), 0 when alpha == 1
     float loop_alpha;
     uint64_t loop_snap;
+    int loop_euler;   // F0c: the snapshot and the mix also run on pass 0 (damped Euler: every pass is anchored to its own input)
 } Engine;
 
 // The engine in loop mode: not for the speculative head (it assumes the plain model), and a plain-model request
@@ -335,7 +336,9 @@ void engine_kv_return(Engine* e);
 enum { ENGINE_LOOP_OK = 0, ENGINE_LOOP_INVALID = 1, ENGINE_LOOP_LENT = 2, ENGINE_LOOP_UNAVAILABLE = 3 };
 // alpha (F0b, loop_alpha_valid): 1.0 is the plain repetition, bit for bit what F0 did; with alpha < 1 the snapshot of the
 // stream also has to fit in kv_hi after the state (else ENGINE_LOOP_UNAVAILABLE) and the build's kernels.bin must have lerp_back.
-int engine_loop_begin(Engine* e, uint32_t start, uint32_t end, uint32_t passes, float alpha);
+// euler (F0c): nonzero makes pass 0 mix too (x = x_in + alpha * (g(x_in) - x_in) on every pass, each anchored to its own
+// input; alpha is then the step size, normally 1 / passes); 0 is exactly F0b. Ignored when passes <= 1.
+int engine_loop_begin(Engine* e, uint32_t start, uint32_t end, uint32_t passes, float alpha, int euler);
 void engine_loop_end(Engine* e);   // the plain model and the whole context again (the caches hold nothing to keep)
 #endif
 // 16 kHz mono audio -> UTF-8 text. Returns 0, or -1 with e->error set.

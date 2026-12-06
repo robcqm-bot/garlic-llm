@@ -132,6 +132,9 @@ typedef struct {
     // optional "alpha" inside "loop" (F0b): a finite number, 1.0 when absent (its range, 0 < alpha <= 1, is api_run.inc's
     // check); a non-numeric alpha makes loop_state 2
     double loop_alpha;          // (loop_state 1)
+    // optional boolean "euler" inside "loop" (F0c, damped Euler): 0 when absent/null/false; a non-boolean makes loop_state 2.
+    // With euler and no "alpha", loop_alpha is 1 / passes
+    int loop_euler;             // (loop_state 1)
 } ChatRequest;
 
 // Reads a chat.completions body. Returns 0 if valid (fills req; messages are pool nodes, each an object with role

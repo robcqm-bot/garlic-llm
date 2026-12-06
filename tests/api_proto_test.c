@@ -232,6 +232,30 @@ static void test_chat(void) {
         CHECK(req.loop_state == alphas[i].state);
         CHECK(req.loop_alpha == alphas[i].alpha);
     }
+    // "euler" inside "loop" (F0c): absent/null/false = 0; true without alpha -> alpha = 1/passes; with alpha it is the step;
+    // a non-boolean makes the loop malformed (state 2)
+    struct { const char* field; int state; int euler; double alpha; } eulers[] = {
+        {"{\"start\":12,\"end\":23,\"passes\":2}", 1, 0, 1.0},
+        {"{\"start\":12,\"end\":23,\"passes\":2,\"euler\":null}", 1, 0, 1.0},
+        {"{\"start\":12,\"end\":23,\"passes\":2,\"euler\":false}", 1, 0, 1.0},
+        {"{\"start\":12,\"end\":23,\"passes\":2,\"euler\":false,\"alpha\":0.5}", 1, 0, 0.5},
+        {"{\"start\":12,\"end\":23,\"passes\":2,\"euler\":true}", 1, 1, 0.5},
+        {"{\"start\":12,\"end\":23,\"passes\":3,\"euler\":true}", 1, 1, 1.0 / 3.0},
+        {"{\"start\":12,\"end\":23,\"passes\":3,\"euler\":true,\"alpha\":null}", 1, 1, 1.0 / 3.0},
+        {"{\"start\":12,\"end\":23,\"passes\":1,\"euler\":true}", 1, 1, 1.0},
+        {"{\"start\":12,\"end\":23,\"passes\":3,\"euler\":true,\"alpha\":0.25}", 1, 1, 0.25},
+        {"{\"start\":12,\"end\":23,\"passes\":2,\"euler\":1}", 2, 0, 0.0},
+        {"{\"start\":12,\"end\":23,\"passes\":2,\"euler\":\"true\"}", 2, 0, 0.0},
+        {"{\"start\":12,\"end\":23,\"passes\":2,\"euler\":[true]}", 2, 0, 0.0},
+    };
+    for (size_t i = 0; i < sizeof(eulers) / sizeof(eulers[0]); i++) {
+        char lb[256];
+        snprintf(lb, sizeof(lb), "{\"messages\":[{\"role\":\"user\",\"content\":\"yo\"}],\"loop\":%s}", eulers[i].field);
+        CHECK(api_chat_parse(lb, strlen(lb), pool, API_MAX_NODES, &req, &err) == 0);
+        CHECK(req.loop_state == eulers[i].state);
+        CHECK(req.loop_euler == eulers[i].euler);
+        CHECK(req.loop_alpha == eulers[i].alpha);
+    }
     {   // (an infinite number is no JSON number for the parser: the whole body is refused as before)
         const char* inf = "{\"messages\":[{\"role\":\"user\",\"content\":\"yo\"}],\"loop\":{\"start\":12,\"end\":23,\"passes\":2,\"alpha\":1e999}}";
         CHECK(api_chat_parse(inf, strlen(inf), pool, API_MAX_NODES, &req, &err) != 0);

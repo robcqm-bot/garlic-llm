@@ -681,7 +681,7 @@ static void loop_init(Engine* e) {
     say("%s", line);
 }
 
-int engine_loop_begin(Engine* e, uint32_t start, uint32_t end, uint32_t passes, float alpha) {
+int engine_loop_begin(Engine* e, uint32_t start, uint32_t end, uint32_t passes, float alpha, int euler) {
     LoopCfg cfg = {start, end, passes};
     if (e->loop_mode || !loop_cfg_valid(&cfg, e->n_layers, e->full_mask) || !loop_alpha_valid(alpha)) {
         fail(e, "loop %u..%u x%u is not valid for this model (or a loop request is running)", start, end, passes);
@@ -745,6 +745,7 @@ int engine_loop_begin(Engine* e, uint32_t start, uint32_t end, uint32_t passes, 
     e->loop_mode = 1;
     e->loop_start = start, e->loop_end = end, e->loop_passes = passes;
     e->loop_alpha = passes > 1 ? alpha : 1.0f;
+    e->loop_euler = passes > 1 && euler ? 1 : 0;
     if (passes <= 1) e->loop_snap = 0;
     e->loop_saved_ctx = e->ctx_limit;
     if (e->ctx_limit > 8192) e->ctx_limit = 8192;
@@ -758,6 +759,7 @@ void engine_loop_end(Engine* e) {
     e->loop_passes = 0;
     e->loop_snap = 0;
     e->loop_alpha = 1.0f;
+    e->loop_euler = 0;
     e->ctx_limit = e->loop_saved_ctx;
     e->epoch++;
 }
@@ -994,7 +996,7 @@ static void step(Engine* e, uint32_t pos, uint32_t forced, uint32_t slot, int sa
         uint64_t kc = e->kc[i], vc = e->vc[i];
 #ifdef GARLIC_EXPERIMENTAL_LOOP
         if (pass) kc = e->loop_kc[(pass - 1) * e->n_layers + i], vc = e->loop_vc[(pass - 1) * e->n_layers + i];
-        if (pass && i == e->loop_start && e->loop_snap)   // F0b: the stream entering this extra pass
+        if ((pass || e->loop_euler) && i == e->loop_start && e->loop_snap)   // F0b: the stream entering this extra pass (F0c: every pass)
             dispatch(e, e->k_copy, args(e, "ppu", e->x, e->loop_snap, e->hidden), e->hidden / 256, 256);
 #endif
         dispatch(e, norm, args(e, "pppuf", e->x, W(e, b), e->xn, e->hidden, (double)e->eps), 1, 256);
@@ -1076,7 +1078,7 @@ static void step(Engine* e, uint32_t pos, uint32_t forced, uint32_t slot, int sa
         lora_delta(e, i, mlp + 1, e->hmlp, e->down, 0, 1);
         dispatch(e, e->k_add, args(e, "ppu", e->x, e->down, e->hidden), e->hidden / 256, 256);
 #ifdef GARLIC_EXPERIMENTAL_LOOP
-        if (pass && i == e->loop_end && e->loop_snap)   // F0b: x = x_in + alpha * (x - x_in)
+        if ((pass || e->loop_euler) && i == e->loop_end && e->loop_snap)   // F0b: x = x_in + alpha * (x - x_in) (F0c: every pass)
             dispatch(e, e->k_lerp, args(e, "ppfu", e->x, e->loop_snap, (double)e->loop_alpha, e->hidden),
                      e->hidden / 256, 256);
 #endif

@@ -61,6 +61,31 @@ class ScheduleTests(unittest.TestCase):
             with self.assertRaises(le.argparse.ArgumentTypeError):
                 le.alpha_arg(bad)
 
+    def test_euler_in_the_field_and_the_resume_key(self):
+        self.assertEqual(le.loop_field(12, 23, 3, euler=True), {"start": 12, "end": 23, "passes": 3, "euler": True})
+        self.assertEqual(le.loop_field(12, 23, 3, 0.5, True),
+                         {"start": 12, "end": 23, "passes": 3, "alpha": 0.5, "euler": True})
+        self.assertNotIn("euler", le.loop_field(12, 23, 3, 0.5, False))   # (default: not sent)
+        items = [{"idx": 0, "passes": 2, "alpha": None, "euler": True}]
+        self.assertEqual(le.pending(1, [2], items, None, True), [])
+        self.assertEqual(le.pending(1, [2], items), [(0, 2)])   # (another mode: nothing is reused)
+        old = [{"idx": 0, "passes": 2, "alpha": 0.5}]   # (a file from before F0c has no euler key = False)
+        self.assertEqual(le.pending(1, [2], old, 0.5), [])
+        self.assertEqual(le.pending(1, [2], old, 0.5, True), [(0, 2)])
+
+    def test_resume_refuses_a_file_made_with_another_euler(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            out = Path(d) / "e.json"
+            out.write_text(json.dumps({"meta": {"alpha": None}, "items": []}), encoding="utf-8")
+            gsm = Path(d) / "g.jsonl"
+            gsm.write_text(json.dumps({"question": "q", "answer": "#### 1"}) + "\n", encoding="utf-8")
+            args = le.argparse.Namespace(passes="1", gsm8k=str(gsm), n=1, out=str(out), resume=True, alpha=None,
+                                         euler=True, base_url="http://x", start=12, end=23, max_tokens=8, seed=1,
+                                         key_file=None)
+            with self.assertRaises(le.Abort):
+                le.run(args)
+
     def test_resume_refuses_a_file_made_with_another_alpha(self):
         import tempfile
         with tempfile.TemporaryDirectory() as d:
@@ -69,7 +94,7 @@ class ScheduleTests(unittest.TestCase):
             gsm = Path(d) / "g.jsonl"
             gsm.write_text(json.dumps({"question": "q", "answer": "#### 1"}) + "\n", encoding="utf-8")
             args = le.argparse.Namespace(passes="1", gsm8k=str(gsm), n=1, out=str(out), resume=True, alpha=0.25,
-                                         base_url="http://x", start=12, end=23, max_tokens=8, seed=1, key_file=None)
+                                         euler=False, base_url="http://x", start=12, end=23, max_tokens=8, seed=1, key_file=None)
             with self.assertRaises(le.Abort):
                 le.run(args)
 
