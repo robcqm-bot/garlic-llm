@@ -85,3 +85,13 @@ Estado: **aprobado por el propietario el 2026-12-04**. P3-09 queda CERRADO en la
 **Propuesta de cierre.** Marcar P3-09 como CERRADO (gate no cumplido) en esta tabla. P2-07 cubre el trabajo de fondo con la consola encendida, con créditos térmicos. No se añade código ni flag.
 
 **Cómo se reabriría.** Solo con evidencia de ejecución propia en standby: un registro reproducible, en consola física, de que un proceso de Garlic realiza cómputo medible con la consola en standby, con consumo y temperatura registrados y sin degradar el modo de reposo del sistema. Con esa evidencia se abriría una línea nueva con su spec y sus pruebas, sin reutilizar el estado de esta propuesta.
+
+## Verificación en consola: reutilización del prefijo del prompt (`2e40338`)
+
+Medido el 2026-12-05 en la consola 1.79 con `pc/probe_prefix_reuse.py` (`prime`, el operador usa el chat de la consola,
+`finish`):
+
+- Pasos 1 y 2 (referencia y control): cache hit y la misma respuesta (`Verde, verde, verde`), así que la prueba es determinista.
+- Paso 3, después de usar el chat de la consola: `hit=0` y la misma respuesta que la referencia. Veredicto **NOT REPRODUCED**.
+- `/v1/stats`: `api_prompt_cache_stale.count = 1`. La invalidación por época de `2e40338` se activó: la API no reutiliza
+  un prefijo después de que otro llamador usara el motor.
