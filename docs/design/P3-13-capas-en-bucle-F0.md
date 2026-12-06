@@ -35,3 +35,37 @@ ese dato; si no empeora o mejora en alguna tarea, la línea gana prioridad.
 - Cambia el bucle de capas del motor (arquitectura): por eso flag apagado y build experimental aparte.
 - Sin entrenamiento, lo más probable es degradación: es el dato que F0 busca, no un fallo.
 - Regresión obligatoria antes y después; el build con el flag no se publica como versión normal.
+
+## Diferencias con la referencia (leído 2026-12-06 en la ficha de Looped-Qwen4-35B-A3B; autoinformado, sin verificar)
+| | Referencia (Qwen4-35B-A3B) | F0 (Qwen3.5-9B) |
+|---|---|---|
+| Bloque | capas 12–27 de 40 (40 %), T=1..3 | capas 12–23 de 32 (37 %), T=1..3 |
+| Entre pasadas | conectores entrenados (~26 M parámetros, base congelada): entrada al bucle con puertas, `mixed = a + g·(ŝ − a)` más un término de rango 128, y mezcladores entre pasadas en 4 capas del bloque | ninguno: la salida de la capa 23 entra tal cual en la capa 12 |
+| Flujo residual | HyperConnections, 4 corrientes residuales | una sola corriente |
+| Estado por pasada | no lo documentan | propio por pasada (caché KV y estado DeltaNet) |
+| Ganancia que reportan | NLL de validación 0.162 → 0.155 (T=2) → 0.154 (T=3); 8 suites, 681 problemas, +5.7 pp con T=3, n por suite 30–164 | lo que mida F0 |
+| Sin conector | "solo anclaje" con T=2: misma NLL que T=1 (sin ganancia); repetición cruda: no la reportan | es lo que mide F0 |
+
+Consecuencia: F0 no reproduce el método de la referencia, que no afirma que repetir capas sin conector funcione. Lo que F0
+responde es cuánto tolera el 9B la repetición cruda. Con puertas a cero, el conector de la referencia arranca como
+identidad (el bucle no cambia nada) y aprende a mezclar poco a poco; la repetición cruda sustituye el flujo residual
+entero, con un desplazamiento de distribución que el modelo nunca vio.
+
+Variante barata y más fiel, sin entrenar (F0b, pendiente de OK): mezcla con un escalar fijo, `x ← x + α·(h − x)`, con
+α en {0.25, 0.5}. Es el análogo sin entrenar de la puerta de la referencia (α=1 equivale a F0, α=0 a T=1). Coste:
+un kernel de mezcla por pasada y un campo `alpha` en la petición.
+
+## Resultado F0 (consola, 2026-12-06, build LOOP-EXP sobre 1.80)
+Regresión del build experimental con el bucle sin usar: 13/13 PASS (44.77 tok/s, TTFT 16.437 s). GSM8K test, primeras
+100 preguntas, T intercalado por pregunta, greedy, `max_tokens` 512, bloque 12..23 (`pc/loop_eval.py`):
+
+| T | Aciertos | Wilson 95 % | tok/s (mediana, cliente) | Latencia mediana |
+|---|---|---|---|---|
+| 1 | 90/100 | 0.826–0.945 | 20.70 | 8.9 s |
+| 2 | 72/100 | 0.625–0.799 | 16.51 | 13.5 s |
+| 3 | 35/100 | 0.264–0.447 | 13.55 | 18.6 s |
+
+Pareado frente a T=1 (McNemar exacto): T=2 gana 2 y pierde 20 (p = 0.0001); T=3 gana 1 y pierde 56 (p < 0.0001).
+Auditoría manual de fallos: errores de razonamiento reales (aritmética y lectura del enunciado) y respuestas que
+divagan hasta `max_tokens`; la extracción del número es correcta. **Puerta F0 → F1: no superada** con repetición
+cruda; siguiente paso F0b (mezcla con α).
