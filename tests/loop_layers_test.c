@@ -110,6 +110,11 @@ int main(void) {
     CHECK(loop_extra_bytes(&c1, mask, attn, delta) == 0 && loop_extra_bytes(NULL, mask, attn, delta) == 0);
     CHECK(per_pass < (uint64_t)45 << 20 && 2 * per_pass < (uint64_t)90 << 20);   // ~44 MiB per pass, as the design says
 
+    // F0b: alpha, 0 < alpha <= 1 (1 = plain repetition); NaN, 0, negatives, > 1 and infinity are not
+    CHECK(loop_alpha_valid(1.0) && loop_alpha_valid(0.5) && loop_alpha_valid(0.25) && loop_alpha_valid(1e-9));
+    CHECK(!loop_alpha_valid(0.0) && !loop_alpha_valid(-0.5) && !loop_alpha_valid(1.0000001) && !loop_alpha_valid(2.0));
+    CHECK(!loop_alpha_valid(0.0 / 0.0) && !loop_alpha_valid(1.0 / 0.0) && !loop_alpha_valid(-1.0 / 0.0));
+
     printf("%d checks, %d failed\n", checks, fails);
     return fails != 0;
 }

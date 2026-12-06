@@ -23,6 +23,11 @@ typedef struct {
 // with a state the model never saw). passes == 1 needs no alignment.
 int loop_cfg_valid(const LoopCfg* cfg, uint32_t n_layers, uint32_t full_mask);
 
+// 1 if alpha is a valid mixing scalar for the extra passes (F0b): 0 < alpha <= 1 (NaN is not). At the exit of the
+// block's last layer in every pass p >= 2 the residual stream becomes x_in + alpha * (x - x_in), x_in being the stream
+// that entered the block's first layer in that pass; alpha == 1 is the plain repetition (F0), alpha -> 0 is T = 1.
+int loop_alpha_valid(double alpha);
+
 // The visit after (layer, pass) -- pass is 0-based -- for a model of n_layers layers. Returns 1 and the next
 // (layer, pass) in *next_layer / *next_pass, or 0 when (layer, pass) was the last visit. The walk begins at
 // (0, 0); layers outside the block are only ever visited in pass 0; after the block's last pass the walk goes on

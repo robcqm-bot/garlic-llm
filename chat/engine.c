@@ -218,6 +218,7 @@ static int load_kernels(Engine* e, const char* dir) {
     e->k_lora_mvr = kernel(e, "lora_mvr");
     e->k_lora_a = kernel(e, "lora_a");
     e->k_lora_b = kernel(e, "lora_b");
+    e->k_lerp = kernel(e, "lerp_back");   // (P3-13 F0b: optional too, only a loop request with alpha < 1 needs it)
     e->error[0] = 0;
     if (e->cpu_embed) {
         e->k_mv3 = kernel(e, "matvec_q3i");
@@ -680,9 +681,9 @@ static void loop_init(Engine* e) {
     say("%s", line);
 }
 
-int engine_loop_begin(Engine* e, uint32_t start, uint32_t end, uint32_t passes) {
+int engine_loop_begin(Engine* e, uint32_t start, uint32_t end, uint32_t passes, float alpha) {
     LoopCfg cfg = {start, end, passes};
-    if (e->loop_mode || !loop_cfg_valid(&cfg, e->n_layers, e->full_mask)) {
+    if (e->loop_mode || !loop_cfg_valid(&cfg, e->n_layers, e->full_mask) || !loop_alpha_valid(alpha)) {
         fail(e, "loop %u..%u x%u is not valid for this model (or a loop request is running)", start, end, passes);
         return ENGINE_LOOP_INVALID;
     }
@@ -705,6 +706,24 @@ int engine_loop_begin(Engine* e, uint32_t start, uint32_t end, uint32_t passes) 
                  (unsigned)(e->kv_split >> 20));
             return ENGINE_LOOP_UNAVAILABLE;
         }
+        // F0b: the snapshot of the stream that entered the block (PF_ROWS rows for the prompt, 1 for a step) goes in kv_hi
+        // right after the extra passes' state (about 96.5 MiB of kv_hi less 43.6 MiB per extra pass of the 9B's 12..23: the
+        // leftover is 9 MiB at T=3, the snapshot 0.5 MiB); with alpha == 1 nothing is reserved and nothing extra runs
+        uint64_t snap = 0, snap_bytes = (uint64_t)PF_ROWS * e->hidden * 4;
+        if (alpha < 1.0f) {
+            if (!e->k_lerp) {
+                fail(e, "this kernels.bin has no lerp_back (alpha < 1 needs the F0b kernels)");
+                return ENGINE_LOOP_UNAVAILABLE;
+            }
+            if (need + snap_bytes > e->kv_split) {
+                fail(e, "loop %u..%u x%u alpha %.3f needs %u MiB of state + %u KiB of snapshot, kv_hi has %u MiB", start,
+                     end, passes, (double)alpha, (unsigned)(need >> 20), (unsigned)(snap_bytes >> 10),
+                     (unsigned)(e->kv_split >> 20));
+                return ENGINE_LOOP_UNAVAILABLE;
+            }
+            snap = e->kv_hi + need;
+        }
+        e->loop_snap = snap;
         uint64_t kb = 2ull * e->n_kv * 8192 * (e->head_dim / 2 + 4) / 2, cur = e->kv_hi;
         for (uint32_t p = 1; p < passes; p++)
             for (uint32_t i = start; i <= end; i++) {
@@ -725,6 +744,8 @@ int engine_loop_begin(Engine* e, uint32_t start, uint32_t end, uint32_t passes) 
     }
     e->loop_mode = 1;
     e->loop_start = start, e->loop_end = end, e->loop_passes = passes;
+    e->loop_alpha = passes > 1 ? alpha : 1.0f;
+    if (passes <= 1) e->loop_snap = 0;
     e->loop_saved_ctx = e->ctx_limit;
     if (e->ctx_limit > 8192) e->ctx_limit = 8192;
     e->epoch++;
@@ -735,6 +756,8 @@ void engine_loop_end(Engine* e) {
     if (!e->loop_mode) return;
     e->loop_mode = 0;
     e->loop_passes = 0;
+    e->loop_snap = 0;
+    e->loop_alpha = 1.0f;
     e->ctx_limit = e->loop_saved_ctx;
     e->epoch++;
 }
@@ -971,6 +994,8 @@ static void step(Engine* e, uint32_t pos, uint32_t forced, uint32_t slot, int sa
         uint64_t kc = e->kc[i], vc = e->vc[i];
 #ifdef GARLIC_EXPERIMENTAL_LOOP
         if (pass) kc = e->loop_kc[(pass - 1) * e->n_layers + i], vc = e->loop_vc[(pass - 1) * e->n_layers + i];
+        if (pass && i == e->loop_start && e->loop_snap)   // F0b: the stream entering this extra pass
+            dispatch(e, e->k_copy, args(e, "ppu", e->x, e->loop_snap, e->hidden), e->hidden / 256, 256);
 #endif
         dispatch(e, norm, args(e, "pppuf", e->x, W(e, b), e->xn, e->hidden, (double)e->eps), 1, 256);
         if (!full) {
@@ -1050,6 +1075,11 @@ static void step(Engine* e, uint32_t pos, uint32_t forced, uint32_t slot, int sa
         matvec(e, mlp + 1, e->hmlp, e->down);
         lora_delta(e, i, mlp + 1, e->hmlp, e->down, 0, 1);
         dispatch(e, e->k_add, args(e, "ppu", e->x, e->down, e->hidden), e->hidden / 256, 256);
+#ifdef GARLIC_EXPERIMENTAL_LOOP
+        if (pass && i == e->loop_end && e->loop_snap)   // F0b: x = x_in + alpha * (x - x_in)
+            dispatch(e, e->k_lerp, args(e, "ppfu", e->x, e->loop_snap, (double)e->loop_alpha, e->hidden),
+                     e->hidden / 256, 256);
+#endif
     }
     if (sample) {
         dispatch(e, norm, args(e, "pppuf", e->x, W(e, 1), e->xn, e->hidden, (double)e->eps), 1, 256);

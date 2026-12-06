@@ -211,6 +211,32 @@ static void test_chat(void) {
         CHECK(req.loop_start == loops[i].s && req.loop_end == loops[i].e && req.loop_passes == loops[i].p);
     }
 
+    // "alpha" inside "loop" (F0b): absent = 1.0; null = absent; a non-number makes the loop malformed (state 2); the range
+    // (0 < alpha <= 1) is the job's check (loop_alpha_valid), the parser keeps the number
+    struct { const char* field; int state; double alpha; } alphas[] = {
+        {"{\"start\":12,\"end\":23,\"passes\":2}", 1, 1.0},
+        {"{\"start\":12,\"end\":23,\"passes\":2,\"alpha\":0.5}", 1, 0.5},
+        {"{\"alpha\":0.25,\"start\":12,\"end\":23,\"passes\":3}", 1, 0.25},
+        {"{\"start\":12,\"end\":23,\"passes\":2,\"alpha\":null}", 1, 1.0},
+        {"{\"start\":12,\"end\":23,\"passes\":2,\"alpha\":0}", 1, 0.0},
+        {"{\"start\":12,\"end\":23,\"passes\":2,\"alpha\":1.5}", 1, 1.5},
+        {"{\"start\":12,\"end\":23,\"passes\":2,\"alpha\":-1}", 1, -1.0},
+        {"{\"start\":12,\"end\":23,\"passes\":2,\"alpha\":\"0.5\"}", 2, 0.0},
+        {"{\"start\":12,\"end\":23,\"passes\":2,\"alpha\":true}", 2, 0.0},
+        {"{\"start\":12,\"end\":23,\"passes\":2,\"alpha\":[0.5]}", 2, 0.0},
+    };
+    for (size_t i = 0; i < sizeof(alphas) / sizeof(alphas[0]); i++) {
+        char lb[256];
+        snprintf(lb, sizeof(lb), "{\"messages\":[{\"role\":\"user\",\"content\":\"yo\"}],\"loop\":%s}", alphas[i].field);
+        CHECK(api_chat_parse(lb, strlen(lb), pool, API_MAX_NODES, &req, &err) == 0);
+        CHECK(req.loop_state == alphas[i].state);
+        CHECK(req.loop_alpha == alphas[i].alpha);
+    }
+    {   // (an infinite number is no JSON number for the parser: the whole body is refused as before)
+        const char* inf = "{\"messages\":[{\"role\":\"user\",\"content\":\"yo\"}],\"loop\":{\"start\":12,\"end\":23,\"passes\":2,\"alpha\":1e999}}";
+        CHECK(api_chat_parse(inf, strlen(inf), pool, API_MAX_NODES, &req, &err) != 0);
+    }
+
     const char* bad[] = {
         "[]",
         "{\"messages\":[]}",

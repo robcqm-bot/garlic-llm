@@ -103,9 +103,10 @@ def schedule(n, passes):
     return [(i, t) for i in range(n) for t in passes]
 
 
-def pending(n, passes, items):
-    """The schedule minus what --out already holds without an error (errored items are retried)."""
-    done = {(it["idx"], it["passes"]) for it in items if not it.get("error")}
+def pending(n, passes, items, alpha=None):
+    """The schedule minus what --out already holds without an error (errored items are retried). Only items of the same
+    alpha count (F0b: alpha None = the field is not sent): a file is never completed with another alpha's items."""
+    done = {(it["idx"], it["passes"]) for it in items if not it.get("error") and it.get("alpha") == alpha}
     return [(i, t) for (i, t) in schedule(n, passes) if (i, t) not in done]
 
 
@@ -198,6 +199,21 @@ def ask(base_url, key, question, loop, max_tokens, seed, timeout=900, busy_retri
             "completion_tokens": ctok, "latency_s": round(dt, 3), "tok_per_s": round(ctok / dt, 3) if ctok else None}
 
 
+def loop_field(start, end, passes, alpha=None):
+    """The "loop" object of a request; alpha (F0b) is only sent when given (None = the field is left out)."""
+    loop = {"start": start, "end": end, "passes": passes}
+    if alpha is not None:
+        loop["alpha"] = alpha
+    return loop
+
+
+def alpha_arg(text):
+    a = float(text)
+    if not 0.0 < a <= 1.0:
+        raise argparse.ArgumentTypeError("alpha must satisfy 0 < alpha <= 1")
+    return a
+
+
 def load_gsm8k(path, n):
     out = []
     with open(path, encoding="utf-8") as f:
@@ -222,18 +238,22 @@ def run(args):
     qs = load_gsm8k(args.gsm8k, args.n)
     out = Path(args.out)
     meta = {"base_url": args.base_url, "n": len(qs), "passes": passes, "start": args.start, "end": args.end,
-            "max_tokens": args.max_tokens, "seed": args.seed, "system_prompt": SYSTEM_PROMPT}
+            "max_tokens": args.max_tokens, "seed": args.seed, "system_prompt": SYSTEM_PROMPT, "alpha": args.alpha}
     items = []
     if args.resume and out.is_file():
-        items = json.loads(out.read_text(encoding="utf-8")).get("items", [])
+        prev = json.loads(out.read_text(encoding="utf-8"))
+        if (prev.get("meta") or {}).get("alpha") != args.alpha:   # (a file without the key was made without alpha)
+            raise Abort(f"--resume: {out} was made with alpha={(prev.get('meta') or {}).get('alpha')}, this run uses "
+                        f"alpha={args.alpha}; use another --out")
+        items = prev.get("items", [])
     key = load_key(args.key_file)
-    todo = pending(len(qs), passes, items)
+    todo = pending(len(qs), passes, items, args.alpha)
     print(f"{len(todo)} requests pending ({len(items)} already in {out})", flush=True)
     for i, t in todo:
-        res = ask(args.base_url, key, qs[i]["question"], {"start": args.start, "end": args.end, "passes": t},
+        res = ask(args.base_url, key, qs[i]["question"], loop_field(args.start, args.end, t, args.alpha),
                   args.max_tokens, args.seed)
         items = [it for it in items if not (it["idx"] == i and it["passes"] == t)]
-        item = {"idx": i, "passes": t, "gold": qs[i]["gold"]}
+        item = {"idx": i, "passes": t, "alpha": args.alpha, "gold": qs[i]["gold"]}
         if "error" in res:
             item.update(res, correct=False, pred=None)
         else:
@@ -263,9 +283,21 @@ def selftest():
     lo, hi = wilson(50, 100)
     assert abs(lo - 0.4038) < 1e-3 and abs(hi - 0.5962) < 1e-3
     assert mcnemar_exact(0, 0) == 1.0 and abs(mcnemar_exact(0, 10) - 2 / 1024) < 1e-12 and mcnemar_exact(5, 5) == 1.0
+    assert loop_field(12, 23, 2) == {"start": 12, "end": 23, "passes": 2}
+    assert loop_field(12, 23, 2, 0.5) == {"start": 12, "end": 23, "passes": 2, "alpha": 0.5}
+    assert alpha_arg("0.25") == 0.25 and alpha_arg("1") == 1.0
+    for bad in ("0", "-0.5", "1.5", "nan"):
+        try:
+            alpha_arg(bad)
+            raise AssertionError(bad)
+        except argparse.ArgumentTypeError:
+            pass
     assert schedule(2, [1, 2]) == [(0, 1), (0, 2), (1, 1), (1, 2)]
     items = [{"idx": 0, "passes": 1, "correct": True}, {"idx": 0, "passes": 2, "error": "HTTP 500"}]
     assert pending(2, [1, 2], items) == [(0, 2), (1, 1), (1, 2)]
+    items_a = [{"idx": 0, "passes": 1, "alpha": 0.5}, {"idx": 0, "passes": 2, "alpha": 0.5}]
+    assert pending(1, [1, 2], items_a, 0.5) == [] and pending(1, [1, 2], items_a, 0.25) == [(0, 1), (0, 2)]
+    assert pending(1, [1, 2], items_a) == [(0, 1), (0, 2)]   # (no alpha: another run)
     its = [{"idx": i, "passes": 1, "correct": i < 6, "tok_per_s": 4.0, "latency_s": 10.0} for i in range(10)]
     its += [{"idx": i, "passes": 2, "correct": i < 2, "tok_per_s": 3.0, "latency_s": 20.0} for i in range(10)]
     s = summarize(its, [1, 2])
@@ -284,6 +316,8 @@ def main():
     ap.add_argument("--passes", default="1,2,3")
     ap.add_argument("--start", type=int, default=12)
     ap.add_argument("--end", type=int, default=23)
+    ap.add_argument("--alpha", type=alpha_arg, default=None,
+                    help="F0b: mixing scalar of the extra passes, 0 < alpha <= 1 (default: the field is not sent = F0)")
     ap.add_argument("--max-tokens", type=int, default=512)
     ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("--out", default="build/loop_eval.json")

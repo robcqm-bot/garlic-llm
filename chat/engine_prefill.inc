@@ -52,6 +52,8 @@ static void prefill(Engine* e, uint64_t stage, const uint32_t* tokens, uint32_t 
         uint64_t kc = e->kc[i], vc = e->vc[i];
 #ifdef GARLIC_EXPERIMENTAL_LOOP
         if (pass) kc = e->loop_kc[(pass - 1) * e->n_layers + i], vc = e->loop_vc[(pass - 1) * e->n_layers + i];
+        if (pass && i == e->loop_start && e->loop_snap)   // F0b: the n rows entering this extra pass
+            dispatch(e, e->k_copy, args(e, "ppu", e->pf_x, e->loop_snap, n * H), n * H / 256, 256);
 #endif
         dispatch(e, e->k_rmsr, args(e, "pppuf", e->pf_x, W(e, b), e->pf_xn, H, (double)e->eps), n, 256);
         if (!full) {   // Gated DeltaNet: input projection, conv + delta rule over the tokens in order, out projection
@@ -115,6 +117,11 @@ static void prefill(Engine* e, uint64_t stage, const uint32_t* tokens, uint32_t 
         dispatch(e, e->k_silur, args(e, "ppuu", e->pf_a, e->pf_h, e->inter, n), (n * e->inter + 255) / 256, 256);
         mmr(e, mlp + 1, e->pf_h, e->pf_x, n, 1);
         lora_delta(e, i, mlp + 1, e->pf_h, e->pf_x, H, n);
+#ifdef GARLIC_EXPERIMENTAL_LOOP
+        if (pass && i == e->loop_end && e->loop_snap)   // F0b: x = x_in + alpha * (x - x_in), per row
+            dispatch(e, e->k_lerp, args(e, "ppfu", e->pf_x, e->loop_snap, (double)e->loop_alpha, n * H),
+                     n * H / 256, 256);
+#endif
     }
     if (sample) {   // as step(): the last token's final norm, the logits and the pick
         uint64_t xl = e->pf_x + (uint64_t)(n - 1) * H * 4;

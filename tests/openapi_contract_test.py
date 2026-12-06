@@ -78,6 +78,12 @@ class ExperimentalRoutesInPackagedSpecTests(unittest.TestCase):
         self.assertNotIn("loop", props(["-DGARLIC_EXPERIMENTAL_MOE"]))
         self.assertIn("loop", props(["-O2", "-DGARLIC_EXPERIMENTAL_LOOP"]))
         self.assertIn("messages", props(["-O2"]))   # (the rest of the request is untouched)
+        # F0b: "alpha" lives inside "loop", so it goes (and stays) with it
+        alpha = source["loop"]["properties"]["alpha"]
+        self.assertEqual((alpha["type"], alpha["exclusiveMinimum"], alpha["maximum"], alpha["default"]),
+                         ("number", 0, 1, 1))
+        self.assertNotIn("alpha", source["loop"]["required"])
+        self.assertIn("alpha", props(["-O2", "-DGARLIC_EXPERIMENTAL_LOOP"])["loop"]["properties"])
 
     def test_experimental_flag_in_build_chat_is_named_and_separate(self) -> None:
         import importlib.util

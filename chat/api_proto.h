@@ -129,6 +129,9 @@ typedef struct {
     // valid for the model (loop_layers.h) and whether the build has the feature is api_run.inc's decision.
     int loop_state;             // 0 absent (or null), 1 three non-negative integers, 2 present but malformed
     unsigned loop_start, loop_end, loop_passes;   // (loop_state 1)
+    // optional "alpha" inside "loop" (F0b): a finite number, 1.0 when absent (its range, 0 < alpha <= 1, is api_run.inc's
+    // check); a non-numeric alpha makes loop_state 2
+    double loop_alpha;          // (loop_state 1)
 } ChatRequest;
 
 // Reads a chat.completions body. Returns 0 if valid (fills req; messages are pool nodes, each an object with role

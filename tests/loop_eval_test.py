@@ -49,6 +49,30 @@ class ScheduleTests(unittest.TestCase):
         items = [{"idx": 0, "passes": 1, "correct": True}, {"idx": 0, "passes": 2, "error": "HTTP 500"}]
         self.assertEqual(le.pending(2, [1, 2], items), [(0, 2), (1, 1), (1, 2)])
 
+    def test_alpha_in_the_field_the_resume_key_and_the_cli(self):
+        self.assertEqual(le.loop_field(12, 23, 2), {"start": 12, "end": 23, "passes": 2})   # (default: not sent)
+        self.assertEqual(le.loop_field(12, 23, 2, 0.5), {"start": 12, "end": 23, "passes": 2, "alpha": 0.5})
+        items = [{"idx": 0, "passes": 1, "alpha": 0.5}, {"idx": 0, "passes": 2, "alpha": 0.5}]
+        self.assertEqual(le.pending(1, [1, 2], items, 0.5), [])
+        self.assertEqual(le.pending(1, [1, 2], items, 0.25), [(0, 1), (0, 2)])   # (another alpha: nothing is reused)
+        self.assertEqual(le.pending(1, [1, 2], items), [(0, 1), (0, 2)])
+        self.assertEqual(le.alpha_arg("0.25"), 0.25)
+        for bad in ("0", "-0.5", "1.5", "nan", "inf"):
+            with self.assertRaises(le.argparse.ArgumentTypeError):
+                le.alpha_arg(bad)
+
+    def test_resume_refuses_a_file_made_with_another_alpha(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            out = Path(d) / "e.json"
+            out.write_text(json.dumps({"meta": {"alpha": 0.5}, "items": []}), encoding="utf-8")
+            gsm = Path(d) / "g.jsonl"
+            gsm.write_text(json.dumps({"question": "q", "answer": "#### 1"}) + "\n", encoding="utf-8")
+            args = le.argparse.Namespace(passes="1", gsm8k=str(gsm), n=1, out=str(out), resume=True, alpha=0.25,
+                                         base_url="http://x", start=12, end=23, max_tokens=8, seed=1, key_file=None)
+            with self.assertRaises(le.Abort):
+                le.run(args)
+
 
 if __name__ == "__main__":
     unittest.main()

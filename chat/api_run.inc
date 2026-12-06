@@ -208,7 +208,7 @@ static void api_job(ApiJob* job) {
                   "invalid_body");
         return;
     }
-    // "loop": {"start", "end", "passes"} (P3-13, docs/design/P3-13-capas-en-bucle-F0.md): a request that runs a block of
+    // "loop": {"start", "end", "passes"[, "alpha"]} (P3-13, docs/design/P3-13-capas-en-bucle-F0.md): a request that runs a block of
     // layers more than once. A build without GARLIC_EXPERIMENTAL_LOOP refuses it (loop_unavailable); with it, the block
     // must be valid for the model (invalid_loop). A request with the field, whatever the passes (T=1 is the control),
     // runs without the MTP head, with a context of 8192 and without reusing a prefix: engine_loop_begin below.
@@ -223,13 +223,14 @@ static void api_job(ApiJob* job) {
     }
 #else
     LoopCfg loop_cfg = {cr.loop_start, cr.loop_end, cr.loop_passes};
-    if (loop_req && (cr.loop_state != 1 || !loop_cfg_valid(&loop_cfg, eng.n_layers, eng.full_mask))) {
+    if (loop_req && (cr.loop_state != 1 || !loop_cfg_valid(&loop_cfg, eng.n_layers, eng.full_mask) ||
+                     !loop_alpha_valid(cr.loop_alpha))) {
         free(pool);
         api_release_busy(job);
         api_error(job->fd, "HTTP/1.1 400 Bad Request",
                   "'loop' must be {\"start\", \"end\", \"passes\"}: whole numbers, passes 1 to 3, start <= end < the number "
                   "of layers; with passes > 1 the block begins at layer 0 or right after a full-attention layer and "
-                  "ends on one.", "invalid_request_error", "invalid_loop");
+                  "ends on one; the optional \"alpha\" is a number, 0 < alpha <= 1.", "invalid_request_error", "invalid_loop");
         return;
     }
 #endif
@@ -295,7 +296,7 @@ static void api_job(ApiJob* job) {
 #endif
 #ifdef GARLIC_EXPERIMENTAL_LOOP
     if (loop_req) {   // (a refusal leaves the engine as it was; success is undone at done: engine_loop_end)
-        int lrc = engine_loop_begin(&eng, loop_cfg.start, loop_cfg.end, loop_cfg.passes);
+        int lrc = engine_loop_begin(&eng, loop_cfg.start, loop_cfg.end, loop_cfg.passes, (float)cr.loop_alpha);
         if (lrc) {
             if (!eng.gpu_pending) api_release_busy(job);
             if (lrc == ENGINE_LOOP_INVALID)
@@ -307,8 +308,8 @@ static void api_job(ApiJob* job) {
                           "loop_memory_unavailable");
             return;
         }
-        say("api: layer loop %u..%u, %u passes (experimental), context %u", loop_cfg.start, loop_cfg.end,
-            loop_cfg.passes, eng.ctx_limit);
+        say("api: layer loop %u..%u, %u passes, alpha %g (experimental), context %u", loop_cfg.start, loop_cfg.end,
+            loop_cfg.passes, cr.loop_alpha, eng.ctx_limit);
     }
 #endif
     // the model answers this request: the conversation on screen starts again from nothing (a request refused

@@ -227,6 +227,7 @@ typedef struct {
     const struct LoraPlan* lora;
     uint64_t lora_decode_dispatches,lora_prefill_dispatches;
     const GpuKernel *k_lora_mv, *k_lora_mvr, *k_lora_a, *k_lora_b;
+    const GpuKernel* k_lerp;      // lerp_back (P3-13 F0b; NULL in an older kernels.bin: a loop request with alpha < 1 is refused)
     uint64_t lora_dots;
     uint64_t x8, dx8, init8, yp;
     uint64_t yp_rows;                            // the largest rows x 4 tokens x 4 parts the partial sums take
@@ -253,6 +254,10 @@ typedef struct {
     int loop_mode;
     uint32_t loop_start, loop_end, loop_passes, loop_saved_ctx;
     uint64_t *loop_kc, *loop_vc;
+    // F0b: with loop_alpha < 1 the extra passes mix the stream back with the one that entered the block; loop_snap is
+    // where that snapshot lives (PF_ROWS * hidden floats in kv_hi, right after the extra passes' state), 0 when alpha == 1
+    float loop_alpha;
+    uint64_t loop_snap;
 } Engine;
 
 // The engine in loop mode: not for the speculative head (it assumes the plain model), and a plain-model request
@@ -328,7 +333,9 @@ void engine_kv_return(Engine* e);
 // ENGINE_LOOP_LENT while kv_hi is lent to S3Gen, ENGINE_LOOP_UNAVAILABLE when there is no TurboQuant cache / kv_hi,
 // the block's state does not fit, or the GPU is unresolved (e->error says which).
 enum { ENGINE_LOOP_OK = 0, ENGINE_LOOP_INVALID = 1, ENGINE_LOOP_LENT = 2, ENGINE_LOOP_UNAVAILABLE = 3 };
-int engine_loop_begin(Engine* e, uint32_t start, uint32_t end, uint32_t passes);
+// alpha (F0b, loop_alpha_valid): 1.0 is the plain repetition, bit for bit what F0 did; with alpha < 1 the snapshot of the
+// stream also has to fit in kv_hi after the state (else ENGINE_LOOP_UNAVAILABLE) and the build's kernels.bin must have lerp_back.
+int engine_loop_begin(Engine* e, uint32_t start, uint32_t end, uint32_t passes, float alpha);
 void engine_loop_end(Engine* e);   // the plain model and the whole context again (the caches hold nothing to keep)
 #endif
 // 16 kHz mono audio -> UTF-8 text. Returns 0, or -1 with e->error set.

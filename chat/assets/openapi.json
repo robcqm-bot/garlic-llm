@@ -972,6 +972,13 @@
         "type": "integer",
         "minimum": 1,
         "maximum": 3
+       },
+       "alpha": {
+        "type": "number",
+        "exclusiveMinimum": 0,
+        "maximum": 1,
+        "default": 1,
+        "description": "F0b: mixing scalar for the extra passes (p >= 2). At the exit of layer `end` the residual stream becomes x_in + alpha * (x - x_in), x_in being the stream that entered layer `start` in that pass. 1 (the default) is the plain repetition; values toward 0 approach passes 1. Outside 0 < alpha <= 1, or not a number: 400 invalid_loop. With alpha < 1 the 0.5 MiB snapshot of the stream also has to fit in the memory of the extra passes (else 503 loop_memory_unavailable)."
        }
       }
      }

@@ -16,6 +16,8 @@ int loop_cfg_valid(const LoopCfg* cfg, uint32_t n_layers, uint32_t full_mask) {
     return 1;
 }
 
+int loop_alpha_valid(double alpha) { return alpha > 0.0 && alpha <= 1.0; }
+
 int loop_in_block(const LoopCfg* cfg, uint32_t layer) {
     return cfg && cfg->passes > 1 && layer >= cfg->start && layer <= cfg->end;
 }

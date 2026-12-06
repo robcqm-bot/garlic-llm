@@ -94,6 +94,14 @@ void add(global float* x, global const float* y, uint n) {
     if (i < n) x[i] += y[i];
 }
 
+// x[i] = x_in[i] + alpha * (x[i] - x_in[i]): P3-13 F0b, the residual stream at the exit of a looped pass is mixed back
+// with the one that entered it (x_in is a snapshot taken at the block's entry)
+kernel __attribute__((reqd_work_group_size(256, 1, 1)))
+void lerp_back(global float* x, global const float* x_in, float alpha, uint n) {
+    uint i = GID * 256 + LID;
+    if (i < n) x[i] = x_in[i] + alpha * (x[i] - x_in[i]);
+}
+
 // Greedy pick: index of the largest logit -> *last and history[step]. One group of 256 threads.
 kernel __attribute__((reqd_work_group_size(256, 1, 1)))
 void argmax(global const float* logits, uint n, global uint* last, global uint* history, uint step) {

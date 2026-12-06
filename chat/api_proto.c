@@ -838,9 +838,16 @@ int api_chat_parse(const char* body, size_t len, JNode* pool, int max, ChatReque
             ok = d >= 0 && d <= 1000000 && d == (double)(unsigned)d;
             if (ok) v[i] = (unsigned)d;
         }
+        double alpha = 1.0;
+        int af = ok ? json_get(pool, lp, "alpha") : -1;
+        if (af >= 0 && pool[af].type != J_NULL) {
+            if (pool[af].type == J_NUM && isfinite(pool[af].num)) alpha = pool[af].num;
+            else ok = 0;
+        }
         if (ok) {
             req->loop_state = 1;
             req->loop_start = v[0], req->loop_end = v[1], req->loop_passes = v[2];
+            req->loop_alpha = alpha;
         }
     }
     return 0;
