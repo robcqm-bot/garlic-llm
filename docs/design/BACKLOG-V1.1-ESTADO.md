@@ -25,7 +25,7 @@ Estado de las 37 líneas del backlog (31 de la v1.1 más 6 de la adenda v1.2) co
 | P0-04 | P0 | Salud estructural: partir `main.c`, interruptores experimentales | HECHO | `40fcd2b` (`main.c` en 26 `.inc`), `aadae2c` (`ui.c`, `engine.c`, `speech_norm.c`), `fd3e6f8` (8 flags), `53a74c5`, `0cc3299` | Mantener |
 | P0-05 | P0 | Regresión automatizada en consola | HECHO | `a6681b0`, `b157eaa`; `pc/console_regression.py`, `pc/regression_baselines/`. **Medido en PS4 `1.79`**: `13/13 PASS` (`decode 44.63 tok/s`, `prefill TTFT 16.438 s`, `soak 76 req / 0 err`, `build/regression-1.79/report.json`) | Correr contra cada versión nueva |
 | P1-01 | P1 | LoRA Hot-Swap | HECHO | `4049fa7`; `chat/lora.c`, `/v1/lora`, `/v1/lora/activate`, `/v1/lora/deactivate`; `tests/lora_test.c`; validación en consola `8c9beb7`, `660257f`, `docs/validation/lora-production-1.49-hardware.json` | Nuevos adaptadores solo tras evaluación por tarea (condición de la v1.1) |
-| P1-02 | P1 | Adaptive Speculative Decoding | PARCIAL | `611e8eb`, `chat/spec_control.c` (usado por `chat/engine_spec.inc`); `08e7129` (cifras en `/v1/stats`); paridad greedy con MTP fijo `46de9cd`; el gate del controlador adaptativo v1 falló: `b21195a`, `docs/design/P1-02-spec-controlador.md` | Un controlador adaptativo que supere al K fijo con medición reproducible |
+| P1-02 | P1 | Adaptive Speculative Decoding | PARCIAL | `611e8eb`, `chat/spec_control.c` (usado por `chat/engine_spec.inc`); `08e7129` (cifras en `/v1/stats`); paridad greedy con MTP fijo `46de9cd`; el gate del controlador adaptativo v1 falló: `b21195a`, `docs/design/P1-02-spec-controlador.md`; v2 (`3ca2c38`, 1.80) empata con K fijo en consola (ver abajo) | Un controlador adaptativo que supere al K fijo con medición reproducible |
 | P1-03 | P1 | KV Cache jerárquico unificado | PARCIAL | Contrato y módulos de host: `9263438`, `998c658`; integrado al binario principal en `1.79` (`chat/kvcache_api.inc`, `kv_config()` en arranque, `GET/POST /v1/kvcache` con `probe`, `capture`, `list`, `evict_all` y `engine_kv_transfer_view` enlazado a `Engine` bajo `kv_mu`); `tests/kvcache_*_test.c` + `api_server_test.c`. **Medido en PS4 `1.79`**: `GET /v1/kvcache` (`n_layers: 32`, `ctx_limit: 16384`, `tq: true`), `probe` (`full_layers: 8`, `recurrent_layers: 24`, `total_expected_bytes: 121898240`), `capture` (capa 3, `valid_len: 4`, `8,650,912` B, SHA-256 verificado), `list` y `evict_all` (`evicted: 1`, `used_bytes: 0`) todos `HTTP 200` | Validado en hardware `1.79`; reemplazo completo en prefill espera evaluación por tarea y RAG (v1.1) |
 | P1-04 | P1 | Gobernador Térmico | HECHO | `1f01df4`, `cb65ccb`, `157dacf`, `1.79`: `chat/thermal_gov.c`, `chat/thermal_sensor.{h,c}`, `/v1/thermal`; `tests/thermal_gov_test.c` + `thermal_sensor_test.c`. Exp. B en `1.78` midió `0x80020002` (`ENOENT`) en `306/306` muestras desde sandbox. **Medido en PS4 `1.79`**: `GET /v1/thermal` confirma `sensor.samples: 12`, `sensor.errors: 12`, `last_rc: -2147352574`, `stopped: true` (cierra hilo tras 12 fallos iniciales conservando `POST /v1/thermal` manual) | Validado en hardware `1.79`; RC y control avanzado quedan para v2 (v1.1) |
 | P1-05 | P1 | Canal Háptico-Semántico DS4 | HECHO | `37b96ce`, `86b0fc5`, `1.79`: `chat/ds4_feedback.c`, `chat/ds4_feedback_api.inc` enlazado a `scePadSetVibration`/`scePadSetLightBar` sobre `g_pad` (fallback virtual cuando `g_pad < 0`), `/v1/ds4`; `tests/ds4_feedback_test.c`. **Medido en PS4 `1.79`**: `GET /v1/ds4` y `POST /v1/ds4` (`confirm_req` → RGB `255,170,0` + rumble `85/64`, retorno `idle` → `20,90,220`) OK con `hardware_driver: "orbis_pad"` | Validado contra `orbis_pad` en `1.79` (verificación visual/táctil directa en pad físico opcional) |
@@ -95,3 +95,20 @@ Medido el 2026-12-05 en la consola 1.79 con `pc/probe_prefix_reuse.py` (`prime`,
 - Paso 3, después de usar el chat de la consola: `hit=0` y la misma respuesta que la referencia. Veredicto **NOT REPRODUCED**.
 - `/v1/stats`: `api_prompt_cache_stale.count = 1`. La invalidación por época de `2e40338` se activó: la API no reutiliza
   un prefijo después de que otro llamador usara el motor.
+
+## Verificación en consola: P1-02 v2 adaptativo frente a K fijo (1.80)
+
+`pc/bench.py`, 30 peticiones por escenario, misma sesión de consola; el perfil adaptativo se activa con
+`/data/garlic_spec_adaptive.txt` y se lee al arrancar. Medianas en tokens/s (0 errores en las tandas completas):
+
+| Escenario | K fijo A | Adaptativo | K fijo B (parcial) |
+|---|---|---|---|
+| short | 29.31 | 29.51 | 29.01 / 29.22 |
+| long_context (TTFT) | 16.446 s | 16.439 s | 16.255 s |
+| repetitive | 44.84 | 44.78 | 45.23 (16 de 30) |
+| unpredictable | 27.72 | 27.35 | — |
+| code | 27.92 | 27.70 | — |
+
+La tanda B se cortó dos veces (reposo de la consola; luego se detuvo para pasar a P3-13), pero entre las dos
+tandas de K fijo hay la misma dispersión que entre K fijo y adaptativo (−1.4 % a +0.7 %). Veredicto: **empate**; el
+adaptativo no supera al K fijo y K fijo sigue por defecto. P1-02 sigue PARCIAL.

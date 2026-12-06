@@ -6,7 +6,7 @@
 
 Garlic LLM is a homebrew app for the PlayStation 4. It runs [Qwen3.5-9B](https://huggingface.co/Qwen) on the console's own GPU, with no PC and no internet while it runs. It also listens, talks, and runs the Python it writes.
 
-> **This is a fork.** The original project is [leonardo-alegria/garlic-llm](https://github.com/leonardo-alegria/garlic-llm) by Leonardo Alegría, and the website, the downloads and the guide are his. This fork keeps the app and builds a local AI server on top of it: an authenticated API with LoRA adapters, retrieval (RAG), persistent memory, a firewall and a plugin channel, plus the PC tools to test, measure, back up and rebuild it. The fork has its own version line (currently **1.79**) and its packages are built from source. Its additions are listed under [What this fork adds](#what-this-fork-adds).
+> **This is a fork.** The original project is [leonardo-alegria/garlic-llm](https://github.com/leonardo-alegria/garlic-llm) by Leonardo Alegría, and the website, the downloads and the guide are his. This fork keeps the app and builds a local AI server on top of it: an authenticated API with LoRA adapters, retrieval (RAG), persistent memory, a firewall and a plugin channel, plus the PC tools to test, measure, back up and rebuild it. The fork has its own version line (currently **1.80**) and its packages are built from source. Its additions are listed under [What this fork adds](#what-this-fork-adds).
 
 [Original website](https://garlicllm.dev) · [Download (original)](#install) · [Demo video](https://garlicllm.dev/#demo) · [Support the original author](#support)
 
@@ -27,7 +27,7 @@ Everything runs on the console. Nothing is sent anywhere.
 
 Speeds were measured on a base/Slim PS4. On a PS4 Pro, chat runs at up to 45 tokens/s, and a native PS4 Pro mode reaches up to 56 tokens/s; that mode is not in the download yet. In voice mode the chat model runs at about 22 tokens/s, because the voice model takes the memory that speculative decoding uses.
 
-The fork's own reference for version 1.78 (measured from a PC over the API, 30 requests, base/Slim PS4): **44.8 tokens/s** decoding and **16.4 s** to the first token on a long-context prompt. Prompt reading (prefill) costs about 13–15 ms per token. Version 1.79 measured the same on the real console with `pc/console_regression.py`: 44.6 tokens/s decoding and 16.4 s to the first token.
+The fork's own reference for version 1.78 (measured from a PC over the API, 30 requests, base/Slim PS4): **44.8 tokens/s** decoding and **16.4 s** to the first token on a long-context prompt. Prompt reading (prefill) costs about 13–15 ms per token. Versions 1.79 and 1.80 measured the same on the real console with `pc/console_regression.py`: 44.6–44.7 tokens/s decoding and 16.4 s to the first token.
 
 ## Garlic Studio
 
@@ -60,7 +60,7 @@ Status words: **Done** = built in by default and covered by tests; **Partial** =
 | LoRA hot-swap | Done | Load, activate and retire LoRA adapters on the running 9B without restarting (`/v1/lora`). Adapters are checked (SHA-256, shape, rank ≤ 64) before they are staged. |
 | Expert library and router | Done | A catalog of adapters ("experts") with a VRAM budget; a router picks one for a prompt and plans the swaps (`/v1/experts`, `/v1/router`). |
 | Prompt-prefix reuse | Done | A request that continues the previous conversation only reads the new part of the prompt. *(The next version also discards that cache whenever the console chat or voice used the engine in between.)* |
-| Adaptive speculative decoding | Partial | The MTP draft head runs with a fixed draft length; an adaptive controller exists in the source but has not beaten the fixed setting in measurements yet. |
+| Adaptive speculative decoding | Partial | The MTP draft head runs with a fixed draft length. An adaptive controller (opt-in, `/data/garlic_spec_adaptive.txt`) was compared with it on the console in 1.80: 150 requests per mode over five prompt types, and every difference stayed within run-to-run noise (−1.4 % to +0.7 %). Fixed stays the default. |
 | Unified KV cache | Partial | Journaled, persistent KV-cache modules with host tests. Since 1.79 they are wired into the app: `/v1/kvcache` can probe, capture, list and evict layer snapshots (measured on the console, SHA-256 verified). Using them to replace prompt reading is still pending evaluation. |
 | Thermal governor | Partial | A hysteresis governor with thermal credits (`/v1/thermal`). It observes only. The console's temperature call fails on the firmware tested (12 of 12 attempts on 1.79), so the sampling thread stops after those failures and the governor works from values posted by hand; it has no real reading yet. |
 | DualShock 4 feedback | Partial | Light-bar and vibration cues for the model's state (`/v1/ds4`). Since 1.79 it drives the console's pad (light bar and rumble calls accepted on the console); a direct look at the controller's light and vibration is still pending. |
@@ -119,6 +119,7 @@ These are in the source with host tests but **off by default**. A default build 
 | `GAME_GEN` | Sandboxed game-content generation (dialogue, quests, lore) | `/v1/game-gen` |
 | `GAMEPLAY` | Offline gameplay notes index | `/v1/gameplay` |
 | `WORM` | Hash-chained, HMAC-signed append-only audit archive | `/v1/audit/worm` |
+| `LOOP` | Research: run a block of middle layers 1–3 times without training (`"loop"` field of a chat request; context 8192, no speculative decoding). Built apart with `python build_chat.py --experimental LOOP`; measured with `pc/loop_eval.py` | `/v1/chat/completions` |
 
 The status of every planned item, with the commit or file that backs it, is in [`docs/design/BACKLOG-V1.1-ESTADO.md`](docs/design/BACKLOG-V1.1-ESTADO.md) (Spanish).
 
