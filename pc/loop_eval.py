@@ -8,7 +8,7 @@ End with a line 'Answer: <number>'.", user = the question. The server gives no t
 here: latency is the whole request (prefill + decode), tok/s = completion_tokens / latency, and "ttft" is that latency
 for a non-streamed reply (reported as latency).
 
-Run: python pc/loop_eval.py --key-file <api-key.txt> --out build/loop_eval.json [--n 100] [--passes 1,2,3] [--resume]
+Run: python pc/loop_eval.py --base-url http://<console-ip>:8080 --gsm8k <test.jsonl> --key-file <api-key.txt> --out build/loop_eval.json [--n 100] [--passes 1,2,3] [--resume]
      python pc/loop_eval.py --selftest
 Standard library only. The API key is never printed.
 """
@@ -27,7 +27,7 @@ from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
 SYSTEM_PROMPT = "Solve step by step, briefly. End with a line 'Answer: <number>'."
-DEFAULT_GSM8K = "E:/GarlicKnowledge/eval/gsm8k/test.jsonl"
+DEFAULT_GSM8K = None   # (required: --gsm8k <path to GSM8K test.jsonl>)
 NUM_RE = re.compile(r"-?\$?\s?-?\d[\d,]*(?:\.\d+)?|-?\.\d+")
 MARK_RE = re.compile(r"(?:respuesta|answer)\s*[:=]", re.I)
 
@@ -277,9 +277,9 @@ def selftest():
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("--base-url", default="http://192.168.137.2:8080")
+    ap.add_argument("--base-url", help="e.g. http://<console-ip>:8080")
     ap.add_argument("--key-file")
-    ap.add_argument("--gsm8k", default=DEFAULT_GSM8K)
+    ap.add_argument("--gsm8k", help="GSM8K test.jsonl (openai/grade-school-math)")
     ap.add_argument("--n", type=int, default=100)
     ap.add_argument("--passes", default="1,2,3")
     ap.add_argument("--start", type=int, default=12)
@@ -292,6 +292,8 @@ def main():
     args = ap.parse_args()
     if args.selftest:
         return selftest()
+    if not args.base_url or not args.gsm8k:
+        ap.error("--base-url and --gsm8k are required")
     try:
         run(args)
     except Abort as e:
