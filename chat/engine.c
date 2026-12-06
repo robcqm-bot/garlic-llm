@@ -10,6 +10,9 @@
 #include "engine.h"
 
 #include "lora.h"   // lora_plan_slot: the staged adapters' deltas (PR-04)
+#ifdef GARLIC_EXPERIMENTAL_LOOP
+#include "loop_layers.h"   // P3-13: a block of layers run in a loop
+#endif
 
 #include <fcntl.h>
 #include <math.h>
@@ -63,6 +66,9 @@ uint64_t spec_carry(void);
 static int spec_conv_single(Engine*, uint64_t, uint64_t, uint64_t, uint32_t);
 #endif
 static int gpu_selftest(Engine* e);   // (after begin)
+#ifdef GARLIC_EXPERIMENTAL_LOOP
+static void loop_init(Engine* e);     // (after engine_kv_return)
+#endif
 
 static void fail(Engine* e, const char* fmt, ...) {
     va_list ap;
@@ -467,6 +473,9 @@ int engine_init(Engine* e, const char* dir, ProgressFn progress, void* user) {
             fail(e, "caches do not fit in %u MiB", (unsigned)(e->mem_size >> 20));
             return -1;
         }
+#ifdef GARLIC_EXPERIMENTAL_LOOP
+    loop_init(e);
+#endif
     e->x = gpu_alloc(e, e->hidden * 4);
     e->xn = gpu_alloc(e, e->hidden * 4);
     e->attn = gpu_alloc(e, (uint64_t)(e->n_heads * e->head_dim > e->n_vh * e->dv ? e->n_heads * e->head_dim
@@ -616,13 +625,120 @@ static int fetch_row(Engine* e, uint32_t tok, float* dst) {
 
 uint64_t engine_kv_lend(Engine* e, uint64_t* size) {
     e->epoch++;
-    if (!e->kv_hi) return *size = 0, 0;
+    if (!e->kv_hi || e->loop_mode) return *size = 0, 0;   // (a request in loop mode has the block: engine_loop_begin)
     e->ctx_limit = e->lend_ctx;
+    e->kv_lent = 1;
     *size = e->kv_split;
     return e->kv_hi;
 }
 
-void engine_kv_return(Engine* e) { e->ctx_limit = e->max_seq; }
+void engine_kv_return(Engine* e) {
+    e->ctx_limit = e->max_seq;
+    e->kv_lent = 0;
+}
+
+#ifdef GARLIC_EXPERIMENTAL_LOOP
+// ---- P3-13: a block of layers in a loop (loop_layers.h; docs/design/P3-13-capas-en-bucle-F0.md) ---------------------
+// The extra passes' state (per layer of the block and pass 2..T: what pass 1 has in kc / vc) is carved from kv_hi, the
+// block the voice lends to S3Gen. In loop mode the context is 8192, so kv_hi holds nothing of the conversation (with 16K
+// its second half is the only thing there). Voice mode and loop mode never overlap: a request in loop mode refuses
+// while kv_hi is lent (ENGINE_LOOP_LENT), and engine_kv_lend refuses while a request is in loop mode.
+static uint64_t loop_attn_bytes(const Engine* e) {   // TurboQuant k + v of 8192 positions of one full-attention layer
+    return (2ull * e->n_kv * 8192 * (e->head_dim / 2 + 4) + 255) & ~255ull;
+}
+
+static uint64_t loop_delta_bytes(const Engine* e) {  // conv state + delta-rule state of one DeltaNet layer
+    return ((e->conv_n * 12 + 255) & ~255ull) + ((e->state_bytes + 255) & ~255ull);
+}
+
+static void loop_init(Engine* e) {
+    char line[420];
+    const char* why = NULL;
+    if (!e->qwen35 || !e->tq) why = "needs the Qwen3.5 model with the TurboQuant cache";
+    else if (!e->kv_hi || !e->kv_split) why = "kv_hi is not there";
+    else if (!(e->loop_kc = calloc(2ull * e->n_layers, sizeof(uint64_t))) ||
+             !(e->loop_vc = calloc(2ull * e->n_layers, sizeof(uint64_t)))) why = "no memory for its tables";
+    LoopCfg ref = {12, 23, 2};   // the design's block (12 layers of the 9B)
+    uint64_t t2 = 0, t3 = 0;
+    if (!why && loop_cfg_valid(&ref, e->n_layers, e->full_mask)) {
+        t2 = loop_extra_bytes(&ref, e->full_mask, loop_attn_bytes(e), loop_delta_bytes(e));
+        ref.passes = 3;
+        t3 = loop_extra_bytes(&ref, e->full_mask, loop_attn_bytes(e), loop_delta_bytes(e));
+        if (t3 > e->kv_split) why = "the extra passes of layers 12..23 do not fit in kv_hi";
+    }
+    if (why) {   // fail closed: every loop request answers 503 (engine_loop_begin), the plain model is untouched
+        free(e->loop_kc);
+        free(e->loop_vc);
+        e->loop_kc = e->loop_vc = NULL;
+        snprintf(line, sizeof(line), "EXPERIMENTAL layer loop (P3-13): disabled, %s", why);
+    } else {
+        snprintf(line, sizeof(line), "EXPERIMENTAL layer loop (P3-13): extra passes' state from kv_hi (%u MiB); layers "
+                 "12..23 take %.1f MiB for T=2 and %.1f MiB for T=3 (%.1f MiB per extra pass); a loop request limits "
+                 "the context to 8192 and takes kv_hi from the voice", (unsigned)(e->kv_split >> 20),
+                 (double)t2 / 1048576.0, (double)t3 / 1048576.0, (double)t2 / 1048576.0);
+    }
+    say("%s", line);
+}
+
+int engine_loop_begin(Engine* e, uint32_t start, uint32_t end, uint32_t passes) {
+    LoopCfg cfg = {start, end, passes};
+    if (e->loop_mode || !loop_cfg_valid(&cfg, e->n_layers, e->full_mask)) {
+        fail(e, "loop %u..%u x%u is not valid for this model (or a loop request is running)", start, end, passes);
+        return ENGINE_LOOP_INVALID;
+    }
+    if (e->gpu_pending) {   // (the caches of the passes would be written under a GPU that may still be reading kv_hi)
+        fail(e, "GPU submission unresolved; refusing to start a loop request");
+        return ENGINE_LOOP_UNAVAILABLE;
+    }
+    uint64_t need = loop_extra_bytes(&cfg, e->full_mask, loop_attn_bytes(e), loop_delta_bytes(e));
+    if (passes > 1) {
+        if (e->kv_lent) {
+            fail(e, "kv_hi is lent to the voice (S3Gen): leave voice mode first");
+            return ENGINE_LOOP_LENT;
+        }
+        if (!e->loop_kc || !e->loop_vc) {
+            fail(e, "the layer loop is off in this boot (see the start-up log)");
+            return ENGINE_LOOP_UNAVAILABLE;
+        }
+        if (need > e->kv_split) {
+            fail(e, "loop %u..%u x%u needs %u MiB of state, kv_hi has %u", start, end, passes, (unsigned)(need >> 20),
+                 (unsigned)(e->kv_split >> 20));
+            return ENGINE_LOOP_UNAVAILABLE;
+        }
+        uint64_t kb = 2ull * e->n_kv * 8192 * (e->head_dim / 2 + 4) / 2, cur = e->kv_hi;
+        for (uint32_t p = 1; p < passes; p++)
+            for (uint32_t i = start; i <= end; i++) {
+                uint64_t* k = &e->loop_kc[(p - 1) * e->n_layers + i];
+                uint64_t* v = &e->loop_vc[(p - 1) * e->n_layers + i];
+                if (e->full_mask >> i & 1) {
+                    *k = cur, *v = cur + kb;
+                    cur += loop_attn_bytes(e);
+                } else {
+                    *k = cur, *v = cur + ((e->conv_n * 12 + 255) & ~255ull);
+                    memset((void*)(uintptr_t)*k, 0, e->conv_n * 12);
+                    memset((void*)(uintptr_t)*v, 0, e->state_bytes);
+                    cur += loop_delta_bytes(e);
+                }
+            }
+        __asm__ volatile("sfence" ::: "memory");
+        e->s3.loaded = 0;   // (S3Gen's weights, kept in kv_hi after voice mode, are gone: voice mode reads them again)
+    }
+    e->loop_mode = 1;
+    e->loop_start = start, e->loop_end = end, e->loop_passes = passes;
+    e->loop_saved_ctx = e->ctx_limit;
+    if (e->ctx_limit > 8192) e->ctx_limit = 8192;
+    e->epoch++;
+    return ENGINE_LOOP_OK;
+}
+
+void engine_loop_end(Engine* e) {
+    if (!e->loop_mode) return;
+    e->loop_mode = 0;
+    e->loop_passes = 0;
+    e->ctx_limit = e->loop_saved_ctx;
+    e->epoch++;
+}
+#endif
 
 void engine_reset(Engine* e) {
     e->epoch++;
@@ -815,6 +931,20 @@ void engine_lora_counts(const Engine* e,uint64_t* decode,uint64_t* prefill) {
     *decode=e->lora_decode_dispatches; *prefill=e->lora_prefill_dispatches;
 }
 
+#ifdef GARLIC_EXPERIMENTAL_LOOP
+// The layer after i in the walk of the layers (loop_layers.h), and the pass it is in (*pass, 0 = the first). Without an
+// active loop (passes <= 1) it is i + 1 and the pass stays 0. A layer's state in pass p > 0 is loop_kc/vc[(p - 1) *
+// n_layers + i] (engine_loop_begin), not kc/vc[i].
+static uint32_t layer_next(const Engine* e, uint32_t i, uint32_t* pass) {
+    if (e->loop_passes <= 1) return i + 1;
+    LoopCfg cfg = {e->loop_start, e->loop_end, e->loop_passes};
+    uint32_t next_layer, next_pass;
+    if (!loop_next(&cfg, e->n_layers, i, *pass, &next_layer, &next_pass)) return e->n_layers;
+    *pass = next_pass;
+    return next_layer;
+}
+#endif
+
 static void step(Engine* e, uint32_t pos, uint32_t forced, uint32_t slot, int sample, float inv_temp,
                  uint32_t seed) {
     int shared = e->k_delta_ref && !e->delta_legacy;
@@ -827,13 +957,21 @@ static void step(Engine* e, uint32_t pos, uint32_t forced, uint32_t slot, int sa
         dispatch(e, e->k_embed, args(e, "pppupu", emb, emb + e->t[0].scales, e->last, forced, e->x, e->hidden),
                  1, 256);
     }
+#ifdef GARLIC_EXPERIMENTAL_LOOP
+    uint32_t pass = 0;
+    for (uint32_t i = 0; i < e->n_layers; i = layer_next(e, i, &pass)) {
+#else
     for (uint32_t i = 0; i < e->n_layers; i++) {
+#endif
         // full attention: attn_norm, mlp_norm, q_norm, k_norm, wqkv, wo, wgu, wdown
         // Gated DeltaNet:  attn_norm, mlp_norm, w_in, conv, A, dt_bias, gnorm, wout, wgu, wdown
         uint32_t b = e->layer_base[i];
         int full = e->full_mask >> i & 1;
         uint32_t mlp = b + (full ? 6 : 8);
         uint64_t kc = e->kc[i], vc = e->vc[i];
+#ifdef GARLIC_EXPERIMENTAL_LOOP
+        if (pass) kc = e->loop_kc[(pass - 1) * e->n_layers + i], vc = e->loop_vc[(pass - 1) * e->n_layers + i];
+#endif
         dispatch(e, norm, args(e, "pppuf", e->x, W(e, b), e->xn, e->hidden, (double)e->eps), 1, 256);
         if (!full) {
             uint32_t vd = e->n_vh * e->dv;

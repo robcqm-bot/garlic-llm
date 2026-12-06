@@ -186,6 +186,30 @@ static void test_chat(void) {
     const char* defaults = "{\"messages\":[{\"role\":\"user\",\"content\":\"yo\"}]}";
     CHECK(api_chat_parse(defaults, strlen(defaults), pool, API_MAX_NODES, &req, &err) == 0);
     CHECK(req.max_tokens == 512 && req.stream == 0 && !req.has_seed);
+    CHECK(req.loop_state == 0 && req.loop_passes == 0);   // no "loop": the request is as before
+
+    // "loop" (P3-13): the parser reads it and never rejects the request for it (the job answers invalid_loop)
+    struct { const char* field; int state; unsigned s, e, p; } loops[] = {
+        {"{\"start\":12,\"end\":23,\"passes\":2}", 1, 12, 23, 2},
+        {"{\"passes\":3,\"end\":0,\"start\":0}", 1, 0, 0, 3},
+        {"{\"start\":12,\"end\":23,\"passes\":2,\"extra\":true}", 1, 12, 23, 2},
+        {"null", 0, 0, 0, 0},
+        {"{}", 2, 0, 0, 0},
+        {"{\"start\":12,\"end\":23}", 2, 0, 0, 0},
+        {"{\"start\":12,\"end\":23,\"passes\":\"2\"}", 2, 0, 0, 0},
+        {"{\"start\":1.5,\"end\":23,\"passes\":2}", 2, 0, 0, 0},
+        {"{\"start\":-1,\"end\":23,\"passes\":2}", 2, 0, 0, 0},
+        {"{\"start\":12,\"end\":1e12,\"passes\":2}", 2, 0, 0, 0},
+        {"[12,23,2]", 2, 0, 0, 0},
+        {"true", 2, 0, 0, 0},
+    };
+    for (size_t i = 0; i < sizeof(loops) / sizeof(loops[0]); i++) {
+        char lb[256];
+        snprintf(lb, sizeof(lb), "{\"messages\":[{\"role\":\"user\",\"content\":\"yo\"}],\"loop\":%s}", loops[i].field);
+        CHECK(api_chat_parse(lb, strlen(lb), pool, API_MAX_NODES, &req, &err) == 0);
+        CHECK(req.loop_state == loops[i].state);
+        CHECK(req.loop_start == loops[i].s && req.loop_end == loops[i].e && req.loop_passes == loops[i].p);
+    }
 
     const char* bad[] = {
         "[]",

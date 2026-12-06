@@ -826,6 +826,23 @@ int api_chat_parse(const char* body, size_t len, JNode* pool, int max, ChatReque
         req->seed = (unsigned)value;
         req->has_seed = 1;
     }
+    int lp = json_get(pool, req->root, "loop");
+    if (lp >= 0 && pool[lp].type != J_NULL) {   // (never an error here: the job answers invalid_loop / loop_unavailable)
+        req->loop_state = 2;
+        unsigned v[3];
+        static const char* const names[3] = {"start", "end", "passes"};
+        int ok = pool[lp].type == J_OBJ;
+        for (int i = 0; ok && i < 3; i++) {
+            int f = json_get(pool, lp, names[i]);
+            double d = f >= 0 && pool[f].type == J_NUM ? pool[f].num : -1.0;
+            ok = d >= 0 && d <= 1000000 && d == (double)(unsigned)d;
+            if (ok) v[i] = (unsigned)d;
+        }
+        if (ok) {
+            req->loop_state = 1;
+            req->loop_start = v[0], req->loop_end = v[1], req->loop_passes = v[2];
+        }
+    }
     return 0;
 }
 

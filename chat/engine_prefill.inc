@@ -40,11 +40,19 @@ static void prefill(Engine* e, uint64_t stage, const uint32_t* tokens, uint32_t 
             dispatch(e, e->k_embed, args(e, "pppupu", emb, emb + e->t[0].scales, e->last, tokens[r],
                                          e->pf_x + (uint64_t)r * H * 4, H), 1, 256);
     }
+#ifdef GARLIC_EXPERIMENTAL_LOOP
+    uint32_t pass = 0;   // (layer_next, engine.c: the layers of a looped block run once per pass, each with its own state)
+    for (uint32_t i = 0; i < e->n_layers; i = layer_next(e, i, &pass)) {
+#else
     for (uint32_t i = 0; i < e->n_layers; i++) {
+#endif
         uint32_t b = e->layer_base[i];
         int full = e->full_mask >> i & 1;
         uint32_t mlp = b + (full ? 6 : 8);
         uint64_t kc = e->kc[i], vc = e->vc[i];
+#ifdef GARLIC_EXPERIMENTAL_LOOP
+        if (pass) kc = e->loop_kc[(pass - 1) * e->n_layers + i], vc = e->loop_vc[(pass - 1) * e->n_layers + i];
+#endif
         dispatch(e, e->k_rmsr, args(e, "pppuf", e->pf_x, W(e, b), e->pf_xn, H, (double)e->eps), n, 256);
         if (!full) {   // Gated DeltaNet: input projection, conv + delta rule over the tokens in order, out projection
             uint32_t ld = e->t[b + 2].rows;
@@ -320,7 +328,7 @@ int engine_run(Engine* e, const uint32_t* tokens, int n, int pos0, float tempera
     if (e->tq_split && pos0 + n > (int)e->lend_ctx && e->s3.loaded) e->s3.loaded = 0;
     int batched = e->pf && !e->pf_off && n >= 4;
 #ifdef GARLIC_SPEC
-    if (spec_active(e)) batched = 1;   // (the MTP head needs the pairs of every position: engine_spec.inc)
+    if (spec_active(e) && !ENGINE_LOOP_MODE(e)) batched = 1;   // (the MTP head needs the pairs of every position: engine_spec.inc)
 #endif
     if (batched) {   // the prompt in batches of PF_ROWS tokens, one submission each
         // two halves of staging: the CPU reads the next batch's embedding rows (from the disk when they are not
@@ -339,7 +347,7 @@ int engine_run(Engine* e, const uint32_t* tokens, int n, int pos0, float tempera
             prefill(e, e->staging + (uint64_t)c * PF_ROWS * rowb, tokens + i0, (uint32_t)k, (uint32_t)(pos0 + i0),
                     i0 + k == n, inv_temp, seed);
 #ifdef GARLIC_SPEC
-            if (spec_active(e)) spec_prefill(e, e->staging + (uint64_t)c * PF_ROWS * rowb, (uint32_t)k, (uint32_t)(pos0 + i0));
+            if (spec_active(e) && !ENGINE_LOOP_MODE(e)) spec_prefill(e, e->staging + (uint64_t)c * PF_ROWS * rowb, (uint32_t)k, (uint32_t)(pos0 + i0));
 #endif
             if (submit_go(e)) return -1;
             uint64_t next_stage = e->staging + (uint64_t)(c ^ 1) * PF_ROWS * rowb;

@@ -950,6 +950,30 @@
       "type": "integer",
       "const": 1,
       "default": 1
+     },
+     "loop": {
+      "type": "object",
+      "description": "EXPERIMENTAL (P3-13), only in a build compiled with GARLIC_EXPERIMENTAL_LOOP (the packaged spec of any other build leaves this field out, and the field answers 400 loop_unavailable there). Runs the layers start..end of the model `passes` times in a row before the layer after end, without training anything. With passes > 1 the block must begin at layer 0 or right after a full-attention layer (3, 7, ...) and end on one, else 400 invalid_loop. A request with this field (passes 1 is the control) runs without the speculative head, with a context of 8192 tokens and without reusing the prefix of an earlier request. It takes the memory the voice mode lends to S3Gen: 409 loop_memory_lent while the voice has it, 503 loop_memory_unavailable when the state of the extra passes does not fit.",
+      "required": [
+       "start",
+       "end",
+       "passes"
+      ],
+      "properties": {
+       "start": {
+        "type": "integer",
+        "minimum": 0
+       },
+       "end": {
+        "type": "integer",
+        "minimum": 0
+       },
+       "passes": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 3
+       }
+      }
      }
     }
    },

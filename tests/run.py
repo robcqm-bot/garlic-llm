@@ -74,6 +74,7 @@ TESTS = [
     ("jaguar_microbench_test.c", ["chat/tokenizer.c", "chat/cpu_auditor.c", "chat/firewall.c", "chat/api_proto.c"], "c11"),
     ("expert_catalog_test.c", ["chat/expert_catalog.c", "chat/lora.c", "chat/sha256.c", "chat/api_proto.c"], "c99"),
     ("quant_budget_test.c", ["chat/quant_budget.c"], "c99"),
+    ("loop_layers_test.c", ["chat/loop_layers.c"], "c99"),
     ("engine_gpu_pending_test.c", ["chat/lora.c", "chat/sha256.c", "chat/api_proto.c", "chat/telemetry.c", "chat/spec_trace.c"], "c99"),
 ]
 

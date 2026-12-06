@@ -125,6 +125,10 @@ typedef struct {
     char tool_choice_name[64];  // populated when tool_choice == API_TOOL_CHOICE_NAMED
     unsigned seed;              // default 0 = the engine's own seed
     int has_seed;
+    // "loop": {"start", "end", "passes"} (P3-13, GARLIC_EXPERIMENTAL_LOOP). The parser only reads it: whether it is
+    // valid for the model (loop_layers.h) and whether the build has the feature is api_run.inc's decision.
+    int loop_state;             // 0 absent (or null), 1 three non-negative integers, 2 present but malformed
+    unsigned loop_start, loop_end, loop_passes;   // (loop_state 1)
 } ChatRequest;
 
 // Reads a chat.completions body. Returns 0 if valid (fills req; messages are pool nodes, each an object with role

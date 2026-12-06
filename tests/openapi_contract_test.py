@@ -65,6 +65,41 @@ class ExperimentalRoutesInPackagedSpecTests(unittest.TestCase):
             self.assertIn(p, spec["paths"])
 
 
+    def test_loop_field_only_in_a_build_with_the_loop_flag(self) -> None:
+        """P3-13: "loop" rides on the core /v1/chat/completions route, so only the field is pruned."""
+        def props(cflags):
+            spec = json.loads(OPENAPI.read_text(encoding="utf-8"))
+            self.bc.prune_openapi(spec, self.api_c, cflags)
+            self.assertIn("/v1/chat/completions", spec["paths"])
+            return spec["components"]["schemas"]["ChatCompletionRequest"]["properties"]
+        source = json.loads(OPENAPI.read_text(encoding="utf-8"))["components"]["schemas"]["ChatCompletionRequest"]["properties"]
+        self.assertIn("loop", source)   # (the source spec documents the whole surface)
+        self.assertNotIn("loop", props(["-O2"]))
+        self.assertNotIn("loop", props(["-DGARLIC_EXPERIMENTAL_MOE"]))
+        self.assertIn("loop", props(["-O2", "-DGARLIC_EXPERIMENTAL_LOOP"]))
+        self.assertIn("messages", props(["-O2"]))   # (the rest of the request is untouched)
+
+    def test_experimental_flag_in_build_chat_is_named_and_separate(self) -> None:
+        import importlib.util
+        import sys
+
+        def load(argv):
+            spec = importlib.util.spec_from_file_location("build_chat_argv_probe", BUILD_CHAT)
+            mod = importlib.util.module_from_spec(spec)
+            saved, sys.argv = sys.argv, ["build_chat.py", *argv]
+            try:
+                spec.loader.exec_module(mod)
+            finally:
+                sys.argv = saved
+            return mod
+        plain, loop = load([]), load(["--experimental", "LOOP"])
+        self.assertEqual((plain.EXPERIMENTAL_DEFS, plain.OUT.name, plain.TITLE), ([], "chat", "Garlic LLM"))
+        self.assertEqual(loop.EXPERIMENTAL_DEFS, ["-DGARLIC_EXPERIMENTAL_LOOP"])
+        self.assertEqual(loop.OUT.name, "chat-exp-loop")                      # (no shared folder with the normal build)
+        self.assertEqual(loop.TITLE, "Garlic LLM LOOP-EXP")
+        self.assertTrue(loop.REMOTE.endswith("-LOOP-EXP.pkg") and loop.REMOTE != plain.REMOTE)
+
+
 class OpenApiContractTests(unittest.TestCase):
     def test_every_api_c_route_and_method_is_documented(self) -> None:
         api_routes = parse_api_c_routes(API_C.read_text(encoding="utf-8"))

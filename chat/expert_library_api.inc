@@ -338,6 +338,9 @@ int main(void) {
     __libc.threads_minus_1 = 1;
     if (rename(LOG_FILE, LOG_PREV)) unlink(LOG_FILE);   // the last log of this app is kept, as LOG_PREV
     say("starting");
+#ifdef GARLIC_EXPERIMENTAL_LOOP
+    say("EXPERIMENTAL BUILD: GARLIC_EXPERIMENTAL_LOOP (P3-13, layers in a loop): not a normal version, do not publish");
+#endif
     boot_report();
     kv_fs_probe_config();
     kv_fs_recovery_config();

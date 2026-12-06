@@ -516,6 +516,15 @@ static void test_errors(void) {
     eng.ctx_limit = 4096;
     CHECK(msgs_cleared == cleared && chat_begun == begun);   // a refused request leaves the conversation on screen
 
+    // P3-13: this host build has no GARLIC_EXPERIMENTAL_LOOP, so a request with a "loop" field is refused before the
+    // engine is touched (the valid / malformed cases of the field are the parser's and engine's tests)
+    run_job("{\"messages\":[{\"role\":\"user\",\"content\":\"x\"}],\"loop\":{\"start\":12,\"end\":23,\"passes\":2}}", NULL, 0);
+    CHECK(strncmp(wire, "HTTP/1.1 400 Bad Request", 23) == 0);
+    CHECK(strstr(wire, "\"code\":\"loop_unavailable\"") != NULL);
+    CHECK(engine_calls == 0 && msgs_cleared == cleared && chat_begun == begun && busy_released == 1);
+    run_job("{\"messages\":[{\"role\":\"user\",\"content\":\"x\"}],\"loop\":{}}", NULL, 0);
+    CHECK(strstr(wire, "\"code\":\"loop_unavailable\"") != NULL);
+
     static const uint32_t sc[] = {'A' + 1};
     fail_engine_at = 1;
     run_job("{\"messages\":[{\"role\":\"user\",\"content\":\"x\"}]}", sc, 1);

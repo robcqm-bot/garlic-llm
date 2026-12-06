@@ -245,7 +245,23 @@ typedef struct {
     T3 t3;
     S3G s3;
     uint32_t epoch;               // bumped by every call that changes the model state, so a caller that cached a prefix can tell whether someone else used the engine since
+    // P3-13, a block of layers run in a loop (GARLIC_EXPERIMENTAL_LOOP; the fields are in every build so the struct is
+    // the same, only the code differs). A request in loop mode (engine_loop_begin .. engine_loop_end) has no MTP head
+    // and a context of 8192; with loop_passes > 1 the layers loop_start..loop_end run loop_passes times (loop_layers.h),
+    // each extra pass with a state of its own, [(pass - 1) * n_layers + layer] in loop_kc / loop_vc, carved from kv_hi.
+    int kv_lent;                  // kv_hi is lent (engine_kv_lend .. engine_kv_return)
+    int loop_mode;
+    uint32_t loop_start, loop_end, loop_passes, loop_saved_ctx;
+    uint64_t *loop_kc, *loop_vc;
 } Engine;
+
+// The engine in loop mode: not for the speculative head (it assumes the plain model), and a plain-model request
+// compiles to nothing. Without GARLIC_EXPERIMENTAL_LOOP the macro is 0.
+#ifdef GARLIC_EXPERIMENTAL_LOOP
+#define ENGINE_LOOP_MODE(e) ((e)->loop_mode)
+#else
+#define ENGINE_LOOP_MODE(e) 0
+#endif
 
 // Direct memory engine_init leaves to the system (MiB; main.c sets it before engine_init).
 extern int eng_margin_mb;
@@ -304,6 +320,17 @@ int s3g_step(Engine* e, float* out, int max);
 // max_seq), so positions past it must not be in use. engine_kv_return gives it back (contents are not kept).
 uint64_t engine_kv_lend(Engine* e, uint64_t* size);
 void engine_kv_return(Engine* e);
+#ifdef GARLIC_EXPERIMENTAL_LOOP
+// P3-13: puts the engine in loop mode for ONE request (call it after engine_reset, end it with engine_loop_end): the
+// context becomes 8192, S3Gen's kept weights in kv_hi are forgotten (the extra passes' state is carved from there),
+// and with passes > 1 the layers start..end run `passes` times. passes == 1 is the control: same mode (no MTP head,
+// 8192), plain layers. Refuses (nothing changes) with ENGINE_LOOP_INVALID for a block loop_layers.h rejects,
+// ENGINE_LOOP_LENT while kv_hi is lent to S3Gen, ENGINE_LOOP_UNAVAILABLE when there is no TurboQuant cache / kv_hi,
+// the block's state does not fit, or the GPU is unresolved (e->error says which).
+enum { ENGINE_LOOP_OK = 0, ENGINE_LOOP_INVALID = 1, ENGINE_LOOP_LENT = 2, ENGINE_LOOP_UNAVAILABLE = 3 };
+int engine_loop_begin(Engine* e, uint32_t start, uint32_t end, uint32_t passes);
+void engine_loop_end(Engine* e);   // the plain model and the whole context again (the caches hold nothing to keep)
+#endif
 // 16 kHz mono audio -> UTF-8 text. Returns 0, or -1 with e->error set.
 int asr_transcribe(Engine* e, const float* audio, int n, char* text, int max);
 // With the 9B, Parakeet's weights live in system memory (338 MiB), which leaves ~20 MiB for everything else. asr_release

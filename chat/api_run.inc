@@ -5,6 +5,10 @@
 // it (GARLIC_SPEC), and Circle on the controller stops it. What the screen shows meanwhile is main.c's part
 // (api_chat_begin / _reply / _step / _end).
 
+#ifdef GARLIC_EXPERIMENTAL_LOOP
+#include "loop_layers.h"   // P3-13: the "loop" field of a chat request
+#endif
+
 #define API_MAX_IDS 16384
 static uint32_t api_ids[API_MAX_IDS];   // the prompt of a job (byte-level tokens: at most one per byte of text)
 #define API_MAX_TEXT 15000        // bytes of message text a request may carry (the prompt must fit api_ids)
@@ -204,6 +208,31 @@ static void api_job(ApiJob* job) {
                   "invalid_body");
         return;
     }
+    // "loop": {"start", "end", "passes"} (P3-13, docs/design/P3-13-capas-en-bucle-F0.md): a request that runs a block of
+    // layers more than once. A build without GARLIC_EXPERIMENTAL_LOOP refuses it (loop_unavailable); with it, the block
+    // must be valid for the model (invalid_loop). A request with the field, whatever the passes (T=1 is the control),
+    // runs without the MTP head, with a context of 8192 and without reusing a prefix: engine_loop_begin below.
+    int loop_req = cr.loop_state != 0;
+#ifndef GARLIC_EXPERIMENTAL_LOOP
+    if (loop_req) {
+        free(pool);
+        api_release_busy(job);
+        api_error(job->fd, "HTTP/1.1 400 Bad Request", "This build has no layer loop (GARLIC_EXPERIMENTAL_LOOP).",
+                  "invalid_request_error", "loop_unavailable");
+        return;
+    }
+#else
+    LoopCfg loop_cfg = {cr.loop_start, cr.loop_end, cr.loop_passes};
+    if (loop_req && (cr.loop_state != 1 || !loop_cfg_valid(&loop_cfg, eng.n_layers, eng.full_mask))) {
+        free(pool);
+        api_release_busy(job);
+        api_error(job->fd, "HTTP/1.1 400 Bad Request",
+                  "'loop' must be {\"start\", \"end\", \"passes\"}: whole numbers, passes 1 to 3, start <= end < the number "
+                  "of layers; with passes > 1 the block begins at layer 0 or right after a full-attention layer and "
+                  "ends on one.", "invalid_request_error", "invalid_loop");
+        return;
+    }
+#endif
     int n = api_prompt(pool, &cr);
     if (n == -2) {   // (a message text that could not be read whole is not a shorter request)
         free(pool);
@@ -219,7 +248,9 @@ static void api_job(ApiJob* job) {
         return;
     }
     free(pool);
-    if (n + cr.max_tokens + 2 > (int)eng.ctx_limit) {
+    int ctx_cap = (int)eng.ctx_limit;
+    if (loop_req && ctx_cap > 8192) ctx_cap = 8192;   // (the extra passes' state lives in the second half of a 16K context)
+    if (n + cr.max_tokens + 2 > ctx_cap) {
         api_release_busy(job);
         api_error(job->fd, "HTTP/1.1 400 Bad Request", "The messages and max_tokens do not fit the context window.",
                   "invalid_request_error", "context_length_exceeded");
@@ -262,6 +293,24 @@ static void api_job(ApiJob* job) {
 #else
     if(uses_lora && bench_config.mode==SPEC_BENCH_CONFIGURED) bench_config.mode=SPEC_BENCH_NORMAL;
 #endif
+#ifdef GARLIC_EXPERIMENTAL_LOOP
+    if (loop_req) {   // (a refusal leaves the engine as it was; success is undone at done: engine_loop_end)
+        int lrc = engine_loop_begin(&eng, loop_cfg.start, loop_cfg.end, loop_cfg.passes);
+        if (lrc) {
+            if (!eng.gpu_pending) api_release_busy(job);
+            if (lrc == ENGINE_LOOP_INVALID)
+                api_error(job->fd, "HTTP/1.1 400 Bad Request", eng.error, "invalid_request_error", "invalid_loop");
+            else if (lrc == ENGINE_LOOP_LENT)
+                api_error(job->fd, "HTTP/1.1 409 Conflict", eng.error, "invalid_request_error", "loop_memory_lent");
+            else
+                api_error(job->fd, "HTTP/1.1 503 Service Unavailable", eng.error, "server_error",
+                          "loop_memory_unavailable");
+            return;
+        }
+        say("api: layer loop %u..%u, %u passes (experimental), context %u", loop_cfg.start, loop_cfg.end,
+            loop_cfg.passes, eng.ctx_limit);
+    }
+#endif
     // the model answers this request: the conversation on screen starts again from nothing (a request refused
     // above leaves it as it was)
     pos = 0;
@@ -298,6 +347,8 @@ static void api_job(ApiJob* job) {
     int prefill_start = 0;
     int reuse_hit = (api_live_len > 0 && api_live_len < n && api_live_lora == eng.lora &&
                      memcmp(api_ids, api_live_ids, (size_t)api_live_len * sizeof(uint32_t)) == 0);
+    if (loop_req) reuse_hit = 0;   // (the caches' prefix was not made with this block looping: a full prefill, and
+                                   //  nothing of this request is kept for the next one)
     if (reuse_hit && api_live_epoch != eng.epoch) {   // the console UI or voice used the engine since: its state is not ours
         telemetry_add(&api_tel, "api_prompt_cache_stale", 1);
         reuse_hit = 0;
@@ -447,7 +498,7 @@ static void api_job(ApiJob* job) {
         if ((client_gone = api_client_gone(fd))) break;
         int ne = 0;   // tokens of the draft this step keeps
 #ifdef GARLIC_SPEC
-        if (spec_active(&eng)) {   // (never more than max_tokens: the step keeps at most what is left of them)
+        if (!loop_req && spec_active(&eng)) {   // (never more than max_tokens: the step keeps at most what is left of them)
             // (the block's wall time is the engine's own, per completed cycle: an api-side timer would also
             // time the head's plain-decode fallback steps, which are not speculative blocks)
             if (engine_spec_step(&eng, t, pos, (float)cr.temperature, seed++, cr.max_tokens - produced + 1, q, &ne,
@@ -469,7 +520,7 @@ static void api_job(ApiJob* job) {
         nq = ne + 1, iq = 0;
     }
     if (!client_gone) client_gone = api_client_gone(fd);
-    if (!error && !oom && !client_gone && !stopped && !eng.gpu_pending && live_n > 0) {
+    if (!error && !oom && !client_gone && !stopped && !eng.gpu_pending && live_n > 0 && !loop_req) {
         api_live_len = live_n;
         api_live_lora = eng.lora;
         api_live_epoch = eng.epoch;
@@ -582,6 +633,12 @@ static void api_job(ApiJob* job) {
     sb_free(&text);
     sb_free(&pend);
 done:
+#ifdef GARLIC_EXPERIMENTAL_LOOP
+    if (loop_req) {
+        api_live_invalidate();   // (the engine's state is the loop's: the next request prefills in full)
+        engine_loop_end(&eng);
+    }
+#endif
     // An unresolved GPU submission (engine.c's gpu_pending: a submit refused after arming, or a submit_wait
     // timeout) means the command buffer, the staging, the caches and the adapter's memory may still be owned by
     // hardware. Nothing may be freed, recycled or reset, and no further engine work may run: keep the

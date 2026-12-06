@@ -5,6 +5,10 @@ Run: python build_chat.py           -> build/chat/IV0000-PSAI00001_00-PS4LOCALAI
      --upload                       -> also copies the package to the console (/data/pkg/), see PS4_IP in build.py
      --full                         -> the all-in-one package, with the weights inside: models/<file> goes to
                                        /app0/models, where the app looks first (chat/engine.c weights_locate)
+     --experimental LOOP            -> an EXPERIMENTAL build with GARLIC_EXPERIMENTAL_LOOP on (P3-13, layers in a loop,
+                                       docs/design/P3-13-capas-en-bucle-F0.md). Not a normal version: it builds in
+                                       build/chat-exp-loop, the app is titled "... LOOP-EXP" and the --upload name
+                                       ends in -LOOP-EXP.pkg, so it is not mistaken for the normal package
 The package gets chat/assets plus the files of its model: chat/assets_9b or chat/assets_4b.
 Icon and home screen background: chat/sce_sys (pc/make_brand.py).
 Without --full the model weights are not in the package: they stay in /data (see model.idx).
@@ -20,7 +24,11 @@ import sys
 import build as b
 
 ROOT = b.ROOT
-OUT = ROOT / "build" / "chat"
+EXPERIMENTAL_KNOWN = ("LOOP",)
+EXPERIMENTAL = [sys.argv[i + 1] for i, a in enumerate(sys.argv[:-1]) if a == "--experimental"]
+EXPERIMENTAL_DEFS = [f"-DGARLIC_EXPERIMENTAL_{x}" for x in EXPERIMENTAL]
+EXPERIMENTAL_TAG = "+".join(EXPERIMENTAL)
+OUT = ROOT / "build" / ("chat-exp-" + EXPERIMENTAL_TAG.lower().replace("+", "-") if EXPERIMENTAL else "chat")
 PKGDIR = OUT / "pkg"
 if "--4b" in sys.argv:
     TITLE, VERSION, TITLE_ID, SUFFIX = "Garlic LLM 4B", "1.21", "PSAI00002", "02"
@@ -28,6 +36,9 @@ if "--4b" in sys.argv:
 else:
     TITLE, VERSION, TITLE_ID, SUFFIX = "Garlic LLM", "1.80", "PSAI00001", "01"
     REMOTE = "/data/pkg/Garlic-LLM-1.80.pkg"
+if EXPERIMENTAL:   # (a flagged build shares no folder, title or file name with the normal one)
+    TITLE += f" {EXPERIMENTAL_TAG}-EXP"
+    REMOTE = REMOTE[:-len(".pkg")] + f"-{EXPERIMENTAL_TAG}-EXP.pkg"
 FULL = "--full" in sys.argv
 # the weights of the all-in-one package (the names the .idx files give, see weights_locate)
 FULL_MODELS = (["qwen3.5-4b-q4i.bin"] if "--4b" in sys.argv else ["qwen3.5-9b-q4s.bin", "qwen3.5-9b-mtp.bin"]) +     ["parakeet-v3-q4i.bin", "chatterbox-t3.bin", "chatterbox-s3gen-mf.bin"]
@@ -58,12 +69,20 @@ def experimental_routes(api_c_text):
     return routes
 
 
+# Request fields that only an experimental build accepts: {flag: (schema in components, property)}. The route they ride
+# on is a core one, so experimental_routes() cannot see them; prune_openapi drops them unless the flag is on.
+EXPERIMENTAL_FIELDS = {"GARLIC_EXPERIMENTAL_LOOP": ("ChatCompletionRequest", "loop")}
+
+
 def prune_openapi(schema, api_c_text, cflags):
     """Drop the paths of the experimental subsystems this build leaves out, so the served spec matches the binary.
     chat/assets/openapi.json keeps documenting the whole surface (tests/openapi_contract_test.py)."""
     enabled = {f[2:] for f in cflags if str(f).startswith("-DGARLIC_EXPERIMENTAL_")}
     removed = sorted(p for flag, paths in experimental_routes(api_c_text).items() if flag not in enabled
                      for p in paths if schema["paths"].pop(p, None) is not None)
+    for flag, (name, field) in EXPERIMENTAL_FIELDS.items():   # (fields of a core route: no path to leave out)
+        if flag not in enabled:
+            schema["components"]["schemas"][name]["properties"].pop(field, None)
     return removed
 
 
@@ -75,7 +94,7 @@ def compile_all():
     jobs = []
     for src in SOURCES:
         model = ["-DGARLIC_4B"] if "--4b" in sys.argv else []
-        jobs.append((src, objdir / (src.stem + ".o"), [*b.CFLAGS, *MP_FLAGS[:2], *model], True))
+        jobs.append((src, objdir / (src.stem + ".o"), [*b.CFLAGS, *MP_FLAGS[:2], *model, *EXPERIMENTAL_DEFS], True))
     for src in MP_SOURCES:
         obj = objdir / ("mp_" + src.parent.name + "_" + src.stem + ".o")
         fresh = obj.exists() and obj.stat().st_mtime > max(src.stat().st_mtime, config)
@@ -141,7 +160,7 @@ def main():
     schema_path=PKGDIR / "assets" / "openapi.json"
     schema=json.loads(schema_path.read_text(encoding="utf-8"))
     schema["info"]["version"]=VERSION
-    removed=prune_openapi(schema, (ROOT / "chat" / "api.c").read_text(encoding="utf-8"), b.CFLAGS)
+    removed=prune_openapi(schema, (ROOT / "chat" / "api.c").read_text(encoding="utf-8"), [*b.CFLAGS, *EXPERIMENTAL_DEFS])
     print(f"openapi.json: {len(removed)} experimental paths left out of this build: {', '.join(removed) or '-'}")
     schema_path.write_text(json.dumps(schema,indent=2)+"\n",encoding="utf-8")
     if FULL:
@@ -189,6 +208,8 @@ def main():
 
 
 if __name__ == "__main__":
-    if any(a not in ("--4b", "--full", "--upload") for a in sys.argv[1:]):   # --help or a typo must not start a build
+    rest = [a for i, a in enumerate(sys.argv) if i and a != "--experimental" and sys.argv[i - 1] != "--experimental"]
+    if (any(a not in ("--4b", "--full", "--upload") for a in rest) or sys.argv[-1] == "--experimental" or
+            any(x not in EXPERIMENTAL_KNOWN for x in EXPERIMENTAL)):   # --help or a typo must not start a build
         sys.exit(__doc__)
     main()
