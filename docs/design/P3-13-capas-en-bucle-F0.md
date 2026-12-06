@@ -1,6 +1,6 @@
 # P3-13 — Capas centrales en bucle, F0 en consola sin entrenar
 
-Estado: **F0 implementada** (OK del propietario 2026-12-05), detrás de `GARLIC_EXPERIMENTAL_LOOP`; build `python build_chat.py --experimental LOOP`. Pendiente: medir en consola. Línea nueva de investigación, fuera del backlog v1.1.
+Estado: **F0 y F0b medidas en consola, puerta a F1 no superada** (2026-12-06), detrás de `GARLIC_EXPERIMENTAL_LOOP`; build `python build_chat.py --experimental LOOP`. Línea nueva de investigación, fuera del backlog v1.1.
 Referencia externa: adaptador "Looped-Qwen4-35B-A3B" (repite las capas 12–27 de 40, T=2–3, con conectores entrenados;
 benchmarks autoinformados con muestras pequeñas). Aquí solo se toma la idea, no el código ni los pesos.
 
@@ -51,7 +51,7 @@ responde es cuánto tolera el 9B la repetición cruda. Con puertas a cero, el co
 identidad (el bucle no cambia nada) y aprende a mezclar poco a poco; la repetición cruda sustituye el flujo residual
 entero, con un desplazamiento de distribución que el modelo nunca vio.
 
-Variante barata y más fiel, sin entrenar (F0b, pendiente de OK): mezcla con un escalar fijo, `x ← x + α·(h − x)`, con
+Variante barata y más fiel, sin entrenar (F0b, aprobada e implementada en `ebc92fd`): mezcla con un escalar fijo, `x ← x + α·(h − x)`, con
 α en {0.25, 0.5}. Es el análogo sin entrenar de la puerta de la referencia (α=1 equivale a F0, α=0 a T=1). Coste:
 un kernel de mezcla por pasada y un campo `alpha` en la petición.
 
@@ -69,3 +69,22 @@ Pareado frente a T=1 (McNemar exacto): T=2 gana 2 y pierde 20 (p = 0.0001); T=3 
 Auditoría manual de fallos: errores de razonamiento reales (aritmética y lectura del enunciado) y respuestas que
 divagan hasta `max_tokens`; la extracción del número es correcta. **Puerta F0 → F1: no superada** con repetición
 cruda; siguiente paso F0b (mezcla con α).
+
+## Resultado F0b (consola, 2026-12-06, build LOOP-EXP con `lerp_back`)
+Implementación: en cada pasada extra, al salir de la capa `end`, `x = x_in + α·(x − x_in)` (kernel `lerp_back`;
+instantánea de `x_in` de 512 KiB en la parte libre de `kv_hi`). Regresión con el bucle sin usar: 12/12 PASS (soak
+omitido; 44.20 tok/s, TTFT 16.569 s). Equivalencia en 3 preguntas: α=1 da el mismo texto que F0 en T=2 y T=3 (6/6);
+α=0.01 da la misma respuesta que T=1 en 6/6 (texto idéntico en 4; en 2 cambia la redacción a mitad, perturbación del
+1 % sobre greedy). Mismas 100 preguntas y parámetros que F0; T=1 de referencia es la de la tanda F0 (no depende de α):
+
+| α | T | Aciertos | Wilson 95 % | Gana / pierde vs T=1 | McNemar p | Latencia mediana |
+|---|---|---|---|---|---|---|
+| 0.5 | 2 | 91/100 | 0.838–0.952 | 3 / 2 | 1.00 | 12.6 s |
+| 0.5 | 3 | 74/100 | 0.646–0.816 | 2 / 18 | 0.0004 | 16.7 s |
+| 0.25 | 2 | 93/100 | 0.863–0.966 | 4 / 1 | 0.38 | 12.1 s |
+| 0.25 | 3 | 90/100 | 0.826–0.945 | 3 / 3 | 1.00 | 15.2 s |
+
+La mezcla quita el daño de la repetición cruda (T=2: 72 → 91–93), pero ninguna combinación mejora T=1 de forma
+significativa y todas cuestan +36–88 % de latencia. **Puerta F0b → F1: no superada.** Lo único con señal es α=0.25,
+T=2 (+3, p=0.38); confirmarlo exigiría ~1000 preguntas para detectar +3 puntos, y aun así no compensaría la latencia
+sin entrenamiento. P3-13 queda cerrada en F0b salvo que se decida entrenar conectores (F1).
