@@ -1,6 +1,6 @@
 # P3-13 — Capas centrales en bucle, F0 en consola sin entrenar
 
-Estado: **F0 y F0b medidas en consola, puerta a F1 no superada** (2026-12-06), detrás de `GARLIC_EXPERIMENTAL_LOOP`; build `python build_chat.py --experimental LOOP`. Línea nueva de investigación, fuera del backlog v1.1.
+Estado: **cerrada** (2026-12-06): F0, F0b y F0c medidas en consola, ninguna mejora T=1; puerta a F1 no superada, detrás de `GARLIC_EXPERIMENTAL_LOOP`; build `python build_chat.py --experimental LOOP`. Línea nueva de investigación, fuera del backlog v1.1.
 Referencia externa: adaptador "Looped-Qwen4-35B-A3B" (repite las capas 12–27 de 40, T=2–3, con conectores entrenados;
 benchmarks autoinformados con muestras pequeñas). Aquí solo se toma la idea, no el código ni los pesos.
 
@@ -115,3 +115,23 @@ Conclusión: con nuestros 100 ítems de GSM8K, un efecto de +1–2 pp no se dist
 fiel sin entrenar (F0c) sería: ventana de 4 capas (p. ej. 14..17 = 3 DeltaNet + 1 atención), Euler amortiguado
 K=2 desde la primera pasada, y medirla con N ≥ 500 en GSM8K más un test de conocimiento. Coste en el motor: una
 instantánea por pasada (no solo en las extras) y α = 1/K en todas; latencia esperada en torno a +12 % con K=2.
+
+## Resultado F0c (consola, 2026-12-06, `"euler": true`, K=2, α=1/2)
+Implementación: la instantánea y la mezcla de F0b también corren en la pasada 0 (`engine_loop_begin(..., euler)`), así
+que cada pasada es `x ← x + ½·(g(x) − x)` anclada a su propia entrada. El estado por pasada (caché KV y DeltaNet)
+sigue siendo propio de cada pasada, como en F0; no se implementó el «stash» del artículo. Las ventanas válidas deben
+terminar en una capa de atención: 16..19 (centro 0.55 de la profundidad) y 12..15 (0.42), ambas con 3 DeltaNet + 1
+atención. GSM8K test, primeras **500** preguntas, greedy, `max_tokens` 512; T=1 de la misma sesión:
+
+| Config | Aciertos | Wilson 95 % | Gana / pierde vs T=1 | McNemar p | Latencia mediana | Tokens mediana |
+|---|---|---|---|---|---|---|
+| T=1 | 461/500 | 0.895–0.942 | — | — | 9.0 s | 191 |
+| 16..19, K=2 | 461/500 | 0.895–0.942 | 15 / 15 | 1.00 | 11.3 s | 223 |
+| 12..15, K=2 | 455/500 | 0.882–0.932 | 10 / 16 | 0.33 | 10.9 s | 209 |
+
+La receta fiel sin entrenar ya no daña (F0: −18 pp), pero tampoco gana: con 500 pares un +2 pp habría dado del orden
+de 10 ganadas netas y salen 0 y −6. Cambia el 97–99 % de los textos respecto a T=1 sin mejorar el acierto, y las
+respuestas salen un 9–17 % más largas (+21–26 % de latencia). Coincide con el artículo, que no publica precisión en
+GSM8K y cuyas ganancias (+1–2.6 pp) son en tests de conocimiento con configuración elegida por modelo.
+**P3-13 cerrada**: sin entrenar, el bucle no aporta en el 9B para razonamiento matemático; la única vía con
+evidencia de ganancia real es entrenar conectores (F1), fuera del alcance actual.
